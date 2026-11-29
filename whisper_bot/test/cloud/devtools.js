@@ -141,7 +141,11 @@ export default async function (input) {
         await db.run(sql`UPDATE drafts SET updated_at = ${now - 25 * 3600} WHERE sender_id = ${id}`);
       }
       await db.run(sql`UPDATE kv SET value = '0' WHERE key = 'gc_at'`);
-      return true;
+      return now; // the server's clock: a cleanup after this moment moved gc_at past it
+    }
+    case 'gc_at': {
+      const r = await db.get(sql`SELECT value FROM kv WHERE key = 'gc_at'`);
+      return r ? Number(r.value) : 0;
     }
     case 'seed_403_target': {
       // A queue entry whose copyMessage Telegram answers with a real 403. Counted like a real user, so

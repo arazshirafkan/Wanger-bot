@@ -1018,11 +1018,15 @@ async function main() {
       devtools({ op: 'join_cache', users: [T.third, T.sender] });
       ok(inlineQuery(T.third, 'zz draft to age @zzw_t2'));
       expect(devtools({ op: 'draft_count', user: T.third }) === 1, 'draft exists');
-      devtools({ op: 'age_drafts', users: [T.third] });
+      const agedAt = Number(devtools({ op: 'age_drafts', users: [T.third] }));
       const r = ok(sendText(T.sender, '/help'), { view: 'help' });
-      expect(r.value.gc && r.value.gc.drafts >= 1, `gc ${JSON.stringify(r.value.gc)}`);
-      expect(devtools({ op: 'draft_count', user: T.third }) === 0, 'deleted');
-      return { detail: `gc: ${JSON.stringify(r.value.gc)}` };
+      expect(devtools({ op: 'draft_count', user: T.third }) === 0, 'the old draft is deleted');
+      // The bot is live: a real user's update (or a channel post) in the gap before /help — the runner
+      // may wait out a rate limit there — can take the cleanup turn first. Then gc_at shows it ran.
+      const ranHere = !!(r.value.gc && r.value.gc.drafts >= 1);
+      const gcAt = ranHere ? 0 : Number(devtools({ op: 'gc_at' }));
+      expect(ranHere || gcAt >= agedAt, `no cleanup since ${agedAt}: gc ${JSON.stringify(r.value.gc)}, gc_at ${gcAt}`);
+      return { detail: ranHere ? `gc: ${JSON.stringify(r.value.gc)}` : `the cleanup ran on another update first (gc_at ${gcAt} ≥ ${agedAt}); the draft is gone` };
     });
   } finally {
     // ---------- restore ----------
