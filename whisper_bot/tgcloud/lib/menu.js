@@ -141,7 +141,8 @@ const COMMANDS = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang'
 /**
  * This user's chat gets the command menu in the language they chose in the bot — Telegram otherwise
  * shows the one for their app's language — with /admin for the owner and the admins. Set when the
- * language (or staff membership: lib/admin.js clears users.cmd_set) changes; not retried on failure.
+ * language (or staff membership: lib/admin.js clears users.cmd_set) changes; a passing failure is tried
+ * again on a later update, a refusal is not.
  */
 export async function syncChatCommands(ctx, user) {
   try {
