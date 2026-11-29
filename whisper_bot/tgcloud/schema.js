@@ -62,6 +62,7 @@ export const users = table('users', {
   rcMedia: integer('rc_media').notNull().default(0), // accepts photos, videos and files from partners
   qdPush: integer('qd_push').notNull().default(0), // gets the question of the day every morning
   aAi: integer('a_ai').notNull().default(1), // the smart filter (lib/ai.js) checks messages to them, when the owner turned it on
+  cmdSet: text('cmd_set').notNull().default(''), // the command menu set for their chat: '<lang>' or '<lang>+a' (with /admin)
 }, (t) => ({
   byUsername: index('idx_users_username').on(t.usernameLc),
   byAnonCode: uniqueIndex('uq_users_anon_code').on(t.anonCode),
@@ -331,6 +332,7 @@ export const confessions = table('confessions', {
 }, (t) => ({
   byStatus: index('idx_confessions_status').on(t.status, t.id),
   byAuthor: index('idx_confessions_author').on(t.authorId, t.id),
+  byPost: index('idx_confessions_post').on(t.channelId, t.channelMsg), // the discussion group's copy of a post → the post
 }));
 
 // Comments on a posted confession, written and read in the bot (the post's "💬" button). Anonymous to

@@ -21,7 +21,7 @@ export const num = (v) => Number(v || 0);
 // ---------- kv: settings and counters ----------
 
 export const KV_KEYS = ['join', 'chv', 'seeded', 'bot_id', 'bot_username', 'bc', 'gc_at', 'cmds',
-  'cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'qd_day', 'qd_cursor'];
+  'cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title', 'qd_day', 'qd_cursor'];
 
 export async function getKv(keys = KV_KEYS) {
   const rows = await db.all(sql`SELECT key, value FROM kv WHERE key IN (${list(keys)})`);
@@ -125,6 +125,7 @@ function toUser(r) {
     rcMedia: num(r.rc_media) === 1,
     qdPush: num(r.qd_push) === 1,
     aAi: num(r.a_ai ?? 1) === 1, // the smart filter, when the owner has it on (lib/ai.js)
+    cmdSet: r.cmd_set || '', // the command menu set for their chat (lib/menu.js syncChatCommands)
   };
 }
 
@@ -132,7 +133,7 @@ export const USER_COLS = sql`user_id, username, username_lc, first_name, first_s
   lang, tg_lang, blang, receipts, def_expiry, recent, join_until, join_ok, join_ver, anon_code, anon_on, anon_count,
   anon_unread, inbox_size, a_filter, a_links, a_text, a_silent, a_phone, q_mode, q_text, p_name, p_bio, p_photo,
   show_rating, rating_sum, rating_count, last_anon_at, strikes, strike_at, restricted_until, lv_day, lv_today,
-  lv_total, join_missing, rc_partner, rc_since, rc_last, rc_media, qd_push, a_ai`;
+  lv_total, join_missing, rc_partner, rc_since, rc_last, rc_media, qd_push, a_ai, cmd_set`;
 export { toUser };
 
 export async function getUser(id) {
@@ -223,7 +224,7 @@ export async function setLang(id, lang) {
 // Per-user settings that are a single column; the name is checked against this list before it goes
 // into the SQL text (values are always bound parameters).
 const SETTING_COLUMNS = new Set(['anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'a_phone', 'show_rating', 'q_mode',
-  'q_text', 'p_name', 'p_bio', 'p_photo', 'receipts', 'def_expiry', 'rc_media', 'qd_push', 'a_ai']);
+  'q_text', 'p_name', 'p_bio', 'p_photo', 'receipts', 'def_expiry', 'rc_media', 'qd_push', 'a_ai', 'cmd_set']);
 
 export async function setUserField(id, column, value) {
   if (!SETTING_COLUMNS.has(column)) throw new Error(`not a settings column: ${column}`);

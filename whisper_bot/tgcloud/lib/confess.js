@@ -1,10 +1,14 @@
-// The confession channel. A user writes a confession in the bot and chooses, before review, whether
-// people may comment on it and whether they may message the author anonymously. The owner, or an admin
-// with the cf permission (lib/staff.js), reviews it — seeing the text, those choices and what the
-// filters noticed, never who wrote it — and an approved confession is posted to the channel the owner
-// set (/admin → 📝). The post's buttons lead back to the bot: comments are written and read here
-// (cm_<id>), and an anonymous message to the author goes to their inbox through the usual pipeline
-// (lib/anon.js) without showing their profile (cx_<id>). Storage: lib/cstore.js.
+// 🧱 The Anonymous Wall (called "confessions" in the code and tables). A user writes a post in the bot
+// and chooses, before review, whether people may comment under it and whether they may message the
+// author anonymously (or opens or closes both at once). The owner, or an admin with the cf permission
+// (lib/staff.js), reviews it — seeing the text, those choices and what the filters noticed, never who
+// wrote it — and an approved post goes to the channel the owner set (/admin → 🧱).
+// Comments: when the channel has a discussion group, Telegram's own comments are used, and for a post
+// whose author closed comments the bot deletes Telegram's copy of it in the group, which closes its
+// comments (onAutoForward; the bot must be an admin there, allowed to delete messages). Without a
+// group, comments are written and read in the bot (cm_<id>). An anonymous message to the author goes
+// to their inbox through the usual pipeline (lib/anon.js) without showing their profile (cx_<id>).
+// Storage: lib/cstore.js.
 import {
   CF_COMMENT_GAP_SEC, CF_COMMENT_MAX, CF_COMMENTS_PAGE, CF_PER_DAY, CONFESSION_MAX, OWNER_ID,
 } from './config.js';
@@ -13,7 +17,8 @@ import { refuses } from './anon.js';
 import { botInfo, startLink } from './bot.js';
 import {
   addComment, countByAuthorSince, countPendingConfessions, countPublished, createConfession, decide, firstReport,
-  getComment, getConfession, hideComment as hideCommentRow, lastCommentAt, listComments, listPending, setPosted, undecide,
+  getComment, getConfession, getConfessionByPost, hideComment as hideCommentRow, lastCommentAt, listComments, listPending,
+  setPosted, undecide,
 } from './cstore.js';
 import {
   hasLink, hasPhone, isOffensive, normalize,
@@ -84,6 +89,7 @@ export async function onText(ctx, user, message) {
 function optionsKeyboard(ctx, user, data) {
   const kb = [[btn(T(ctx, data.c ? 'cf.opt_comments_on' : 'cf.opt_comments_off'), 'co:c')]];
   kb.push([btn(T(ctx, user.anonOn ? (data.d ? 'cf.opt_dm_on' : 'cf.opt_dm_off') : 'cf.opt_dm_locked'), 'co:d')]);
+  kb.push([btn(T(ctx, 'cf.btn_both_on'), 'co:a'), btn(T(ctx, 'cf.btn_both_off'), 'co:n')]);
   kb.push([btn(T(ctx, 'cf.btn_submit'), 'cs')]);
   kb.push([btn(T(ctx, 'cf.btn_rewrite'), 'cw'), btn(T(ctx, 'btn.cancel'), 'cf')]);
   return kb;
@@ -95,7 +101,7 @@ async function showOptions(ctx, user, data, note = '') {
   return show(ctx, 'cf_options', `${note ? `${note}\n\n` : ''}${lines.join('\n')}`, optionsKeyboard(ctx, user, data), { secret: true });
 }
 
-/** "co:c" comments / "co:d" anonymous messages to the author: the author's choice, before review. */
+/** "co:c" comments / "co:d" anonymous messages to the author / "co:a" both open / "co:n" both closed: the author's choice. */
 export async function toggleOption(ctx, user, which) {
   const st = await getState(user.id);
   if (!st || st.state !== 'cf_options') return answer(ctx, T(ctx, 'cf.draft_gone'), { alert: true });
@@ -103,7 +109,13 @@ export async function toggleOption(ctx, user, which) {
   if (which === 'd' && !user.anonOn) return answer(ctx, T(ctx, 'cf.dm_needs_link'), { alert: true });
   if (which === 'c') data.c = data.c ? 0 : 1;
   else if (which === 'd') data.d = data.d ? 0 : 1;
-  else return answer(ctx);
+  else if (which === 'a') {
+    data.c = 1;
+    data.d = user.anonOn ? 1 : 0; // anonymous messages need their link on
+  } else if (which === 'n') {
+    data.c = 0;
+    data.d = 0;
+  } else return answer(ctx);
   await setState(user.id, 'cf_options', data);
   await answer(ctx);
   return showOptions(ctx, user, data);
@@ -183,9 +195,12 @@ export async function showForReview(ctx, staff, id) {
   return show(ctx, 'cf_review', reviewText(ctx, c), reviewKeyboard(ctx, staff, c), { secret: true });
 }
 
-function postKeyboard(lang, c, botUsername) {
+/** The post's buttons. With a discussion group, Telegram shows its own comments: no button for them. */
+function postKeyboard(lang, c, botUsername, kv) {
   const kb = [];
-  if (c.allowComments) kb.push([urlBtn(t(lang, 'cf.btn_comments', { n: num(lang, c.comments) }), startLink(botUsername, `cm_${c.id}`))]);
+  if (c.allowComments && !(kv && kv.cf_group)) {
+    kb.push([urlBtn(t(lang, 'cf.btn_comments', { n: num(lang, c.comments) }), startLink(botUsername, `cm_${c.id}`))]);
+  }
   if (c.allowDm) kb.push([urlBtn(t(lang, 'cf.btn_dm'), startLink(botUsername, `cx_${c.id}`))]);
   kb.push([urlBtn(t(lang, 'cf.btn_yours'), startLink(botUsername, 'cf'))]);
   return kb;
@@ -204,7 +219,7 @@ export async function approve(ctx, staff, id, kv) {
   let posted;
   try {
     posted = await send(ctx, 'cf_post', t(lang, 'cf.post', { id: num(lang, c.id), body: esc(c.body) }),
-      postKeyboard(lang, c, bot.username), Number(kv.cf_chat), { rethrow: true, secret: true });
+      postKeyboard(lang, c, bot.username, kv), Number(kv.cf_chat), { rethrow: true, secret: true });
   } catch (err) {
     await undecide(c.id); // stays in the queue: the channel refused the post
     return answer(ctx, T(ctx, 'cf.post_failed', { err: truncate(describeError(err), 120) }), { alert: true });
@@ -216,7 +231,7 @@ export async function approve(ctx, staff, id, kv) {
     const alang = langOf(author);
     const kb = [];
     if (kv.cf_username) kb.push([urlBtn(t(alang, 'cf.btn_see_post'), `https://t.me/${kv.cf_username}/${posted.message_id}`)]);
-    if (c.allowComments) kb.push([btn(t(alang, 'cf.btn_see_comments'), `cm:${c.id}:0`)]);
+    if (c.allowComments && !kv.cf_group) kb.push([btn(t(alang, 'cf.btn_see_comments'), `cm:${c.id}:0`)]);
     await send(ctx, 'cf_author', t(alang, 'cf.published', { id: num(alang, c.id) }), kb, author.id);
   }
   return show(ctx, 'cf_review', reviewText(ctx, await getConfession(c.id)), reviewKeyboard(ctx, staff, { status: 'approved' }), { secret: true });
@@ -260,7 +275,7 @@ export async function rejectAndBan(ctx, staff, id) {
 async function refreshPost(ctx, kv, c) {
   if (!c.channelId || !c.channelMsg) return;
   const bot = await botInfo(ctx, kv);
-  await editMarkup(ctx, 'cf_post_kb', c.channelId, c.channelMsg, postKeyboard(postLang(kv), c, bot.username));
+  await editMarkup(ctx, 'cf_post_kb', c.channelId, c.channelMsg, postKeyboard(postLang(kv), c, bot.username, kv));
 }
 
 /** A posted confession with its comments, a page at a time (as many as fit in one message). */
@@ -397,10 +412,76 @@ export async function showDmCard(ctx, id) {
 
 // ---------- settings (the owner) ----------
 
+const canDelete = (m) => !!m && (m.status === 'creator' || (m.status === 'administrator' && m.can_delete_messages !== false));
+
+/**
+ * The channel's discussion group (getChat → linked_chat_id), kept in kv cf_group for the post buttons,
+ * and whether the bot may delete messages there (to close a post's comments). null without one.
+ */
+async function discussionGroup(ctx, kv, bot) {
+  if (!kv.cf_chat) return null;
+  let groupId;
+  try {
+    groupId = (await call(ctx, 'getChat', { chat_id: Number(kv.cf_chat) }, 'cf_get_channel')).linked_chat_id || null;
+  } catch (err) {
+    return kv.cf_group ? { id: Number(kv.cf_group), title: kv.cf_group_title || '', ok: false } : null;
+  }
+  if (String(groupId || '') !== String(kv.cf_group || '')) {
+    await setKv('cf_group', groupId ? String(groupId) : null);
+    kv.cf_group = groupId ? String(groupId) : null;
+  }
+  if (!groupId) return null;
+  let title = kv.cf_group_title || '';
+  let ok = false;
+  try {
+    title = (await call(ctx, 'getChat', { chat_id: groupId }, 'cf_get_group')).title || title;
+    ok = canDelete(await call(ctx, 'getChatMember', { chat_id: groupId, user_id: bot.id }, 'admin_check'));
+  } catch (err) {
+    ok = false;
+  }
+  if (title !== (kv.cf_group_title || '')) {
+    await setKv('cf_group_title', title.slice(0, 64));
+    kv.cf_group_title = title;
+  }
+  return { id: groupId, title, ok };
+}
+
+const groupLine = (ctx, g) => (g
+  ? T(ctx, g.ok ? 'cf.group_ok' : 'cf.group_bad', { name: esc(g.title || String(g.id)) })
+  : T(ctx, 'cf.group_none'));
+
+/**
+ * Telegram copies every post of a channel into its discussion group (is_automatic_forward), and the
+ * comments are replies to that copy. For a wall post whose author closed comments the copy is deleted,
+ * which closes its comments. Matched by the post's message id — or, when the copy arrives before the
+ * post was recorded, by its "🧱 … #id" header (the post is approved before it is sent).
+ */
+export async function onAutoForward(ctx, kv, message) {
+  if (!kv.cf_chat || !message.is_automatic_forward) return;
+  const origin = message.forward_origin || {};
+  const from = (origin.type === 'channel' && origin.chat) || message.forward_from_chat || message.sender_chat || null;
+  if (!from || String(from.id) !== String(kv.cf_chat)) return;
+  const postId = Number(origin.message_id || message.forward_from_message_id || 0);
+  let c = postId ? await getConfessionByPost(Number(kv.cf_chat), postId) : null;
+  if (!c) {
+    const head = /^🧱[^\n#]*#(\d+)/.exec(toAsciiDigits(String(message.text || message.caption || '')));
+    const byText = head ? await getConfession(Number(head[1])) : null;
+    if (byText && byText.status === 'approved' && (!byText.channelMsg || byText.channelMsg === postId)) c = byText;
+  }
+  if (!c || c.allowComments) return;
+  try {
+    await call(ctx, 'deleteMessage', { chat_id: message.chat.id, message_id: message.message_id }, 'cf_close_comments');
+  } catch (err) {
+    console.warn(`closing the comments of wall post #${c.id} failed: ${describeError(err)}`);
+  }
+}
+
 export async function showSettings(ctx, kv, note = '') {
   await answer(ctx);
   const name = kv.cf_chat ? esc(kv.cf_chat_title || kv.cf_chat) : T(ctx, 'cf.no_channel_set');
+  const group = kv.cf_chat ? await discussionGroup(ctx, kv, await botInfo(ctx, kv)) : null;
   const text = T(ctx, 'cf.settings', {
+    group: groupLine(ctx, group),
     channel: name,
     status: T(ctx, isOpen(kv) ? 'common.on' : 'common.off'),
     pending: N(ctx, await countPendingConfessions()),
@@ -488,5 +569,6 @@ export async function confessionChannelStatus(ctx, kv, bot) {
   } catch (err) {
     ok = false;
   }
-  return T(ctx, ok ? 'hl.cf_ok' : 'hl.cf_bad', { name }) + (isOpen(kv) ? '' : ` ${T(ctx, 'hl.cf_off')}`);
+  const line = T(ctx, ok ? 'hl.cf_ok' : 'hl.cf_bad', { name }) + (isOpen(kv) ? '' : ` ${T(ctx, 'hl.cf_off')}`);
+  return `${line}\n${groupLine(ctx, await discussionGroup(ctx, kv, bot))}`;
 }

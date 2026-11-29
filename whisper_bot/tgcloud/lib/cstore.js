@@ -43,6 +43,12 @@ export async function getConfession(id) {
   return toConfession(await db.get(sql`SELECT ${C_COLS} FROM confessions WHERE id = ${Number(id)}`));
 }
 
+/** The post with this message id in the channel (the discussion group's copy of it points there). */
+export async function getConfessionByPost(channelId, channelMsg) {
+  return toConfession(await db.get(sql`
+    SELECT ${C_COLS} FROM confessions WHERE channel_id = ${Number(channelId)} AND channel_msg = ${Number(channelMsg)}`));
+}
+
 export async function listPending(limit = 10) {
   const rows = await db.all(sql`SELECT ${C_COLS} FROM confessions WHERE status = 'pending' ORDER BY id LIMIT ${limit}`);
   return rows.map(toConfession);

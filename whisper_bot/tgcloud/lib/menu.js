@@ -1,13 +1,17 @@
-// The private chat's shell: the language picker (first /start), the main menu with its two sections
-// — 🤫 whispers and 💬 anonymous messages — help, the privacy page, the forced-join screen, and the
-// bot's command menu and description in each language (set once per version, lazily).
+// The private chat's shell: the language picker (first /start), the main menu — 🤫 whispers,
+// 💬 anonymous messages, 🎲 random chat, 🧱 Anonymous Wall, 📱 the Mini App, and 👑 the panel for the
+// owner and the admins — help, the privacy page, the forced-join screen, and the command menu: the
+// bot's defaults per Telegram-app language (set once per version), and each user's own chat in the
+// language they chose in the bot (with /admin for the owner and the admins).
 import { LANGS } from './config.js';
 import { botInfo } from './bot.js';
+import { inboxUrl } from './card.js';
 import { channelUrl, checkJoin } from './join.js';
-import { t } from './i18n.js';
-import { setKv, setLang } from './store.js';
+import { langOf, t } from './i18n.js';
+import { getStaff } from './staff.js';
+import { setKv, setLang, setUserField } from './store.js';
 import {
-  answer, btn, call, describeError, inlineBtn, send, show, urlBtn,
+  answer, btn, call, describeError, inlineBtn, send, show, urlBtn, webAppBtn,
 } from './tg.js';
 import { esc, truncate } from './util.js';
 
@@ -37,24 +41,29 @@ export async function chooseLang(ctx, user, kv, lang, next) {
 
 // ---------- main menu and the whisper section ----------
 
-const confessionsOpen = (kv) => !!kv && kv.cf_on === '1' && !!kv.cf_chat;
-
-export function mainKeyboard(ctx, kv = null) {
+/**
+ * The main menu: the four sections, the Mini App (the inbox page; needs the bot's id, known once the
+ * bot has seen itself) and, for the owner and the admins, the panel.
+ */
+export function mainKeyboard(ctx, kv = null, { staff = false } = {}) {
   const kb = [
     [btn(T(ctx, 'main.btn_whisper'), 'ws'), btn(T(ctx, 'main.btn_anon'), 'an')],
-    [btn(T(ctx, 'main.btn_random'), 'rc')],
+    [btn(T(ctx, 'main.btn_random'), 'rc'), btn(T(ctx, 'main.btn_confess'), 'cf')],
   ];
-  if (confessionsOpen(kv)) kb[1].push(btn(T(ctx, 'main.btn_confess'), 'cf'));
+  const botId = kv && Number(kv.bot_id);
+  if (botId) kb.push([webAppBtn(T(ctx, 'main.btn_miniapp'), inboxUrl(botId, ctx.lang))]);
   kb.push([btn(T(ctx, 'main.btn_lang'), 'lg'), btn(T(ctx, 'main.btn_help'), 'hp')]);
   kb.push([btn(T(ctx, 'main.btn_privacy'), 'pv')]);
+  if (staff) kb.push([btn(T(ctx, 'main.btn_admin'), 'a')]);
   return kb;
 }
 
 export async function showMain(ctx, user, kv, note = '') {
   const bot = await botInfo(ctx, kv);
   const name = esc(user.pName || user.firstName || '');
-  const text = T(ctx, 'main.text', { name, bot: esc(bot.username || 'bot') }) + (confessionsOpen(kv) ? T(ctx, 'main.line_confess') : '');
-  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}`, mainKeyboard(ctx, kv));
+  const text = T(ctx, 'main.text', { name, bot: esc(bot.username || 'bot') }) + T(ctx, 'main.line_confess');
+  const staff = !!(await getStaff(user.id));
+  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}`, mainKeyboard(ctx, kv, { staff }));
 }
 
 export async function showWhisperSection(ctx, kv) {
@@ -122,14 +131,38 @@ export async function recheckJoin(ctx, user, kv, next) {
 const CMDS_VERSION = '2';
 
 /** Once per version: localized /commands and "what can this bot do" texts. Never throws. */
+const COMMANDS = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'];
+
+/**
+ * This user's chat gets the command menu in the language they chose in the bot — Telegram otherwise
+ * shows the one for their app's language — with /admin for the owner and the admins. Set when the
+ * language (or staff membership: lib/admin.js clears users.cmd_set) changes; not retried on failure.
+ */
+export async function syncChatCommands(ctx, user) {
+  try {
+    if (!user || !user.lang || !user.started || !user.active) return;
+    const lang = langOf(user);
+    if (user.cmdSet && user.cmdSet.split('+')[0] === lang) return;
+    const marker = `${lang}${(await getStaff(user.id)) ? '+a' : ''}`;
+    await setUserField(user.id, 'cmd_set', marker);
+    user.cmdSet = marker;
+    const names = marker.endsWith('+a') ? [...COMMANDS, 'admin'] : COMMANDS;
+    await call(ctx, 'setMyCommands', {
+      commands: names.map((c) => ({ command: c, description: t(lang, `cmd.${c}`) })),
+      scope: { type: 'chat', chat_id: user.id },
+    }, 'chat_commands');
+  } catch (err) {
+    console.warn(`chat commands for ${user && user.id} failed: ${describeError(err)}`);
+  }
+}
+
 export async function ensureBotTexts(ctx, kv) {
   if (kv.cmds === CMDS_VERSION) return;
   await setKv('cmds', CMDS_VERSION);
   kv.cmds = CMDS_VERSION;
-  const names = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'];
   for (const lang of [null, ...LANGS]) {
     const l = lang || 'en';
-    const commands = names.map((c) => ({ command: c, description: t(l, `cmd.${c}`) }));
+    const commands = COMMANDS.map((c) => ({ command: c, description: t(l, `cmd.${c}`) }));
     const code = lang ? { language_code: lang } : {};
     try {
       await call(ctx, 'setMyCommands', { commands, ...code }, 'bot_commands');

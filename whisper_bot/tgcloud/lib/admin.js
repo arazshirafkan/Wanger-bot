@@ -24,7 +24,7 @@ import {
   addChannel, backfillBlang, bumpChannelVersion, clearState, countChannels, countReachable, createBroadcast, getBroadcast,
   getChannel, getChannels, getUser, getUserByUsername, removeChannel, runningBroadcast, setBanned,
   setBroadcastAudience as saveAudience, setBroadcastButton as saveButton, setBroadcastStatus, setKv,
-  setBroadcastProgressMessage, setState, startBroadcast, stats,
+  setBroadcastProgressMessage, setState, setUserField, startBroadcast, stats,
 } from './store.js';
 import {
   answer, btn, call, describeError, isApiError, send, sendMedia, show,
@@ -569,6 +569,7 @@ export async function onAdminInput(ctx, user, message) {
   if (!id) return send(ctx, 'admin_admin_invalid', T(ctx, 'ad.invalid'));
   const r = await addAdmin(id);
   await clearState(user.id);
+  if (r === 'ok') await setUserField(id, 'cmd_set', ''); // their command menu gets /admin on their next update
   ctx.messageId = null;
   if (r === 'owner') return showAdmins(ctx, T(ctx, 'ad.is_owner'));
   if (r === 'full') return showAdmins(ctx, T(ctx, 'ad.full', { max: N(ctx, MAX_ADMINS) }));
@@ -614,6 +615,7 @@ export async function askRemoveAdmin(ctx, id) {
 export async function doRemoveAdmin(ctx, id) {
   const who = await personLabel(Number(id));
   const ok = await removeAdmin(Number(id));
+  if (ok) await setUserField(Number(id), 'cmd_set', ''); // and loses it
   await answer(ctx, T(ctx, ok ? 'ad.removed_short' : 'ad.gone'));
   return showAdmins(ctx, ok ? T(ctx, 'ad.removed', { who }) : '');
 }

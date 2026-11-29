@@ -113,13 +113,19 @@ export async function onMessage(message) {
   const ctx = createCtx({ userId: message && message.from && message.from.id, chatId: message && message.chat && message.chat.id });
   let kv = null;
   try {
+    if (message && message.chat && message.chat.type !== 'private' && message.is_automatic_forward) {
+      kv = await loadKv(); // a channel post copied into its discussion group: the Anonymous Wall's comments
+      await confess.onAutoForward(ctx, kv, message);
+      return result(ctx);
+    }
     if (!message || !message.from || !message.chat || message.from.is_bot) return result(ctx);
-    if (message.chat.type !== 'private') return result(ctx); // whispers work inline; groups need nothing
+    if (message.chat.type !== 'private') return result(ctx); // whispers work inline; groups need nothing else
     kv = await loadKv();
     const user = await touchUser(message.from, { started: true });
     ctx.lang = langOf(user, message.from);
     await routeMessage(ctx, message, user, kv);
     await menu.ensureBotTexts(ctx, kv);
+    await menu.syncChatCommands(ctx, user); // this chat's command menu in the language chosen in the bot
   } catch (err) {
     console.error('message handler failed:', err);
     ctx.error = describeError(err);
@@ -308,6 +314,7 @@ export async function onCallback(cq) {
       const user = await touchUser(cq.from, { started: isPrivate });
       ctx.lang = langOf(user, cq.from);
       await routeCallback(ctx, data, user, kv, isPrivate);
+      if (isPrivate) await menu.syncChatCommands(ctx, user);
     }
   } catch (err) {
     console.error('callback handler failed:', err);

@@ -93,7 +93,7 @@ const DYNAMIC = {
   'a.spam': ['restricted', 'flood', 'hour', 'target', 'duplicate'],
   'bc.s_': ['draft', 'running', 'done', 'stopped', 'cancelled'],
   'adm.rp_status_': ['open', 'banned', 'restricted', 'dismissed'],
-  cmd: ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'],
+  cmd: ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy', 'admin'],
   'ad.perm_': ['cf', 'rp', 'ban', 'st', 'bc', 'ch'],
   'cf.flag_': ['offensive', 'link', 'phone', 'ai', 'ai_harassment', 'ai_threat', 'ai_hate', 'ai_sexual', 'ai_doxxing', 'ai_blocked', 'self_harm'],
   'qb.limit_': ['gap', 'box', 'day'],
