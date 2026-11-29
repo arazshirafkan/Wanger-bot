@@ -159,17 +159,27 @@ The platform manages the bot's webhook for you, derived from your deployed
 identical keys — `npm test` checks it). The first `/start` asks for the language; then three sections:
 **whispers** (`@bot text @username` in any chat posts "🔒 یک نجوا برای @username"; only the recipients,
 up to 3, and the sender can read it), **anonymous messages** (a personal link `start=a_<code>`) and the
-**random chat** — plus **confessions** once the owner has set a channel.
+**random chat** — and the **Anonymous Wall** (always on the menu; internally still "confessions": `lib/confess.js`,
+tables `confessions`/`cf_comments`, callback codes `cf*`/`co:*`).
 The handlers delegate to `lib/router.js`, which documents the order of checks and every `callback_data`.
 
 - **Owner = numeric id `5557901897`** (`lib/config.js`), checked on every admin command and callback.
   **Admins** the owner added (`admins` table, `lib/staff.js`) get only the permissions the owner gave
   them; `getStaff`/`can` are checked on every `/admin`, every `a:*` button (`ADMIN_ACTIONS` in the router)
-  and every pending admin input (`STAFF_STATES`). Admins, confession settings, the scheduler and the 🩺
+  and every pending admin input (`STAFF_STATES`). Admins, the wall's settings, the scheduler and the 🩺
   page are the owner's alone; an admin can't ban the owner or another admin.
-- **Confessions** (`lib/confess.js`, `lib/cstore.js`): the author is never shown — not to reviewers, not on
+- **Anonymous Wall** (`lib/confess.js`, `lib/cstore.js`): the author is never shown — not to reviewers, not on
   the post, not to someone messaging them anonymously (`cx_<id>` → their inbox, no profile card;
-  `anon_msgs.cf` keeps the author's replies anonymous too). Status changes are compare-and-set.
+  `anon_msgs.cf` keeps the author's replies anonymous too). Status changes are compare-and-set. The author
+  opens/closes comments and anonymous messages (`co:c`, `co:d`, both: `co:a`/`co:n`). With a discussion
+  group (kv `cf_group`, from getChat `linked_chat_id` or the first automatic forward) comments are
+  Telegram's own, and `onAutoForward` deletes the group's copy of a post whose author closed them (matched
+  by `idx_confessions_post`, or by the `🧱 … #id` header when the copy beats the saved message id); the bot
+  must be an admin there with "Delete messages". Without a group, comments are written in the bot.
+- **Menus** (`lib/menu.js`): the main menu always shows the wall, a `web_app` button to `inbox.html`, and the
+  panel button for staff. Each private chat gets its own command list (`setMyCommands` with scope `chat`)
+  in the language chosen in the bot, `/admin` included for staff; `users.cmd_set` records what was set
+  (`fa`, `fa+a`, …) and is cleared when someone becomes or stops being an admin.
 - **Random chat** (`lib/rchat.js`): `users.rc_partner` on both rows, a queue per language (`rc_queue`,
   matched on `users.blang`); the bot re-sends everything with `protect_content`, never forwards.
 - **Media whispers** (`lib/wmedia.js`) are made in the bot's chat and posted with the inline query
