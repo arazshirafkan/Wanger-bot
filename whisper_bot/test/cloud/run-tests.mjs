@@ -858,7 +858,7 @@ async function main() {
       ok(pressPm(T.sender, 'cf'), { view: 'cf_home', callback: true });
       ok(pressPm(T.sender, 'cw'), { view: 'cf_write', callback: true });
       const opts = ok(sendText(T.sender, 'zz cloud confession 09121234567'), { view: 'cf_options' });
-      expect(opts.data.join() === 'co:c,co:d,cs,cw,cf', `options ${JSON.stringify(opts.data)}`);
+      expect(opts.data.join() === 'co:c,co:d,co:a,co:n,cs,cw,cf', `options ${JSON.stringify(opts.data)}`);
       expect(/hidden/.test(opts.text), 'the draft is kept out of the trace');
       ok(pressPm(T.sender, 'co:d'), { view: 'cf_options', callback: true });
       const sent = ok(pressPm(T.sender, 'cs'), { view: 'cf_sent', callback: true });
@@ -978,6 +978,40 @@ async function main() {
       const r = ok(pressPm(T.sender, 'a:ai'), { callback: true });
       expect(alertIs(r, /فقط برای مالک/), JSON.stringify(r.answer));
       return { detail: /ثبت نشده/.test(page.text) ? 'no key yet: the filter is off' : 'a key is set (the owner configured it)' };
+    });
+
+    await scenario('14q. Anonymous Wall with a discussion group, on the real platform: the copy of a post with comments closed is deleted, an open one stays; the owner\'s own command menu', () => {
+      devtools({ op: 'cf_setup' });
+      const group = -1009999000001; // a group that doesn't exist: Telegram refuses the deletion, for real
+      const closed = devtools({ op: 'cf_post_seed', user: T.sender, comments: 0, msg: 990001 });
+      const open = devtools({ op: 'cf_post_seed', user: T.sender, comments: 1, msg: 990002 });
+      const channel = { id: TARGET_403, type: 'channel', title: 'zz cloud test' };
+      const copyOf = (msg, id) => {
+        const message = {
+          message_id: 100000 + seq++, from: { id: 777000, is_bot: false, first_name: 'Telegram' }, sender_chat: channel,
+          chat: { id: group, type: 'supergroup', title: 'zz cloud group' }, date: nowSec(), is_automatic_forward: true,
+          forward_origin: { type: 'channel', chat: channel, message_id: msg, date: nowSec() }, text: `🧱 دیوار ناشناس #${id}\n\nzz`,
+        };
+        return analyse(tgcloudRun('handlers/message', message, { update: { update_id: updateId(), message } }));
+      };
+      const r1 = copyOf(990001, closed.id);
+      expect(!r1.handlerError, `handler failed: ${JSON.stringify(r1.value)}`);
+      const del = byView(r1, 'cf_close_comments')[0];
+      expect(del && del.m === 'deleteMessage' && del.chat === group, `the closed post's copy is deleted: ${JSON.stringify(r1.trace)}`);
+      const r2 = copyOf(990002, open.id);
+      expect(!r2.handlerError && !byView(r2, 'cf_close_comments').length, `the open post's copy stays: ${JSON.stringify(r2.trace)}`);
+      const kv = devtools({ op: 'cf_kv' });
+      expect(kv.some((r) => r.key === 'cf_group' && r.value === String(group)), `the group is learned from the copy: ${JSON.stringify(kv)}`);
+      const me = devtools({ op: 'cmd_reset', user: OWNER }) || {};
+      const m = ok(pressPm(OWNER, 'm'), { callback: true });
+      const cmds = byView(m, 'chat_commands')[0];
+      if (me.lang && me.started && me.active) {
+        expect(cmds && cmds.ok, `the owner's command menu: ${JSON.stringify(cmds)} (owner ${JSON.stringify(me)})`);
+      } else {
+        expect(!cmds, `no language chosen yet: Telegram's per-language menus apply (${JSON.stringify(cmds)})`);
+      }
+      const menu = cmds ? `the owner's own menu set in ${me.lang}, with /admin` : 'no language saved for the owner: the per-language menus apply';
+      return { detail: `closed post's copy → deleteMessage (${del.ok ? 'ok' : del.err}); open one kept; group learned; ${menu}` };
     });
 
     await scenario('15. lazy cleanup: an unsent draft older than 24h is deleted on a later update', () => {

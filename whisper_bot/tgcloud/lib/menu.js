@@ -11,7 +11,7 @@ import { langOf, t } from './i18n.js';
 import { getStaff } from './staff.js';
 import { setKv, setLang, setUserField } from './store.js';
 import {
-  answer, btn, call, describeError, inlineBtn, send, show, urlBtn, webAppBtn,
+  answer, btn, call, describeError, inlineBtn, isApiError, send, show, urlBtn, webAppBtn,
 } from './tg.js';
 import { esc, truncate } from './util.js';
 
@@ -58,12 +58,17 @@ export function mainKeyboard(ctx, kv = null, { staff = false } = {}) {
   return kb;
 }
 
+/** The main menu's keyboard as `user` sees it: with the Mini App (once the bot's id is known) and the panel for staff. */
+export async function menuKeyboard(ctx, user, kv) {
+  if (kv) await botInfo(ctx, kv);
+  return mainKeyboard(ctx, kv, { staff: !!(user && (await getStaff(user.id))) });
+}
+
 export async function showMain(ctx, user, kv, note = '') {
   const bot = await botInfo(ctx, kv);
   const name = esc(user.pName || user.firstName || '');
   const text = T(ctx, 'main.text', { name, bot: esc(bot.username || 'bot') }) + T(ctx, 'main.line_confess');
-  const staff = !!(await getStaff(user.id));
-  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}`, mainKeyboard(ctx, kv, { staff }));
+  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}`, await menuKeyboard(ctx, user, kv));
 }
 
 export async function showWhisperSection(ctx, kv) {
@@ -92,9 +97,9 @@ export async function showPrivacy(ctx) {
   return show(ctx, 'privacy', T(ctx, 'privacy.text'), [[btn(T(ctx, 'privacy.btn_delete'), 'dd')], [backBtn(ctx)]]);
 }
 
-export async function showHint(ctx) {
+export async function showHint(ctx, user = null, kv = null) {
   ctx.messageId = null;
-  return send(ctx, 'hint', T(ctx, 'main.hint'), mainKeyboard(ctx));
+  return send(ctx, 'hint', T(ctx, 'main.hint'), await menuKeyboard(ctx, user, kv));
 }
 
 // ---------- forced join ----------
@@ -153,6 +158,13 @@ export async function syncChatCommands(ctx, user) {
     }, 'chat_commands');
   } catch (err) {
     console.warn(`chat commands for ${user && user.id} failed: ${describeError(err)}`);
+    // a passing failure (no answer, 429, 5xx) is tried again on a later update; a refusal (400, 403) is not
+    if (user && user.cmdSet && !(isApiError(err) && err.code < 500 && err.code !== 429)) {
+      try {
+        await setUserField(user.id, 'cmd_set', '');
+        user.cmdSet = '';
+      } catch (e) { /* the marker stays; a language change sets the menu again */ }
+    }
   }
 }
 

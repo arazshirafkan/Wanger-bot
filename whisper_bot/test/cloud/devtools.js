@@ -18,7 +18,7 @@ const TARGET_403 = -1001005640892; // @telegram
 const TABLES = ['users', 'kv', 'channels', 'drafts', 'whispers', 'whisper_rcpts', 'snoops', 'blocks', 'user_state', 'broadcasts',
   'anon_msgs', 'anon_blocks', 'anon_words', 'ratings', 'reports', 'strikes', 'link_visits', 'admins', 'confessions', 'cf_comments',
   'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions'];
-const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang'];
+const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title'];
 // The owner's own anonymous-section fields: saved before the run, restored after it.
 const OWNER_FIELDS = ['anon_code', 'anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'q_mode', 'q_text'];
 const TEST_IDS = [990000001, 990000002, 990000003, 990000004, 990000005, 990000009];
@@ -218,6 +218,20 @@ export default async function (input) {
         else await db.run(sql`DELETE FROM kv WHERE key = ${key}`);
       }
       return true;
+    }
+    case 'cf_post_seed': { // an approved wall post of a test user, as if it were post `msg` of the channel
+      const r = await db.run(sql`
+        INSERT INTO confessions (author_id, body, allow_comments, allow_dm, flags, status, lang, channel_id, channel_msg, decided_at, created_at)
+        VALUES (${testUser(input.user)}, 'zz cloud wall post', ${input.comments ? 1 : 0}, 0, NULL, 'approved', 'fa', ${TARGET_403},
+          ${Number(input.msg)}, ${Math.floor(Date.now() / 1000)}, ${Math.floor(Date.now() / 1000)})
+        RETURNING id`);
+      await bump('n_confessions', 1);
+      return { id: Number(r.rows[0].id) };
+    }
+    case 'cmd_reset': { // the next update sets this chat's command menu again (the owner's, or a test user's)
+      const id = Number(input.user) === OWNER_ID ? OWNER_ID : testUser(input.user);
+      await db.run(sql`UPDATE users SET cmd_set = '' WHERE user_id = ${id}`);
+      return db.get(sql`SELECT lang, started, active FROM users WHERE user_id = ${id}`);
     }
     case 'confessions_by':
       return db.all(sql`

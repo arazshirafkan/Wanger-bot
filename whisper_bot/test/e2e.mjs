@@ -195,6 +195,8 @@ async function onboard(u, lang = 'fa') {
 
 const buttons = (kb) => (kb || []).flat();
 const dataOf = (kb) => buttons(kb).map((b) => b.callback_data).filter(Boolean);
+const chatCmds = (u) => (mock.state.chatCommands.get(u.id) || []).map((c) => c.command);
+const cmdText = (u, name) => ((mock.state.chatCommands.get(u.id) || []).find((c) => c.command === name) || {}).description || '';
 const inlineEdits = (calls, inlineId) => calls.filter((c) => c.method === 'editMessageText' && c.params.inline_message_id === inlineId);
 const sentTo = (calls, chat) => calls.filter((c) => ['sendMessage', 'sendPhoto', 'copyMessage'].includes(c.method) && Number(c.params.chat_id) === chat);
 const textsTo = (calls, chat) => sentTo(calls, chat).map((c) => c.params.text || c.params.caption || '').join('\n');
@@ -252,7 +254,43 @@ await scenario('first /start shows the language picker; each language leads to t
   for (const u of [U.ali, U.reza, U.sara, U.mina]) await onboard(u);
   const second = await say(U.ali, '/start');
   assert.match(second.text, /🎲 <b>چت تصادفی<\/b>/, 'no picker once chosen');
-  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands').length, 4, 'bot texts set once (default + 3 languages)');
+  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope).length, 4, 'bot texts set once (default + 3 languages)');
+  // each chat gets its own command menu in the language chosen in the bot (not Telegram's); /admin for staff
+  assert.deepEqual(chatCmds(U.owner), ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy', 'admin']);
+  assert.match(cmdText(U.owner, 'whisper'), /[\u0600-\u06FF]/, 'Persian for the owner');
+  assert.ok(!chatCmds(U.ivan).includes('admin'));
+  assert.match(cmdText(U.ivan, 'whisper'), /[а-яё]/i, 'Russian for Ivan');
+  assert.match(cmdText(U.ann, 'whisper'), /^[\x20-\x7E]+$/, 'English for Ann');
+  const sets = mock.state.calls.filter((c) => c.method === 'setMyCommands' && c.params.scope).length;
+  await say(U.ann, '/help');
+  await press(U.ivan, 'm');
+  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands' && c.params.scope).length, sets, 'set once, not on every update');
+});
+
+await scenario('the main menu: the Anonymous Wall always, the Mini App button, the panel only for staff; a language change moves the command menu', async () => {
+  const m = await say(U.ali, '/start');
+  assert.match(m.text, /🧱 <b>دیوار ناشناس<\/b>/, 'the wall is introduced on the first screen');
+  assert.ok(dataOf(m.kb).includes('cf'), 'even before a channel is set');
+  const app = buttons(m.kb).find((b) => b.web_app);
+  assert.ok(app && /مینی‌اپ/.test(app.text), 'a Mini App button');
+  assert.match(app.web_app.url, new RegExp(`^https://app${BOT_ID}\\.tgcloud\\.ai/inbox\\.html`));
+  assert.ok(!dataOf(m.kb).includes('a'), 'no panel button for a user');
+  const o = await say(U.owner, '/start');
+  assert.equal(buttons(o.kb).at(-1).callback_data, 'a', 'the owner has a panel button');
+  assert.match(buttons(o.kb).at(-1).text, /پنل مدیریت/);
+  assert.match((await press(U.owner, 'a')).text, /پنل/);
+  const en = await say(U.ann, '/start');
+  assert.match(en.text, /🧱 <b>Anonymous Wall<\/b>/);
+  assert.match(buttons(en.kb).find((b) => b.callback_data === 'cf').text, /Anonymous Wall/);
+  assert.match(buttons((await say(U.ivan, '/start')).kb).find((b) => b.callback_data === 'cf').text, /Анонимная стена/);
+  assert.match((await say(U.ali, '/cancel')).calls.map((c) => JSON.stringify(c.params.reply_markup || '')).join(), /web_app/, 'the short menus have the Mini App too');
+  // a language change moves this chat's command menu to the new language, at once
+  await say(U.ann, '/lang');
+  await press(U.ann, 'L:ru');
+  assert.match(cmdText(U.ann, 'whisper'), /[а-яё]/i);
+  await say(U.ann, '/lang');
+  await press(U.ann, 'L:en');
+  assert.match(cmdText(U.ann, 'whisper'), /^[\x20-\x7E]+$/);
 });
 
 await scenario('help (index, whispers, anonymous) and the privacy page, in Persian, English and Russian', async () => {
@@ -1169,6 +1207,9 @@ await scenario('admins: the owner adds one from a forwarded message; the admin s
   assert.equal(permsOf(U.reza), 'cf,rp,ban,st');
   const panel = await say(U.reza, '/admin');
   assert.match(panel.text, /پنل ادمین/);
+  assert.ok(chatCmds(U.reza).includes('admin'), 'the new admin gets /admin in their command menu');
+  assert.ok(dataOf((await say(U.reza, '/start')).kb).includes('a'), 'and the panel button in the main menu');
+  await press(U.reza, 'a');
   assert.deepEqual(dataOf(panel.kb), ['a:ban', 'a:unban', 'a:st', 'a:rp', 'a:cf']);
   for (const d of ['a:ch', 'a:add', 'a:j', 'a:bc', 'a:ad', 'a:adn', 'a:wk', 'a:hl', 'a:cfs', `a:adp:${U.reza.id}:bc`]) {
     assert.match((await press(U.reza, d)).answer.text, /دسترسی‌های تو نیست/, d);
@@ -1198,6 +1239,8 @@ await scenario('admins: the owner adds one from a forwarded message; the admin s
   assert.match((await say(U.reza, String(U.nima.id))).text, /یکی از بخش‌ها را انتخاب کن/, 'the stale state is dropped');
   assert.equal(userRow(U.nima).banned, 0);
   assert.match((await say(U.reza, '/admin')).text, /فقط برای مالک و ادمین‌های/);
+  assert.ok(!chatCmds(U.reza).includes('admin'), 'removed: /admin leaves their menu');
+  assert.ok(!dataOf((await say(U.reza, '/start')).kb).includes('a'));
   assert.match((await press(U.reza, 'a:st')).answer.text, /فقط برای مالک/);
 });
 
@@ -1496,22 +1539,23 @@ const confession = (id) => row('SELECT * FROM confessions WHERE id = ?', id);
 let confId;
 let confPostId;
 
-await scenario('confession channel: the owner sets it from a forwarded post (the bot must be an admin); it appears in the menu', async () => {
+await scenario('Anonymous Wall channel: the owner sets it from a forwarded post (the bot must be an admin); the wall is always on the menu', async () => {
   const s = await press(U.owner, 'a:cfs');
-  assert.match(s.text, /کانال اعتراف<\/b>[\s\S]*کانال: تنظیم نشده/);
+  assert.match(s.text, /کانال دیوار ناشناس<\/b>[\s\S]*کانال: تنظیم نشده/);
   assert.match((await press(U.ali, 'cf')).text, /فعلاً فعال نیست/);
-  assert.ok(!dataOf((await say(U.ali, '/start')).kb).includes('cf'), 'not in the menu while closed');
+  assert.ok(dataOf((await say(U.ali, '/start')).kb).includes('cf'), 'on the menu even while closed');
   await press(U.owner, 'a:cfsc');
   assert.match((await say(U.owner, 'what')).text, /پیدا نکردم/);
   assert.match((await say(U.owner, 'fwd', fwdChannel(mock.state.chats.get('@not_admin_chan')))).text, /ادمین نیست/);
   const ok = await say(U.owner, 'fwd', fwdChannel(mock.state.chats.get('@confess_room')));
-  assert.match(ok.text, /کانال اعتراف «Confessions» شد/);
+  assert.match(ok.text, /کانال دیوار ناشناس «Confessions» شد/);
   assert.equal(row("SELECT value FROM kv WHERE key = 'cf_on'").value, '1');
   const menuKb = dataOf((await say(U.ali, '/start')).kb);
-  assert.ok(menuKb.includes('cf') && menuKb.includes('rc'), 'confessions and random chat in the menu');
+  assert.ok(menuKb.includes('cf') && menuKb.includes('rc'), 'the wall and random chat in the menu');
+  assert.match((await press(U.owner, 'a:cfs')).text, /گروه بحث: ندارد/, 'no discussion group yet');
 });
 
-await scenario('a confession: written, the author chooses comments and anonymous messages; reviewers see the choices and flags — never the author', async () => {
+await scenario('a wall post: written, the author opens or closes comments and anonymous messages (or both); reviewers see the choices and flags — never the author', async () => {
   const home = await press(U.mina, 'cf');
   assert.deepEqual(dataOf(home.kb), ['cw', 'm']);
   await press(U.mina, 'cw');
@@ -1520,20 +1564,26 @@ await scenario('a confession: written, the author chooses comments and anonymous
   const opts = await say(U.mina, text);
   assert.match(opts.text, /پیش‌نمایش/);
   assert.match(opts.text, /شماره تلفن/, 'the author is warned');
-  assert.deepEqual(dataOf(opts.kb), ['co:c', 'co:d', 'cs', 'cw', 'cf']);
-  assert.match(buttons(opts.kb)[0].text, /نظر گذاشتن زیر اعتراف: ✅ مجاز/);
-  assert.match(buttons(opts.kb)[1].text, /پیام ناشناس به من: ❌ غیرمجاز/);
-  assert.match(buttons((await press(U.mina, 'co:d')).kb)[1].text, /✅ مجاز/);
-  assert.match(buttons((await press(U.mina, 'co:c')).kb)[0].text, /❌ غیرمجاز/);
-  await press(U.mina, 'co:c');
+  assert.deepEqual(dataOf(opts.kb), ['co:c', 'co:d', 'co:a', 'co:n', 'cs', 'cw', 'cf']);
+  assert.match(buttons(opts.kb)[0].text, /کامنت زیر پست: ✅ باز/);
+  assert.match(buttons(opts.kb)[1].text, /پیام ناشناس به من: ❌ بسته/);
+  assert.match(buttons(opts.kb)[2].text, /هر دو باز/);
+  assert.match(buttons(opts.kb)[3].text, /هر دو بسته/);
+  assert.match(buttons((await press(U.mina, 'co:d')).kb)[1].text, /✅ باز/);
+  assert.match(buttons((await press(U.mina, 'co:c')).kb)[0].text, /❌ بسته/);
+  const shut = buttons((await press(U.mina, 'co:n')).kb);
+  assert.deepEqual([shut[0].text, shut[1].text].map((x) => /❌ بسته/.test(x)), [true, true], 'both closed with one press');
+  const open = buttons((await press(U.mina, 'co:a')).kb);
+  assert.deepEqual([open[0].text, open[1].text].map((x) => /✅ باز/.test(x)), [true, true], 'both open with one press');
   const sent = await press(U.mina, 'cs');
-  assert.match(sent.text, /اعتراف #۱ برای بررسی فرستاده شد/);
+  assert.match(sent.text, /نوشته‌ی #۱ برای بررسی فرستاده شد/);
   confId = 1;
   assert.deepEqual([confession(1).status, confession(1).allow_comments, confession(1).allow_dm, confession(1).flags], ['pending', 1, 1, 'phone']);
   const review = sentTo(sent.calls, OWNER).find((c) => /برای بررسی/.test(c.params.text));
   assert.ok(review, 'the owner gets the review card');
   assert.ok(review.params.text.includes('هیچ‌وقت به کسی نگفتم'));
-  assert.match(review.params.text, /نظر گذاشتن زیر اعتراف: ✅ مجاز/);
+  assert.match(review.params.text, /^🧱 <b>نوشته‌ی #۱ دیوار ناشناس برای بررسی<\/b>/);
+  assert.match(review.params.text, /کامنت زیر پست: ✅ مجاز/);
   assert.match(review.params.text, /پیام ناشناس به نویسنده: ✅ مجاز/);
   assert.match(review.params.text, /فیلترها: شماره تلفن/);
   assert.deepEqual(dataOf(review.params.reply_markup.inline_keyboard), ['a:cfa:1', 'a:cfr:1', 'a:cfb:1', 'a:cf']);
@@ -1547,12 +1597,12 @@ await scenario('approve: posted to the channel with the author\'s buttons; the a
   assert.match(r.answer.text, /منتشر شد/);
   const post = r.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom);
   assert.ok(post, 'posted to the channel');
-  assert.match(post.params.text, /^📝 <b>اعتراف #۱<\/b>/);
+  assert.match(post.params.text, /^🧱 <b>دیوار ناشناس #۱<\/b>/);
   confPostId = post.result.result.message_id;
   assert.deepEqual(buttons(post.params.reply_markup.inline_keyboard).map((b) => b.url), [
     `https://t.me/${BOT}?start=cm_1`, `https://t.me/${BOT}?start=cx_1`, `https://t.me/${BOT}?start=cf`]);
   noTrace(r.calls, confessRoom, U.mina);
-  assert.match(textsTo(r.calls, U.mina.id), /اعتراف #۱ تو منتشر شد/);
+  assert.match(textsTo(r.calls, U.mina.id), /نوشته‌ی #۱ تو روی دیوار ناشناس منتشر شد/);
   assert.equal(confession(confId).status, 'approved');
   assert.equal(confession(confId).channel_msg, confPostId);
   assert.match((await press(U.owner, `a:cfa:${confId}`)).answer.text, /قبلاً بررسی شده/);
@@ -1562,16 +1612,16 @@ await scenario('approve: posted to the channel with the author\'s buttons; the a
 let commentId;
 await scenario('comments in the bot: refused with bad words or links (they are public); counted on the post; the author is told', async () => {
   const page = await say(U.ali, `/start cm_${confId}`);
-  assert.match(page.text, /اعتراف #۱<\/b>[\s\S]*نظرها \(۰\)[\s\S]*اولین نفر باش/);
+  assert.match(page.text, /دیوار ناشناس #۱<\/b>[\s\S]*کامنت‌ها \(۰\)[\s\S]*اولین نفر باش/);
   await press(U.ali, `cc:${confId}`);
   assert.match((await say(U.ali, 'تو یه kos هستی')).text, /کلمه‌ی نامناسب/);
   assert.match((await say(U.ali, 'ببین t.me/spam')).text, /لینک/);
   const ok = await say(U.ali, 'خیلی شجاعانه بود 👏');
-  assert.match(ok.text, /نظرت ثبت شد[\s\S]*نظرها \(۱\)[\s\S]*خیلی شجاعانه بود/);
+  assert.match(ok.text, /کامنتت ثبت شد[\s\S]*کامنت‌ها \(۱\)[\s\S]*خیلی شجاعانه بود/);
   commentId = row('SELECT id FROM cf_comments WHERE confession_id = ?', confId).id;
   const edit = ok.calls.find((c) => c.method === 'editMessageReplyMarkup' && Number(c.params.chat_id) === confessRoom);
-  assert.equal(edit.params.reply_markup.inline_keyboard[0][0].text, '💬 نظرها (۱)');
-  assert.match(textsTo(ok.calls, U.mina.id), /یک نظر تازه زیر اعتراف #۱ تو/);
+  assert.equal(edit.params.reply_markup.inline_keyboard[0][0].text, '💬 کامنت‌ها (۱)');
+  assert.match(textsTo(ok.calls, U.mina.id), /یک کامنت تازه زیر نوشته‌ی #۱ تو/);
   noTrace(ok.calls, U.mina.id, U.ali);
   assert.match((await press(U.ali, `cc:${confId}`)).answer.text, /ثانیه‌ی دیگر/, 'a gap between comments');
   advance(25);
@@ -1580,45 +1630,45 @@ await scenario('comments in the bot: refused with bad words or links (they are p
 await scenario('a reported comment reaches the reviewers once; a reviewer removes it and the post\'s count goes down', async () => {
   const r1 = await press(U.nima, `cr:${commentId}`);
   assert.match(r1.answer.text, /گزارش شد/);
-  const toOwner = sentTo(r1.calls, OWNER).find((c) => /گزارش یک نظر/.test(c.params.text));
+  const toOwner = sentTo(r1.calls, OWNER).find((c) => /گزارش یک کامنت/.test(c.params.text));
   assert.ok(toOwner && toOwner.params.text.includes('خیلی شجاعانه بود'));
   assert.deepEqual(dataOf(toOwner.params.reply_markup.inline_keyboard), [`a:cfh:${commentId}`]);
   noTrace(r1.calls, OWNER, U.ali);
   assert.equal(sentTo((await press(U.reza, `cr:${commentId}`)).calls, OWNER).length, 0, 'once');
   const h = await press(U.owner, `a:cfh:${commentId}`);
   assert.match(h.answer.text, /حذف شد/);
-  assert.equal(h.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard[0][0].text, '💬 نظرها (۰)');
-  assert.match((await say(U.ali, `/start cm_${confId}`)).text, /نظرها \(۰\)/);
+  assert.equal(h.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard[0][0].text, '💬 کامنت‌ها (۰)');
+  assert.match((await say(U.ali, `/start cm_${confId}`)).text, /کامنت‌ها \(۰\)/);
 });
 
 await scenario('an anonymous message to the author from the post: into their inbox, no profile shown, no button that leads to it', async () => {
   advance(10);
   const card = await say(U.ivan, `/start cx_${confId}`);
-  assert.match(card.text, /Анонимное сообщение автору признания #1/);
+  assert.match(card.text, /Анонимное сообщение автору записи #1 анонимной стены/);
   assert.ok(!card.calls.some((c) => c.method === 'sendPhoto'), 'no profile card');
   noTrace(card.calls, U.ivan.id, U.mina);
   const msg = 'Ты очень смелая, спасибо';
   ANON_SECRETS.add(msg);
   const sent = await say(U.ivan, msg);
   const delivered = sentTo(sent.calls, U.mina.id)[0];
-  assert.match(delivered.params.text, /پیام ناشناس جدید<\/b> · 💌 اعتراف\n❓ در جواب: «اعتراف #۱»/);
+  assert.match(delivered.params.text, /پیام ناشناس جدید<\/b> · 💌 اعتراف\n❓ در جواب: «دیوار ناشناس #۱»/);
   noTrace(sent.calls, U.mina.id, U.ivan);
   assert.deepEqual(dataOf(sent.kb), [`cxw:${confId}`, 'm'], 'no aw:/rt: buttons with the author\'s link code');
   assert.equal(row("SELECT cat FROM anon_msgs WHERE to_id = ? ORDER BY created_at DESC LIMIT 1", U.mina.id).cat, 'c');
   assert.match((await say(U.mina, `/start cx_${confId}`)).text, /خودت است/);
-  // the author answers: anonymous too — "the author of confession #1", never a name
+  // the author answers: anonymous too — "the author of wall post #1", never a name
   const ref = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
-  assert.match((await press(U.mina, `ar:${ref}`)).text, /نمی‌فهمد نویسنده‌ی اعتراف تو هستی/);
+  assert.match((await press(U.mina, `ar:${ref}`)).text, /نمی‌فهمد نویسنده‌ی آن نوشته تو هستی/);
   const answerText = 'ممنونم که نوشتی';
   ANON_SECRETS.add(answerText);
   const back = await say(U.mina, answerText);
   assert.match(back.text, /ناشناس فرستاده شد/);
   const toIvan = sentTo(back.calls, U.ivan.id)[0];
-  assert.match(toIvan.params.text, /^↩️ <b>Ответ автора признания #1<\/b>/);
+  assert.match(toIvan.params.text, /^↩️ <b>Ответ автора записи #1 анонимной стены<\/b>/);
   noTrace(back.calls, U.ivan.id, U.mina);
   const backRef = toIvan.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
   const inInbox = await press(U.ivan, `iv:${backRef}`);
-  assert.match(inInbox.text, /Ответ автора признания #1/);
+  assert.match(inInbox.text, /Ответ автора записи #1 анонимной стены/);
   noTrace(inInbox.calls, U.ivan.id, U.mina);
   assert.equal(row('SELECT cf FROM anon_msgs WHERE id = ?', backRef).cf, confId);
   // a report reaches the owner and every admin who reviews reports (mina has rp)
@@ -1636,7 +1686,7 @@ await scenario('reject, and reject-and-ban: the author is told or banned — nob
   const id = Number(/#(\d+)/.exec(s.text)[1]);
   const r = await press(U.owner, `a:cfr:${id}`);
   assert.match(r.answer.text, /رد شد/);
-  assert.match(textsTo(r.calls, U.ann.id), /wasn't posted/);
+  assert.match(textsTo(r.calls, U.ann.id), /Your post #\d+ wasn't published/);
   assert.equal(confession(id).status, 'rejected');
   const bad = person(790000001, 'cf_bad');
   join(bad);
@@ -1654,13 +1704,13 @@ await scenario('reject, and reject-and-ban: the author is told or banned — nob
   assert.match((await press(U.mina, `a:cfb:${id2}`)).answer.text, /دسترسی‌های تو نیست/, 'mina may review but not ban');
 });
 
-await scenario('confession limits: three a day per person; text only; closed when the owner turns it off', async () => {
+await scenario('wall limits: three posts a day per person; text only; closed when the owner turns it off', async () => {
   for (let i = 0; i < 2; i += 1) {
     await press(U.mina, 'cw');
     await say(U.mina, `اعتراف شماره ${i + 2}`);
     await press(U.mina, 'cs');
   }
-  assert.match((await press(U.mina, 'cw')).answer.text, /حداکثر ۳ اعتراف/);
+  assert.match((await press(U.mina, 'cw')).answer.text, /حداکثر ۳ نوشته/);
   await press(U.ali, 'cw');
   assert.match((await say(U.ali, undefined, { photo: [{ file_id: 'AgACcf', file_unique_id: 'cf1', width: 9, height: 9 }] })).text, /فقط متن/);
   await say(U.ali, '/cancel');
@@ -1674,6 +1724,90 @@ await scenario('confession limits: three a day per person; text only; closed whe
   assert.match((await press(U.ann, 'ddy')).text, /fresh link/);
   assert.equal(count(`SELECT count(*) AS n FROM confessions WHERE author_id = ${U.ann.id}`), 0);
   for (const id of annsBefore) assert.equal(confession(id).author_id, 0);
+});
+
+await scenario('discussion group: comments happen there; for a post whose author closed them, the bot deletes the post\'s copy in the group', async () => {
+  const room = mock.state.chats.get('@confess_room');
+  const group = mock.addChat('confess_talk', { title: 'Wall chat', type: 'supergroup', canDelete: false });
+  mock.linkChats(room, group);
+  assert.match((await press(U.owner, 'a:cfs')).text, /گروه بحث: ❌ Wall chat/, 'an admin without "delete messages" is not enough');
+  mock.state.noDelete.delete('@confess_talk');
+  assert.match((await press(U.owner, 'a:cfs')).text, /گروه بحث: ✅ Wall chat/);
+  assert.equal(row("SELECT value FROM kv WHERE key = 'cf_group'").value, String(group.id));
+  assert.match((await press(U.owner, 'a:hl')).text, /گروه بحث: ✅ Wall chat/, 'and on the status page');
+  const writer = person(790000011, 'wall_writer');
+  join(writer);
+  await onboard(writer);
+  const ascii = (d) => Number(String(d).replace(/[۰-۹]/g, (x) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(x)));
+  const publish = async (text, ...options) => {
+    await press(writer, 'cf');
+    await press(writer, 'cw');
+    await say(writer, text);
+    for (const o of options) await press(writer, o);
+    const id = ascii(/#([۰-۹0-9]+)/.exec((await press(writer, 'cs')).text)[1]);
+    const r = await press(U.owner, `a:cfa:${id}`);
+    const post = r.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom);
+    assert.ok(post, `post #${id} published`);
+    return { id, post, r, msgId: post.result.result.message_id };
+  };
+  // Telegram copies each channel post into the group; the comments are replies to that copy
+  const copyOf = (p, extra = {}) => {
+    const mid = 91000 + seq++;
+    mock.seedMessage(group.id, mid, p.post.params.text);
+    const channel = { id: room.id, type: 'channel', title: room.title };
+    return {
+      message_id: mid,
+      from: { id: 777000, is_bot: false, first_name: 'Telegram' },
+      sender_chat: channel,
+      chat: { id: group.id, type: 'supergroup', title: group.title },
+      date: nowSec(),
+      is_automatic_forward: true,
+      forward_origin: { type: 'channel', chat: channel, message_id: p.msgId, date: nowSec() },
+      text: p.post.params.text.replace(/<[^>]+>/g, ''),
+      ...extra,
+    };
+  };
+  const deliver = async (message) => {
+    since();
+    track(await onMessage(message, { update: { update_id: seq++, message } }));
+    return since();
+  };
+  const deletes = (calls, m) => calls.some((c) => c.method === 'deleteMessage' && Number(c.params.chat_id) === group.id && c.params.message_id === m.message_id);
+
+  const closed = await publish('یک نوشته که کامنت و پیامش بسته است', 'co:n');
+  assert.deepEqual([confession(closed.id).allow_comments, confession(closed.id).allow_dm], [0, 0]);
+  assert.deepEqual(buttons(closed.post.params.reply_markup.inline_keyboard).map((b) => b.url), [`https://t.me/${BOT}?start=cf`]);
+  const c1 = copyOf(closed);
+  const calls1 = await deliver(c1);
+  assert.ok(deletes(calls1, c1), 'comments closed: the copy is deleted, so the post takes no comments');
+  assert.ok(!mock.state.messages.has(`${group.id}:${c1.message_id}`));
+  assert.ok(!calls1.some((c) => ['sendMessage', 'copyMessage'].includes(c.method)), 'nothing is posted in the group');
+
+  const open = await publish('یک نوشته با کامنت باز');
+  assert.deepEqual(buttons(open.post.params.reply_markup.inline_keyboard).map((b) => b.url), [`https://t.me/${BOT}?start=cf`],
+    'no in-bot comments button: the channel has its own comments');
+  const told = sentTo(open.r.calls, writer.id).find((c) => /منتشر شد/.test(c.params.text));
+  assert.ok(told && !dataOf(told.params.reply_markup && told.params.reply_markup.inline_keyboard).some((d) => d.startsWith('cm:')));
+  const c2 = copyOf(open);
+  assert.ok(!deletes(await deliver(c2), c2), 'comments open: the copy stays');
+
+  // the copy can arrive before the post's message id is saved: it is matched by its "#id" header
+  const early = await publish('نوشته‌ای که کپی‌اش زودتر رسید', 'co:c');
+  rawDatabase().prepare('UPDATE confessions SET channel_msg = NULL WHERE id = ?').run(early.id);
+  const c3 = copyOf(early);
+  assert.ok(deletes(await deliver(c3), c3));
+
+  // left alone: another channel's posts, ordinary messages in the group
+  const foreign = { id: -1009999999999, type: 'channel', title: 'Other' };
+  const c4 = copyOf(closed, { sender_chat: foreign, forward_origin: { type: 'channel', chat: foreign, message_id: closed.msgId, date: nowSec() } });
+  assert.ok(!deletes(await deliver(c4), c4), 'another channel');
+  const chat = { message_id: 91000 + seq++, from: U.ali, chat: { id: group.id, type: 'supergroup', title: group.title }, date: nowSec(), text: 'سلام', reply_to_message: c2 };
+  assert.ok(!(await deliver(chat)).some((c) => Number(c.params.chat_id) === group.id), 'a comment: nothing');
+
+  // a group linked later is learned from its first copy
+  rawDatabase().prepare("UPDATE kv SET value = NULL WHERE key = 'cf_group'").run();
+  await deliver(copyOf(open));
+  assert.equal(row("SELECT value FROM kv WHERE key = 'cf_group'").value, String(group.id));
 });
 
 // =====================================================================================

@@ -314,7 +314,8 @@ export const admins = table('admins', {
 
 // Confessions for the confession channel (lib/confess.js): written by users, reviewed by the owner or an
 // admin, posted to the channel when approved. The author chose before review whether people may comment
-// (in the bot) and whether they may message the author anonymously; the author is never shown to anyone.
+// (in the channel's discussion group, or in the bot when it has none) and whether they may message the
+// author anonymously; the author is never shown to anyone.
 export const confessions = table('confessions', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   authorId: integer('author_id').notNull(),

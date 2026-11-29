@@ -100,6 +100,8 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
     deleted: [],
     media: [], // { chat_id, field, file, caption, upload: { filename, type, size, head } }
     botTexts: new Map(), // language_code ('' = default) -> { commands, description, short_description }
+    chatCommands: new Map(), // private chat id -> its own command list (scope { type: 'chat' })
+    noDelete: new Set(), // chats where the bot is an admin without the right to delete messages
     stoppedPolls: [], // polls the bot stopped: each one is a `poll` update Telegram would send
   };
   const botText = (p) => {
@@ -116,12 +118,19 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
     return s;
   };
 
-  function addChat(username, { title, admin = true, type = 'channel' } = {}) {
+  function addChat(username, { title, admin = true, type = 'channel', canDelete = true } = {}) {
     const k = `@${username.toLowerCase()}`;
     const chat = { id: -1001000000000 - state.chats.size - 1, title: title || username, username, type };
     state.chats.set(k, chat);
     if (admin) state.botAdmin.add(k);
+    if (!canDelete) state.noDelete.add(k);
     return chat;
+  }
+
+  /** A channel and its discussion group: getChat of either names the other (linked_chat_id). */
+  function linkChats(channel, group) {
+    channel.linked_chat_id = group.id;
+    group.linked_chat_id = channel.id;
   }
 
   const ok = (result) => ({ ok: true, result });
@@ -184,6 +193,14 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
     sendVideoNote: media('video_note', false),
     setMyCommands: (p) => {
       if (!Array.isArray(p.commands) || !p.commands.every((c) => /^[a-z0-9_]{1,32}$/.test(c.command) && c.description && c.description.length <= 256)) return err(400, 'Bad Request: BOT_COMMAND_INVALID');
+      if (p.commands.length > 100) return err(400, 'Bad Request: too many commands');
+      if (p.scope && p.scope.type === 'chat') { // one chat's own list: it wins over the language lists there
+        const r = reachable(p.scope.chat_id);
+        if (r) return r;
+        state.chatCommands.set(Number(p.scope.chat_id), p.commands);
+        return ok(true);
+      }
+      if (p.scope && p.scope.type !== 'default') return err(400, 'test: unexpected command scope');
       botText(p).commands = p.commands;
       return ok(true);
     },
@@ -198,7 +215,7 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
       return ok(true);
     },
     // Like Telegram: a language without its own value falls back to the default one.
-    getMyCommands: (p) => ok(ownText(p).commands),
+    getMyCommands: (p) => ok((p.scope && p.scope.type === 'chat' && state.chatCommands.get(Number(p.scope.chat_id))) || ownText(p).commands),
     getMyDescription: (p) => ok({ description: ownText(p).description }),
     getMyShortDescription: (p) => ok({ short_description: ownText(p).short_description }),
     getMe: () => ok({ id: botId, is_bot: true, first_name: 'Whisper', username: botUsername, can_join_groups: true, supports_inline_queries: true }),
@@ -240,7 +257,11 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
     getChatMember: (p) => {
       const k = key(p.chat_id);
       if (!state.chats.has(k)) return err(400, 'Bad Request: chat not found');
-      if (Number(p.user_id) === botId) return ok({ status: state.botAdmin.has(k) ? 'administrator' : 'left', user: { id: botId } });
+      if (Number(p.user_id) === botId) {
+        return ok(state.botAdmin.has(k)
+          ? { status: 'administrator', can_delete_messages: !state.noDelete.has(k), user: { id: botId } }
+          : { status: 'left', user: { id: botId } });
+      }
       if (!state.botAdmin.has(k)) return err(400, 'Bad Request: member list is inaccessible');
       // the wording the real platform uses for someone who was never in the channel
       if (state.unknownUsers.has(Number(p.user_id))) return err(400, 'Bad Request: member not found');
@@ -398,6 +419,7 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
   return {
     state,
     addChat,
+    linkChats,
     setMember: (username, userId, member) => state.members.set(`@${username.toLowerCase()}:${userId}`, member),
     /** The client posted an inline result: Telegram now has a message with that content. */
     postInline: (inlineId, result) => state.inline.set(inlineId, {

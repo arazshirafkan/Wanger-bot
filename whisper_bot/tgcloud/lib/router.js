@@ -157,7 +157,7 @@ async function routeState(ctx, message, user, kv, st) {
   if (STAFF_STATES[st.state]) {
     if (!can(await getStaff(user.id), STAFF_STATES[st.state])) { // no longer staff, or lost the permission
       await clearState(user.id);
-      return menu.showHint(ctx);
+      return menu.showHint(ctx, user, kv);
     }
     if (st.state === 'bc_wait') return admin.onBroadcastMessage(ctx, user, message);
     if (st.state === 'bc_btn') return admin.onBroadcastButton(ctx, user, message.text, st.data);
@@ -201,7 +201,7 @@ async function routeState(ctx, message, user, kv, st) {
     default:
       if (PROFILE_STATES.has(st.state)) return profile.onProfileInput(ctx, user, message, st.state);
       await clearState(user.id);
-      return menu.showHint(ctx);
+      return menu.showHint(ctx, user, kv);
   }
 }
 
@@ -213,7 +213,7 @@ async function routeMessage(ctx, message, user, kv) {
 
   if (c && c.cmd === 'cancel') {
     await clearState(user.id);
-    return send(ctx, 'cancelled', t(ctx.lang, 'e.cancelled'), menu.mainKeyboard(ctx));
+    return send(ctx, 'cancelled', t(ctx.lang, 'e.cancelled'), await menu.menuKeyboard(ctx, user, kv));
   }
 
   // The random chat's controls end the chat whatever else the user was in the middle of.
@@ -286,7 +286,7 @@ async function routeMessage(ctx, message, user, kv) {
     case 'blocks':
       return wpm.showBlocks(ctx, user);
     default:
-      return menu.showHint(ctx);
+      return menu.showHint(ctx, user, kv);
   }
 }
 

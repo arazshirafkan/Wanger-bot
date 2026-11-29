@@ -461,6 +461,11 @@ export async function onAutoForward(ctx, kv, message) {
   const origin = message.forward_origin || {};
   const from = (origin.type === 'channel' && origin.chat) || message.forward_from_chat || message.sender_chat || null;
   if (!from || String(from.id) !== String(kv.cf_chat)) return;
+  if (String(message.chat.id) !== String(kv.cf_group || '')) { // the group was linked after the settings page was seen
+    await setKv('cf_group', String(message.chat.id));
+    await setKv('cf_group_title', String(message.chat.title || '').slice(0, 64));
+    kv.cf_group = String(message.chat.id);
+  }
   const postId = Number(origin.message_id || message.forward_from_message_id || 0);
   let c = postId ? await getConfessionByPost(Number(kv.cf_chat), postId) : null;
   if (!c) {
@@ -549,7 +554,7 @@ export async function toggleOn(ctx, kv) {
 }
 
 export async function removeChannel(ctx, kv) {
-  for (const k of ['cf_chat', 'cf_chat_title', 'cf_username']) {
+  for (const k of ['cf_chat', 'cf_chat_title', 'cf_username', 'cf_group', 'cf_group_title']) {
     await setKv(k, null);
     kv[k] = null;
   }
