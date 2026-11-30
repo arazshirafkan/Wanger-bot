@@ -963,6 +963,7 @@ export default {
   "common.no": "否",
   "common.off": "关闭",
   "common.on": "开启",
+  "common.press_private": "这个按钮在与我的私聊中使用：打开 {bot} 并发送 /start。",
   "common.refresh": "🔄 刷新",
   "common.sep": "、",
   "common.yes_remove": "🗑 是，移除",

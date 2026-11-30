@@ -11,5 +11,6 @@
   "dur_m": "{n} min",
   "dur_s": "{n} s",
   "sep": ", ",
-  "dur_d": "{n} j"
+  "dur_d": "{n} j",
+  "press_private": "Ce bouton fonctionne dans ma discussion privée : ouvrez {bot} et envoyez /start."
 }

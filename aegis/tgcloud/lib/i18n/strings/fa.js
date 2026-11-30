@@ -963,6 +963,7 @@ export default {
   "common.no": "خیر",
   "common.off": "خاموش",
   "common.on": "روشن",
+  "common.press_private": "این دکمه در پیوی من کار می‌کند: {bot} را باز کنید و /start را بفرستید.",
   "common.refresh": "🔄 به‌روزرسانی",
   "common.sep": "، ",
   "common.yes_remove": "🗑 بله، حذف شود",

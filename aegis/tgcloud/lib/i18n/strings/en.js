@@ -963,6 +963,7 @@ export default {
   "common.no": "No",
   "common.off": "OFF",
   "common.on": "ON",
+  "common.press_private": "This button works in my private chat: open {bot} and send /start.",
   "common.refresh": "🔄 Refresh",
   "common.sep": ", ",
   "common.yes_remove": "🗑 Yes, remove",

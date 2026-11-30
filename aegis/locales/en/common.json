@@ -11,5 +11,6 @@
   "dur_m": "{n} min",
   "dur_s": "{n} s",
   "sep": ", ",
-  "dur_d": "{n} d"
+  "dur_d": "{n} d",
+  "press_private": "This button works in my private chat: open {bot} and send /start."
 }

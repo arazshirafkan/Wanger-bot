@@ -179,8 +179,24 @@ export const updates = table('aegis_updates', {
   updateId: integer('update_id').primaryKey(),
   status: integer('status').notNull().default(0),
   at: integer('at').notNull().default(0),
+  kind: text('kind').notNull().default(''), /* the update's type (message, callback_query, …) */
 }, (t) => ({
   byAt: index('idx_aegis_updates_at').on(t.at),
+}));
+
+/* Every button press for 3 days, for diagnosis: what was pressed and whether the person saw anything
+   (outcome «shown» / «silent»), with the Bot API calls that failed. No message text is kept. */
+export const pressLog = table('aegis_press_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  updateId: integer('update_id').notNull().default(0),
+  chatId: integer('chat_id').notNull().default(0),
+  userId: integer('user_id').notNull().default(0),
+  data: text('data').notNull().default(''),
+  outcome: text('outcome').notNull(),
+  detail: text('detail'),
+}, (t) => ({
+  byAt: index('idx_aegis_press_log_at').on(t.at),
 }));
 
 /* Sensitive actions (append-only: no code path deletes from it). */

@@ -11,5 +11,6 @@
   "dur_m": "{n} 分钟",
   "dur_s": "{n} 秒",
   "sep": "、",
-  "dur_d": "{n} 天"
+  "dur_d": "{n} 天",
+  "press_private": "这个按钮在与我的私聊中使用：打开 {bot} 并发送 /start。"
 }
