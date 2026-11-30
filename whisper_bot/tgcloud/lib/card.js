@@ -6,13 +6,15 @@
 //
 // Kinds: link (my anonymous link + question, with a QR code), q (the question of the day), msg (an
 // anonymous message I received, with an optional answer — never anything about who sent it), qb (a
-// question to my channel's question box and my answer: posted to that channel, lib/qbox.js).
+// question to my channel's question box and my answer: posted to that channel, lib/qbox.js), wk (my
+// weekly recap's numbers, lib/weekly.js).
 import { InputFile } from 'sdk';
 import { getAnonMsg } from './astore.js';
 import { displayNameOf, ensureAnonCode, linkOf, ratingLine } from './anon.js';
 import { botInfo, startLink } from './bot.js';
 import { langOf, t } from './i18n.js';
 import { questionOf, questionOfDay } from './qotd.js';
+import { recapLines, recapOf } from './recap.js';
 import { getBox, getQuestion } from './qstore.js';
 import { getKv, getUser } from './store.js';
 import {
@@ -82,6 +84,9 @@ export async function cardData(userId, input) {
     return { ...base, kind: 'msg', head: t(lang, 'cd.msg_head'), text: m.body || '', q: m.q || '', foot: t(lang, 'cd.msg_foot') };
   }
   const link = bot.username ? linkOf(bot.username, await ensureAnonCode(user)) : '';
+  if (input.k === 'wk') { // the weekly recap (lib/weekly.js): numbers only, never a message
+    return { ...base, kind: 'wk', head: t(lang, 'wr.card_head'), text: recapLines(lang, await recapOf(user)).join('\n'), link, foot: t(lang, 'cd.link_foot') };
+  }
   if (input.k === 'q') {
     const q = questionOf(user) || questionOfDay(lang);
     return { ...base, kind: 'q', head: t(lang, 'cd.q_head'), text: q, link, foot: t(lang, 'cd.link_foot') };

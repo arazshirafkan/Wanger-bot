@@ -7,7 +7,7 @@ import { bump, getKv, num } from './store.js';
 import { nowSec } from './util.js';
 
 const C_COLS = sql`id, author_id, body, allow_comments, allow_dm, flags, status, lang, channel_id, channel_msg, comments,
-  decided_at, created_at`;
+  decided_at, created_at, topic, reactions, g_comments`;
 
 function toConfession(r) {
   if (!r) return null;
@@ -25,14 +25,17 @@ function toConfession(r) {
     comments: num(r.comments),
     decidedAt: num(r.decided_at),
     createdAt: num(r.created_at),
+    topic: r.topic || null,
+    reactions: num(r.reactions),
+    gComments: num(r.g_comments),
   };
 }
 
-export async function createConfession({ authorId, body, allowComments, allowDm, flags, lang }) {
+export async function createConfession({ authorId, body, allowComments, allowDm, flags, lang, topic = null }) {
   const r = await db.run(sql`
-    INSERT INTO confessions (author_id, body, allow_comments, allow_dm, flags, status, lang, created_at)
+    INSERT INTO confessions (author_id, body, allow_comments, allow_dm, flags, status, lang, created_at, topic)
     VALUES (${authorId}, ${body}, ${allowComments ? 1 : 0}, ${allowDm ? 1 : 0}, ${flags.join(',') || null}, 'pending',
-      ${lang}, ${nowSec()})
+      ${lang}, ${nowSec()}, ${topic})
     RETURNING id`);
   await bump('n_confessions', 1);
   return num(r.rows && r.rows[0] && r.rows[0].id);
@@ -157,4 +160,28 @@ export async function firstReport(commentId) {
   const r = await db.run(sql`
     INSERT INTO kv (key, value) VALUES (${`cfrep:${commentId}`}, ${String(nowSec())}) ON CONFLICT(key) DO NOTHING`);
   return r.rowsAffected > 0;
+}
+
+// ---------- reactions, discussion-group comments, the week's top ----------
+
+/** The channel post's reaction total (message_reaction_count). */
+export async function setReactions(channelId, channelMsg, total) {
+  await db.run(sql`UPDATE confessions SET reactions = ${Math.max(0, Number(total) || 0)}
+    WHERE channel_id = ${Number(channelId)} AND channel_msg = ${Number(channelMsg)}`);
+}
+
+/** One more reply to the post's copy in the discussion group. */
+export async function bumpGroupComments(channelId, channelMsg) {
+  await db.run(sql`UPDATE confessions SET g_comments = g_comments + 1
+    WHERE channel_id = ${Number(channelId)} AND channel_msg = ${Number(channelMsg)}`);
+}
+
+/** The posts approved since `since` in `channelId` with the most reactions and comments (any, > 0). */
+export async function topSince(channelId, since, n) {
+  const rows = await db.all(sql`
+    SELECT ${C_COLS} FROM confessions
+    WHERE status = 'approved' AND decided_at >= ${since} AND channel_id = ${Number(channelId)}
+      AND (reactions + g_comments + comments) > 0
+    ORDER BY (reactions + g_comments + comments) DESC, id LIMIT ${n}`);
+  return rows.map(toConfession);
 }

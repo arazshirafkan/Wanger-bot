@@ -3,6 +3,7 @@
 // - a running broadcast moves forward: a small chunk on the side of a user's update, a full batch
 //   when the bot was woken for it (lib/wake.js) or the outside clock ticked;
 // - the daily question goes out to those who asked for it, the same way (lib/daily.js).
+import { weeklyTick } from './weekly.js';
 import {
   BC_BATCH, DRAFT_TTL_SEC, FILTERED_TTL_SEC, GC_BATCH, GC_INTERVAL_SEC,
 } from './config.js';
@@ -23,6 +24,7 @@ export async function afterUpdate(ctx, kv, { gc = true, woken = false } = {}) {
     }
     if (values.bc) await broadcastTick(ctx, Number(values.bc), woken ? BC_BATCH : undefined);
     if (gc || woken) await dailyTick(ctx, values, { woken }); // not on inline keystrokes
+    if (gc || woken) await weeklyTick(ctx, values, { woken });
   } catch (err) {
     console.warn(`after-update work failed: ${describeError(err)}`);
   }

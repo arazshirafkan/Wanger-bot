@@ -137,3 +137,14 @@ export const RC_RATE_TTL_SEC = 3600; // a finished chat can be rated for an hour
 export const RC_ICE_GAP_SEC = 8; // between two "another question" presses
 export const AD_MAX_LEN = 200;
 export const AD_GAP_DEFAULT_H = 12; // hours between two sponsored lines for one person
+
+// ---------- the weekly recap, wall topics and the weekly top, group anonymous boxes ----------
+
+export const WEEKLY_DAY = 5; // Friday, Tehran time (0 = Sunday)
+export const WEEKLY_HOUR = 18; // the recap and the wall's weekly top go out from this hour
+export const CF_TOPICS = ['love', 'uni', 'family', 'work', 'friend', 'heart', 'fun', 'ask'];
+export const CF_TOP_N = 5; // posts in "🔥 the week's top"
+export const GB_MAX = 1000; // characters of a group anonymous message
+export const GB_PER_DAY = 5; // per person per box in 24 hours
+export const GB_GAP_SEC = 60; // between two of one person's messages to a box
+export const GB_MAX_BOXES = 10; // boxes one person may own

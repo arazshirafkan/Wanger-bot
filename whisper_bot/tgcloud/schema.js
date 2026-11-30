@@ -72,11 +72,13 @@ export const users = table('users', {
   rcXid: integer('rc_xid').notNull().default(0), // the partner they offered to exchange usernames with
   rcIceAt: integer('rc_ice_at').notNull().default(0), // their last "another question" in a chat
   adAt: integer('ad_at').notNull().default(0), // when they last saw the sponsored line (lib/ads.js)
+  wkPush: integer('wk_push').notNull().default(0), // gets the weekly recap every Friday (lib/weekly.js)
 }, (t) => ({
   byUsername: index('idx_users_username').on(t.usernameLc),
   byAnonCode: uniqueIndex('uq_users_anon_code').on(t.anonCode),
   // The broadcast queue walks this index in user_id order, so a batch reads only its own rows.
   reachable: index('idx_users_reachable').on(t.userId).where(sql`started = 1 AND active = 1 AND banned = 0`),
+  weekly: index('idx_users_weekly').on(t.userId).where(sql`wk_push = 1 AND started = 1 AND active = 1 AND banned = 0`),
   banned: index('idx_users_banned').on(t.userId).where(sql`banned = 1`),
   // a broadcast to one language walks this one instead
   reachableByLang: index('idx_users_reach_lang').on(t.blang, t.userId).where(sql`started = 1 AND active = 1 AND banned = 0`),
@@ -339,8 +341,12 @@ export const confessions = table('confessions', {
   comments: integer('comments').notNull().default(0),
   decidedAt: integer('decided_at').notNull().default(0),
   createdAt: integer('created_at').notNull(),
+  topic: text('topic'), // the author's topic (lib/config.js CF_TOPICS): a hashtag under the post
+  reactions: integer('reactions').notNull().default(0), // reactions on the channel post (message_reaction_count)
+  gComments: integer('g_comments').notNull().default(0), // replies to the post's copy in the discussion group
 }, (t) => ({
   byStatus: index('idx_confessions_status').on(t.status, t.id),
+  byDecided: index('idx_confessions_decided').on(t.status, t.decidedAt), // the week's top
   byAuthor: index('idx_confessions_author').on(t.authorId, t.id),
   byPost: index('idx_confessions_post').on(t.channelId, t.channelMsg), // the discussion group's copy of a post → the post
 }));
@@ -430,4 +436,49 @@ export const intros = table('intros', {
   byMsg: uniqueIndex('uq_intros_msg').on(t.msgId),
   byAsker: index('idx_intros_asker').on(t.askerId, t.createdAt), // the asker's daily limit
   bySender: index('idx_intros_sender').on(t.senderId, t.createdAt), // the sender's daily limit
+}));
+
+// Group anonymous boxes (lib/gbox.js): a group admin sends /anonbox in the group; members write in the
+// bot's chat (start=g_<code>) and the bot posts the message in the group with a number — after the
+// box owner's approval when `approve` is on. The author is never shown to anyone.
+export const gboxes = table('gboxes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  chatId: integer('chat_id').notNull(),
+  title: text('title').notNull().default(''),
+  code: text('code').notNull(), // start=g_<code>
+  ownerId: integer('owner_id').notNull(), // the admin who set it up: reviews, reports, settings
+  approve: integer('approve').notNull().default(1), // posts wait for the owner's approval
+  open: integer('open').notNull().default(1),
+  lang: text('lang').notNull().default('fa'), // the language of what the bot posts in the group
+  nPosts: integer('n_posts').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  byChat: uniqueIndex('uq_gboxes_chat').on(t.chatId),
+  byCode: uniqueIndex('uq_gboxes_code').on(t.code),
+  byOwner: index('idx_gboxes_owner').on(t.ownerId),
+}));
+
+export const gboxMsgs = table('gbox_msgs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  boxId: integer('box_id').notNull(),
+  authorId: integer('author_id').notNull(), // never shown to anyone
+  body: text('body').notNull(),
+  status: text('status').notNull().default('pending'), // pending / posted / rejected / removed
+  num: integer('num').notNull().default(0), // #n in the group, once posted
+  postMsg: integer('post_msg'), // the message in the group
+  reported: integer('reported').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  decidedAt: integer('decided_at').notNull().default(0),
+}, (t) => ({
+  byBox: index('idx_gbox_msgs_box').on(t.boxId, t.status, t.id), // pending counts
+  byAuthor: index('idx_gbox_msgs_author').on(t.authorId, t.createdAt), // limits
+}));
+
+// People a box's owner shut out of that box, without ever learning who they are.
+export const gboxBans = table('gbox_bans', {
+  boxId: integer('box_id').notNull(),
+  userId: integer('user_id').notNull(),
+  at: integer('at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uq_gbox_bans').on(t.boxId, t.userId),
 }));

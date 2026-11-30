@@ -11,14 +11,15 @@
 // Storage: lib/cstore.js.
 import {
   CF_COMMENT_GAP_SEC, CF_COMMENT_MAX, CF_COMMENTS_PAGE, CF_PER_DAY, CONFESSION_MAX, OWNER_ID,
+  CF_TOP_N, CF_TOPICS,
 } from './config.js';
 import { aiCheck, aiFlagged, aiSelfHarm } from './ai.js';
 import { refuses } from './anon.js';
 import { botInfo, startLink } from './bot.js';
 import {
   addComment, countByAuthorSince, countPendingConfessions, countPublished, createConfession, decide, firstReport,
-  getComment, getConfession, getConfessionByPost, hideComment as hideCommentRow, lastCommentAt, listComments, listPending,
-  setPosted, undecide,
+  bumpGroupComments, getComment, getConfession, getConfessionByPost, hideComment as hideCommentRow, lastCommentAt, listComments, listPending,
+  setPosted, setReactions, topSince, undecide,
 } from './cstore.js';
 import {
   hasLink, hasPhone, isOffensive, normalize,
@@ -34,7 +35,7 @@ import {
   answer, btn, call, describeError, editMarkup, send, show, urlBtn,
 } from './tg.js';
 import {
-  esc, nowSec, toAsciiDigits, truncate,
+  esc, localDay, nowSec, toAsciiDigits, truncate,
 } from './util.js';
 
 const T = (ctx, k, v) => t(ctx.lang, k, v);
@@ -45,7 +46,7 @@ const home = (ctx) => [btn(T(ctx, 'btn.home'), 'm')];
 export const isOpen = (kv) => kv.cf_on === '1' && !!kv.cf_chat;
 
 /** What the filters noticed in a text: shown to the reviewer (a comment with any of these is refused). */
-function flagsOf(text) {
+export function flagsOf(text) {
   const flags = [];
   if (isOffensive(normalize(text))) flags.push('offensive');
   if (hasLink(text)) flags.push('link');
@@ -90,6 +91,9 @@ function optionsKeyboard(ctx, user, data) {
   const kb = [[btn(T(ctx, data.c ? 'cf.opt_comments_on' : 'cf.opt_comments_off'), 'co:c')]];
   kb.push([btn(T(ctx, user.anonOn ? (data.d ? 'cf.opt_dm_on' : 'cf.opt_dm_off') : 'cf.opt_dm_locked'), 'co:d')]);
   kb.push([btn(T(ctx, 'cf.btn_both_on'), 'co:a'), btn(T(ctx, 'cf.btn_both_off'), 'co:n')]);
+  // a topic (optional): a hashtag under the post
+  const topic = (k) => btn(`${data.t === k ? '✅ ' : ''}${T(ctx, `cf.topic.${k}`)}`, `ct:${k}`);
+  kb.push(CF_TOPICS.slice(0, 4).map(topic), CF_TOPICS.slice(4).map(topic));
   kb.push([btn(T(ctx, 'cf.btn_submit'), 'cs')]);
   kb.push([btn(T(ctx, 'cf.btn_rewrite'), 'cw'), btn(T(ctx, 'btn.cancel'), 'cf')]);
   return kb;
@@ -97,8 +101,21 @@ function optionsKeyboard(ctx, user, data) {
 
 async function showOptions(ctx, user, data, note = '') {
   const lines = [T(ctx, 'cf.options', { preview: esc(truncate(data.b, 300)) })];
+  lines.push('', T(ctx, 'cf.topic_line', { topic: data.t ? T(ctx, `cf.topic.${data.t}`) : T(ctx, 'cf.topic_none') }));
   if (data.f && data.f.length) lines.push('', T(ctx, 'cf.options_flags', { flags: flagNames(ctx, data.f) }));
   return show(ctx, 'cf_options', `${note ? `${note}\n\n` : ''}${lines.join('\n')}`, optionsKeyboard(ctx, user, data), { secret: true });
+}
+
+/** "ct:<key>": the post's topic (the same again clears it). */
+export async function toggleTopic(ctx, user, key) {
+  const st = await getState(user.id);
+  if (!st || st.state !== 'cf_options') return answer(ctx, T(ctx, 'cf.draft_gone'), { alert: true });
+  if (!CF_TOPICS.includes(key)) return answer(ctx);
+  const data = st.data;
+  data.t = data.t === key ? null : key;
+  await setState(user.id, 'cf_options', data);
+  await answer(ctx);
+  return showOptions(ctx, user, data);
 }
 
 /** "co:c" comments / "co:d" anonymous messages to the author / "co:a" both open / "co:n" both closed: the author's choice. */
@@ -134,6 +151,7 @@ export async function submit(ctx, user, kv) {
   if (aiSelfHarm(v)) flags.push('self_harm');
   const id = await createConfession({
     authorId: user.id, body: String(d.b), allowComments: !!d.c, allowDm: !!d.d && user.anonOn, flags, lang: ctx.lang,
+    topic: CF_TOPICS.includes(d.t) ? d.t : null,
   });
   await clearState(user.id);
   await answer(ctx, T(ctx, 'cf.sent_short'));
@@ -145,7 +163,7 @@ export async function submit(ctx, user, kv) {
 
 const yes = (lang, on) => t(lang, on ? 'cf.allowed' : 'cf.not_allowed');
 
-function flagNames(ctx, flags) {
+export function flagNames(ctx, flags) {
   return flags.map((f) => T(ctx, `cf.flag_${f}`)).join(ctx.lang === 'fa' ? '، ' : ', ');
 }
 
@@ -155,6 +173,7 @@ function reviewText(ctx, c) {
   lines.push(T(ctx, 'cf.review_choices'));
   lines.push(T(ctx, 'cf.review_comments', { v: yes(ctx.lang, c.allowComments) }));
   lines.push(T(ctx, 'cf.review_dm', { v: yes(ctx.lang, c.allowDm) }));
+  if (c.topic) lines.push(T(ctx, 'cf.topic_line', { topic: T(ctx, `cf.topic.${c.topic}`) }));
   if (c.flags.length) lines.push(T(ctx, 'cf.review_flags', { flags: flagNames(ctx, c.flags) }));
   if (c.status !== 'pending') lines.push('', T(ctx, `cf.status_${c.status}`));
   lines.push('', T(ctx, 'cf.review_privacy'));
@@ -218,7 +237,8 @@ export async function approve(ctx, staff, id, kv) {
   const lang = postLang(kv);
   let posted;
   try {
-    posted = await send(ctx, 'cf_post', t(lang, 'cf.post', { id: num(lang, c.id), body: esc(c.body) }),
+    const tag = c.topic ? `\n\n${t(lang, `cf.tag.${c.topic}`)}` : '';
+    posted = await send(ctx, 'cf_post', t(lang, 'cf.post', { id: num(lang, c.id), body: esc(c.body) }) + tag,
       postKeyboard(lang, c, bot.username, kv), Number(kv.cf_chat), { rethrow: true, secret: true });
   } catch (err) {
     await undecide(c.id); // stays in the queue: the channel refused the post
@@ -495,6 +515,7 @@ export async function showSettings(ctx, kv, note = '') {
   const kb = [[btn(T(ctx, 'cf.btn_set_channel'), 'a:cfsc')]];
   if (kv.cf_chat) {
     kb.push([btn(T(ctx, isOpen(kv) ? 'cf.btn_turn_off' : 'cf.btn_turn_on'), 'a:cfst')]);
+    kb.push([btn(T(ctx, kv.cf_top === '1' ? 'cf.btn_top_on' : 'cf.btn_top_off'), 'a:cfsw')]);
     kb.push([btn(T(ctx, 'cf.btn_remove_channel'), 'a:cfsx')]);
   }
   kb.push(toPanel(ctx));
@@ -576,4 +597,71 @@ export async function confessionChannelStatus(ctx, kv, bot) {
   }
   const line = T(ctx, ok ? 'hl.cf_ok' : 'hl.cf_bad', { name }) + (isOpen(kv) ? '' : ` ${T(ctx, 'hl.cf_off')}`);
   return `${line}\n${groupLine(ctx, await discussionGroup(ctx, kv, bot))}`;
+}
+
+// ---------- reactions, discussion-group comments, the week's top ----------
+
+/** message_reaction_count for a post of the wall's channel: its reaction total, for the week's top. */
+export async function onReactionCount(ctx, kv, upd) {
+  if (!kv.cf_chat || !upd || !upd.chat || String(upd.chat.id) !== String(kv.cf_chat)) return;
+  const total = (upd.reactions || []).reduce((s, r) => s + (Number(r.total_count) || 0), 0);
+  await setReactions(kv.cf_chat, upd.message_id, total);
+}
+
+/** A reply to a wall post's copy in the discussion group: one more comment for the week's top. */
+export async function onGroupComment(ctx, kv, message) {
+  const copy = message.reply_to_message;
+  if (!kv.cf_chat || !copy || !copy.is_automatic_forward) return;
+  const origin = copy.forward_origin || {};
+  const from = (origin.type === 'channel' && origin.chat) || copy.forward_from_chat || copy.sender_chat || null;
+  if (!from || String(from.id) !== String(kv.cf_chat)) return;
+  const postId = Number(origin.message_id || copy.forward_from_message_id || 0);
+  if (postId) await bumpGroupComments(kv.cf_chat, postId);
+}
+
+/** A link to post `msg` of the channel: public by username, private by its id (members only). */
+function postLink(kv, msg) {
+  if (kv.cf_username) return `https://t.me/${kv.cf_username}/${msg}`;
+  return `https://t.me/c/${String(kv.cf_chat).replace(/^-100/, '')}/${msg}`;
+}
+
+/**
+ * "🔥 The week's top" in the channel, once a week (lib/weekly.js calls this after claiming the week):
+ * the CF_TOP_N posts of the past seven days with the most reactions and comments.
+ */
+export async function postWeeklyTop(ctx, kv) {
+  try {
+    if (!kv.cf_chat || kv.cf_top !== '1' || !isOpen(kv)) return false;
+    const week = String(localDay());
+    if (kv.cf_top_week === week) return false;
+    await setKv('cf_top_week', week);
+    kv.cf_top_week = week;
+    const top = await topSince(kv.cf_chat, nowSec() - 7 * 86400, CF_TOP_N);
+    if (!top.length) return false;
+    const lang = postLang(kv);
+    const lines = [t(lang, 'cf.top_head'), ''];
+    top.forEach((c, i) => {
+      const n = c.reactions + c.gComments + c.comments;
+      lines.push(t(lang, 'cf.top_line', {
+        i: num(lang, i + 1),
+        link: `<a href="${postLink(kv, c.channelMsg)}">#${num(lang, c.id)}</a>`,
+        preview: esc(truncate(c.body.replace(/\s+/g, ' '), 60)),
+        n: num(lang, n),
+      }));
+    });
+    const bot = await botInfo(ctx, kv);
+    await send(ctx, 'cf_top', lines.join('\n'), [[urlBtn(t(lang, 'cf.btn_yours'), startLink(bot.username, 'cf'))]], Number(kv.cf_chat), { rethrow: true });
+    return true;
+  } catch (err) {
+    console.warn(`the wall's weekly top failed: ${describeError(err)}`);
+    return false;
+  }
+}
+
+/** /admin → 🧱 → "🔥 the week's top" on or off. */
+export async function toggleTop(ctx, kv) {
+  const on = kv.cf_top !== '1';
+  await setKv('cf_top', on ? '1' : '0');
+  kv.cf_top = on ? '1' : '0';
+  return showSettings(ctx, kv);
 }
