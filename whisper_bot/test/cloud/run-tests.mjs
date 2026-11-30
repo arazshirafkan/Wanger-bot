@@ -964,7 +964,7 @@ async function main() {
           successful_payment: { currency: 'XTR', total_amount: price, invoice_payload: `st:themes:${T.sender}:${price}`, telegram_payment_charge_id: charge, provider_payment_charge_id: '' } };
         for (let i = 0; i < 2; i += 1) analyse(tgcloudRun('handlers/message', pay, { update: { update_id: updateId(), message: pay } }));
         const pays = devtools({ op: 'payments_of', user: T.sender });
-        expect(pays.length === 1 && pays[0].product === 'themes' && pays[0].status === 'paid', `granted once: ${JSON.stringify(pays)}`);
+        expect(pays.length === 1 && pays[0].product === 'themes' && pays[0].status === 'paid' && pays[0].charge_id === charge, `granted once, with its charge id: ${JSON.stringify(pays)}`);
         expect(devtools({ op: 'user_extras', user: T.sender }).themes_paid === 1, 'the themes unlocked');
         ok(pressPm(OWNER, `a:stor:${pays[0].id}`, PANEL_MID), { callback: true });
         const rf = ok(pressPm(OWNER, `a:storx:${pays[0].id}`, PANEL_MID), { callback: true });

@@ -260,7 +260,7 @@ export default async function (input) {
       return true;
     }
     case 'payments_of':
-      return db.all(sql`SELECT id, product, stars, status FROM payments WHERE user_id = ${testUser(input.user)} ORDER BY id DESC LIMIT 10`);
+      return db.all(sql`SELECT id, product, stars, status, charge_id FROM payments WHERE user_id = ${testUser(input.user)} ORDER BY id DESC LIMIT 10`);
     case 'user_extras':
       return db.get(sql`SELECT themes_paid, badge, noads_until FROM users WHERE user_id = ${testUser(input.user)}`);
     case 'gbox_seed': { // a test user's group box for a group that doesn't exist: posting there fails for real
