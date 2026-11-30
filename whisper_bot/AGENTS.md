@@ -186,6 +186,15 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   usernames are swapped only when both sides set `rc_xid`; one rating per finished chat (`rc_prev`).
 - **Sponsored line** (`lib/ads.js`, kv `ad_*`): owner-only, escaped text, https button, once per person
   per `ad_gap` hours (`users.ad_at`, compare-and-set).
+- **Weekly recap** (`lib/recap.js` numbers, `lib/weekly.js` screen and Friday push): claimed once a week
+  (kv `wk_week`/`wk_cursor`/`wk_lock`, like the daily question), subscribers via `idx_users_weekly`; quiet
+  weeks send nothing; the Mini App card kind `wk` shows numbers only. The same claim posts the wall's
+  weekly top.
+- **Wall topics and counts**: `confessions.topic` (a hashtag), `reactions` (from `handlers/message_reaction_count`,
+  wall channel only), `g_comments` (replies to the post's copy in the discussion group).
+- **Group anonymous boxes** (`lib/gbox.js`, `lib/gstore.js`, tables `gboxes`/`gbox_msgs`/`gbox_bans`): `/anonbox`
+  in a group by an admin who started the bot; only members (getChatMember) may write; the author is never
+  shown; decisions are compare-and-set; the post number is taken before posting.
 - **Menus** (`lib/menu.js`): the main menu always shows the wall, a `web_app` button to `inbox.html`, and the
   panel button for staff. Each private chat gets its own command list (`setMyCommands` with scope `chat`)
   in the language chosen in the bot, `/admin` included for staff; `users.cmd_set` records what was set
