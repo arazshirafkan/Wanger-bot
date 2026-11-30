@@ -102,6 +102,10 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
     botTexts: new Map(), // language_code ('' = default) -> { commands, description, short_description }
     chatCommands: new Map(), // private chat id -> its own command list (scope { type: 'chat' })
     noDelete: new Set(), // chats where the bot is an admin without the right to delete messages
+    invoices: [], // sendInvoice / createInvoiceLink parameters
+    precheckouts: [], // answerPreCheckoutQuery parameters
+    charges: new Set(), // telegram_payment_charge_id of payments made (the test adds them)
+    refunded: new Set(),
     stoppedPolls: [], // polls the bot stopped: each one is a `poll` update Telegram would send
   };
   const botText = (p) => {
@@ -135,6 +139,17 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
 
   const ok = (result) => ({ ok: true, result });
   const err = (code, description, parameters) => ({ ok: false, error_code: code, description, ...(parameters ? { parameters } : {}) });
+
+  /** Telegram's checks on a Stars invoice: XTR, one price, no provider token, sizes within limits. */
+  function invoiceCheck(p) {
+    if (!p.title || String(p.title).length > 32) return err(400, 'Bad Request: INVOICE_TITLE_INVALID');
+    if (!p.description || String(p.description).length > 255) return err(400, 'Bad Request: INVOICE_DESCRIPTION_INVALID');
+    if (!p.payload || Buffer.byteLength(String(p.payload), 'utf8') > 128) return err(400, 'Bad Request: INVOICE_PAYLOAD_INVALID');
+    if (p.currency !== 'XTR') return err(400, 'test: expected Stars (XTR)');
+    if (p.provider_token) return err(400, 'Bad Request: provider token must be empty for Stars');
+    if (!Array.isArray(p.prices) || p.prices.length !== 1 || !Number.isInteger(p.prices[0].amount) || p.prices[0].amount < 1) return err(400, 'Bad Request: CURRENCY_TOTAL_AMOUNT_INVALID');
+    return null;
+  }
 
   /** Who can receive a message in a private chat. */
   function reachable(chatId) {
@@ -248,6 +263,34 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
       }
       if (p.cache_time !== 0 || p.is_personal !== true) return err(400, 'test: expected cache_time 0 and is_personal true');
       state.answeredInline.add(p.inline_query_id);
+      return ok(true);
+    },
+    sendInvoice: (p) => {
+      const r = reachable(p.chat_id);
+      if (r) return r;
+      const bad = invoiceCheck(p);
+      if (bad) return bad;
+      state.invoices.push(p);
+      const message_id = state.nextMessageId++;
+      state.messages.set(`${p.chat_id}:${message_id}`, { text: `<invoice ${p.title}>`, markup: 'null' });
+      return ok({ message_id, chat: { id: p.chat_id }, invoice: { title: p.title, currency: p.currency, total_amount: p.prices[0].amount } });
+    },
+    createInvoiceLink: (p) => {
+      const bad = invoiceCheck(p);
+      if (bad) return bad;
+      state.invoices.push(p);
+      return ok(`https://t.me/$invoice${state.invoices.length}`);
+    },
+    answerPreCheckoutQuery: (p) => {
+      if (!p.pre_checkout_query_id) return err(400, 'Bad Request: QUERY_ID_INVALID');
+      if (p.ok === false && !p.error_message) return err(400, 'Bad Request: ERROR_MESSAGE_EMPTY');
+      state.precheckouts.push(p);
+      return ok(true);
+    },
+    refundStarPayment: (p) => {
+      if (!state.charges.has(p.telegram_payment_charge_id)) return err(400, 'Bad Request: CHARGE_ID_INVALID');
+      if (state.refunded.has(p.telegram_payment_charge_id)) return err(400, 'Bad Request: CHARGE_ALREADY_REFUNDED');
+      state.refunded.add(p.telegram_payment_charge_id);
       return ok(true);
     },
     getChat: (p) => {

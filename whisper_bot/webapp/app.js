@@ -20,6 +20,15 @@
     ['#232526', '#5a6170'],
     ['#f857a6', '#ff5858'],
   ];
+  // ⭐ the extra themes (lib/stars.js): shown locked until bought, while the store is open
+  var PREMIUM = [
+    ['#0f2027', '#2c5364'],
+    ['#f7971e', '#ffd200'],
+    ['#c31432', '#240b36'],
+    ['#00c9ff', '#92fe9d'],
+    ['#fc466b', '#3f5efb'],
+    ['#3a1c71', '#d76d77'],
+  ];
   var state = { size: 'story', theme: 2, data: null, busy: false };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -115,7 +124,7 @@
     var H = wh[1];
     canvas.width = W;
     canvas.height = H;
-    var th = THEMES[state.theme];
+    var th = THEMES.concat(PREMIUM)[state.theme] || THEMES[0];
     var g = ctx.createLinearGradient(0, 0, W, H);
     g.addColorStop(0, th[0]);
     g.addColorStop(1, th[1]);
@@ -199,15 +208,34 @@
     });
     var themes = $('themes');
     themes.innerHTML = '';
-    THEMES.forEach(function (t, i) {
+    var d = state.data;
+    var shown = d.premium || d.store ? THEMES.concat(PREMIUM) : THEMES;
+    shown.forEach(function (t, i) {
+      var locked = i >= THEMES.length && !d.premium;
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'swatch';
-      b.title = L.theme + ' ' + (i + 1);
+      b.className = 'swatch' + (locked ? ' locked' : '');
+      b.title = locked ? L.locked : L.theme + ' ' + (i + 1);
+      b.setAttribute('aria-label', b.title);
       b.style.background = 'linear-gradient(135deg,' + t[0] + ',' + t[1] + ')';
+      if (locked) b.textContent = '🔒';
       b.setAttribute('aria-pressed', String(state.theme === i));
-      b.onclick = function () { state.theme = i; buttons(); draw(); };
+      b.onclick = locked ? unlock : function () { state.theme = i; buttons(); draw(); };
       themes.appendChild(b);
+    });
+  }
+
+  /** A locked theme: Telegram's own payment sheet for the extra themes, then they open. */
+  function unlock() {
+    var L = state.data.labels;
+    call('cardData', { k: kind, id: msgId, buy: 'themes' }, function (err, r) {
+      if (err || !r || !r.invoice || !tg || typeof tg.openInvoice !== 'function') { status(L.locked); return; }
+      tg.openInvoice(r.invoice, function (st) {
+        if (st !== 'paid') return;
+        state.data.premium = true;
+        status(L.unlocked);
+        buttons();
+      });
     });
   }
 

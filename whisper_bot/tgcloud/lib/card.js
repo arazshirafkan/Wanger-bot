@@ -15,6 +15,7 @@ import { botInfo, startLink } from './bot.js';
 import { langOf, t } from './i18n.js';
 import { questionOf, questionOfDay } from './qotd.js';
 import { recapLines, recapOf } from './recap.js';
+import { invoiceLink, storeOpen } from './stars.js';
 import { getBox, getQuestion } from './qstore.js';
 import { getKv, getUser } from './store.js';
 import {
@@ -50,17 +51,24 @@ export async function cardData(userId, input) {
   const user = await getUser(userId);
   if (!user) return { error: 'NO_USER' };
   const lang = langOf(user);
-  const kv = await getKv(['bot_id', 'bot_username']);
+  const kv = await getKv(['bot_id', 'bot_username', 'store_on', 'store_p_themes']);
+  if (input.buy === 'themes') { // the Mini App opens the invoice itself (Telegram.WebApp.openInvoice)
+    const link = await invoiceLink({ trace: [] }, user, kv, 'themes');
+    return link ? { invoice: link } : { error: 'NOT_FOR_SALE' };
+  }
   const bot = await botInfo({ trace: [] }, kv);
   const base = {
     lang,
-    name: displayNameOf(user, lang),
+    name: displayNameOf(user, lang) + (user.badge ? ' 💎' : ''),
+    premium: !!user.themesPaid, // ⭐ the extra themes (lib/stars.js)
+    store: storeOpen(kv),
     rating: user.showRating && user.ratingCount ? ratingLine(lang, user).replace(/<[^>]+>/g, '') : '',
     brand: bot.username ? `@${bot.username}` : '',
     labels: {
       story: t(lang, 'cd.ui_story'), post: t(lang, 'cd.ui_post'), square: t(lang, 'cd.ui_square'), theme: t(lang, 'cd.ui_theme'),
       send: t(lang, 'cd.ui_send'), sending: t(lang, 'cd.ui_sending'), sent: t(lang, 'cd.ui_sent'), failed: t(lang, 'cd.ui_failed'),
       answer: t(lang, 'cd.ui_answer'), title: t(lang, 'cd.ui_title'),
+      locked: t(lang, 'sx.ui_locked'), unlocked: t(lang, 'sx.ui_unlocked'),
     },
   };
   if (input.k === 'qb') {

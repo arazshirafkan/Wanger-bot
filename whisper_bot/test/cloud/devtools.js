@@ -17,7 +17,7 @@ const OWNER_ID = 5557901897;
 const TARGET_403 = -1001005640892; // @telegram
 const TABLES = ['users', 'kv', 'channels', 'drafts', 'whispers', 'whisper_rcpts', 'snoops', 'blocks', 'user_state', 'broadcasts',
   'anon_msgs', 'anon_blocks', 'anon_words', 'ratings', 'reports', 'strikes', 'link_visits', 'admins', 'confessions', 'cf_comments',
-  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros', 'gboxes', 'gbox_msgs', 'gbox_bans'];
+  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros', 'gboxes', 'gbox_msgs', 'gbox_bans', 'payments', 'daily_stats'];
 const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title'];
 // The owner's own anonymous-section fields: saved before the run, restored after it.
 const OWNER_FIELDS = ['anon_code', 'anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'q_mode', 'q_text'];
@@ -249,6 +249,20 @@ export default async function (input) {
       return db.all(sql`
         SELECT id, status, allow_comments, allow_dm, flags, channel_msg, topic, reactions, g_comments FROM confessions WHERE author_id = ${testUser(input.user)}
         ORDER BY id DESC LIMIT 10`);
+    case 'store_kv': // the store's settings, saved by the store scenario and put back after it
+      return db.all(sql`SELECT key, value FROM kv WHERE key IN ('store_on', 'store_p_themes', 'store_p_badge', 'store_p_noads')`);
+    case 'restore_store_kv': {
+      const saved = new Map((input.kv || []).map((r) => [r.key, r.value]));
+      for (const key of ['store_on', 'store_p_themes', 'store_p_badge', 'store_p_noads']) {
+        if (saved.has(key)) await db.run(sql`INSERT INTO kv (key, value) VALUES (${key}, ${saved.get(key)}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
+        else await db.run(sql`DELETE FROM kv WHERE key = ${key}`);
+      }
+      return true;
+    }
+    case 'payments_of':
+      return db.all(sql`SELECT id, product, stars, status FROM payments WHERE user_id = ${testUser(input.user)} ORDER BY id DESC LIMIT 10`);
+    case 'user_extras':
+      return db.get(sql`SELECT themes_paid, badge, noads_until FROM users WHERE user_id = ${testUser(input.user)}`);
     case 'gbox_seed': { // a test user's group box for a group that doesn't exist: posting there fails for real
       const code = `zz${String(Date.now()).slice(-6)}`;
       await db.run(sql`
@@ -362,6 +376,28 @@ export default async function (input) {
     }
     case 'cleanup': {
       const users = input.users.map(testUser);
+      // What test users added to today's dashboard counts (lib/dstats.js) and the Stars total comes off again.
+      {
+        const off = 210 * 60;
+        const dayStart = Math.floor((now + off) / 86400) * 86400 - off;
+        const day = localDay(now);
+        const one = async (q) => Number(((await db.get(q)) || {}).n || 0);
+        const minus = {
+          n_users: await one(sql`SELECT count(*) AS n FROM users WHERE user_id IN (${list(users)}) AND first_seen >= ${dayStart}`),
+          n_dau: await one(sql`SELECT count(*) AS n FROM users WHERE user_id IN (${list(users)}) AND last_seen >= ${dayStart}`),
+          n_anon: await one(sql`SELECT count(*) AS n FROM anon_msgs WHERE from_id IN (${list(users)}) AND created_at >= ${dayStart}`),
+          n_whispers: await one(sql`SELECT count(*) AS n FROM whispers WHERE sender_id IN (${list(users)}) AND created_at >= ${dayStart}`),
+          n_confessions: await one(sql`SELECT count(*) AS n FROM confessions WHERE author_id IN (${list(users)}) AND created_at >= ${dayStart}`),
+          n_qbq: await one(sql`SELECT count(*) AS n FROM qbox_questions WHERE from_id IN (${list(users)}) AND created_at >= ${dayStart}`),
+          n_stars: await one(sql`SELECT coalesce(sum(stars), 0) AS n FROM payments WHERE user_id IN (${list(users)}) AND created_at >= ${dayStart}`),
+        };
+        for (const [key, n] of Object.entries(minus)) {
+          if (n > 0) await db.run(sql`UPDATE daily_stats SET n = max(0, n - ${n}) WHERE day = ${day} AND key = ${key}`);
+        }
+        const paid = await one(sql`SELECT coalesce(sum(stars), 0) AS n FROM payments WHERE user_id IN (${list(users)}) AND status = 'paid'`);
+        if (paid > 0) await bump('n_stars', -paid);
+        await db.run(sql`DELETE FROM payments WHERE user_id IN (${list(users)})`);
+      }
       const wids = await testWhisperIds(users);
       for (const id of wids) {
         await db.run(sql`DELETE FROM whisper_rcpts WHERE whisper_id = ${id}`);

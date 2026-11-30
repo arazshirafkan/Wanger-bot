@@ -59,6 +59,7 @@ import * as qbox from './qbox.js';
 import * as qotd from './qotd.js';
 import { getBox } from './qstore.js';
 import * as rchat from './rchat.js';
+import * as stars from './stars.js';
 import * as vanity from './vanity.js';
 import * as weekly from './weekly.js';
 import { can, getStaff } from './staff.js';
@@ -78,7 +79,7 @@ import * as wpm from './wpm.js';
 // What a staff member's pending input needs (lib/staff.js): checked again when the input arrives.
 const STAFF_STATES = {
   add_channel: 'ch', ban: 'ban', unban: 'ban', bc_wait: 'bc', bc_btn: 'bc', wake_chat: 'owner', admin_add: 'owner', cf_chat: 'owner',
-  ai_key: 'owner', ai_model: 'owner', ad_text: 'owner', ad_url: 'owner', ad_gap: 'owner',
+  ai_key: 'owner', ai_model: 'owner', ad_text: 'owner', ad_url: 'owner', ad_gap: 'owner', store_price: 'owner',
 };
 // What each panel button needs: 'any' = any staff member, 'owner' = the owner alone.
 const ADMIN_ACTIONS = {
@@ -95,6 +96,7 @@ const ADMIN_ACTIONS = {
   hl: 'owner',
   ai: 'owner', aik: 'owner', aio: 'owner', ait: 'owner', aim: 'owner', aims: 'owner', aimc: 'owner', aix: 'owner',
   sp: 'owner', spt: 'owner', spu: 'owner', spg: 'owner', spo: 'owner', spx: 'owner',
+  sto: 'owner', stot: 'owner', stop: 'owner', stoy: 'owner', stor: 'owner', storx: 'owner',
 };
 const PROFILE_STATES = new Set(['profile_name', 'profile_bio', 'profile_photo']);
 
@@ -184,6 +186,7 @@ async function routeState(ctx, message, user, kv, st) {
     if (st.state === 'ai_key') return admin.onAiKey(ctx, user, message);
     if (st.state === 'ai_model') return admin.onAiModel(ctx, user, message);
     if (st.state === 'ad_text' || st.state === 'ad_url' || st.state === 'ad_gap') return ads.onInput(ctx, user, kv, st.state, message.text);
+    if (st.state === 'store_price') return stars.onPrice(ctx, user, kv, message.text, st);
     return admin.onBanInput(ctx, user, message.text, st.state === 'ban');
   }
   if (user.banned && !isOwner) return send(ctx, 'banned', t(ctx.lang, 'e.banned'));
@@ -198,6 +201,8 @@ async function routeState(ctx, message, user, kv, st) {
       return vanity.onInput(ctx, user, kv, message.text);
     case 'gb_write':
       return gbox.onMessage(ctx, user, kv, message, st);
+    case 'pay_support':
+      return stars.onSupport(ctx, user, message);
     case 'inbox_search':
       return inbox.onSearch(ctx, user, message.text, st.data);
     case 'word_add':
@@ -227,6 +232,7 @@ async function routeState(ctx, message, user, kv, st) {
 }
 
 async function routeMessage(ctx, message, user, kv) {
+  if (message.successful_payment) return stars.onPayment(ctx, user, kv, message); // ⭐ always recorded first
   const c = parseCommand(message.text);
   const isOwner = user.id === OWNER_ID;
 
@@ -296,6 +302,10 @@ async function routeMessage(ctx, message, user, kv) {
       return menu.showMain(ctx, user, kv, c.arg === 'join' ? t(ctx.lang, 'join.welcome_back') : '');
     case 'help':
       return menu.showHelp(ctx, kv);
+    case 'paysupport': // ⭐ Telegram asks every bot that takes payments to answer these two
+      return stars.askSupport(ctx, user);
+    case 'terms':
+      return stars.showTerms(ctx);
     case 'whisper':
       return menu.showWhisperSection(ctx, kv);
     case 'anon':
@@ -452,6 +462,10 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       return weekly.showRecap(ctx, user, kv);
     case 'gbw':
       return gbox.writeAgain(ctx, user, a1);
+    // ----- ⭐ the store (lib/stars.js) -----
+    case 'sx':
+      if (a1 === 'b') return stars.buy(ctx, user, kv, a2);
+      return stars.showStore(ctx, user, kv);
     case 'gb':
       if (!a1) return gbox.showHome(ctx, user);
       if (a1 === 's') return gbox.showBox(ctx, user, a2);
@@ -650,6 +664,19 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
       return ads.ask(ctx, user, action.slice(2));
     case 'spo':
       return ads.toggle(ctx, kv);
+    case 'sto':
+      await clearState(user.id);
+      return stars.showOwner(ctx, kv);
+    case 'stot':
+      return stars.toggleOpen(ctx, kv);
+    case 'stop':
+      return stars.askPrice(ctx, user, arg);
+    case 'stoy':
+      return stars.showPayments(ctx);
+    case 'stor':
+      return stars.askRefund(ctx, arg);
+    case 'storx':
+      return stars.doRefund(ctx, arg);
     case 'spx':
       return ads.clear(ctx, kv);
     case 'ai':
@@ -721,6 +748,22 @@ export async function onPoll(poll) {
 }
 
 /** A post in a channel the bot is in: in the wake channel, a tick of the outside clock (deleted). */
+/** pre_checkout_query: a ⭐ payment waits for the bot's yes (lib/stars.js), within 10 seconds. */
+export async function onPreCheckout(q) {
+  const ctx = createCtx({ userId: q && q.from && q.from.id });
+  try {
+    const kv = await loadKv();
+    await stars.onPreCheckout(ctx, kv, q);
+  } catch (err) {
+    console.error('pre_checkout_query handler failed:', err);
+    ctx.error = describeError(err);
+    try {
+      await call(ctx, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: false, error_message: t('en', 'sx.failed') }, 'store_precheckout');
+    } catch (e) { /* Telegram declines it by itself after 10 seconds */ }
+  }
+  return result(ctx);
+}
+
 /** message_reaction_count: a post's reactions changed (the wall's channel counts them for the week's top). */
 export async function onReactionCount(upd) {
   const ctx = createCtx({});

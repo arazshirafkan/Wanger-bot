@@ -1,6 +1,7 @@
 // All database access. Every query is served by an index (see schema.js) and LIMITed, so no update
 // reads a whole table; totals for the owner's stats are counters in kv, kept up to date on writes.
 // Raw SQL rows come back unconverted: integers as numbers, 0/1 flags as numbers, JSON as text.
+import { dayBump } from './dstats.js';
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import {
@@ -22,7 +23,8 @@ export const num = (v) => Number(v || 0);
 
 export const KV_KEYS = ['join', 'chv', 'seeded', 'bot_id', 'bot_username', 'bc', 'gc_at', 'cmds',
   'cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title', 'qd_day', 'qd_cursor',
-  'ad_on', 'ad_text', 'ad_url', 'ad_gap', 'n_ad_views', 'wk_week', 'wk_cursor', 'cf_top', 'cf_top_week'];
+  'ad_on', 'ad_text', 'ad_url', 'ad_gap', 'n_ad_views', 'wk_week', 'wk_cursor', 'cf_top', 'cf_top_week',
+  'store_on', 'store_p_themes', 'store_p_badge', 'store_p_noads', 'n_stars'];
 
 export async function getKv(keys = KV_KEYS) {
   const rows = await db.all(sql`SELECT key, value FROM kv WHERE key IN (${list(keys)})`);
@@ -49,6 +51,7 @@ export async function bump(key, delta = 1) {
   await db.run(sql`
     INSERT INTO kv (key, value) VALUES (${key}, ${String(Math.max(0, delta))})
     ON CONFLICT(key) DO UPDATE SET value = CAST(max(0, CAST(value AS INTEGER) + ${delta}) AS TEXT)`);
+  if (delta > 0) await dayBump(key, delta); // the dashboard's per-day counts (lib/dstats.js)
 }
 
 /** Counts one whisper for today (Tehran date); the counter restarts on a new day. */
@@ -137,6 +140,9 @@ function toUser(r) {
     rcIceAt: num(r.rc_ice_at),
     adAt: num(r.ad_at),
     wkPush: num(r.wk_push) === 1,
+    themesPaid: num(r.themes_paid) === 1,
+    badge: num(r.badge) === 1,
+    noadsUntil: num(r.noads_until),
   };
 }
 
@@ -145,7 +151,8 @@ export const USER_COLS = sql`user_id, username, username_lc, first_name, first_s
   anon_unread, inbox_size, a_filter, a_links, a_text, a_silent, a_phone, q_mode, q_text, p_name, p_bio, p_photo,
   show_rating, rating_sum, rating_count, last_anon_at, strikes, strike_at, restricted_until, lv_day, lv_today,
   lv_total, join_missing, rc_partner, rc_since, rc_last, rc_media, qd_push, a_ai, cmd_set,
-  intro_off, rc_tags, rc_strict, rc_karma, rc_prev, rc_prev_at, rc_xid, rc_ice_at, ad_at, wk_push`;
+  intro_off, rc_tags, rc_strict, rc_karma, rc_prev, rc_prev_at, rc_xid, rc_ice_at, ad_at, wk_push,
+  themes_paid, badge, noads_until`;
 export { toUser };
 
 export async function getUser(id) {
@@ -179,6 +186,7 @@ export async function touchUser(from, { started = false } = {}) {
       ON CONFLICT(user_id) DO NOTHING`);
     if (r.rowsAffected > 0) {
       await bump('n_users', 1);
+      await dayBump('n_dau', 1);
       if (started) await bump('n_active', 1);
       if (lc) await releaseUsername(lc, id);
     }
@@ -198,6 +206,7 @@ export async function touchUser(from, { started = false } = {}) {
     u.started = true;
     u.active = true;
   }
+  if (localDay(u.lastSeen) !== localDay(now)) await dayBump('n_dau', 1); // their first update today
   if (u.username !== username || u.firstName !== name || (tgLang && u.tgLang !== tgLang) || now - u.lastSeen >= 60) {
     await db.run(sql`
       UPDATE users SET username = ${username}, username_lc = ${lc}, first_name = ${name}, last_seen = ${now},
@@ -277,6 +286,7 @@ export async function setJoinMissing(userId, prev, next) {
 /** +1 joined-via-the-bot for each of these channels. */
 export async function addJoins(channelIds) {
   for (const id of channelIds) await db.run(sql`UPDATE channels SET joins = joins + 1 WHERE id = ${id}`);
+  await dayBump('n_joins', channelIds.length);
 }
 
 /** Bans or unbans by numeric id; a user the bot has never seen gets a placeholder row. */

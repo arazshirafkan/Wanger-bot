@@ -43,6 +43,8 @@ const { default: inboxEndpoint } = await import('../tgcloud/endpoints/inbox.js')
 const { default: onPoll } = await import('../tgcloud/handlers/poll.js');
 const { default: onChannelPost } = await import('../tgcloud/handlers/channel_post.js');
 const { default: onReactionCount } = await import('../tgcloud/handlers/message_reaction_count.js');
+const { default: onPreCheckoutHandler } = await import('../tgcloud/handlers/pre_checkout_query.js');
+const { default: ownerStatsEndpoint } = await import('../tgcloud/endpoints/ownerStats.js');
 const { wakeSoon } = await import('../tgcloud/lib/wake.js');
 const { createCtx } = await import('../tgcloud/lib/tg.js');
 
@@ -579,7 +581,7 @@ await scenario('input validation and the no-feedback fallback', async () => {
 await scenario('/admin: only numeric id 5557901897; everyone else refused', async () => {
   const p = await say(U.owner, '/admin');
   assert.match(p.text, /پنل مالک/);
-  assert.deepEqual(dataOf(p.kb), ['a:ch', 'a:add', 'a:j', 'a:ban', 'a:unban', 'a:st', 'a:rp', 'a:cf', 'a:bc', 'a:ad', 'a:cfs', 'a:wk', 'a:hl', 'a:ai', 'a:sp']);
+  assert.deepEqual(dataOf(p.kb), ['a:ch', 'a:add', 'a:j', 'a:ban', 'a:unban', 'a:st', 'a:rp', 'a:cf', 'a:bc', 'a:ad', 'a:cfs', 'a:wk', 'a:hl', 'a:ai', 'a:sp', 'a:sto']);
   assert.match((await say(U.ali, '/admin')).text, /فقط برای مالک/);
   for (const d of ['a', 'a:ch', 'a:bc', 'a:rp', 'a:rb:1']) assert.match((await press(U.ali, d)).answer.text, /فقط برای مالک/);
   assert.match((await say(person(710004242, 'owner_t'), '/admin')).text, /فقط برای مالک|Choose|عضو/);
@@ -2709,6 +2711,107 @@ await scenario('group anonymous box: an admin sets it up with /anonbox; members 
   assert.match((await press(gadmin, `gb:xy:${box.id}`)).answer.text, /حذف شد/);
   assert.equal(count(`SELECT count(*) AS n FROM gboxes WHERE id = ${box.id}`), 0);
   assert.equal(count(`SELECT count(*) AS n FROM gbox_msgs WHERE box_id = ${box.id}`), 0);
+});
+
+// =====================================================================================
+// ⭐ The store (Telegram Stars) and the owner's dashboard
+// =====================================================================================
+
+await scenario('store: off until the owner opens it; Stars invoices; Telegram\'s checks before paying; granted once; refunds take it back; /paysupport and /terms', async () => {
+  const buyer = person(840000001, 'star_buyer');
+  const vis = person(840000002, 'star_vis');
+  for (const u of [buyer, vis]) {
+    join(u);
+    await onboard(u);
+  }
+  assert.match((await press(buyer, 'sx')).answer.text, /بسته است/, 'closed by default');
+  assert.ok(!dataOf((await say(buyer, '/start')).kb).includes('sx'));
+  assert.match((await press(U.owner, 'a:sto')).text, /فروشگاه/);
+  await press(U.owner, 'a:stot');
+  await press(U.owner, 'a:stop:themes');
+  assert.match((await say(U.owner, '۰')).text, /بین ۱ تا ۱۰۰۰۰/);
+  assert.match((await say(U.owner, '۴۰')).text, /ذخیره شد/);
+  assert.match((await press(U.mina, 'a:sto')).answer.text, /دسترسی‌های تو نیست/, 'owner only');
+  assert.ok(dataOf((await say(buyer, '/start')).kb).includes('sx'), 'on the main menu once open');
+  const store = await press(buyer, 'sx');
+  assert.match(store.text, /تم‌های ویژه‌ی کارت<\/b> — ۴۰ ⭐/);
+  assert.deepEqual(dataOf(store.kb), ['sx:b:themes', 'sx:b:badge', 'sx:b:noads', 'm']);
+  const inv = await press(buyer, 'sx:b:themes');
+  const invoice = inv.calls.find((c) => c.method === 'sendInvoice');
+  assert.ok(invoice && invoice.result.ok, 'a Stars invoice');
+  assert.deepEqual([invoice.params.currency, invoice.params.prices[0].amount, invoice.params.payload], ['XTR', 40, `st:themes:${buyer.id}:40`]);
+  const precheck = async (from, amount, payload) => {
+    since();
+    const q = { id: `pcq${seq++}`, from, currency: 'XTR', total_amount: amount, invoice_payload: payload };
+    track(await onPreCheckoutHandler(q, { update: { update_id: seq++, pre_checkout_query: q } }));
+    return mock.state.precheckouts.at(-1);
+  };
+  assert.equal((await precheck(buyer, 40, invoice.params.payload)).ok, true);
+  assert.match((await precheck(buyer, 30, invoice.params.payload)).error_message, /قیمت عوض شده/);
+  assert.match((await precheck(vis, 40, invoice.params.payload)).error_message, /معتبر نیست/, "someone else's invoice");
+  const pay = async (u, payload, amount, charge) => {
+    mock.state.charges.add(charge);
+    return say(u, undefined, { successful_payment: { currency: 'XTR', total_amount: amount, invoice_payload: payload, telegram_payment_charge_id: charge, provider_payment_charge_id: '' } });
+  };
+  const paid = await pay(buyer, invoice.params.payload, 40, 'charge_themes_1');
+  assert.match(paid.text, /تم‌های ویژه‌ی کارت برایت باز شد/);
+  assert.equal(userRow(buyer).themes_paid, 1);
+  assert.equal(row("SELECT value FROM kv WHERE key = 'n_stars'").value, '40');
+  await pay(buyer, invoice.params.payload, 40, 'charge_themes_1');
+  assert.equal(count(`SELECT count(*) AS n FROM payments WHERE user_id = ${buyer.id}`), 1, 'the same payment once');
+  assert.ok(!dataOf((await press(buyer, 'sx')).kb).includes('sx:b:themes'), 'bought once');
+  assert.match((await press(buyer, 'sx:b:themes')).answer.text, /از قبل داری/);
+  assert.equal((await precheck(buyer, 40, invoice.params.payload)).ok, false, 'not twice');
+  const cd = await cardDataEndpoint({ k: 'link' }, { initData: { user: { id: buyer.id } } });
+  assert.equal(cd.premium, true, 'the Mini App unlocks the themes');
+  const link = await cardDataEndpoint({ k: 'link', buy: 'themes' }, { initData: { user: { id: vis.id } } });
+  assert.match(link.invoice, /^https:\/\/t\.me\/\$/, 'an invoice link for the Mini App');
+  const badgeInv = (await press(buyer, 'sx:b:badge')).calls.find((c) => c.method === 'sendInvoice');
+  await pay(buyer, badgeInv.params.payload, 100, 'charge_badge_1');
+  assert.equal(userRow(buyer).badge, 1);
+  const code = /start=a_(\w+)/.exec((await say(buyer, '/link')).text)[1];
+  const card = await say(vis, `/start a_${code}`);
+  assert.ok(card.calls.some((c) => /💎/.test(c.params.text || c.params.caption || '')), 'the badge on the profile card');
+  await say(vis, '/cancel');
+  const noadsInv = (await press(buyer, 'sx:b:noads')).calls.find((c) => c.method === 'sendInvoice');
+  await pay(buyer, noadsInv.params.payload, 30, 'charge_noads_1');
+  assert.ok(userRow(buyer).noads_until > nowSec() + 29 * 86400);
+  const list = await press(U.owner, 'a:stoy');
+  assert.match(list.text, /آخرین پرداخت‌ها/);
+  noTrace(list.calls, OWNER, buyer);
+  const pid = row('SELECT id FROM payments WHERE charge_id = ?', 'charge_themes_1').id;
+  assert.ok(dataOf(list.kb).includes(`a:stor:${pid}`));
+  await press(U.owner, `a:stor:${pid}`);
+  const ref = await press(U.owner, `a:storx:${pid}`);
+  const refund = ref.calls.find((c) => c.method === 'refundStarPayment');
+  assert.deepEqual([refund.params.user_id, refund.params.telegram_payment_charge_id, refund.result.ok], [buyer.id, 'charge_themes_1', true]);
+  assert.equal(row('SELECT status FROM payments WHERE id = ?', pid).status, 'refunded');
+  assert.equal(userRow(buyer).themes_paid, 0, 'taken back');
+  assert.match(textsTo(ref.calls, buyer.id), /برگردانده شد/);
+  assert.match((await press(U.owner, `a:storx:${pid}`)).answer.text, /قبلاً برگردانده شده/);
+  assert.match((await say(buyer, '/paysupport')).text, /پشتیبانی پرداخت/);
+  const sup = await say(buyer, 'تم‌ها را خریدم ولی برگشت خورد');
+  assert.match(sup.text, /به مالک ربات رسید/);
+  assert.ok(sentTo(sup.calls, OWNER).some((c) => /پشتیبانی پرداخت<\/b> از/.test(c.params.text) && c.params.text.includes(`tg://user?id=${buyer.id}`)), 'support needs to know who asks');
+  assert.match((await say(buyer, '/terms')).text, /شرایط خرید/);
+  await press(U.owner, 'a:stot');
+});
+
+await scenario('dashboard: per-day numbers for the owner and admins with the stats permission; numbers only; 7, 30 or 90 days', async () => {
+  const today = (await ownerStatsEndpoint({ days: 7 }, { initData: { user: { id: OWNER } } }));
+  assert.equal(today.days.length, 7);
+  assert.deepEqual(today.keys, ['n_users', 'n_dau', 'n_anon', 'n_whispers', 'n_confessions', 'n_rchats', 'n_qbq', 'n_joins', 'n_stars']);
+  assert.ok(today.series.n_users.at(-1) > 0 && today.series.n_dau.at(-1) > 0, 'today counted');
+  assert.ok(today.series.n_stars.at(-1) >= 170, 'the Stars of today');
+  assert.match(today.labels.title, /داشبورد/);
+  assert.equal((await ownerStatsEndpoint({}, { initData: { user: { id: OWNER } } })).days.length, 30);
+  assert.equal((await ownerStatsEndpoint({ days: 90 }, { initData: { user: { id: U.mina.id } } })).days.length, 90, 'an admin with the stats permission');
+  await assert.rejects(() => ownerStatsEndpoint({}, { initData: { user: { id: U.ali.id } } }), /Not allowed/);
+  await assert.rejects(() => ownerStatsEndpoint({}, { initData: { user: { id: U.reza.id } } }), /Not allowed/, 'a removed admin');
+  const blob = JSON.stringify(today);
+  for (const s of ANON_SECRETS) assert.ok(!blob.includes(s), 'numbers only');
+  const panel = await press(U.owner, 'a');
+  assert.ok(buttons(panel.kb).some((b) => b.web_app && b.web_app.url === `https://app${BOT_ID}.tgcloud.ai/stats.html?l=fa`), 'a dashboard button');
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {

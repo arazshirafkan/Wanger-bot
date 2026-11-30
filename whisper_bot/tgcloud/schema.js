@@ -73,6 +73,9 @@ export const users = table('users', {
   rcIceAt: integer('rc_ice_at').notNull().default(0), // their last "another question" in a chat
   adAt: integer('ad_at').notNull().default(0), // when they last saw the sponsored line (lib/ads.js)
   wkPush: integer('wk_push').notNull().default(0), // gets the weekly recap every Friday (lib/weekly.js)
+  themesPaid: integer('themes_paid').notNull().default(0), // ⭐ bought the extra card themes (lib/stars.js)
+  badge: integer('badge').notNull().default(0), // ⭐ 💎 supporter badge on their profile card
+  noadsUntil: integer('noads_until').notNull().default(0), // ⭐ no sponsored line until then
 }, (t) => ({
   byUsername: index('idx_users_username').on(t.usernameLc),
   byAnonCode: uniqueIndex('uq_users_anon_code').on(t.anonCode),
@@ -481,4 +484,32 @@ export const gboxBans = table('gbox_bans', {
   at: integer('at').notNull(),
 }, (t) => ({
   pair: uniqueIndex('uq_gbox_bans').on(t.boxId, t.userId),
+}));
+
+// ⭐ Payments in Telegram Stars (lib/stars.js): one row per telegram_payment_charge_id, so a payment is
+// counted and granted once; a refund marks it.
+export const payments = table('payments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  product: text('product').notNull(), // themes / badge / noads
+  stars: integer('stars').notNull(),
+  chargeId: text('charge_id').notNull(), // telegram_payment_charge_id, for a refund
+  status: text('status').notNull().default('paid'), // paid / refunded
+  createdAt: integer('created_at').notNull(),
+  refundedAt: integer('refunded_at').notNull().default(0),
+}, (t) => ({
+  byCharge: uniqueIndex('uq_payments_charge').on(t.chargeId),
+  byUser: index('idx_payments_user').on(t.userId, t.id),
+  recent: index('idx_payments_recent').on(t.id),
+}));
+
+// Per-day counters for the owner's dashboard (lib/dstats.js): kv counters keep the totals, this keeps
+// each Tehran day — new users, active users, anonymous messages, whispers, wall posts, random chats,
+// channel questions, joins via the bot, Stars.
+export const dailyStats = table('daily_stats', {
+  day: text('day').notNull(), // YYYYMMDD, Tehran time
+  key: text('key').notNull(),
+  n: integer('n').notNull().default(0),
+}, (t) => ({
+  byDayKey: uniqueIndex('uq_daily_stats').on(t.day, t.key),
 }));

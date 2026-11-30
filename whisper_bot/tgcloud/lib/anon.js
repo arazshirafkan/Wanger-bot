@@ -207,7 +207,7 @@ export async function openLink(ctx, user, code) {
 
 /** What a visitor of `owner`'s link reads (in the visitor's `lang`): the limited public profile. */
 export function profileCaption(lang, owner, q) {
-  const lines = [t(lang, 'a.writing_to', { name: esc(displayNameOf(owner, lang)) })];
+  const lines = [t(lang, 'a.writing_to', { name: esc(displayNameOf(owner, lang)) + (owner.badge ? ' 💎' : '') })]; // 💎 a supporter (lib/stars.js)
   if (owner.showRating) lines.push(ratingLine(lang, owner));
   if (owner.pBio) lines.push(`📝 ${esc(owner.pBio)}`);
   if (q) lines.push(t(lang, 'a.question_line', { q: esc(q) }));

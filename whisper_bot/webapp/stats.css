@@ -1,0 +1,89 @@
+/* The owner's dashboard. Colors are roles (validated: series #257de0 on #ffffff, #338ced on #191919);
+   the light/dark values swap here only. Text never wears the series color. */
+@font-face {
+  font-family: 'Vazirmatn';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/vazirmatn-arabic-400-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/vazirmatn-arabic-700-normal.woff2') format('woff2');
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/vazirmatn-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
+@font-face {
+  font-family: 'Vazirmatn';
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/vazirmatn-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --grid: #e8e8e8;
+  --series-1: #257de0;
+  --series-1-hover: #519ced;
+}
+:root[data-theme="dark"] .viz-root, :root[data-theme="dark"] #tip {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface-1: #191919;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --grid: #2c2c2c;
+  --series-1: #338ced;
+  --series-1-hover: #6aabf1;
+}
+#tip { --surface-1: #ffffff; --text-primary: #191919; --text-secondary: #666666; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page, #f9f9f9); font-family: 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+[hidden] { display: none !important; }
+main { max-width: 760px; margin: 0 auto; padding: 16px 14px 40px; background: var(--page); color: var(--text-primary); min-height: 100vh; }
+h1 { font-size: 20px; margin: 4px 0 12px; }
+.filters { display: flex; gap: 8px; margin-bottom: 12px; }
+.filters button {
+  font: inherit; font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--grid);
+  background: var(--surface-1); color: var(--text-primary); cursor: pointer;
+}
+.filters button[aria-pressed="true"] { border-color: var(--text-primary); font-weight: 700; }
+#status { color: var(--text-secondary); font-size: 14px; margin: 0 0 8px; min-height: 1em; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.tile { background: var(--surface-1); border-radius: 14px; padding: 12px 14px; }
+.tile .v { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.tile .k { font-size: 13px; color: var(--text-secondary); }
+.chart { background: var(--surface-1); border-radius: 14px; padding: 12px 14px 8px; margin-bottom: 12px; }
+.chart h2 { font-size: 15px; margin: 0; }
+.chart .sum { font-size: 13px; color: var(--text-secondary); margin: 2px 0 6px; }
+.plot { direction: ltr; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot .gridline { stroke: var(--grid); stroke-width: 1; }
+.plot .tick, .plot .xlab, .plot .vlab { fill: var(--text-secondary); font-size: 12px; }
+.plot .vlab { fill: var(--text-primary); font-weight: 700; }
+.plot .bar { fill: var(--series-1); pointer-events: none; } /* the hit area below takes the pointer */
+.plot .hit { fill: transparent; cursor: pointer; outline: none; }
+.plot .hit:hover + .bar, .plot .hit:focus + .bar, .plot .bar.on { fill: var(--series-1-hover); }
+details { margin-top: 4px; font-size: 13px; color: var(--text-secondary); }
+details table { border-collapse: collapse; width: 100%; margin-top: 6px; color: var(--text-primary); }
+details th, details td { text-align: start; padding: 3px 6px; border-bottom: 1px solid var(--grid); font-weight: 400; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
+  border-radius: 10px; padding: 6px 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); font-size: 13px; display: flex; flex-direction: column;
+}
+#tip strong { font-size: 16px; }
+#tip span { color: var(--text-secondary); }
+:root[data-theme="dark"] #tip { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6); }

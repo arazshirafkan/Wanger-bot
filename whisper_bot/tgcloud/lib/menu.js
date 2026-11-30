@@ -55,6 +55,7 @@ export function mainKeyboard(ctx, kv = null, { staff = false } = {}) {
   if (botId) kb.push([webAppBtn(T(ctx, 'main.btn_miniapp'), inboxUrl(botId, ctx.lang))]);
   kb.push([btn(T(ctx, 'main.btn_lang'), 'lg'), btn(T(ctx, 'main.btn_help'), 'hp')]);
   kb.push([btn(T(ctx, 'main.btn_privacy'), 'pv')]);
+  if (kv && kv.store_on === '1') kb.push([btn(T(ctx, 'sx.btn_store'), 'sx')]); // ⭐ lib/stars.js
   if (staff) kb.push([btn(T(ctx, 'main.btn_admin'), 'a')]);
   return kb;
 }

@@ -27,7 +27,7 @@ import {
   setBroadcastProgressMessage, setState, setUserField, startBroadcast, stats,
 } from './store.js';
 import {
-  answer, btn, call, describeError, isApiError, send, sendMedia, show,
+  answer, btn, call, describeError, isApiError, send, sendMedia, show, webAppBtn,
 } from './tg.js';
 import {
   esc, nowSec, toAsciiDigits, truncate,
@@ -68,7 +68,10 @@ export async function showPanel(ctx, kv, staff) {
     kb.push([btn(T(ctx, 'adm.btn_admins'), 'a:ad'), btn(T(ctx, 'adm.btn_cf_settings'), 'a:cfs')]);
     kb.push([btn(T(ctx, 'adm.btn_clock'), 'a:wk'), btn(T(ctx, 'adm.btn_health'), 'a:hl')]);
     kb.push([btn(T(ctx, 'adm.btn_ai'), 'a:ai'), btn(T(ctx, 'adm.btn_ads'), 'a:sp')]);
+    kb.push([btn(T(ctx, 'adm.btn_store'), 'a:sto')]);
   }
+  const botId = Number(kv.bot_id);
+  if (can(staff, 'st') && botId) kb.push([webAppBtn(T(ctx, 'adm.btn_dashboard'), `https://app${botId}.tgcloud.ai/stats.html?l=${encodeURIComponent(ctx.lang)}`)]);
   const title = staff.owner ? T(ctx, 'adm.title_owner') : T(ctx, 'adm.title_admin', { perms: permNames(ctx, [...staff.perms]) });
   return show(ctx, 'admin_panel', `${title}\n\n${T(ctx, 'adm.panel', {
     join: T(ctx, joinOn ? 'common.on' : 'common.off'), n: N(ctx, n), max: N(ctx, MAX_CHANNELS), reports: N(ctx, s.reports),

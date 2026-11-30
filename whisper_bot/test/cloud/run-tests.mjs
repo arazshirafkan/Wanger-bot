@@ -554,7 +554,7 @@ async function main() {
 
     await scenario('11. /admin: the owner gets the panel (with reports); a normal user is refused', () => {
       const own = ok(sendText(OWNER, '/admin'), { view: 'admin_panel' });
-      expect(own.data.join() === 'a:ch,a:add,a:j,a:ban,a:unban,a:st,a:rp,a:cf,a:bc,a:ad,a:cfs,a:wk,a:hl,a:ai,a:sp', `panel ${JSON.stringify(own.data)}`);
+      expect(own.data.join() === 'a:ch,a:add,a:j,a:ban,a:unban,a:st,a:rp,a:cf,a:bc,a:ad,a:cfs,a:wk,a:hl,a:ai,a:sp,a:sto', `panel ${JSON.stringify(own.data)}`);
       ok(sendText(T.sender, '/admin'), { view: 'admin_refused' });
       for (const d of ['a:ch', 'a:rp', 'a:bc']) {
         const btn = ok(pressPm(T.sender, d), { callback: true });
@@ -945,6 +945,40 @@ async function main() {
       st = devtools({ op: 'gbox_of', box: box.id });
       expect(st.msgs.find((m) => m.id === m2.id).status === 'rejected', `rejected ${JSON.stringify(st)}`);
       return { detail: `recap and card; topic stored; reactions 5 and 1 comment counted; group box: outsider refused, the post ${tried.ok ? 'went up as #1' : `was refused (${tried.err}) and went back to pending`}, a rejection stored` };
+    });
+
+    await scenario('14t. the ⭐ store and the dashboard on the real platform: Telegram accepts the Stars invoice; a payment granted once; a refund Telegram refuses keeps it; the dashboard for staff only', () => {
+      const saved = devtools({ op: 'store_kv' });
+      try {
+        devtools({ op: 'join_cache', users: [T.sender] });
+        ok(pressPm(OWNER, 'a:sto', PANEL_MID), { view: 'admin_store', callback: true });
+        if (!saved.some((r) => r.key === 'store_on' && r.value === '1')) ok(pressPm(OWNER, 'a:stot', PANEL_MID), { view: 'admin_store', callback: true });
+        ok(pressPm(T.sender, 'sx'), { view: 'store', callback: true });
+        const link = tgcloudRun('endpoints/cardData', { k: 'link', buy: 'themes' }, { initData: { user: { id: T.sender, first_name: 'Tester1' } } });
+        expect(link.value && /^https:\/\/t\.me\/\$/.test(link.value.invoice), `Telegram made the Stars invoice link: ${JSON.stringify(link.value).slice(0, 200)} ${link.out.slice(-300)}`);
+        const pc = tgcloudRun('handlers/pre_checkout_query', { id: 'zz_not_a_query', from: person(T.sender), currency: 'XTR', total_amount: 50, invoice_payload: `st:themes:${T.sender}:50` }, {});
+        expect(pc.exitOk, `pre-checkout handler ran: ${pc.out.slice(-300)}`);
+        const charge = `zz_cloud_${Date.now()}`;
+        const price = Number((saved.find((r) => r.key === 'store_p_themes') || {}).value) || 50;
+        const pay = { message_id: 100000 + seq++, from: person(T.sender), chat: privateChat(T.sender), date: nowSec(),
+          successful_payment: { currency: 'XTR', total_amount: price, invoice_payload: `st:themes:${T.sender}:${price}`, telegram_payment_charge_id: charge, provider_payment_charge_id: '' } };
+        for (let i = 0; i < 2; i += 1) analyse(tgcloudRun('handlers/message', pay, { update: { update_id: updateId(), message: pay } }));
+        const pays = devtools({ op: 'payments_of', user: T.sender });
+        expect(pays.length === 1 && pays[0].product === 'themes' && pays[0].status === 'paid', `granted once: ${JSON.stringify(pays)}`);
+        expect(devtools({ op: 'user_extras', user: T.sender }).themes_paid === 1, 'the themes unlocked');
+        ok(pressPm(OWNER, `a:stor:${pays[0].id}`, PANEL_MID), { callback: true });
+        const rf = ok(pressPm(OWNER, `a:storx:${pays[0].id}`, PANEL_MID), { callback: true });
+        const tried = rf.trace.find((t) => t.view === 'store_refund');
+        expect(tried && tried.ok === false && alertIs(rf, /نشد/), `Telegram refuses a made-up charge: ${JSON.stringify(rf.answer)} ${JSON.stringify(tried)}`);
+        expect(devtools({ op: 'payments_of', user: T.sender })[0].status === 'paid', 'kept as paid');
+        const ds = tgcloudRun('endpoints/ownerStats', { days: 7 }, { initData: { user: { id: OWNER, first_name: 'Owner' } } });
+        expect(ds.value && ds.value.days && ds.value.days.length === 7 && ds.value.keys.includes('n_dau'), `the owner's dashboard ${JSON.stringify(ds.value).slice(0, 200)}`);
+        const no = tgcloudRun('endpoints/ownerStats', {}, { initData: { user: { id: T.sender, first_name: 'Tester1' } } });
+        expect(!(no.value && no.value.days), `not for a normal user: ${JSON.stringify(no.value)}`);
+        return { detail: `invoice link from Telegram; payment granted once; refund refused for a made-up charge (${tried.err}); dashboard 7 days for the owner only` };
+      } finally {
+        devtools({ op: 'restore_store_kv', kv: saved });
+      }
     });
 
     await scenario('14k. confession on the real database: write, choose, submit; the owner\'s card shows no author; a channel that refuses the post keeps it pending; reject', () => {
