@@ -17,7 +17,7 @@ const OWNER_ID = 5557901897;
 const TARGET_403 = -1001005640892; // @telegram
 const TABLES = ['users', 'kv', 'channels', 'drafts', 'whispers', 'whisper_rcpts', 'snoops', 'blocks', 'user_state', 'broadcasts',
   'anon_msgs', 'anon_blocks', 'anon_words', 'ratings', 'reports', 'strikes', 'link_visits', 'admins', 'confessions', 'cf_comments',
-  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros'];
+  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros', 'gboxes', 'gbox_msgs', 'gbox_bans'];
 const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title'];
 // The owner's own anonymous-section fields: saved before the run, restored after it.
 const OWNER_FIELDS = ['anon_code', 'anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'q_mode', 'q_text'];
@@ -247,8 +247,26 @@ export default async function (input) {
     }
     case 'confessions_by':
       return db.all(sql`
-        SELECT id, status, allow_comments, allow_dm, flags, channel_msg FROM confessions WHERE author_id = ${testUser(input.user)}
+        SELECT id, status, allow_comments, allow_dm, flags, channel_msg, topic, reactions, g_comments FROM confessions WHERE author_id = ${testUser(input.user)}
         ORDER BY id DESC LIMIT 10`);
+    case 'gbox_seed': { // a test user's group box for a group that doesn't exist: posting there fails for real
+      const code = `zz${String(Date.now()).slice(-6)}`;
+      await db.run(sql`
+        INSERT INTO gboxes (chat_id, title, code, owner_id, approve, open, lang, created_at)
+        VALUES (${-1009999000777}, 'zz cloud group', ${code}, ${testUser(input.user)}, 1, 1, 'fa', ${now})`);
+      return db.get(sql`SELECT id, code FROM gboxes WHERE code = ${code}`);
+    }
+    case 'gbox_msg_seed': {
+      const r = await db.run(sql`
+        INSERT INTO gbox_msgs (box_id, author_id, body, status, created_at) VALUES (${Number(input.box)}, ${testUser(input.user)}, 'zz cloud group message', 'pending', ${now})
+        RETURNING id`);
+      return { id: Number(r.rows[0].id) };
+    }
+    case 'gbox_of':
+      return {
+        box: await db.get(sql`SELECT id, open, approve, n_posts FROM gboxes WHERE id = ${Number(input.box)}`),
+        msgs: await db.all(sql`SELECT id, status, num FROM gbox_msgs WHERE box_id = ${Number(input.box)} ORDER BY id LIMIT 10`),
+      };
     case 'qbox_seed': { // a test user's question box for the @telegram channel: posting there fails for real (403)
       const owner = testUser(input.owner);
       await db.run(sql`DELETE FROM qboxes WHERE chat_id = ${TARGET_403} AND owner_id BETWEEN 990000001 AND 990000999`);
@@ -398,6 +416,15 @@ export default async function (input) {
       }
       if (cfs.length) await bump('n_confessions', -cfs.length);
       await db.run(sql`DELETE FROM cf_comments WHERE author_id IN (${list(users)})`);
+      // group boxes owned by test users (with their messages), test users' messages and bans elsewhere
+      const gbs = (await db.all(sql`SELECT id FROM gboxes WHERE owner_id IN (${list(users)}) LIMIT 50`)).map((r) => r.id);
+      for (const id of gbs) {
+        await db.run(sql`DELETE FROM gbox_msgs WHERE box_id = ${id}`);
+        await db.run(sql`DELETE FROM gbox_bans WHERE box_id = ${id}`);
+        await db.run(sql`DELETE FROM gboxes WHERE id = ${id}`);
+      }
+      await db.run(sql`DELETE FROM gbox_msgs WHERE author_id IN (${list(users)})`);
+      await db.run(sql`DELETE FROM gbox_bans WHERE user_id IN (${list(users)})`);
       // question boxes of test users (with their questions), and test users' questions to real boxes
       const boxes = (await db.all(sql`SELECT id FROM qboxes WHERE owner_id IN (${list(users)}) LIMIT 50`)).map((r) => r.id);
       let questions = 0;

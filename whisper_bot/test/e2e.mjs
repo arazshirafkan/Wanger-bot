@@ -42,6 +42,7 @@ const { default: cardSendEndpoint } = await import('../tgcloud/endpoints/cardSen
 const { default: inboxEndpoint } = await import('../tgcloud/endpoints/inbox.js');
 const { default: onPoll } = await import('../tgcloud/handlers/poll.js');
 const { default: onChannelPost } = await import('../tgcloud/handlers/channel_post.js');
+const { default: onReactionCount } = await import('../tgcloud/handlers/message_reaction_count.js');
 const { wakeSoon } = await import('../tgcloud/lib/wake.js');
 const { createCtx } = await import('../tgcloud/lib/tg.js');
 
@@ -2505,6 +2506,209 @@ await scenario('sponsored line: the owner sets it; labeled, escaped, with an htt
   await press(U.owner, 'a:spx');
   advance(7 * 3600);
   assert.ok(!/📢/.test((await say(viewer, '/start')).text), 'removed');
+});
+
+// =====================================================================================
+// Wall topics and the week's top, the weekly recap, group anonymous boxes
+// =====================================================================================
+
+const faNum = (n) => String(n).replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const asciiNum = (s) => Number(String(s).replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+async function wallPost(writer, text, ...options) {
+  await press(writer, 'cf');
+  await press(writer, 'cw');
+  await say(writer, text);
+  for (const o of options) await press(writer, o);
+  const s = await press(writer, 'cs');
+  const id = asciiNum(/#([۰-۹0-9]+)/.exec(s.text)[1]);
+  const a = await press(U.owner, `a:cfa:${id}`);
+  const post = a.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom);
+  return { id, s, post, postId: post.result.result.message_id };
+}
+const reactions = (postId, counts) => ({
+  chat: { id: confessRoom, type: 'channel', title: 'Confessions' }, message_id: postId, date: nowSec(),
+  reactions: counts.map(([emoji, total_count]) => ({ type: { type: 'emoji', emoji }, total_count })),
+});
+
+await scenario('wall topics: chosen before review, a hashtag under the post; reactions and comments in the discussion group are counted', async () => {
+  const group = mock.state.chats.get('@confess_talk');
+  const w = person(830000001, 'topic_writer');
+  join(w);
+  await onboard(w);
+  await press(w, 'cf');
+  await press(w, 'cw');
+  await say(w, 'نوشته‌ای درباره‌ی دانشگاه و امتحان‌ها');
+  const love = await press(w, 'ct:love');
+  assert.match(love.text, /موضوع: 💞 عشق/);
+  assert.match(buttons(love.kb).find((b) => b.callback_data === 'ct:love').text, /✅/);
+  assert.match((await press(w, 'ct:love')).text, /بدون موضوع/, 'the same again clears it');
+  await press(w, 'ct:uni');
+  const s = await press(w, 'cs');
+  const id = asciiNum(/#([۰-۹0-9]+)/.exec(s.text)[1]);
+  assert.equal(confession(id).topic, 'uni');
+  assert.match(sentTo(s.calls, OWNER).find((c) => /برای بررسی/.test(c.params.text)).params.text, /موضوع: 🎓 دانشگاه/);
+  const a = await press(U.owner, `a:cfa:${id}`);
+  const post = a.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom);
+  assert.match(post.params.text, /\n\n#دانشگاه$/);
+  const postId = post.result.result.message_id;
+  track(await onReactionCount(reactions(postId, [['❤', 3], ['🔥', 2]])));
+  assert.equal(confession(id).reactions, 5);
+  track(await onReactionCount({ ...reactions(postId, [['❤', 50]]), chat: { id: -1009999000123, type: 'channel' } }));
+  assert.equal(confession(id).reactions, 5, "another channel's counts are ignored");
+  const channel = { id: confessRoom, type: 'channel', title: 'Confessions' };
+  const copy = {
+    message_id: 99001, chat: { id: group.id, type: 'supergroup', title: group.title }, is_automatic_forward: true, sender_chat: channel,
+    forward_origin: { type: 'channel', chat: channel, message_id: postId, date: nowSec() }, date: nowSec(), text: 'x',
+  };
+  for (const text of ['عالی بود', 'موافقم']) {
+    const m = { message_id: 99100 + seq++, from: U.ali, chat: { id: group.id, type: 'supergroup', title: group.title }, date: nowSec(), text, reply_to_message: copy };
+    track(await onMessage(m, { update: { update_id: seq++, message: m } }));
+  }
+  assert.equal(confession(id).g_comments, 2, 'replies to the copy are comments');
+});
+
+await scenario('Friday: the weekly recap goes to those who asked for it, once, never for a quiet week; "🔥 the week\'s top" goes up in the wall channel', async () => {
+  const off = 210 * 60000;
+  const local = new Date(clock + off);
+  const days = (5 - local.getUTCDay() + 7) % 7 || 7;
+  clock = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + days, 17, 0) - off; // next Friday, 17:00 Tehran
+  const [host, vis, quiet, w2] = [11, 12, 13, 14].map((i) => person(830000000 + i, `wk_${i}`));
+  for (const u of [host, vis, quiet, w2]) {
+    join(u);
+    await onboard(u);
+  }
+  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  for (const text of ['پیام اول برای کارنامه', 'پیام دوم برای کارنامه']) {
+    advance(30);
+    await say(vis, `/start a_${code}`);
+    ANON_SECRETS.add(text);
+    await say(vis, text);
+  }
+  const r = await press(host, 'wr');
+  assert.match(r.text, /پیام ناشناس دریافتی: ۲/);
+  assert.match(r.text, /بازدید لینک: ۱/);
+  assert.ok(buttons(r.kb).some((b) => b.web_app && /k=wk/.test(b.web_app.url)), 'a recap card');
+  const card = await cardDataEndpoint({ k: 'wk' }, { initData: { user: { id: host.id } } });
+  assert.equal(card.kind, 'wk');
+  assert.match(card.text, /دریافتی: ۲/);
+  assert.ok(!JSON.stringify(card).includes('برای کارنامه'), 'numbers only, never a message');
+  await press(host, 'wr:p');
+  assert.equal(userRow(host).wk_push, 1);
+  await press(quiet, 'wr');
+  await press(quiet, 'wr:p');
+  const p = await wallPost(w2, 'یک نوشته‌ی داغ برای این هفته');
+  track(await onReactionCount(reactions(p.postId, [['❤', 7]])));
+  const tog = await press(U.owner, 'a:cfsw');
+  assert.match(buttons(tog.kb).find((b) => b.callback_data === 'a:cfsw').text, /✅/);
+  clock += 65 * 60000; // 18:05
+  const tick = await say(vis, '/start');
+  const recaps = tick.calls.filter((c) => c.method === 'sendMessage' && /کارنامه‌ی هفت روز/.test(c.params.text));
+  assert.deepEqual(recaps.map((c) => Number(c.params.chat_id)), [host.id], 'to those who asked, not for a quiet week');
+  const top = tick.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom && /داغ‌ترین‌های هفته/.test(c.params.text));
+  assert.ok(top, "the week's top in the channel");
+  assert.match(top.params.text, new RegExp(`<a href="https://t\\.me/confess_room/${p.postId}">#${faNum(p.id)}</a>`));
+  const again = await say(vis, '/start');
+  assert.ok(!again.calls.some((c) => /کارنامه‌ی هفت روز|داغ‌ترین‌های هفته/.test(c.params.text || '')), 'once a week');
+});
+
+await scenario('group anonymous box: an admin sets it up with /anonbox; members write in the bot; reviewed, numbered, reported, deleted — the author never shown', async () => {
+  const g = mock.addChat('anon_class', { title: 'Class 12', type: 'supergroup' });
+  const [gadmin, gmem, gout, gmem2] = [21, 22, 23, 24].map((i) => person(830000000 + i, `gb_${i}`));
+  for (const u of [gadmin, gmem, gout, gmem2]) join(u);
+  mock.setMember('anon_class', gadmin.id, { status: 'administrator' });
+  mock.setMember('anon_class', gmem.id, { status: 'member' });
+  mock.setMember('anon_class', gmem2.id, { status: 'member' });
+  const inGroup = async (u, text) => {
+    since();
+    const m = { message_id: 99300 + seq++, from: u, chat: { id: g.id, type: 'supergroup', title: g.title }, date: nowSec(), text };
+    mock.seedMessage(g.id, m.message_id, text);
+    track(await onMessage(m, { update: { update_id: seq++, message: m } }));
+    return since();
+  };
+  const toGroup = (calls) => calls.filter((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === g.id);
+  assert.match(toGroup(await inGroup(gmem, '/anonbox'))[0].params.text, /فقط ادمین‌های گروه/);
+  const first = toGroup(await inGroup(gadmin, '/anonbox'))[0];
+  assert.match(first.params.text, /اول ربات را در پی‌وی استارت کن/, 'the owner must have started the bot');
+  assert.equal(count(`SELECT count(*) AS n FROM gboxes WHERE chat_id = ${g.id}`), 0);
+  await onboard(gadmin);
+  const setup = await inGroup(gadmin, `/anonbox@${BOT}`);
+  const intro = toGroup(setup)[0];
+  assert.match(intro.params.text, /صندوق ناشناس این گروه/);
+  const box = row('SELECT * FROM gboxes WHERE chat_id = ?', g.id);
+  assert.equal(buttons(intro.params.reply_markup.inline_keyboard)[0].url, `https://t.me/${BOT}?start=g_${box.code}`);
+  assert.ok(sentTo(setup, gadmin.id).some((c) => /راه افتاد/.test(c.params.text)), 'settings to the owner in private');
+  assert.equal(toGroup(await inGroup(gadmin, '/anonbox@other_bot')).length, 0, "another bot's command");
+  await onboard(gout);
+  assert.match((await say(gout, `/start g_${box.code}`)).text, /فقط اعضای گروه «Class 12»/);
+  await onboard(gmem);
+  assert.match((await say(gmem, `/start g_${box.code}`)).text, /پیام ناشناست را برای گروه «Class 12» بنویس/);
+  assert.match((await say(gmem, 'تو یه kos هستی')).text, /فرستاده نشد/);
+  assert.match((await say(gmem, 'ببین t.me/spam')).text, /لینک/);
+  const text1 = 'یک حرف ناشناس برای کلاس';
+  ANON_SECRETS.add(text1);
+  const sent = await say(gmem, text1);
+  assert.match(sent.text, /بعد از تأیید ادمین/);
+  const review = sentTo(sent.calls, gadmin.id)[0];
+  assert.ok(review.params.text.includes(text1));
+  noTrace(sent.calls, gadmin.id, gmem);
+  const m1 = row('SELECT * FROM gbox_msgs WHERE box_id = ? ORDER BY id DESC LIMIT 1', box.id);
+  assert.deepEqual(dataOf(review.params.reply_markup.inline_keyboard), [`gb:y:${m1.id}`, `gb:n:${m1.id}`, `gb:b:${m1.id}`]);
+  assert.match((await press(gmem, `gb:y:${m1.id}`)).answer.text, /مال تو نیست/);
+  const ok1 = await press(gadmin, `gb:y:${m1.id}`, { messageId: review.result.result.message_id });
+  const post1 = toGroup(ok1.calls)[0];
+  assert.match(post1.params.text, /^📮 <b>پیام ناشناس #۱<\/b>/);
+  noTrace(ok1.calls, g.id, gmem);
+  assert.match(textsTo(ok1.calls, gmem.id), /منتشر شد \(#۱\)/);
+  assert.match((await press(gadmin, `gb:y:${m1.id}`)).answer.text, /قبلاً بررسی شده/);
+  await say(gmem, `/start g_${box.code}`);
+  assert.match((await say(gmem, 'پیام دوم خیلی زود')).text, /کمی صبر کن/, 'a gap between messages');
+  advance(61);
+  await press(gadmin, `gb:a:${box.id}`);
+  assert.equal(row('SELECT approve FROM gboxes WHERE id = ?', box.id).approve, 0);
+  await say(gmem, `/start g_${box.code}`);
+  const text2 = 'پیام دوم بدون تأیید';
+  ANON_SECRETS.add(text2);
+  const direct = await say(gmem, text2);
+  assert.match(direct.text, /منتشر شد \(#۲\)/);
+  const post2 = toGroup(direct.calls)[0];
+  const m2 = row('SELECT * FROM gbox_msgs WHERE box_id = ? ORDER BY id DESC LIMIT 1', box.id);
+  await onboard(gmem2);
+  const rep = await press(gmem2, `gb:r:${m2.id}`, { chatId: g.id, messageId: post2.result.result.message_id });
+  assert.match(rep.answer.text, /گزارش شد/);
+  const card = sentTo(rep.calls, gadmin.id)[0];
+  assert.match(card.params.text, /گزارش پیام #۲/);
+  noTrace(rep.calls, gadmin.id, gmem2);
+  assert.match((await press(gmem2, `gb:r:${m2.id}`, { chatId: g.id, messageId: post2.result.result.message_id })).answer.text, /قبلاً گزارش شده/);
+  const del = await press(gadmin, `gb:db:${m2.id}`, { messageId: card.result.result.message_id });
+  assert.ok(del.calls.some((c) => c.method === 'deleteMessage' && Number(c.params.chat_id) === g.id && c.params.message_id === post2.result.result.message_id));
+  assert.match((await say(gmem, `/start g_${box.code}`)).text, /نمی‌توانی در این صندوق بنویسی/, 'shut out of this box');
+  assert.equal(userRow(gmem).banned, 0, 'not banned from the bot');
+  await press(gadmin, `gb:a:${box.id}`);
+  advance(61);
+  await say(gmem2, `/start g_${box.code}`);
+  await say(gmem2, 'یک پیام که رد می‌شود');
+  const m3 = row('SELECT * FROM gbox_msgs WHERE box_id = ? ORDER BY id DESC LIMIT 1', box.id);
+  const no = await press(gadmin, `gb:n:${m3.id}`);
+  assert.match(textsTo(no.calls, gmem2.id), /منتشر نشد/);
+  assert.equal(toGroup(no.calls).length, 0);
+  const home = await press(gadmin, 'gb');
+  assert.ok(dataOf(home.kb).includes(`gb:s:${box.id}`));
+  await press(gadmin, `gb:o:${box.id}`);
+  assert.match((await say(gmem2, `/start g_${box.code}`)).text, /فعلاً بسته است/);
+  await press(gadmin, `gb:o:${box.id}`);
+  mock.state.forbidden.add(g.id); // the bot was removed from the group
+  await press(gadmin, `gb:a:${box.id}`);
+  advance(61);
+  await say(gmem2, `/start g_${box.code}`);
+  const failed = await say(gmem2, 'پیامی که دیگر به گروه نمی‌رسد');
+  assert.match(failed.text, /فعلاً نشد/);
+  assert.equal(row('SELECT open FROM gboxes WHERE id = ?', box.id).open, 0, 'closed when the bot can\'t post');
+  assert.match(textsTo(failed.calls, gadmin.id), /نتوانست در گروه/);
+  mock.state.forbidden.delete(g.id);
+  await press(gadmin, `gb:x:${box.id}`);
+  assert.match((await press(gadmin, `gb:xy:${box.id}`)).answer.text, /حذف شد/);
+  assert.equal(count(`SELECT count(*) AS n FROM gboxes WHERE id = ${box.id}`), 0);
+  assert.equal(count(`SELECT count(*) AS n FROM gbox_msgs WHERE box_id = ${box.id}`), 0);
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {

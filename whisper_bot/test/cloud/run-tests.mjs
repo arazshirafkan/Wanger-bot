@@ -898,6 +898,55 @@ async function main() {
       return { detail: `custom link a_${name} opened in capitals; the introduction request withdrawn (${tried.err}); ${rcDetail}` };
     });
 
+    await scenario('14s. weekly recap, wall topics and counts, the group box\'s numbering and decisions on the real database', () => {
+      devtools({ op: 'join_cache', users: [T.sender, T.rcpt] });
+      const wr = ok(pressPm(T.sender, 'wr'), { view: 'weekly', callback: true });
+      expect(/کارنامه‌ی هفت روز/.test(wr.text), `recap: ${wr.text.slice(0, 200)}`);
+      ok(pressPm(T.sender, 'wr:p'), { view: 'weekly', callback: true });
+      const card = tgcloudRun('endpoints/cardData', { k: 'wk' }, { initData: { user: { id: T.sender, first_name: 'Tester1' } } });
+      expect(card.value && card.value.kind === 'wk' && /دریافتی/.test(card.value.text), `the recap card ${JSON.stringify(card.value).slice(0, 300)}`);
+      // a topic on a wall post, then its reactions and a discussion comment counted (the channel is @telegram)
+      devtools({ op: 'cf_setup' });
+      ok(pressPm(T.sender, 'cf'), { view: 'cf_home', callback: true });
+      ok(pressPm(T.sender, 'cw'), { view: 'cf_write', callback: true });
+      ok(sendText(T.sender, 'zz cloud topic post'), { view: 'cf_options' });
+      ok(pressPm(T.sender, 'ct:uni'), { view: 'cf_options', callback: true });
+      ok(pressPm(T.sender, 'cs'), { view: 'cf_sent', callback: true });
+      expect(devtools({ op: 'confessions_by', user: T.sender })[0].topic === 'uni', 'the topic is stored');
+      const seeded = devtools({ op: 'cf_post_seed', user: T.sender, comments: 1, msg: 990101 });
+      const rc = tgcloudRun('handlers/message_reaction_count', { chat: { id: TARGET_403, type: 'channel' }, message_id: 990101, date: nowSec(),
+        reactions: [{ type: { type: 'emoji', emoji: '❤' }, total_count: 4 }, { type: { type: 'emoji', emoji: '🔥' }, total_count: 1 }] }, {});
+      expect(rc.exitOk && !(rc.value && rc.value.error), `reaction count handler: ${rc.out.slice(-300)}`);
+      const channel = { id: TARGET_403, type: 'channel', title: 'zz cloud test' };
+      const comment = {
+        message_id: 100000 + seq++, from: person(T.rcpt), chat: { id: -1009999000555, type: 'supergroup', title: 'zz cloud group' }, date: nowSec(), text: 'zz',
+        reply_to_message: { message_id: 1, chat: { id: -1009999000555, type: 'supergroup' }, is_automatic_forward: true, sender_chat: channel, date: nowSec(),
+          forward_origin: { type: 'channel', chat: channel, message_id: 990101, date: nowSec() } },
+      };
+      analyse(tgcloudRun('handlers/message', comment, { update: { update_id: updateId(), message: comment } }));
+      const post = devtools({ op: 'confessions_by', user: T.sender }).find((c) => c.id === seeded.id);
+      expect(post && post.reactions === 5 && post.g_comments === 1, `counted: ${JSON.stringify(post)}`);
+      // a group box: a person outside the group is refused; the owner's decisions run their SQL
+      const box = devtools({ op: 'gbox_seed', user: T.sender });
+      ok(sendText(T.rcpt, `/start g_${box.code}`), { view: 'gb_not_member' });
+      ok(pressPm(T.sender, `gb:s:${box.id}`), { view: 'gb_box', callback: true });
+      const m1 = devtools({ op: 'gbox_msg_seed', box: box.id, user: T.rcpt });
+      const y = ok(pressPm(T.sender, `gb:y:${m1.id}`), { callback: true });
+      const tried = y.trace.find((t) => t.view === 'gb_post');
+      expect(tried, `posting was tried: ${JSON.stringify(y.trace.map((t) => [t.m, t.view, t.ok]))}`);
+      let st = devtools({ op: 'gbox_of', box: box.id });
+      if (tried.ok) { // the local stand-in accepts any group
+        expect(st.box.n_posts === 1 && st.msgs[0].status === 'posted' && st.msgs[0].num === 1, `posted as #1 ${JSON.stringify(st)}`);
+      } else { // Telegram: the group doesn't exist
+        expect(st.box.open === 0 && st.box.n_posts === 1 && st.msgs[0].status === 'pending', `the group refused: back to pending, box closed ${JSON.stringify(st)}`);
+      }
+      const m2 = devtools({ op: 'gbox_msg_seed', box: box.id, user: T.rcpt });
+      ok(pressPm(T.sender, `gb:n:${m2.id}`), { callback: true });
+      st = devtools({ op: 'gbox_of', box: box.id });
+      expect(st.msgs.find((m) => m.id === m2.id).status === 'rejected', `rejected ${JSON.stringify(st)}`);
+      return { detail: `recap and card; topic stored; reactions 5 and 1 comment counted; group box: outsider refused, the post ${tried.ok ? 'went up as #1' : `was refused (${tried.err}) and went back to pending`}, a rejection stored` };
+    });
+
     await scenario('14k. confession on the real database: write, choose, submit; the owner\'s card shows no author; a channel that refuses the post keeps it pending; reject', () => {
       devtools({ op: 'cf_setup' });
       devtools({ op: 'join_cache', users: [T.sender] });
