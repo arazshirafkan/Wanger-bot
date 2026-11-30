@@ -195,6 +195,13 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
 - **Group anonymous boxes** (`lib/gbox.js`, `lib/gstore.js`, tables `gboxes`/`gbox_msgs`/`gbox_bans`): `/anonbox`
   in a group by an admin who started the bot; only members (getChatMember) may write; the author is never
   shown; decisions are compare-and-set; the post number is taken before posting.
+- **⭐ Store** (`lib/stars.js`, table `payments`, `handlers/pre_checkout_query`): off until kv `store_on`; Stars
+  invoices (XTR, payload `st:<product>:<user>:<price>`); pre-checkout confirms only that buyer and today's price;
+  `successful_payment` is recorded once per charge id (unique) and grants `themes_paid` / `badge` / `noads_until`;
+  refunds through `refundStarPayment` take it back; the owner's list never names buyers. Never sell identity.
+- **Dashboard** (`lib/dstats.js`, `lib/dashboard.js`, endpoint `ownerStats`, `webapp/stats.*`): `bump()` also adds
+  to today's `daily_stats` row for `DAY_KEYS`; `n_dau` counts a person's first update of the day; the endpoint
+  is for staff with `st` only and returns numbers only. The cloud cleanup takes test users' share back out.
 - **Menus** (`lib/menu.js`): the main menu always shows the wall, a `web_app` button to `inbox.html`, and the
   panel button for staff. Each private chat gets its own command list (`setMyCommands` with scope `chat`)
   in the language chosen in the bot, `/admin` included for staff; `users.cmd_set` records what was set
