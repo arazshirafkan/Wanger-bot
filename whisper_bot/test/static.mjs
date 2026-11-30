@@ -103,6 +103,8 @@ const DYNAMIC = {
     'filtered_note', 'media_note', 'question', 'unread', 'deleted', 'blocked', 'unblocked', 'no_reply'],
   'cf.status_': ['approved', 'rejected'],
   'rc.k_': ['next', 'end', 'report', 'xid'],
+  'vc.ui_': ['title', 'intro', 'effect', 'robot', 'high', 'low', 'record', 'stop', 'again', 'send', 'listen', 'processing', 'sending',
+    'no_mic', 'unsupported', 'too_short'],
   'sx.p_': ['themes', 'badge', 'noads', 'unknown'],
   'sx.d_': ['themes', 'badge', 'noads'],
   'sx.thanks_': ['themes', 'badge', 'noads', 'unknown'],
@@ -119,7 +121,7 @@ for (const [prefix, names] of Object.entries(DYNAMIC)) for (const n of names) us
 for (const code of ['no_recipient', 'no_text', 'too_many', 'bad_expiry', 'bad_capsule', 'self', 'bot', 'blocked', 'media_gone', 'media_posted']) for (const part of ['title', 'desc']) used.add(`w.err.${code}.${part}`);
 for (const file of files.filter((f) => !f.includes(`${path.sep}i18n${path.sep}`))) {
   const code = stripComments(fs.readFileSync(file, 'utf8'));
-  for (const m of code.matchAll(/'((?:w|wh|wd|wc|wst|wk|bl|a|in|q|cd|fs|fw|as|dd|pf|adm|bc|main|ws|help|privacy|join|lang|btn|common|e|time|cat|kind|cmd|bot|ad|hl|cf|rc|wm|qd|qb|ai|ia|it|sp|gb|wr|sx|ds)\.[a-z_][\w.]*)'/g)) used.add(m[1]);
+  for (const m of code.matchAll(/'((?:w|wh|wd|wc|wst|wk|bl|a|in|q|cd|fs|fw|as|dd|pf|adm|bc|main|ws|help|privacy|join|lang|btn|common|e|time|cat|kind|cmd|bot|ad|hl|cf|rc|wm|qd|qb|ai|ia|it|sp|gb|wr|sx|ds|vc)\.[a-z_][\w.]*)'/g)) used.add(m[1]);
 }
 for (const k of used) if (!(k in dicts.fa)) fail(i18nFile, `key "${k}" is used but missing from the dictionaries`);
 if (dicts.fa.qotd.length < 30) fail(i18nFile, 'the question-of-the-day pool is too small');

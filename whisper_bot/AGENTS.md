@@ -202,6 +202,11 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
 - **Dashboard** (`lib/dstats.js`, `lib/dashboard.js`, endpoint `ownerStats`, `webapp/stats.*`): `bump()` also adds
   to today's `daily_stats` row for `DAY_KEYS`; `n_dau` counts a person's first update of the day; the endpoint
   is for staff with `st` only and returns numbers only. The cloud cleanup takes test users' share back out.
+- **Disguised voice** (`webapp/voice.*`, endpoint `voiceSend`, `lib/voice.js`): the effect (playback rate,
+  ring modulation) runs in the visitor's client, Opus comes from WebCodecs and the page writes the Ogg itself
+  (WAV fallback); the server uploads it to the visitor's own chat without a caption (relayAnon copies it as is)
+  and relays it like any anonymous voice. `voiceSend {op:'init'}` returns the labels and whether the visitor
+  still writes to that link. `test/cloud/fixtures/voice.ogg` is a real one from the Chromium test.
 - **Menus** (`lib/menu.js`): the main menu always shows the wall, a `web_app` button to `inbox.html`, and the
   panel button for staff. Each private chat gets its own command list (`setMyCommands` with scope `chat`)
   in the language chosen in the bot, `/admin` included for staff; `users.cmd_set` records what was set

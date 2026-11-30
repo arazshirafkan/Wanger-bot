@@ -45,6 +45,7 @@ const { default: onChannelPost } = await import('../tgcloud/handlers/channel_pos
 const { default: onReactionCount } = await import('../tgcloud/handlers/message_reaction_count.js');
 const { default: onPreCheckoutHandler } = await import('../tgcloud/handlers/pre_checkout_query.js');
 const { default: ownerStatsEndpoint } = await import('../tgcloud/endpoints/ownerStats.js');
+const { default: voiceSendEndpoint } = await import('../tgcloud/endpoints/voiceSend.js');
 const { wakeSoon } = await import('../tgcloud/lib/wake.js');
 const { createCtx } = await import('../tgcloud/lib/tg.js');
 
@@ -2812,6 +2813,75 @@ await scenario('dashboard: per-day numbers for the owner and admins with the sta
   for (const s of ANON_SECRETS) assert.ok(!blob.includes(s), 'numbers only');
   const panel = await press(U.owner, 'a');
   assert.ok(buttons(panel.kb).some((b) => b.web_app && b.web_app.url === `https://app${BOT_ID}.tgcloud.ai/stats.html?l=fa`), 'a dashboard button');
+});
+
+// =====================================================================================
+// 🎙 Disguised anonymous voice (the Mini App's voice page → the voiceSend endpoint)
+// =====================================================================================
+
+await scenario('disguised voice: only the changed recording arrives, through the usual anonymous path; the visitor must be writing to that link; text-only links get no button', async () => {
+  const host = person(850000001, 'voice_host');
+  const vis = person(850000002, 'voice_vis');
+  const quiet = person(850000003, 'voice_textonly');
+  for (const u of [host, vis, quiet]) {
+    join(u);
+    await onboard(u);
+  }
+  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const ctxOf = (u) => ({ initData: { user: { id: u.id, first_name: u.first_name } } });
+  const notWriting = await voiceSendEndpoint({ op: 'init', c: code }, ctxOf(vis));
+  assert.equal(notWriting.ready, false, 'not before the link is opened in the bot');
+  const card = await say(vis, `/start a_${code}`);
+  const btnUrl = card.calls.map((c) => (c.params.reply_markup && c.params.reply_markup.inline_keyboard) || []).flat(2).find((b) => b.web_app);
+  assert.ok(btnUrl && btnUrl.web_app.url === `https://app${BOT_ID}.tgcloud.ai/voice.html?l=fa&c=${code}`, 'a 🎙 button on the profile card');
+  const init = await voiceSendEndpoint({ op: 'init', c: code }, ctxOf(vis));
+  assert.deepEqual([init.ready, init.max, typeof init.labels.record], [true, 60, 'string']);
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const enc = (bytes) => { // no Buffer in the isolate-like test environment
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : '=') + (i + 2 < bytes.length ? B64[n & 63] : '=');
+    }
+    return out;
+  };
+  const ascii = (s, n = 0) => { const b = new Uint8Array(Math.max(n, s.length)); for (let i = 0; i < s.length; i += 1) b[i] = s.charCodeAt(i); return b; };
+  const fakeOgg = (n) => enc(ascii('OggS', 4 + n));
+  await assert.rejects(() => voiceSendEndpoint({ c: 'someone_else', audio: fakeOgg(200), duration: 3 }, ctxOf(vis)), /دوباره در ربات باز کن/);
+  await assert.rejects(() => voiceSendEndpoint({ c: code, audio: enc(ascii('not audio at all, just text....................................')), duration: 3 }, ctxOf(vis)), /فرستاده نشد/);
+  await assert.rejects(() => voiceSendEndpoint({ c: code, audio: fakeOgg(1600 * 1024), duration: 3 }, ctxOf(vis)), /خیلی بزرگ/);
+  since();
+  const r = await voiceSendEndpoint({ c: code, audio: fakeOgg(300), duration: 4 }, ctxOf(vis));
+  const calls = since();
+  assert.equal(r.ok, true);
+  const upload = calls.find((c) => c.method === 'sendVoice');
+  assert.ok(upload && Number(upload.params.chat_id) === vis.id && upload.params.__upload && upload.params.__upload.filename === 'voice.ogg', 'uploaded as a voice to the visitor\'s own chat first');
+  assert.equal(upload.params.caption, undefined, 'no caption: it is copied on as it is');
+  const copy = calls.find((c) => c.method === 'copyMessage' && Number(c.params.chat_id) === host.id);
+  assert.ok(copy && Number(copy.params.from_chat_id) === vis.id && copy.params.message_id === upload.result.result.message_id, 'the recipient gets that voice');
+  noTrace(calls, host.id, vis);
+  const row1 = row('SELECT kind, file_id FROM anon_msgs WHERE to_id = ? ORDER BY created_at DESC LIMIT 1', host.id);
+  assert.deepEqual([row1.kind, row1.file_id], ['voice', upload.result.result.voice.file_id]);
+  assert.match(textsTo(calls, vis.id), /ویس تغییرصداشده‌ات ناشناس فرستاده شد/);
+  assert.equal((await voiceSendEndpoint({ op: 'init', c: code }, ctxOf(vis))).ready, false, 'one voice per opening of the link');
+  // the WAV fallback arrives as an audio file
+  advance(30);
+  await say(vis, `/start a_${code}`);
+  const wav = new Uint8Array(44 + 3200);
+  wav.set(ascii('RIFF'), 0);
+  wav.set(ascii('WAVE'), 8);
+  since();
+  await voiceSendEndpoint({ c: code, audio: enc(wav), duration: 1 }, ctxOf(vis));
+  const w = since();
+  assert.ok(w.some((c) => c.method === 'sendAudio' && c.params.__upload && c.params.__upload.filename === 'voice.wav'));
+  // a text-only link: no button, and a voice is refused like any media
+  const qcode = /start=a_(\w+)/.exec((await say(quiet, '/link')).text)[1];
+  await press(quiet, 'fs');
+  rawDatabase().prepare('UPDATE users SET a_text = 1 WHERE user_id = ?').run(quiet.id);
+  advance(30);
+  const qcard = await say(vis, `/start a_${qcode}`);
+  assert.ok(!qcard.calls.some((c) => JSON.stringify(c.params.reply_markup || '').includes('voice.html')), 'no 🎙 for a text-only link');
+  await assert.rejects(() => voiceSendEndpoint({ c: qcode, audio: fakeOgg(300), duration: 2 }, ctxOf(vis)), /متن/);
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {

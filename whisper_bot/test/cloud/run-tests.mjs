@@ -25,6 +25,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CLI = path.join(ROOT, 'node_modules/@tgcloud/cli/bin/tgcloud.js');
 const DEVTOOLS_SRC = path.join(ROOT, 'test/cloud/devtools.js');
 const CARD_JPEG = path.join(ROOT, 'test/cloud/fixtures/card.jpg'); // a real card, rendered small by the Mini App
+const VOICE_OGG = path.join(ROOT, 'test/cloud/fixtures/voice.ogg'); // a real disguised voice, made by the Mini App in Chromium
 const DEVTOOLS_DIR = path.join(ROOT, 'tgcloud/endpoints');
 const DEVTOOLS_DST = path.join(DEVTOOLS_DIR, 'zz_devtools.js');
 const OUT_DIR = path.join(ROOT, 'test/cloud/output');
@@ -979,6 +980,23 @@ async function main() {
       } finally {
         devtools({ op: 'restore_store_kv', kv: saved });
       }
+    });
+
+    await scenario('14u. a disguised voice on the real platform: Telegram takes the Mini App\'s Ogg/Opus as a voice, and it goes on like any anonymous voice', () => {
+      if (!PANEL_MID) return { status: 'WARN', detail: 'skipped: the owner has not started the bot, so there is no real chat to upload the voice to' };
+      devtools({ op: 'join_cache', users: [T.sender] });
+      const code = (ok(sendText(T.sender, '/link'), { view: 'anon_link' }).text.match(/start=a_(\w+)/) || [])[1];
+      expect(code, 'the test user\'s link');
+      const owner = { initData: { user: { id: OWNER, first_name: 'Owner' } } };
+      ok(sendText(OWNER, `/start a_${code}`), { view: 'anon_profile' });
+      const init = tgcloudRun('endpoints/voiceSend', { op: 'init', c: code }, owner);
+      expect(init.value && init.value.ready === true && init.value.labels && init.value.labels.record, `init ${JSON.stringify(init.value).slice(0, 200)}`);
+      const audio = fs.readFileSync(VOICE_OGG).toString('base64');
+      const r = tgcloudRun('endpoints/voiceSend', { c: code, audio, duration: 2 }, owner);
+      expect(r.value && r.value.ok === true, `sent: ${JSON.stringify(r.value)} ${r.out.slice(-400)}`);
+      const msg = devtools({ op: 'anon_msgs_to', user: T.sender })[0];
+      expect(msg && msg.kind === 'voice', `stored as a voice: ${JSON.stringify(msg)}`);
+      return { detail: `Telegram accepted the ${Math.round(fs.statSync(VOICE_OGG).size / 1024)} KB Ogg/Opus as a voice; stored for the test user like any anonymous voice` };
     });
 
     await scenario('14k. confession on the real database: write, choose, submit; the owner\'s card shows no author; a channel that refuses the post keeps it pending; reject', () => {

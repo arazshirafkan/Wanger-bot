@@ -29,10 +29,10 @@ import { questionOf } from './qotd.js';
 import { spamCheck } from './spam.js';
 import { staffWith } from './staff.js';
 import {
-  clearState, getState, getUser, isBlocked, markInactive, setState, setUserField,
+  clearState, getKv, getState, getUser, isBlocked, markInactive, setState, setUserField,
 } from './store.js';
 import {
-  answer, btn, call, describeError, editMarkup, isApiError, send, sendMedia, show, urlBtn,
+  answer, btn, call, describeError, editMarkup, isApiError, send, sendMedia, show, urlBtn, webAppBtn,
 } from './tg.js';
 import {
   esc, hash32, localDay, nowSec, randomId,
@@ -172,13 +172,21 @@ export async function anonArticle(user, botUsername, lang) {
 // ---------- a visitor opens a link ----------
 
 /** The category keyboard under the profile card; `selected` is marked. */
-function cardKeyboard(ctx, code, selected, hasQuestion) {
+function cardKeyboard(ctx, code, selected, hasQuestion, voiceUrl = null) {
   const cats = hasQuestion ? ['d', ...PICKABLE_CATEGORIES.filter((c) => c !== 'g')] : PICKABLE_CATEGORIES;
   const b = (c) => btn(`${c === selected ? '✅ ' : ''}${catLabel(ctx.lang, c)}`, `ac:${c}`);
   const rows = [];
   for (let i = 0; i < cats.length; i += 3) rows.push(cats.slice(i, i + 3).map(b));
+  if (voiceUrl) rows.push([webAppBtn(T(ctx, 'vc.btn'), voiceUrl)]); // 🎙 lib/voice.js
   rows.push([btn(T(ctx, 'a.btn_rate'), `rt:${code}`), btn(T(ctx, 'btn.cancel'), 'm')]);
   return rows;
+}
+
+/** The Mini App's disguised-voice page for this link, when its owner takes more than text. */
+async function voiceUrl(ctx, owner, code) {
+  if (!owner || owner.aText) return null;
+  const botId = Number((await getKv(['bot_id'])).bot_id) || 0;
+  return botId ? `https://app${botId}.tgcloud.ai/voice.html?l=${encodeURIComponent(ctx.lang)}&c=${encodeURIComponent(code)}` : null;
 }
 
 /**
@@ -220,7 +228,7 @@ export function profileCaption(lang, owner, q) {
 export async function showProfileCard(ctx, owner, st) {
   ctx.messageId = null;
   const caption = profileCaption(ctx.lang, owner, st.q);
-  const kb = cardKeyboard(ctx, st.code, st.cat, !!st.q);
+  const kb = cardKeyboard(ctx, st.code, st.cat, !!st.q, await voiceUrl(ctx, owner, st.code));
   if (owner.pPhoto) {
     const r = await sendMedia(ctx, 'anon_profile', 'photo', owner.pPhoto, caption, kb);
     if (r) return r;
@@ -235,7 +243,8 @@ export async function pickCategory(ctx, user, cat) {
   if (cat !== '-' && (CATEGORIES[cat] && (PICKABLE_CATEGORIES.includes(cat) || (cat === 'd' && st.data.q)))) st.data.cat = cat;
   await setState(user.id, 'anon_send', st.data);
   await answer(ctx, cat === '-' ? '' : T(ctx, 'a.cat_set', { cat: catLabel(ctx.lang, st.data.cat) }));
-  return editMarkup(ctx, 'anon_profile_kb', ctx.chatId, ctx.messageId, cardKeyboard(ctx, st.data.code, st.data.cat, !!st.data.q));
+  return editMarkup(ctx, 'anon_profile_kb', ctx.chatId, ctx.messageId,
+    cardKeyboard(ctx, st.data.code, st.data.cat, !!st.data.q, await voiceUrl(ctx, await getUser(st.data.to), st.data.code)));
 }
 
 /** "rt:<code>" shows the stars; "rt:<code>:<n>" rates the link's owner (one rating per person, changeable). */
@@ -255,7 +264,7 @@ export async function rate(ctx, user, code, stars) {
   await answer(ctx, T(ctx, 'a.rated', { n: N(ctx, n), avg: avg(ctx.lang, totals.sum, totals.count), count: N(ctx, totals.count) }), { alert: true });
   const st = await getState(user.id);
   if (st && st.state === 'anon_send' && st.data.to === owner.id) {
-    return editMarkup(ctx, 'anon_profile_kb', ctx.chatId, ctx.messageId, cardKeyboard(ctx, st.data.code, st.data.cat, !!st.data.q));
+    return editMarkup(ctx, 'anon_profile_kb', ctx.chatId, ctx.messageId, cardKeyboard(ctx, st.data.code, st.data.cat, !!st.data.q, await voiceUrl(ctx, owner, st.data.code)));
   }
   return editMarkup(ctx, 'anon_profile_kb', ctx.chatId, ctx.messageId, [[btn(T(ctx, 'a.btn_write'), `aw:${code}`)]]);
 }

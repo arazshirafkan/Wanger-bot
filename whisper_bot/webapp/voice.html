@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fa">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Voice</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+    <h1 id="title">…</h1>
+    <p id="intro"></p>
+    <div class="row" id="effects" role="group"></div>
+    <div class="row">
+      <button id="record" type="button" disabled>…</button>
+      <button id="again" type="button" hidden>…</button>
+    </div>
+    <p id="timer" aria-live="polite"></p>
+    <div class="row"><button id="play" type="button" hidden>▶️</button></div>
+    <button id="send" type="button" hidden>…</button>
+    <p id="status" role="status"></p>
+  </main>
+  <script src="voice.js"></script>
+</body>
+</html>

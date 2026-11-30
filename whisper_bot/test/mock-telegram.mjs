@@ -193,7 +193,10 @@ export function createMockTelegram({ botId, botUsername = 'whisper_test_bot' }) 
       const message_id = state.nextMessageId++;
       state.messages.set(`${p.chat_id}:${message_id}`, { text: `<${field}>`, markup: JSON.stringify(p.reply_markup || null) });
       state.media.push({ chat_id: Number(p.chat_id), field, file: p[field], caption: p.caption, upload: p.__upload || null });
-      return ok({ message_id, chat: { id: p.chat_id } });
+      // like Telegram: the sent message carries the file, with an id that can be sent again
+      const fileId = typeof p[field] === 'string' && !p[field].startsWith('attach://') ? p[field] : `UP_${field}_${message_id}`;
+      const file = { file_id: fileId, file_unique_id: `u${message_id}`, ...(p.duration ? { duration: Number(p.duration) } : {}) };
+      return ok({ message_id, chat: { id: p.chat_id }, [field]: field === 'photo' ? [file] : file });
     };
   }
 

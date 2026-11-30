@@ -270,6 +270,93 @@ for (const c of CASES) {
   await page.close();
 }
 
+
+// ---------- the disguised voice (webapp/voice.html): a fake microphone, the effect, Opus in Ogg ----------
+{
+  const mic = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await mic.newPage({ viewport: { width: 420, height: 800 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const labels = {
+    title: '🎙 ویس', intro: 'صدایت عوض می‌شود', effect: 'افکت', robot: '🤖 رباتی', high: '🐿 زیر', low: '🐻 بم', record: '⏺ ضبط', stop: '⏹ توقف',
+    again: '🔁 دوباره', send: '📤 بفرست', listen: 'گوش بده', processing: '⏳', sending: '⏳…', no_mic: 'no mic', unsupported: 'unsupported',
+    too_short: 'short', open_again: 'open again',
+  };
+  await page.route('https://telegram.org/js/telegram-web-app.js', (route) => route.fulfill({
+    contentType: 'text/javascript',
+    body: `window.__calls = [];
+      window.Telegram = { WebApp: { ready() {}, expand() {}, close() { window.__closed = true; }, HapticFeedback: { notificationOccurred() {} },
+        Serverless: { call(name, input, cb) { window.__calls.push({ name, input });
+          setTimeout(() => cb(null, input.op === 'init' ? { lang: 'fa', ready: true, max: 60, labels: ${JSON.stringify(labels)} } : { ok: true, message: '✅ فرستاده شد' }), 10); } } } };`,
+  }));
+  await page.goto(`${base}/voice.html?l=fa&c=kimia_99`);
+  await page.waitForFunction(() => !document.getElementById('record').disabled);
+  const hasEncoder = await page.evaluate(() => typeof window.AudioEncoder === 'function');
+  await page.click('#record');
+  await page.waitForTimeout(2600);
+  await page.click('#record');
+  await page.waitForSelector('#send:not([hidden])', { timeout: 20000 });
+  const robot = await page.evaluate(() => ({ kind: window.__voice.state.file.kind, size: window.__voice.state.file.bytes.length, dur: window.__voice.state.out.duration }));
+  await page.click('#effects button:nth-child(2)'); // high: the same recording, another effect
+  await page.waitForFunction((d) => window.__voice.state.out && window.__voice.state.out.duration < d - 0.3, robot.dur);
+  await page.waitForSelector('#send:not([hidden])');
+  const high = await page.evaluate(() => window.__voice.state.out.duration);
+  await page.click('#send');
+  await page.waitForFunction(() => window.__calls.some((c) => c.input.audio));
+  const sent = await page.evaluate(() => window.__calls.find((c) => c.input.audio).input);
+  const bytes = Buffer.from(sent.audio, 'base64');
+  fs.writeFileSync(path.join(OUT, `voice.${sent.kind}`), bytes); // test/cloud/fixtures/voice.ogg is one of these
+  // the Ogg structure, checked here byte by byte: pages, CRCs, OpusHead/OpusTags, flags, granules
+  const crcTable = new Uint32Array(256).map((_, i) => { let r = i << 24; for (let k = 0; k < 8; k += 1) r = (r & 0x80000000) ? ((r << 1) ^ 0x04c11db7) : (r << 1); return r >>> 0; });
+  const crc = (b) => { let c = 0; for (const x of b) c = ((c << 8) ^ crcTable[((c >>> 24) ^ x) & 0xff]) >>> 0; return c >>> 0; };
+  const pages = [];
+  let o = 0;
+  let oggOk = sent.kind === 'ogg';
+  while (oggOk && o < bytes.length) {
+    if (bytes.toString('latin1', o, o + 4) !== 'OggS') { oggOk = false; break; }
+    const n = bytes[o + 26];
+    const segs = [...bytes.subarray(o + 27, o + 27 + n)];
+    const len = 27 + n + segs.reduce((x, y) => x + y, 0);
+    const pg = Buffer.from(bytes.subarray(o, o + len));
+    const stored = pg.readUInt32LE(22);
+    pg.writeUInt32LE(0, 22);
+    pages.push({ type: pg[5], granule: pg.readUInt32LE(6), crcOk: crc(pg) === stored, body: pg.subarray(27 + n) });
+    o += len;
+  }
+  const preSkip = pages[0] ? pages[0].body.readUInt16LE(10) : 0;
+  const lastGranule = pages.length ? pages[pages.length - 1].granule : 0;
+  const decoded = await page.evaluate(async (b64) => {
+    const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const ac = new AudioContext();
+    try { return (await ac.decodeAudioData(raw.buffer)).duration; } catch (e) { return -1; } finally { ac.close(); }
+  }, sent.audio);
+  await page.waitForFunction(() => window.__closed === true, null, { timeout: 5000 }).catch(() => {});
+  const closed = await page.evaluate(() => window.__closed === true);
+  const checks = [
+    [errors.length === 0, `page errors: ${errors.join('; ')}`],
+    [!hasEncoder || robot.kind === 'ogg', `an Opus encoder here, so Ogg (${robot.kind})`],
+    [robot.dur > 1.8 && robot.dur < 3.2, `robot duration ${robot.dur.toFixed(2)} s`],
+    [high < robot.dur, `"high" is faster (${high.toFixed(2)} s)`],
+    [sent.c === 'kimia_99' && sent.duration >= 1, `input ${JSON.stringify({ c: sent.c, duration: sent.duration, kind: sent.kind })}`],
+    ...(sent.kind === 'ogg' ? [
+      [oggOk && pages.length >= 4, `Ogg pages ${pages.length}`],
+      [pages.every((p) => p.crcOk), 'every page CRC'],
+      [pages[0].type === 2 && pages[0].body.toString('latin1', 0, 8) === 'OpusHead', 'BOS OpusHead'],
+      [pages[1].body.toString('latin1', 0, 8) === 'OpusTags', 'OpusTags'],
+      [pages[pages.length - 1].type === 4, 'EOS on the last page'],
+      [pages.slice(2).every((p, i, a) => i === 0 || p.granule > a[i - 1].granule), 'granules grow'],
+      [Math.abs((lastGranule - preSkip) / 48000 - high) < 0.2, `granule time ${((lastGranule - preSkip) / 48000).toFixed(2)} s`],
+    ] : [[bytes.toString('latin1', 0, 4) === 'RIFF', 'WAV fallback']]),
+    [Math.abs(decoded - high) < 0.25, `Chromium decodes it back: ${decoded.toFixed ? decoded.toFixed(2) : decoded} s`],
+    [closed, 'the Mini App closes after sending'],
+  ];
+  const bad = checks.filter(([okk]) => !okk).map(([, m]) => m);
+  if (bad.length) failures += 1;
+  console.log(`${bad.length ? '✘' : '✔'} disguised voice: ${sent.kind}, ${Math.round(bytes.length / 1024)} KB, robot ${robot.dur.toFixed(1)} s → high ${high.toFixed(1)} s, decodes back${bad.length ? ` — ${bad.join(' | ')}` : ''}`);
+  await page.close();
+  await mic.close();
+}
+
 await browser.close();
 server.close();
 process.exit(failures ? 1 : 0);
