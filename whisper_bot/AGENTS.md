@@ -176,6 +176,16 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   Telegram's own, and `onAutoForward` deletes the group's copy of a post whose author closed them (matched
   by `idx_confessions_post`, or by the `🧱 … #id` header when the copy beats the saved message id); the bot
   must be an admin there with "Delete messages". Without a group, comments are written in the bot.
+- **Custom links** (`lib/vanity.js`): a name replaces the code in `users.anon_code` (lowercase, unique;
+  lookups fall back to lowercase), so opening a link works unchanged and the old link dies at once.
+- **Introductions** (`lib/intro.js`, table `intros`): only with the sender's consent does either side
+  learn anything; a declined or unanswered request tells the asker nothing. Requests quoting a message
+  are sent with `secret: true` (kept out of the trace).
+- **Random chat extras** (`lib/rchat.js`): interests (`rc_tags`) and "🎯" (`rc_strict`, waits for a shared
+  interest) decide who is compatible; low karma (`rc_karma`) is chosen last and pauses between chats;
+  usernames are swapped only when both sides set `rc_xid`; one rating per finished chat (`rc_prev`).
+- **Sponsored line** (`lib/ads.js`, kv `ad_*`): owner-only, escaped text, https button, once per person
+  per `ad_gap` hours (`users.ad_at`, compare-and-set).
 - **Menus** (`lib/menu.js`): the main menu always shows the wall, a `web_app` button to `inbox.html`, and the
   panel button for staff. Each private chat gets its own command list (`setMyCommands` with scope `chat`)
   in the language chosen in the bot, `/admin` included for staff; `users.cmd_set` records what was set
