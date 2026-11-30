@@ -129,6 +129,7 @@ function toUser(r) {
     cmdSet: r.cmd_set || '', // the command menu set for their chat (lib/menu.js syncChatCommands)
     introOff: num(r.intro_off) === 1,
     rcTags: r.rc_tags ? String(r.rc_tags).split(',').filter(Boolean) : [],
+    rcStrict: num(r.rc_strict) === 1,
     rcKarma: num(r.rc_karma),
     rcPrev: num(r.rc_prev),
     rcPrevAt: num(r.rc_prev_at),
@@ -143,7 +144,7 @@ export const USER_COLS = sql`user_id, username, username_lc, first_name, first_s
   anon_unread, inbox_size, a_filter, a_links, a_text, a_silent, a_phone, q_mode, q_text, p_name, p_bio, p_photo,
   show_rating, rating_sum, rating_count, last_anon_at, strikes, strike_at, restricted_until, lv_day, lv_today,
   lv_total, join_missing, rc_partner, rc_since, rc_last, rc_media, qd_push, a_ai, cmd_set,
-  intro_off, rc_tags, rc_karma, rc_prev, rc_prev_at, rc_xid, rc_ice_at, ad_at`;
+  intro_off, rc_tags, rc_strict, rc_karma, rc_prev, rc_prev_at, rc_xid, rc_ice_at, ad_at`;
 export { toUser };
 
 export async function getUser(id) {
@@ -235,7 +236,7 @@ export async function setLang(id, lang) {
 // into the SQL text (values are always bound parameters).
 const SETTING_COLUMNS = new Set(['anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'a_phone', 'show_rating', 'q_mode',
   'q_text', 'p_name', 'p_bio', 'p_photo', 'receipts', 'def_expiry', 'rc_media', 'qd_push', 'a_ai', 'cmd_set',
-  'intro_off', 'rc_tags', 'rc_prev', 'rc_prev_at', 'rc_xid', 'rc_ice_at', 'ad_at']);
+  'intro_off', 'rc_tags', 'rc_strict', 'rc_prev', 'rc_prev_at', 'rc_xid', 'rc_ice_at', 'ad_at']);
 
 export async function setUserField(id, column, value) {
   if (!SETTING_COLUMNS.has(column)) throw new Error(`not a settings column: ${column}`);

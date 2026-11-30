@@ -403,6 +403,7 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       if (a1 === 'r') return rchat.askReport(ctx, user);
       if (a1 === 'ry') return rchat.end(ctx, user, { report: true });
       if (a1 === 't') return rchat.showTags(ctx, user, a2 || '');
+      if (a1 === 's') return rchat.toggleStrict(ctx, user);
       if (a1 === 'u' || a1 === 'd') return rchat.rate(ctx, user, a1 === 'u');
       if (a1 === 'q') return rchat.nextIce(ctx, user);
       if (a1 === 'xy') return rchat.offerExchange(ctx, user);

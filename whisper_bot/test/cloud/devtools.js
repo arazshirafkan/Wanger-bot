@@ -17,7 +17,7 @@ const OWNER_ID = 5557901897;
 const TARGET_403 = -1001005640892; // @telegram
 const TABLES = ['users', 'kv', 'channels', 'drafts', 'whispers', 'whisper_rcpts', 'snoops', 'blocks', 'user_state', 'broadcasts',
   'anon_msgs', 'anon_blocks', 'anon_words', 'ratings', 'reports', 'strikes', 'link_visits', 'admins', 'confessions', 'cf_comments',
-  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions'];
+  'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros'];
 const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title'];
 // The owner's own anonymous-section fields: saved before the run, restored after it.
 const OWNER_FIELDS = ['anon_code', 'anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'q_mode', 'q_text'];
@@ -199,12 +199,20 @@ export default async function (input) {
     case 'rc_of': { // a test user's random-chat state: partner and place in the queue
       const out = [];
       for (const id of input.users.map(testUser)) {
-        const u = await db.get(sql`SELECT rc_partner FROM users WHERE user_id = ${id}`);
+        const u = await db.get(sql`SELECT rc_partner, rc_karma, rc_tags, rc_strict, rc_prev FROM users WHERE user_id = ${id}`);
         const q = await db.get(sql`SELECT lang FROM rc_queue WHERE user_id = ${id}`);
-        out.push({ user_id: id, rc_partner: u ? Number(u.rc_partner) : null, queued: q ? 1 : 0 });
+        out.push({
+          user_id: id, rc_partner: u ? Number(u.rc_partner) : null, queued: q ? 1 : 0,
+          rc_karma: u ? Number(u.rc_karma) : null, rc_tags: u ? u.rc_tags : null, rc_strict: u ? Number(u.rc_strict) : null, rc_prev: u ? Number(u.rc_prev) : null,
+        });
       }
       return out;
     }
+    case 'rc_prev_set': // as if `user` had just chatted with `partner` (to rate them)
+      await db.run(sql`UPDATE users SET rc_prev = ${testUser(input.partner)}, rc_prev_at = ${now} WHERE user_id = ${testUser(input.user)}`);
+      return true;
+    case 'intros_of':
+      return db.all(sql`SELECT id, msg_id, asker_id, sender_id, status FROM intros WHERE asker_id = ${testUser(input.user)} ORDER BY id DESC LIMIT 10`);
     case 'rc_waiting_real': // real people waiting for a random chat: the scenario would match them, so it's skipped
       return (await db.all(sql`
         SELECT lang FROM rc_queue WHERE (user_id < 990000001 OR user_id > 990000999) AND since > ${now - 600} LIMIT 5`)).map((r) => r.lang);
@@ -364,6 +372,7 @@ export default async function (input) {
       await db.run(sql`DELETE FROM ratings WHERE rater_id IN (${list(users)}) OR target_id IN (${list(users)})`);
       await db.run(sql`DELETE FROM reports WHERE reporter_id IN (${list(users)}) OR sender_id IN (${list(users)})`);
       await db.run(sql`DELETE FROM strikes WHERE sender_id IN (${list(users)}) OR by_id IN (${list(users)})`);
+      await db.run(sql`DELETE FROM intros WHERE asker_id IN (${list(users)}) OR sender_id IN (${list(users)})`);
       // link visits by test users to real people's links: off those people's counters
       const visits = await db.all(sql`
         SELECT owner_id, day, count(*) AS n FROM link_visits WHERE visitor_id IN (${list(users)}) AND owner_id NOT IN (${list(users)})

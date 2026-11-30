@@ -65,6 +65,7 @@ export const users = table('users', {
   cmdSet: text('cmd_set').notNull().default(''), // the command menu set for their chat: '<lang>' or '<lang>+a' (with /admin)
   introOff: integer('intro_off').notNull().default(0), // takes no introduction requests (lib/intro.js)
   rcTags: text('rc_tags').notNull().default(''), // random chat interests, comma-separated keys (lib/config.js RC_TAGS)
+  rcStrict: integer('rc_strict').notNull().default(0), // waits for someone sharing an interest
   rcKarma: integer('rc_karma').notNull().default(0), // 👍 / 👎 from past partners; low = matched last
   rcPrev: integer('rc_prev').notNull().default(0), // the last partner, until they are rated
   rcPrevAt: integer('rc_prev_at').notNull().default(0),

@@ -554,7 +554,7 @@ async function main() {
 
     await scenario('11. /admin: the owner gets the panel (with reports); a normal user is refused', () => {
       const own = ok(sendText(OWNER, '/admin'), { view: 'admin_panel' });
-      expect(own.data.join() === 'a:ch,a:add,a:j,a:ban,a:unban,a:st,a:rp,a:cf,a:bc,a:ad,a:cfs,a:wk,a:hl,a:ai', `panel ${JSON.stringify(own.data)}`);
+      expect(own.data.join() === 'a:ch,a:add,a:j,a:ban,a:unban,a:st,a:rp,a:cf,a:bc,a:ad,a:cfs,a:wk,a:hl,a:ai,a:sp', `panel ${JSON.stringify(own.data)}`);
       ok(sendText(T.sender, '/admin'), { view: 'admin_refused' });
       for (const d of ['a:ch', 'a:rp', 'a:bc']) {
         const btn = ok(pressPm(T.sender, d), { callback: true });
@@ -850,6 +850,52 @@ async function main() {
       rc = devtools({ op: 'rc_of', users: [T.sender, T.rcpt] });
       expect(rc.every((r) => r.rc_partner === 0 && r.queued === 0), `after the match ${JSON.stringify(rc)}`);
       return { detail: `queued, claimed, the partner unreachable (${tried.err}) → the chat ended for both` };
+    });
+
+    await scenario('14r. custom link, introductions and random chat extras on the real database', () => {
+      devtools({ op: 'join_cache', users: [T.sender, T.rcpt, T.byId] });
+      // a custom link: a reserved name is refused, a free one taken, and it opens in another letter case
+      const name = `zzc${String(Date.now()).slice(-6)}`;
+      ok(pressPm(T.sender, 'al:v'), { view: 'vanity_ask', callback: true });
+      expect(/رزرو/.test(ok(sendText(T.sender, 'admin'), { view: 'vanity_refused' }).text), 'a reserved name is refused');
+      const set = ok(sendText(T.sender, name.toUpperCase()), { view: 'anon_link' });
+      expect(set.text.includes(`a_${name}`), `the link: ${set.text.slice(0, 200)}`);
+      ok(sendText(T.rcpt, `/start a_${name.toUpperCase()}`), { view: 'anon_profile' });
+      // an introduction request: the anonymous message to T.rcpt stays in their inbox (Telegram can't
+      // deliver to a test account); asked about, the request can't reach the sender either, so it is
+      // withdrawn and the asker hears that the sender takes no requests
+      devtools({ op: 'unflood', users: [T.rcpt] });
+      ok(sendText(T.rcpt, 'zz cloud intro test'), {});
+      const msg = devtools({ op: 'anon_msgs_to', user: T.sender })[0];
+      expect(msg && msg.anon === 1, `the message ${JSON.stringify(msg)}`);
+      ok(pressPm(T.sender, `iq:${msg.id}`), { view: 'intro_confirm', callback: true });
+      const req = ok(pressPm(T.sender, `iqy:${msg.id}`), { callback: true });
+      const tried = req.trace.find((t) => t.view === 'intro_request');
+      expect(tried && tried.chat === T.rcpt && tried.ok === false, `the request was tried: ${JSON.stringify(req.trace.map((t) => [t.m, t.view, t.chat, t.ok]))}`);
+      expect(/قبول نمی‌کند/.test(req.answer.text), `answer: ${JSON.stringify(req.answer)}`);
+      expect(devtools({ op: 'intros_of', user: T.sender }).length === 0, 'withdrawn');
+      // random chat: "🎯 only shared interests" makes people wait; the claim query on the real database
+      let rcDetail = 'skipped (real people waiting for a random chat)';
+      if (!devtools({ op: 'rc_waiting_real' }).length) {
+        ok(pressPm(T.sender, 'rc:t:sport'), { view: 'rc_tags', callback: true });
+        ok(pressPm(T.sender, 'rc:s'), { view: 'rc_tags', callback: true });
+        ok(pressPm(T.sender, 'rc:go'), { view: 'rc_waiting', callback: true });
+        ok(pressPm(T.rcpt, 'rc:t:music'), { callback: true });
+        ok(pressPm(T.rcpt, 'rc:go'), { view: 'rc_waiting', callback: true });
+        let rc = devtools({ op: 'rc_of', users: [T.sender, T.rcpt] });
+        expect(rc.every((r) => r.queued === 1 && r.rc_partner === 0), `"🎯" keeps them apart: ${JSON.stringify(rc)}`);
+        ok(pressPm(T.byId, 'rc:t:sport'), { callback: true });
+        const go = ok(pressPm(T.byId, 'rc:go'), { callback: true });
+        const claimed = go.trace.find((t) => t.view === 'rc_connected' && t.chat === T.sender);
+        expect(claimed, `the sport fan was chosen: ${JSON.stringify(go.trace.map((t) => [t.m, t.view, t.chat, t.ok]))}`);
+        ok(pressPm(T.rcpt, 'rc:x'), { callback: true });
+        devtools({ op: 'rc_prev_set', user: T.sender, partner: T.byId });
+        ok(pressPm(T.sender, 'rc:d'), { view: 'rc_home', callback: true });
+        rc = devtools({ op: 'rc_of', users: [T.byId] });
+        expect(rc[0].rc_karma === -1, `👎 counted: ${JSON.stringify(rc)}`);
+        rcDetail = `"🎯" kept music and sport apart; the sport fan was chosen (${claimed.ok ? 'told' : claimed.err}); 👎 → karma -1`;
+      }
+      return { detail: `custom link a_${name} opened in capitals; the introduction request withdrawn (${tried.err}); ${rcDetail}` };
     });
 
     await scenario('14k. confession on the real database: write, choose, submit; the owner\'s card shows no author; a channel that refuses the post keeps it pending; reject', () => {

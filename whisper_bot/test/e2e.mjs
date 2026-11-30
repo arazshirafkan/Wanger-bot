@@ -2296,6 +2296,217 @@ await scenario('groups ignored; a raw error never reaches a user; every press an
   assert.match((await press(U.sara, 'zz:1')).answer.text, /قدیمی/);
 });
 
+// =====================================================================================
+// Custom links, introductions, random chat extras, the sponsored line
+// =====================================================================================
+
+await scenario('custom link: a_<name> instead of the random code; refused names; the old link stops; any letter case opens it', async () => {
+  const v1 = person(820000001, 'vanity_one');
+  const v2 = person(820000002, 'vanity_two');
+  const vis = person(820000003, 'vanity_vis');
+  for (const u of [v1, v2, vis]) {
+    join(u);
+    await onboard(u);
+  }
+  const oldCode = /start=a_(\w+)/.exec((await say(v1, '/link')).text)[1];
+  assert.ok(dataOf((await press(v1, 'al')).kb).includes('al:v'), 'a custom link button on the link page');
+  assert.match((await press(v1, 'al:v')).text, /لینک اختصاصی/);
+  assert.match((await say(v1, 'ab')).text, /قبول نیست/);
+  assert.match((await say(v1, '9lives')).text, /قبول نیست/, 'starts with a letter');
+  assert.match((await say(v1, 'admin')).text, /رزرو/);
+  assert.match((await say(v1, 'kos_khar')).text, /نامناسب/);
+  const done = await say(v1, 'Kimia_99');
+  assert.match(done.text, /لینک اختصاصی‌ات آماده شد/);
+  assert.match(done.text, /start=a_kimia_99/);
+  assert.equal(userRow(v1).anon_code, 'kimia_99');
+  await press(v2, 'al:v');
+  assert.match((await say(v2, 'KIMIA_99')).text, /کس دیگری گرفته/, 'taken, whatever the case');
+  await say(v2, '/cancel');
+  assert.match((await say(vis, `/start a_${oldCode}`)).text, /معتبر نیست/, 'the old link stops working');
+  const open = await say(vis, '/start a_Kimia_99');
+  assert.ok(open.calls.some((c) => /در حال ارسال پیام/.test(c.params.text || c.params.caption || '')), 'typed in another case, it opens');
+  await say(vis, '/cancel');
+  await press(v1, 'al:v');
+  assert.match((await say(v1, 'kimia_99')).text, /همین است/);
+});
+
+await scenario('introductions with consent: asked under an anonymous message; nothing is told unless the sender accepts; then both see each other; limits and opt-out', async () => {
+  const host = person(820000011, 'intro_host', 'fa', 'Host');
+  const snd = person(820000012, 'intro_snd', 'en', 'Sender');
+  join(host);
+  join(snd);
+  await onboard(host);
+  await onboard(snd, 'en');
+  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const sendAnon = async (text) => {
+    advance(30);
+    await say(snd, `/start a_${code}`);
+    ANON_SECRETS.add(text);
+    const s = await say(snd, text);
+    const d = sentTo(s.calls, host.id)[0];
+    return { ref: d.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3), d };
+  };
+  const requestTo = (calls) => {
+    const m = sentTo(calls, snd.id).find((c) => /Introduction request/.test(c.params.text));
+    return { m, id: m && Number(dataOf(m.params.reply_markup.inline_keyboard)[0].split(':')[1]) };
+  };
+  const m1 = await sendAnon('first anonymous hello for intro');
+  assert.ok(dataOf(m1.d.params.reply_markup.inline_keyboard).includes(`iq:${m1.ref}`), 'a "who is it" button');
+  const conf = await press(host, `iq:${m1.ref}`);
+  assert.match(conf.text, /خودش را معرفی کند/);
+  assert.deepEqual(dataOf(conf.kb), [`iqy:${m1.ref}`, 'iqn']);
+  const req = await press(host, `iqy:${m1.ref}`);
+  assert.match(req.answer.text, /پرسیدم/);
+  const r1 = requestTo(req.calls);
+  assert.ok(r1.m, 'the sender is asked');
+  assert.match(r1.m.params.text, /first anonymous hello/, 'their own message is quoted');
+  assert.deepEqual(dataOf(r1.m.params.reply_markup.inline_keyboard), [`iy:${r1.id}`, `in:${r1.id}`, `io:${r1.id}`]);
+  noTrace(req.calls, snd.id, host);
+  const no = await press(snd, `in:${r1.id}`, { messageId: r1.m.result.result.message_id });
+  assert.match(no.text, /stay anonymous/);
+  assert.equal(sentTo(no.calls, host.id).length, 0, 'a no tells the host nothing');
+  assert.match((await press(host, `iq:${m1.ref}`)).answer.text, /قبلاً پرسیده‌ای/);
+  const m2 = await sendAnon('second anonymous hello for intro');
+  await press(host, `iq:${m2.ref}`);
+  const r2 = requestTo((await press(host, `iqy:${m2.ref}`)).calls);
+  const yes = await press(snd, `iy:${r2.id}`, { messageId: r2.m.result.result.message_id });
+  const toHost = sentTo(yes.calls, host.id)[0];
+  assert.match(toHost.params.text, new RegExp(`tg://user\\?id=${snd.id}`));
+  assert.match(toHost.params.text, /@intro_snd/);
+  assert.match(yes.text, new RegExp(`tg://user\\?id=${host.id}`));
+  assert.match(yes.text, /@intro_host/);
+  assert.match((await press(snd, `iy:${r2.id}`)).answer.text, /no longer valid/, 'only once');
+  await press(host, `ar:${m2.ref}`);
+  const replyText = 'thanks for the intro reply';
+  ANON_SECRETS.add(replyText);
+  const rep = await say(host, replyText);
+  assert.ok(!dataOf(sentTo(rep.calls, snd.id)[0].params.reply_markup.inline_keyboard).some((d) => d.startsWith('iq:')), 'no button under the host\'s replies');
+  const m3 = await sendAnon('third anonymous hello for intro');
+  await press(host, `iq:${m3.ref}`);
+  const r3 = requestTo((await press(host, `iqy:${m3.ref}`)).calls);
+  await press(snd, `io:${r3.id}`, { messageId: r3.m.result.result.message_id });
+  assert.equal(userRow(snd).intro_off, 1);
+  const m4 = await sendAnon('fourth anonymous hello for intro');
+  await press(host, `iq:${m4.ref}`);
+  assert.match((await press(host, `iqy:${m4.ref}`)).answer.text, /قبول نمی‌کند/, 'requests turned off');
+  await press(snd, 'as:i');
+  assert.equal(userRow(snd).intro_off, 0, 'back on from the settings');
+  assert.match((await press(host, `iqy:${m4.ref}`)).answer.text, /فعلاً نمی‌شود/, 'three requests a day per sender');
+  advance(86400 + 10);
+  assert.match((await press(host, `iqy:${m4.ref}`)).answer.text, /پرسیدم/);
+  await press(snd, 'dd');
+  await press(snd, 'ddy');
+  assert.equal(count(`SELECT count(*) AS n FROM intros WHERE sender_id = ${snd.id} OR asker_id = ${snd.id}`), 0, 'deleted with their data');
+});
+
+await scenario('random chat extras: interests first, low-rated people last, ice-breakers, usernames swapped only when both agree, a rating after the chat', async () => {
+  const [r1, r2, r3, r4, r5] = [1, 2, 3, 4, 5].map((i) => person(820000020 + i, `rcx_${i}`));
+  for (const u of [r1, r2, r3, r4, r5]) {
+    join(u);
+    await onboard(u);
+  }
+  for (const k of ['music', 'film', 'game']) await press(r1, `rc:t:${k}`);
+  assert.match((await press(r1, 'rc:t:book')).answer.text, /حداکثر ۳/);
+  assert.equal(userRow(r1).rc_tags, 'music,film,game');
+  await press(r1, 'rc:t:game');
+  assert.equal(userRow(r1).rc_tags, 'music,film');
+  assert.match((await press(r1, 'rc')).kb.flat().find((b) => b.callback_data === 'rc:t').text, /موسیقی/);
+  await press(r3, 'rc:t:music');
+  // r2 waits only for someone who likes sport ("🎯"); r3 (music) doesn't fit, so both wait
+  await press(r2, 'rc:t:sport');
+  assert.match((await press(r2, 'rc:s')).kb.flat().find((b) => b.callback_data === 'rc:s').text, /✅/);
+  await press(r2, 'rc:go');
+  advance(1);
+  await press(r3, 'rc:go');
+  advance(1);
+  assert.ok(queued(r2) && queued(r3), 'nobody fits: both wait');
+  const c = await press(r1, 'rc:go');
+  assert.equal(partnerOf(r1), r3.id, 'someone sharing an interest');
+  assert.ok(sentTo(c.calls, r1.id).some((m) => /علاقه‌ی مشترک: 🎵 موسیقی/.test(m.params.text)));
+  await press(r5, 'rc:t:sport');
+  await press(r5, 'rc:go');
+  assert.equal(partnerOf(r5), r2.id, 'the "🎯" one gets someone who likes sport');
+  const [r6, r7] = [6, 7].map((i) => person(820000020 + i, `rcx_${i}`));
+  for (const u of [r6, r7]) {
+    join(u);
+    await onboard(u);
+  }
+  assert.match((await press(r6, 'rc:s')).answer.text, /یک علاقه‌مندی/, '"🎯" needs an interest');
+  rawDatabase().prepare("UPDATE users SET rc_karma = -5, rc_tags = 'food', rc_strict = 1 WHERE user_id = ?").run(r4.id);
+  rawDatabase().prepare("UPDATE users SET rc_tags = 'art', rc_strict = 1 WHERE user_id = ?").run(r6.id);
+  await press(r4, 'rc:go');
+  advance(1);
+  await press(r6, 'rc:go');
+  advance(1);
+  await press(r7, 'rc:t:food');
+  await press(r7, 'rc:t:art');
+  await press(r7, 'rc:go');
+  assert.equal(partnerOf(r7), r6.id, 'people rated down often are chosen last');
+  assert.ok(queued(r4));
+  await press(r4, 'rc:x');
+  rawDatabase().prepare('UPDATE users SET rc_since = ? WHERE user_id = ?').run(Math.floor(clock / 1000), r4.id);
+  assert.match((await press(r4, 'rc:go')).answer.text, /کمی صبر کن/, 'and wait a little between chats');
+  advance(10);
+  const q = await press(r1, 'rc:q');
+  const iceTo = (id) => sentTo(q.calls, id).find((m) => /یخ‌شکن/.test(m.params.text));
+  assert.ok(iceTo(r1.id) && iceTo(r3.id), 'another question, to both');
+  assert.match((await press(r1, 'rc:q')).answer.text, /صبر کن/);
+  advance(3);
+  const offer = await say(r1, '📇 تبادل آیدی');
+  assert.match(offer.text, /پیشنهادت فرستاده شد/);
+  const toR3 = sentTo(offer.calls, r3.id).find((m) => /پیشنهاد داده/.test(m.params.text));
+  assert.deepEqual(dataOf(toR3.params.reply_markup.inline_keyboard), ['rc:xy']);
+  noTrace(offer.calls, r3.id, r1);
+  assert.match((await say(r1, '📇 تبادل آیدی')).text, /قبلاً پیشنهاد داده‌ای/);
+  const ok = await press(r3, 'rc:xy', { messageId: toR3.result.result.message_id });
+  assert.match(textsTo(ok.calls, r1.id), new RegExp(`tg://user\\?id=${r3.id}`));
+  assert.match(textsTo(ok.calls, r3.id), new RegExp(`tg://user\\?id=${r1.id}`));
+  advance(3);
+  const bye = await say(r1, '❌ پایان چت');
+  const again = sentTo(bye.calls, r3.id).find((m) => m.params.reply_markup && m.params.reply_markup.inline_keyboard
+    && dataOf(m.params.reply_markup.inline_keyboard).includes('rc:u'));
+  assert.ok(again, 'the partner may rate');
+  assert.ok(dataOf(bye.kb).includes('rc:d'), 'and so may the one who left');
+  await press(r1, 'rc:d');
+  assert.equal(userRow(r3).rc_karma, -1);
+  assert.match((await press(r1, 'rc:d')).answer.text, /قابل امتیاز دادن نیست/, 'once');
+  await press(r3, 'rc:u', { messageId: again.result.result.message_id });
+  assert.equal(userRow(r1).rc_karma, 1);
+  advance(3);
+  await say(r5, '🚩 گزارش');
+  const rep = await press(r5, 'rc:ry');
+  assert.ok(!dataOf(rep.kb).includes('rc:u'), 'no rating after a report');
+  assert.equal(userRow(r2).rc_prev, 0);
+});
+
+await scenario('sponsored line: the owner sets it; labeled, escaped, with an https button; at most once per person per interval; admins can\'t touch it', async () => {
+  assert.match((await press(U.owner, 'a:sp')).text, /تبلیغ زیر پیام‌ها/);
+  assert.match((await press(U.owner, 'a:spo')).answer.text, /اول متن/);
+  await press(U.owner, 'a:spt');
+  assert.match((await say(U.owner, 'x'.repeat(201))).text, /بیشتر از/);
+  assert.match((await say(U.owner, 'خرید <b>ویژه</b> امروز')).text, /ذخیره شد/);
+  await press(U.owner, 'a:spu');
+  assert.match((await say(U.owner, 'http://example.com')).text, /https/);
+  assert.match((await say(U.owner, 'https://example.com/promo?x=1')).text, /ذخیره شد/);
+  await press(U.owner, 'a:spg');
+  assert.match((await say(U.owner, '0')).text, /بین ۱ تا ۱۶۸/);
+  await say(U.owner, '۶');
+  assert.match((await press(U.owner, 'a:spo')).text, /وضعیت: روشن/);
+  assert.match((await press(U.mina, 'a:sp')).answer.text, /دسترسی‌های تو نیست/);
+  const viewer = person(820000031, 'ad_viewer');
+  join(viewer);
+  const first = await onboard(viewer);
+  assert.match(first.text, /📢 <i>تبلیغ:<\/i> خرید &lt;b&gt;ویژه&lt;\/b&gt; امروز/);
+  assert.ok(buttons(first.kb).some((b) => b.url === 'https://example.com/promo?x=1'));
+  assert.ok(!/📢/.test((await say(viewer, '/start')).text), 'not again within the interval');
+  advance(6 * 3600 + 5);
+  assert.match((await say(viewer, '/start')).text, /📢/);
+  assert.ok(Number(row("SELECT value FROM kv WHERE key = 'n_ad_views'").value) >= 2);
+  await press(U.owner, 'a:spx');
+  advance(7 * 3600);
+  assert.ok(!/📢/.test((await say(viewer, '/start')).text), 'removed');
+});
+
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {
   const leaks = [];
   for (const c of mock.state.calls) {

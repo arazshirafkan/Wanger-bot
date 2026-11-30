@@ -89,7 +89,7 @@ export async function request(ctx, user, ref) {
     await send(ctx, 'intro_request', text, [
       [btn(t(slang, 'it.btn_accept'), `iy:${id}`), btn(t(slang, 'it.btn_decline'), `in:${id}`)],
       [btn(t(slang, 'it.btn_off'), `io:${id}`)],
-    ], sender.id, { rethrow: true });
+    ], sender.id, { rethrow: true, secret: true }); // quotes their message: kept out of the trace
   } catch (err) {
     await db.run(sql`DELETE FROM intros WHERE id = ${id}`);
     if (isApiError(err) && err.code === 403) await markInactive(sender.id);
@@ -131,7 +131,7 @@ export async function accept(ctx, user, id) {
   const row = await getAnonMsg(r.msgId);
   const alang = langOf(asker);
   try {
-    await send(ctx, 'intro_accepted', t(alang, 'it.accepted_asker', { preview: row ? preview(alang, row) : '…', who: whoLine(user) }), null, asker.id, { rethrow: true });
+    await send(ctx, 'intro_accepted', t(alang, 'it.accepted_asker', { preview: row ? preview(alang, row) : '…', who: whoLine(user) }), null, asker.id, { rethrow: true, secret: true });
   } catch (err) {
     if (isApiError(err) && err.code === 403) await markInactive(asker.id);
     await db.run(sql`UPDATE intros SET status = 'declined' WHERE id = ${r.id}`); // they can't get it: nobody learns anything

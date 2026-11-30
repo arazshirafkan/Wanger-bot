@@ -7,15 +7,17 @@
 // (next / end / report) in each side's language. A report ends the chat, keeps the two apart for good
 // (rc_blocks) and counts as a strike — three different people within a week restrict the sender
 // (lib/astore.js addStrike).
-// Extras: up to RC_TAGS_MAX interests (users.rc_tags) — someone sharing one is matched first; people
-// rated 👎 often (users.rc_karma ≤ RC_KARMA_LOW) only when nobody else waits. A new chat starts with
+// Extras: up to RC_TAGS_MAX interests (users.rc_tags) — someone sharing one is preferred, and with
+// "🎯 only shared interests" (users.rc_strict) they wait for such a person (and are offered only to
+// them), so several people can be waiting and the choice matters. People rated 👎 often
+// (users.rc_karma ≤ RC_KARMA_LOW) are chosen last and wait RC_LOW_GAP_SEC between chats. A new chat starts with
 // an ice-breaker question ("🎲 another" sends a new one to both). After a chat each side may rate the
 // other once (users.rc_prev, for an hour). "📇" offers to exchange usernames: only when both sides
 // offered (users.rc_xid) does each get the other's — never one-sided.
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import {
-  RC_ICE_GAP_SEC, RC_IDLE_SEC, RC_KARMA_LOW, RC_KARMA_MAX, RC_KARMA_MIN, RC_MAX_LEN, RC_MIN_GAP_SEC, RC_QUEUE_TTL_SEC,
+  RC_ICE_GAP_SEC, RC_IDLE_SEC, RC_KARMA_LOW, RC_KARMA_MAX, RC_KARMA_MIN, RC_LOW_GAP_SEC, RC_MAX_LEN, RC_MIN_GAP_SEC, RC_QUEUE_TTL_SEC,
   RC_RATE_TTL_SEC, RC_TAGS, RC_TAGS_MAX,
 } from './config.js';
 import { addStrike } from './astore.js';
@@ -57,6 +59,8 @@ function controlOf(text) {
   return null;
 }
 
+// "🎯" counts only with at least one interest chosen
+const isStrict = (strict, tags) => !!strict && tags.length > 0;
 const tagLabels = (lang, tags) => tags.map((k) => t(lang, `rc.tag.${k}`)).join('، ');
 const shared = (a, b) => a.filter((k) => b.includes(k));
 
@@ -78,8 +82,9 @@ async function leaveQueue(userId) {
 }
 
 /**
- * Connects `user` with a free person of their language, or returns null: among the ten who waited
- * longest, someone sharing an interest first, people rated down often last.
+ * Connects `user` with a free person of their language, or returns null: among those who waited
+ * longest, only people both sides accept (someone in "🎯" mode accepts only a shared interest);
+ * someone sharing an interest first, people rated down often last.
  */
 async function claimPartner(user, now) {
   const lang = user.blang;
@@ -87,13 +92,18 @@ async function claimPartner(user, now) {
     DELETE FROM rc_queue WHERE user_id IN (
       SELECT user_id FROM rc_queue WHERE lang = ${lang} AND since < ${now - RC_QUEUE_TTL_SEC} ORDER BY since LIMIT 20)`);
   const rows = await db.all(sql`
-    SELECT q.user_id, u.rc_tags, u.rc_karma FROM rc_queue q JOIN users u ON u.user_id = q.user_id
-    WHERE q.lang = ${lang} AND q.user_id != ${user.id} ORDER BY q.since LIMIT 10`);
-  const rank = (r) => {
+    SELECT q.user_id, u.rc_tags, u.rc_strict, u.rc_karma FROM rc_queue q JOIN users u ON u.user_id = q.user_id
+    WHERE q.lang = ${lang} AND q.user_id != ${user.id} ORDER BY q.since LIMIT 30`);
+  const mine = user.rcTags || [];
+  const strictMe = isStrict(user.rcStrict, mine);
+  const candidates = [];
+  rows.forEach((r, i) => {
     const tags = String(r.rc_tags || '').split(',').filter(Boolean);
-    return (Number(r.rc_karma) <= RC_KARMA_LOW ? 2 : 0) + (shared(user.rcTags || [], tags).length ? 0 : 1);
-  };
-  const ordered = rows.map((r, i) => ({ r, i, k: rank(r) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
+    const common = shared(mine, tags).length > 0;
+    if ((strictMe || isStrict(Number(r.rc_strict) === 1, tags)) && !common) return; // one of them waits for a shared interest
+    candidates.push({ r, i, k: (Number(r.rc_karma) <= RC_KARMA_LOW ? 2 : 0) + (common ? 0 : 1) });
+  });
+  const ordered = candidates.sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
   for (const r of ordered) {
     const pid = Number(r.user_id);
     if (await blockedPair(user.id, pid)) continue;
@@ -170,8 +180,17 @@ export async function showTags(ctx, user, key = '') {
   const b = (k) => btn(`${mine.includes(k) ? '✅ ' : ''}${T(ctx, `rc.tag.${k}`)}`, `rc:t:${k}`);
   const kb = [];
   for (let i = 0; i < RC_TAGS.length; i += 3) kb.push(RC_TAGS.slice(i, i + 3).map(b));
+  kb.push([btn(T(ctx, user.rcStrict ? 'rc.btn_strict_on' : 'rc.btn_strict_off'), 'rc:s')]);
   kb.push([btn(T(ctx, 'btn.back'), 'rc')]);
   return show(ctx, 'rc_tags', T(ctx, 'rc.tags_title', { n: num(ctx.lang, RC_TAGS_MAX) }), kb);
+}
+
+/** "rc:s": "🎯 only shared interests" on or off (it needs at least one interest). */
+export async function toggleStrict(ctx, user) {
+  if (!user.rcStrict && !(user.rcTags || []).length) return answer(ctx, T(ctx, 'rc.strict_need_tags'), { alert: true });
+  user.rcStrict = !user.rcStrict;
+  await setUserField(user.id, 'rc_strict', user.rcStrict ? 1 : 0);
+  return showTags(ctx, user);
 }
 
 /** "rc:u" / "rc:d": a 👍 or 👎 for the last partner, once, within the hour. */
@@ -238,6 +257,9 @@ export async function toggleMedia(ctx, user) {
 export async function find(ctx, user) {
   const now = nowSec();
   if (user.restrictedUntil > now) return answer(ctx, T(ctx, 'rc.restricted'), { alert: true });
+  if (user.rcKarma <= RC_KARMA_LOW && !user.rcPartner && now - user.rcSince < RC_LOW_GAP_SEC) {
+    return answer(ctx, T(ctx, 'rc.low_wait'), { alert: true }); // rated down often: a pause between chats
+  }
   if (user.rcPartner) {
     const partner = await getUser(user.rcPartner);
     // a chat the other side abandoned long ago ends here; a live one stays
