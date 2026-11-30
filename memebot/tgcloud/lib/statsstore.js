@@ -60,6 +60,22 @@ export async function sumsSince(fromDay) {
   return out;
 }
 
+/* Phase 7: the counters of one day (the owner's daily report). */
+export async function sumsDay(day) {
+  const rows = await db.all(sql`SELECT name, n FROM stat_day WHERE day = ${day} LIMIT 20`);
+  const out = { upload: 0, search: 0, search_miss: 0, send: 0, like: 0, ai: 0 };
+  for (const r of rows) out[r.name] = r.n;
+  return out;
+}
+
+export const newUsersBetween = async (from, to) => (await db.get(sql`SELECT count(*) AS n FROM users WHERE created_at >= ${from} AND created_at < ${to}`)).n;
+
+/* Phase 7: the user's latest inline query not counted yet (what they just searched for). */
+export const pendingQuery = async (uid) => {
+  const r = await db.get(sql`SELECT q, hits FROM search_pending WHERE user_id = ${uid}`);
+  return r || null;
+};
+
 export async function userCounts(t) {
   const day = 86400;
   return db.get(sql`

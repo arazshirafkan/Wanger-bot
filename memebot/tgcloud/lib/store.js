@@ -5,7 +5,8 @@
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
-import { APPROVED, PENDING, PRIVATE } from './config.js';
+import { APPROVED, HIDDEN, PENDING, PRIVATE } from './config.js';
+import { stem } from './normalize.js';
 import { bumpStats } from './socialstore.js';
 
 /* ---------- users ---------- */
@@ -82,7 +83,7 @@ export async function refundUpload(id, day) {
 
 /* ---------- memes ---------- */
 
-const MEME_COLS = sql`id, kind, file_id, file_unique_id, keywords, uploader_id, uses, likes, score, created_at, status, reports, backup_chat_id, backup_msg_id, ocr, ai_flag, ai_reason`;
+const MEME_COLS = sql`id, kind, file_id, file_unique_id, keywords, uploader_id, uses, likes, score, created_at, status, reports, backup_chat_id, backup_msg_id, ocr, ai_flag, ai_reason, speech, ai_alt, ai_at`;
 
 export const memeByUniqueId = (uid) => db.get(sql`SELECT ${MEME_COLS} FROM memes WHERE file_unique_id = ${uid}`);
 
@@ -93,10 +94,12 @@ export const publicKeyOf = (key) => String(key).replace(/^p\d+:/, '');
 export const memeById = (id) => db.get(sql`SELECT ${MEME_COLS} FROM memes WHERE id = ${id}`);
 
 /* Inserts a meme and its search words. Returns the new id, or null if the file is already there. */
-export async function insertMeme({ fileId, fileUniqueId, kind, keywords, uploaderId, words, t, status = APPROVED, ocr = null, aiFlag = 0, aiReason = null }) {
+export async function insertMeme({
+  fileId, fileUniqueId, kind, keywords, uploaderId, words, t, status = APPROVED, ocr = null, aiFlag = 0, aiReason = null, speech = null, aiAlt = null, aiAt = null,
+}) {
   const r = await db.run(sql`
-    INSERT INTO memes (file_id, file_unique_id, kind, keywords, uploader_id, status, uses, created_at, updated_at, ocr, ai_flag, ai_reason)
-    VALUES (${fileId}, ${fileUniqueId}, ${kind}, ${keywords}, ${uploaderId}, ${status}, 0, ${t}, ${t}, ${ocr}, ${aiFlag ? 1 : 0}, ${aiReason})
+    INSERT INTO memes (file_id, file_unique_id, kind, keywords, uploader_id, status, uses, created_at, updated_at, ocr, ai_flag, ai_reason, speech, ai_alt, ai_at)
+    VALUES (${fileId}, ${fileUniqueId}, ${kind}, ${keywords}, ${uploaderId}, ${status}, 0, ${t}, ${t}, ${ocr}, ${aiFlag ? 1 : 0}, ${aiReason}, ${speech}, ${aiAlt}, ${aiAt})
     ON CONFLICT(file_unique_id) DO NOTHING
     RETURNING id`);
   if (!r.rows.length) return null;
@@ -125,17 +128,33 @@ async function replaceWords(id, words) {
   if (values) await db.run(sql`INSERT OR IGNORE INTO meme_words (word, meme_id) VALUES ${values}`);
 }
 
-/* The AI's result arrived after the meme was saved (the user was faster): attach the OCR text, its
-   words and the flag. Returns the meme row before the change, or null. */
-export async function attachAi(fileUniqueId, ocr, words, aiFlag, aiReason) {
-  const m = await db.get(sql`SELECT ${MEME_COLS} FROM memes WHERE file_unique_id = ${fileUniqueId}`);
+/* An AI result for a saved meme (the user was faster, or an old meme analysed later): the OCR
+   text, the words spoken, the Finglish spellings, their search words and the flag. `res` = null
+   marks the meme as looked at without a result (a file the AI can't read). Returns the meme row
+   before the change, or null. */
+async function attachAiTo(m, res, words, t) {
   if (!m) return null;
-  await db.run(sql`UPDATE memes SET ocr = ${ocr || null}, ai_flag = ${aiFlag ? 1 : 0}, ai_reason = ${aiReason || null} WHERE id = ${m.id}`);
+  if (!res) {
+    await db.run(sql`UPDATE memes SET ai_at = ${t} WHERE id = ${m.id}`);
+    return m;
+  }
+  await db.run(sql`
+    UPDATE memes SET ocr = ${res.ocr || null}, speech = ${res.speech || null}, ai_alt = ${res.alt && res.alt.length ? res.alt.join(' ') : null},
+      ai_flag = ${res.nsfw ? 1 : 0}, ai_reason = ${res.reason || null}, ai_at = ${t}
+    WHERE id = ${m.id}`);
   let values = null;
   for (const w of words) values = values ? sql`${values}, (${w}, ${m.id})` : sql`(${w}, ${m.id})`;
   if (values) await db.run(sql`INSERT OR IGNORE INTO meme_words (word, meme_id) VALUES ${values}`);
   return m;
 }
+
+export const attachAi = async (fileUniqueId, res, words, t) => attachAiTo(await memeByUniqueId(fileUniqueId), res, words, t);
+export const attachAiById = async (id, res, words, t) => attachAiTo(await memeById(id), res, words, t);
+
+/* Phase 7: memes the AI never looked at (uploaded before Phase 6/7 or with AI off), oldest first. */
+const NO_AI = sql`ai_at IS NULL AND status IN (${APPROVED}, ${PENDING}, ${HIDDEN}, ${PRIVATE})`;
+export const noAiMemes = (limit) => db.all(sql`SELECT ${MEME_COLS} FROM memes WHERE ${NO_AI} ORDER BY id LIMIT ${limit}`);
+export const countNoAi = async () => (await db.get(sql`SELECT count(*) AS n FROM memes WHERE ${NO_AI}`)).n;
 
 /* Moves a meme to another status (used when a late AI flag sends a public meme to the queue). */
 export async function setStatus(id, from, to, t) {
@@ -172,6 +191,9 @@ export async function publishPrivate(id, uploaderId, status, t) {
 
 export const countOwn = async (uid) => (await db.get(sql`SELECT count(*) AS n FROM memes WHERE uploader_id = ${uid}`)).n;
 
+/* Phase 7: memes a user uploaded since t (the bulk-mode summary; idx_memes_uploader, newest first). */
+export const countOwnSince = async (uid, t) => (await db.get(sql`SELECT count(*) AS n FROM memes WHERE uploader_id = ${uid} AND created_at >= ${t}`)).n;
+
 export const listOwn = (uid, limit, offset) => db.all(sql`
   SELECT ${MEME_COLS} FROM memes WHERE uploader_id = ${uid} ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
 
@@ -201,13 +223,38 @@ export function search({ words, kind = null, fav = false }, limit, offset, uid) 
   let where = visibleTo(uid);
   if (kind) where = sql`${where} AND kind = ${kind}`;
   if (fav) where = sql`${where} AND id IN (SELECT meme_id FROM favorites WHERE user_id = ${uid})`;
-  for (const w of words) {
-    const match = Array.from(w).length === 1
-      ? sql`word = ${w}`
-      : sql`word >= ${w} AND word < ${w + TOP}`;
-    where = sql`${where} AND id IN (SELECT meme_id FROM meme_words WHERE ${match})`;
-  }
+  for (const w of words) where = sql`${where} AND id IN (SELECT meme_id FROM meme_words WHERE ${wordMatch(w)})`;
   return db.all(sql`SELECT ${INLINE_COLS} FROM memes WHERE ${where} ORDER BY score DESC, id DESC LIMIT ${limit} OFFSET ${offset}`);
+}
+
+/* Phase 7: one query word matches its stem as a prefix (plural / comparative forms, see
+   normalize.stem), or exactly one of its synonyms (table synonyms, kept by admins) — all inside
+   the same statement, so a search is still one database call. */
+function wordMatch(w) {
+  if (Array.from(w).length === 1) return sql`word = ${w}`;
+  const s = stem(w);
+  const syn = w.startsWith('#') ? sql`` : sql` OR word IN (SELECT alt FROM synonyms WHERE word = ${w}${s !== w ? sql` OR word = ${s}` : sql``})`;
+  return sql`(word >= ${s} AND word < ${s + TOP})${syn}`;
+}
+
+/* Phase 7: "@bot 🔥" — this week's best public memes by points (meme_week), optionally of one type. */
+export const hot = (week, kind, limit, offset) => db.all(sql`
+  SELECT m.id AS id, m.kind AS kind, m.file_id AS file_id, m.keywords AS keywords, m.likes AS likes
+  FROM meme_week w JOIN memes m ON m.id = w.meme_id
+  WHERE w.week = ${week} AND m.status = ${APPROVED} ${kind ? sql`AND m.kind = ${kind}` : sql``}
+  ORDER BY w.score DESC, m.id DESC LIMIT ${limit} OFFSET ${offset}`);
+
+/* Phase 7: a random public meme (or a run of `limit` from a random place): ids are dense enough
+   for a random start; wraps around to the first ones. */
+export async function randomMemes(limit, kind = null) {
+  const top = await db.get(sql`SELECT max(id) AS n FROM memes`);
+  if (!top || !top.n) return [];
+  const start = 1 + Math.floor(Math.random() * top.n);
+  const k = kind ? sql`AND kind = ${kind}` : sql``;
+  const rows = await db.all(sql`SELECT ${INLINE_COLS}, uses FROM memes WHERE status = ${APPROVED} ${k} AND id >= ${start} ORDER BY id LIMIT ${limit}`);
+  if (rows.length >= limit) return rows;
+  const more = await db.all(sql`SELECT ${INLINE_COLS}, uses FROM memes WHERE status = ${APPROVED} ${k} AND id < ${start} ORDER BY id LIMIT ${limit - rows.length}`);
+  return [...rows, ...more];
 }
 
 export const popular = (limit, offset) => db.all(sql`
@@ -219,6 +266,9 @@ export const recentUsed = (uid, limit) => db.all(sql`
   FROM recent_uses r JOIN memes m ON m.id = r.meme_id
   WHERE r.user_id = ${uid} AND ${visibleTo(uid)}
   ORDER BY r.used_at DESC LIMIT ${limit}`);
+
+/* Phase 7: how many different memes a user sent lately (at most RECENT_KEEP are kept). */
+export const countRecent = async (uid) => (await db.get(sql`SELECT count(*) AS n FROM recent_uses WHERE user_id = ${uid}`)).n;
 
 /* The user's own latest uploads that they may send (public, waiting for approval, or private). */
 export const ownLatest = (uid, limit) => db.all(sql`

@@ -13,11 +13,15 @@
  * suggestions are added to the keywords question with "✅ Use the suggested keywords" (up:s:<id>),
  * its OCR text is saved and indexed, and a flagged meme always waits for approval (not for staff).
  *
+ * Phase 7: voice and short videos are heard too (speech indexed), Finglish spellings are indexed,
+ * invited friends raise the daily limit (REF_BONUS each), and a meme uploaded after "📤 I have it"
+ * on a request (lib/requests.js) fulfils that request.
+ *
  * Phase 3: "🔒 Save privately" on the keywords question (up:p:<mediaMsgId>) saves the meme to the
  * user's private collection: status private, no approval, only they see it, stored under
  * store.privateKey so it never blocks a public upload of the same file. Keywords may hold #tags.
  */
-import { APPROVED, DAILY_UPLOADS, HIDDEN, KW_MAX_CHARS, PENDING, PENDING_TTL, PRIVATE, REJECTED } from './config.js';
+import { APPROVED, DAILY_UPLOADS, HIDDEN, KW_MAX_CHARS, PENDING, PENDING_TTL, PRIVATE, REF_BONUS, REF_BONUS_MAX, REJECTED } from './config.js';
 import * as admin from './adminstore.js';
 import * as ai from './ai.js';
 import { backupMeme, memeRemoved } from './backup.js';
@@ -25,10 +29,11 @@ import { botUsername, notifyAdmins } from './bot.js';
 import { t } from './i18n.js';
 import { existingKeyboard } from './collection.js';
 import { bumpDay } from './statsstore.js';
-import { cleanKeywords, firstWord, indexWords, ocrWords, withOcr } from './normalize.js';
+import { cleanKeywords, firstWord, indexWords, withExtra } from './normalize.js';
+import { fulfilClaimed } from './requests.js';
 import * as store from './store.js';
 import { answer, edit, editKeyboard, send } from './tg.js';
-import { LINK_RE, charCount, esc, iso, parseJson, tehranDay } from './util.js';
+import { LINK_RE, charCount, cut, esc, iso, parseJson, tehranDay } from './util.js';
 
 export const STATE_KEYWORDS = 'kw';
 
@@ -58,10 +63,11 @@ function hasLink(msg) {
   return LINK_RE.test(msg.text || '') || (msg.entities || []).some((e) => LINK_ENTITIES.includes(e.type));
 }
 
-const dailyMax = (role) => (role ? 1e9 : DAILY_UPLOADS);
+/* Uploads a day: staff have no limit; each invited friend adds REF_BONUS (at most REF_BONUS_MAX). */
+export const dailyMax = (role, user = null) => (role ? 1e9 : DAILY_UPLOADS + Math.min(REF_BONUS_MAX, REF_BONUS * ((user && user.ref_n) || 0)));
 
 /* The meme already exists: say in what state; offer ⭐ (and 🚩 for someone else's public meme). */
-async function sayDuplicate(ctx, user, dup, replyTo) {
+export async function sayDuplicate(ctx, user, dup, replyTo) {
   const kb = existingKeyboard(ctx.lang, dup, user.id, await store.isFav(user.id, dup.id));
   if (dup.uploader_id === user.id) {
     const key = dup.status === PRIVATE ? 'upload.dup_private' : 'upload.dup_own';
@@ -113,8 +119,8 @@ export async function onMedia(ctx, user, msg, role, settings, nowSec) {
   const media = mediaOf(msg);
   const dup = (await store.memeByUniqueId(media.fileUniqueId)) || (await store.memeByUniqueId(store.privateKey(user.id, media.fileUniqueId)));
   if (dup) return sayDuplicate(ctx, user, dup, msg.message_id);
-  if (user.up_day === tehranDay(nowSec) && user.up_count >= dailyMax(role)) {
-    await send(ctx, 'upload.limit', t(ctx.lang, 'upload.limit', { limit: DAILY_UPLOADS }));
+  if (user.up_day === tehranDay(nowSec) && user.up_count >= dailyMax(role, user)) {
+    await send(ctx, 'upload.limit', t(ctx.lang, 'upload.limit', { limit: dailyMax(role, user) }));
     return;
   }
   const replaced = user.state === STATE_KEYWORDS && nowSec - user.state_at < PENDING_TTL;
@@ -130,32 +136,44 @@ export async function onMedia(ctx, user, msg, role, settings, nowSec) {
   };
   await store.setState(user.id, STATE_KEYWORDS, data, nowSec);
 
-  /* Phase 6: the AI looks at the image while the user thinks about keywords. */
+  /* Phase 6: the AI looks at the meme (Phase 7: and listens) while the user thinks about keywords. */
   const key = await ai.ready(settings, nowSec);
-  const image = key ? ai.pickImage(msg) : null;
-  const res = image ? await ai.analyze(image, key, nowSec) : null;
-  if (res) await applyAi(ctx, user, role, data, text, res, nowSec);
+  const media2 = key ? ai.pickMedia(msg) : null;
+  const res = media2 ? await ai.analyze(media2, key, nowSec) : null;
+  if (res && res.ok) await applyAi(ctx, user, role, data, text, res, nowSec);
+}
+
+/* The AI's result as kept on a pending upload (users.state_data, compact). */
+export const aiData = (res) => ({ k: res.keywords, o: res.ocr, s: res.speech, a: res.alt, f: res.nsfw ? 1 : 0, r: res.reason });
+
+/* The suggestions line under the keywords question (and what was heard, if anything). */
+export function suggestText(lang, res) {
+  const lines = [];
+  if (res.keywords.length) lines.push(t(lang, 'ai.suggest', { kw: iso(res.keywords.join('، ')) }));
+  if (res.speech) lines.push(t(lang, 'ai.heard', { text: iso(cut(res.speech, 120)) }));
+  return lines.join('\n');
 }
 
 /* Puts an AI result on the pending upload (and shows the suggestions), or — if the user was faster
    and the meme is saved already — on the saved meme. A newer upload is never touched. */
 async function applyAi(ctx, user, role, data, askText, res, nowSec) {
-  const aiData = { k: res.keywords, o: res.ocr, f: res.nsfw ? 1 : 0, r: res.reason };
+  const ai2 = aiData(res);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const now = await store.getUser(user.id);
     const cur = now && now.state === STATE_KEYWORDS ? parseJson(now.state_data) : null;
     if (!cur || cur.msgId !== data.msgId) break;
-    const next = { ...cur, ai: aiData };
+    const next = { ...cur, ai: ai2 };
     if (await store.updatePendingData(user.id, now.state_data, next)) {
-      if (cur.askId && hasSuggestions(next)) {
-        await edit(ctx, 'upload.ask.ai', cur.askId, `${askText}\n\n${t(ctx.lang, 'ai.suggest', { kw: iso(res.keywords.join('، ')) })}`, askKeyboard(ctx.lang, cur.msgId, cur.priv, true));
+      const extra = suggestText(ctx.lang, res);
+      if (cur.askId && extra) {
+        await edit(ctx, 'upload.ask.ai', cur.askId, `${askText}\n\n${extra}`, askKeyboard(ctx.lang, cur.msgId, cur.priv, hasSuggestions(next)));
       }
       return;
     }
   }
-  const words = ocrWords(res.ocr);
+  const words = withExtra([], ai2);
   for (const k of [data.fileUniqueId, store.privateKey(user.id, data.fileUniqueId)]) {
-    const before = await store.attachAi(k, res.ocr, words, res.nsfw, res.reason);
+    const before = await store.attachAi(k, res, words, nowSec);
     if (!before) continue;
     if (res.nsfw && before.status === APPROVED && !role && (await store.setStatus(before.id, APPROVED, PENDING, nowSec))) {
       await memeRemoved(ctx, before);
@@ -192,16 +210,22 @@ export async function onKeywords(ctx, user, msg, role, settings, nowSec) {
   if (kw) await saveMeme(ctx, user, p, kw.keywords, kw.words, role, settings, nowSec);
 }
 
-/* up:s:<mediaMsgId> — save with the AI's suggested keywords. */
-export async function useSuggestions(ctx, user, msgId, role, settings, nowSec) {
-  const p = user.state === STATE_KEYWORDS ? parseJson(user.state_data) : null;
-  if (!p || p.msgId !== msgId || !hasSuggestions(p) || nowSec - user.state_at >= PENDING_TTL) return answer(ctx, t(ctx.lang, 'upload.expired'), true);
+/* The AI's keyword suggestions as one keywords text (as many as fit in KW_MAX_CHARS). */
+export function joinSuggestions(list) {
   let keywords = '';
-  for (const k of p.ai.k) {
+  for (const k of list || []) {
     const next = cleanKeywords(keywords ? `${keywords}، ${k}` : k);
     if (charCount(next) > KW_MAX_CHARS) break;
     keywords = next;
   }
+  return keywords;
+}
+
+/* up:s:<mediaMsgId> — save with the AI's suggested keywords. */
+export async function useSuggestions(ctx, user, msgId, role, settings, nowSec) {
+  const p = user.state === STATE_KEYWORDS ? parseJson(user.state_data) : null;
+  if (!p || p.msgId !== msgId || !hasSuggestions(p) || nowSec - user.state_at >= PENDING_TTL) return answer(ctx, t(ctx.lang, 'upload.expired'), true);
+  const keywords = joinSuggestions(p.ai.k);
   const words = indexWords(keywords);
   if (!words.length) return answer(ctx, t(ctx.lang, 'kw.empty'), true);
   await answer(ctx);
@@ -212,15 +236,15 @@ async function saveMeme(ctx, user, p, keywords, words, role, settings, nowSec) {
   await store.clearState(user.id);
   if (p.askId) await editKeyboard(ctx, 'upload.ask.done', p.askId, null);
   const day = tehranDay(nowSec);
-  const used = await store.consumeUpload(user.id, day, dailyMax(role));
-  if (used === null) return void (await send(ctx, 'upload.limit', t(ctx.lang, 'upload.limit', { limit: DAILY_UPLOADS })));
-  const aiData = p.ai || null;
+  const max = dailyMax(role, user);
+  const used = await store.consumeUpload(user.id, day, max);
+  if (used === null) return void (await send(ctx, 'upload.limit', t(ctx.lang, 'upload.limit', { limit: max })));
+  const a = p.ai || null;
   let status = p.priv ? PRIVATE : initialStatus(user, role, settings);
-  if (aiData && aiData.f && status === APPROVED && !role) status = PENDING;
+  if (a && a.f && status === APPROVED && !role) status = PENDING;
   const key = p.priv ? store.privateKey(user.id, p.fileUniqueId) : p.fileUniqueId;
   const id = await store.insertMeme({
-    fileId: p.fileId, fileUniqueId: key, kind: p.kind, keywords, uploaderId: user.id, words: withOcr(words, aiData && aiData.o), t: nowSec, status,
-    ocr: aiData && aiData.o ? aiData.o : null, aiFlag: aiData ? aiData.f : 0, aiReason: aiData && aiData.r ? aiData.r : null,
+    fileId: p.fileId, fileUniqueId: key, kind: p.kind, keywords, uploaderId: user.id, words: withExtra(words, a), t: nowSec, status, ...aiColumns(a, nowSec),
   });
   if (!id) {
     await store.refundUpload(user.id, day);
@@ -234,10 +258,16 @@ async function saveMeme(ctx, user, p, keywords, words, role, settings, nowSec) {
   const bot = await botUsername(ctx, nowSec);
   const q = firstWord(keywords);
   const textKey = { [PENDING]: 'upload.saved_pending', [PRIVATE]: 'upload.saved_private' }[status] || 'upload.saved';
-  const text = t(ctx.lang, textKey, { kw: iso(keywords), bot: esc(bot), q: esc(q), used, limit: role ? '∞' : DAILY_UPLOADS });
+  const text = t(ctx.lang, textKey, { kw: iso(keywords), bot: esc(bot), q: esc(q), used, limit: role ? '∞' : max });
   await send(ctx, textKey, text, [[{ text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: q }]], { replyTo: p.msgId });
   if (status === PENDING) await notifyQueue(ctx, nowSec);
+  if (status !== PRIVATE) await fulfilClaimed(ctx, user, { id, keywords, status }, nowSec);
 }
+
+/* The memes columns for a pending upload's AI data (none: the AI hasn't looked at it). */
+export const aiColumns = (a, nowSec) => (a ? {
+  ocr: a.o || null, speech: a.s || null, aiAlt: a.a && a.a.length ? a.a.join(' ') : null, aiFlag: a.f ? 1 : 0, aiReason: a.r || null, aiAt: nowSec,
+} : {});
 
 /* Tells the admins that memes wait for approval (throttled in notifyAdmins). */
 export async function notifyQueue(ctx, nowSec) {

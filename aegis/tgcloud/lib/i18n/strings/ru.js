@@ -963,6 +963,7 @@ export default {
   "common.no": "Нет",
   "common.off": "ВЫКЛ",
   "common.on": "ВКЛ",
+  "common.press_private": "Эта кнопка работает в личном чате со мной: откройте {bot} и отправьте /start.",
   "common.refresh": "🔄 Обновить",
   "common.sep": ", ",
   "common.yes_remove": "🗑 Да, удалить",

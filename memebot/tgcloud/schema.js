@@ -35,7 +35,13 @@ export const users = table('users', {
   blocked: integer('blocked').notNull().default(0),
   repDay: integer('rep_day').notNull().default(0),
   repN: integer('rep_n').notNull().default(0),
+  /* Phase 7: who invited this user (/start r<id>), how many they invited, memes they sent inline
+     (the free sends before forced join applies) */
+  refBy: integer('ref_by'),
+  refN: integer('ref_n').notNull().default(0),
+  sends: integer('sends').notNull().default(0),
 }, (t) => ({
+  byRef: index('idx_users_ref').on(t.refN, t.id).where(sql`ref_n > 0`),
   byUname: index('idx_users_uname').on(t.uname),
   byBanned: index('idx_users_banned').on(t.id).where(sql`banned = 1`),
   /* Phase 5: new and active users per period */
@@ -73,7 +79,13 @@ export const memes = table('memes', {
   ocr: text('ocr'),
   aiFlag: integer('ai_flag').notNull().default(0),
   aiReason: text('ai_reason'),
+  /* Phase 7: AI — words spoken in a voice or video meme, Finglish spellings of the keywords (search
+     only, space-separated), and when the AI looked at the meme (NULL = never: old memes, AI off) */
+  speech: text('speech'),
+  aiAlt: text('ai_alt'),
+  aiAt: integer('ai_at'),
 }, (t) => ({
+  noAi: index('idx_memes_no_ai').on(t.id).where(sql`ai_at IS NULL`),
   byUploader: index('idx_memes_uploader').on(t.uploaderId, t.id),
   byPopular: index('idx_memes_popular').on(t.status, t.uses, t.id),
   noBackup: index('idx_memes_no_backup').on(t.id).where(sql`backup_msg_id IS NULL`),
@@ -185,10 +197,10 @@ export const memeWeek = table('meme_week', {
   uses: integer('uses').notNull().default(0),
   likes: integer('likes').notNull().default(0),
   score: integer('score').notNull().default(0),
-  /* Phase 6: AI — text read from the image (searchable), and a "may be inappropriate" flag for admins */
-  ocr: text('ocr'),
-  aiFlag: integer('ai_flag').notNull().default(0),
-  aiReason: text('ai_reason'),
+  /* Added here by mistake in Phase 6 (they belong to memes); never used, dropped. */
+  ocr: text('ocr').deprecated('belongs to memes, added here by mistake'),
+  aiFlag: integer('ai_flag').deprecated('belongs to memes, added here by mistake'),
+  aiReason: text('ai_reason').deprecated('belongs to memes, added here by mistake'),
 }, (t) => ({
   pair: uniqueIndex('uidx_meme_week').on(t.week, t.memeId),
   byScore: index('idx_meme_week_score').on(t.week, t.score),
@@ -200,10 +212,10 @@ export const userWeek = table('user_week', {
   uses: integer('uses').notNull().default(0),
   likes: integer('likes').notNull().default(0),
   score: integer('score').notNull().default(0),
-  /* Phase 6: AI — text read from the image (searchable), and a "may be inappropriate" flag for admins */
-  ocr: text('ocr'),
-  aiFlag: integer('ai_flag').notNull().default(0),
-  aiReason: text('ai_reason'),
+  /* Added here by mistake in Phase 6 (they belong to memes); never used, dropped. */
+  ocr: text('ocr').deprecated('belongs to memes, added here by mistake'),
+  aiFlag: integer('ai_flag').deprecated('belongs to memes, added here by mistake'),
+  aiReason: text('ai_reason').deprecated('belongs to memes, added here by mistake'),
 }, (t) => ({
   pair: uniqueIndex('uidx_user_week').on(t.week, t.userId),
   byScore: index('idx_user_week_score').on(t.week, t.score),
@@ -254,3 +266,30 @@ export const searchPending = table('search_pending', {
   hits: integer('hits').notNull().default(0),
   at: integer('at').notNull(),
 });
+
+/* Phase 7: synonyms managed by admins. Both directions are stored (word → alt and alt → word);
+   a search word also matches memes indexed with its alternatives (lib/store.js search). */
+export const synonyms = table('synonyms', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  word: text('word').notNull(),
+  alt: text('alt').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uidx_synonyms').on(t.word, t.alt),
+  byAlt: index('idx_synonyms_alt').on(t.alt),
+}));
+
+/* Phase 7: meme requests ("I want a meme for …"). status: open | done | deleted. */
+export const requests = table('requests', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  text: text('text').notNull(),
+  status: text('status').notNull(),
+  createdAt: integer('created_at').notNull(),
+  memeId: integer('meme_id'),
+  doneBy: integer('done_by'),
+  doneAt: integer('done_at'),
+}, (t) => ({
+  byStatus: index('idx_requests_status').on(t.status, t.id),
+  byUser: index('idx_requests_user').on(t.userId, t.status),
+}));

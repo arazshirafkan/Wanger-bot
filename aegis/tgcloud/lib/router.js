@@ -114,7 +114,7 @@ import * as start from './ui/start.js';
 const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy']);
 const PANEL_HEADS = new Set(['cl', 'g']);
 const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons']);
-const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp']);
+export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp']);
 const DASH_HEADS = new Set(['db', 'xp']);
 const PANELS = [panelMod, panelLocks, panelFed, panelAdv, panelTopics, panelChannel, panelPosts, dashboard, panelSocial, panelQa, qa];
 const isUserInput = (kind) => kind === 'adm_pick' || PANELS.some((p) => p.INPUTS.has(kind));
@@ -132,7 +132,7 @@ async function run(kind, pctx, fn, extra = {}) {
   const update = pctx && pctx.update;
   const ctx = createCtx({ kind, updateId: update && Number.isSafeInteger(update.update_id) ? update.update_id : null, ...extra });
   try {
-    if (!(await dedupe.begin(ctx.updateId))) {
+    if (!(await dedupe.begin(ctx.updateId, kind))) {
       ctx.duplicate = true;
       return result(ctx);
     }
@@ -152,6 +152,7 @@ async function run(kind, pctx, fn, extra = {}) {
     console.warn(`dedupe.finish: ${String((err && err.message) || err)}`);
   }
   await answer(ctx);
+  if (kind === 'callback_query') await dedupe.logPress(ctx, extra.callbackData, extra.callbackWhere, extra.callbackFrom);
   await afterUpdate(ctx);
   return result(ctx);
 }
@@ -416,7 +417,10 @@ async function deleteCommand(ctx, chat, message) {
 /* ---------- buttons ---------- */
 
 export function onCallback(cq, pctx) {
-  return run('callback_query', pctx, (ctx) => handleCallback(ctx, cq), { callbackId: cq.id });
+  const m = cq && cq.message;
+  /* for the press log: where the button was (a private / group chat, an inline message, or no message at all) */
+  const where = !cq ? 'none' : m ? `${(m.chat && m.chat.type) || 'nochat'}${m.date === 0 ? ':inaccessible' : ''}` : cq.inline_message_id ? 'inline' : 'nomessage';
+  return run('callback_query', pctx, (ctx) => handleCallback(ctx, cq), { callbackId: cq && cq.id, callbackData: cq && cq.data, callbackWhere: where, callbackFrom: cq && cq.from ? cq.from.id : 0 });
 }
 
 async function ownerCallback(ctx, user, parts, place) {
@@ -433,11 +437,48 @@ async function ownerCallback(ctx, user, parts, place) {
   return ownerBc.callback(ctx, lang, parts, place);
 }
 
+/*
+ * A private-chat button pressed where Aegis has no private message to update: the callback came
+ * without a message, or from a group (e.g. a copy of the button). Never silent: a language button
+ * still saves the language and sends the next screen to the person's private chat; any other button
+ * says to open the private chat.
+ */
+async function strayPress(ctx, cq) {
+  const from = cq.from;
+  ctx.userId = from.id;
+  const u = await users.get(from.id);
+  const parts = String(cq.data || '').split(':');
+  if (parts[0] === 'lg' && isLang(parts[1]) && !ctx.shutdown) {
+    const user = await users.touch(from);
+    await users.setLang(from.id, parts[1]);
+    user.lang = parts[1];
+    user.lang_set = 1;
+    await answer(ctx, t(parts[1], 'lang.saved'));
+    if (!Number(user.started) || Number(user.blocked)) return null;
+    const j = await join.status(ctx, from.id);
+    if (!j.ok) return start.joinScreen(ctx, user, j.missing, null);
+    return resume(ctx, user, from, null);
+  }
+  /* the owner's and the team's buttons stay silent for anyone else, as everywhere */
+  if ((OWNER_HEADS.has(parts[0]) || parts[0] === 'sa' || parts[0] === 'sy') && from.id !== OWNER_ID) return null;
+  const lang = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
+  return answer(ctx, t(lang, 'common.press_private', { bot: `@${(await me(ctx)).username}` }), true);
+}
+
 async function handleCallback(ctx, cq) {
   const from = cq.from;
   const msg = cq.message;
-  if (!from || !msg || !msg.chat) return null;
+  if (!from) return null;
   const head0 = String(cq.data || '').split(':')[0];
+  if (!msg || !msg.chat) {
+    /*
+     * A button on an inline message: Telegram sends inline_message_id and no message, so where that
+     * message is isn't known (it could be a group). The press is handled like one in the private chat,
+     * with the same checks, and the screen goes to the person's private chat as a new message.
+     */
+    if (cq.inline_message_id && !GROUP_HEADS.has(head0)) return privateCallback(ctx, cq, from, null);
+    return strayPress(ctx, cq);
+  }
   if (GROUP_HEADS.has(head0) && String(cq.data).length <= 64) {
     ctx.userId = from.id;
     ctx.chatId = msg.chat.id;
@@ -460,10 +501,14 @@ async function handleCallback(ctx, cq) {
     if (qa.HEADS.has(head0)) return qa.callback(ctx, cq, parts);
     return security.HEADS.has(head0) ? security.callback(ctx, cq, parts) : moderation.callback(ctx, cq, parts);
   }
-  if (msg.chat.type !== 'private') return null;
+  if (msg.chat.type !== 'private') return msg.chat.type ? strayPress(ctx, cq) : null;
+  return privateCallback(ctx, cq, from, { chat_id: msg.chat.id, message_id: msg.message_id });
+}
+
+/* A press in the person's private chat; `place` is the message to update (null: send a new one). */
+async function privateCallback(ctx, cq, from, place) {
   ctx.userId = from.id;
-  ctx.chatId = msg.chat.id;
-  const place = { chat_id: msg.chat.id, message_id: msg.message_id };
+  ctx.chatId = from.id;
   const user = await users.touch(from);
   if (ctx.shutdown && from.id !== OWNER_ID) {
     await answer(ctx, t(user.lang, 'sys.paused_toast'), true);

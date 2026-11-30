@@ -6,12 +6,16 @@
  *   1. upsert the user; role = owner | admin | null (fresh from the database)
  *   2. ordinary users: banned → one notice a day, then silence; muted → silence; over SPAM_MAX in
  *      SPAM_WINDOW → muted for SPAM_MUTE with one warning (admins are exempt from all three)
- *   3. /lang, and /start before a language is chosen, work without the join check
- *   4. forced join (lib/join.js): not a member → the lock message, nothing else
- *   5. a command: /start [upload|join|fav] /help /lang /my /fav /tags /top /profile /cancel /upload,
- *      /admin (staff), /setup and /aikey (owner)
- *   6. an input in progress: admin (users.state adm:*) → lib/admin.js / lib/broadcast.js;
- *      new keywords for a meme (edkw) → lib/mine.js
+ *   3. /start r<id> from a new user records the invite (Phase 7); /lang, and /start before a
+ *      language is chosen, work without the join check
+ *   4. forced join (lib/join.js): not a member → the lock message, nothing else. Phase 7: soft —
+ *      a non-member may go on while they have free sends left (settings.joinfree), except to upload
+ *   5. a command: /start [upload|join|fav|req|r<id>] /help /lang /my /fav /tags /top /profile
+ *      /random /requests /invite /cancel /upload, /admin (staff), /bulk (owner, admins),
+ *      /setup /aikey /export (owner)
+ *   6. an input in progress: admin (users.state adm:*) → lib/admin.js / lib/broadcast.js /
+ *      lib/synonyms.js; new keywords for a meme (edkw) → lib/mine.js; a request (req) →
+ *      lib/requests.js; bulk mode (bulk) → lib/bulk.js (memes and replies)
  *   7. a meme (photo, animation, video, sticker, voice) → upload.onMedia
  *   8. text: a meme waits for keywords → upload.onKeywords; otherwise a hint
  *   9. other content (files, audio, round videos, …) → "unsupported"; service messages → nothing
@@ -44,21 +48,34 @@
  *   m:top | m:me                      menu: leaderboard, my profile                    lib/social.js
  *   rp:<id>[:<reason>|:x]             report a meme (reasons in config.REPORT_REASONS)  lib/review.js
  *   j:chk                             "I joined" (fresh membership check)              lib/join.js
- *   a:…                               admin panel (table in lib/admin.js, lib/review.js, lib/broadcast.js)
+ *   m:rnd | rnd                       a random meme / another one                      lib/social.js
+ *   m:inv | lb:i                      my invite link / top inviters                    lib/social.js
+ *   m:req | rq:…                      meme requests (table in lib/requests.js)         lib/requests.js
+ *   bk:x                              stop bulk mode                                   lib/bulk.js
+ *   a:…                               admin panel (table in lib/admin.js, lib/review.js, lib/broadcast.js,
+ *                                     lib/synonyms.js a:sy*, lib/backfill.js a:aib*, a:bk bulk, a:ex export)
  *   nop                               a label button (does nothing)
  */
-import { BAN_NOTICE_EVERY, SPAM_MAX, SPAM_MUTE, SPAM_WINDOW, START_FAV, START_UPLOAD } from './config.js';
+import { BAN_NOTICE_EVERY, SPAM_MAX, SPAM_MUTE, SPAM_WINDOW, START_FAV, START_REF_RE, START_REQUEST, START_UPLOAD } from './config.js';
 import * as adminUi from './admin.js';
+import * as backfill from './backfill.js';
+import * as bulk from './bulk.js';
+import { exportAll } from './export.js';
+import * as requests from './requests.js';
+import * as synonyms from './synonyms.js';
+import { recordInvite } from './socialstore.js';
 import * as adminStore from './adminstore.js';
 import * as bc from './broadcast.js';
 import { roleOf } from './bot.js';
 import { isLang, langOf, t } from './i18n.js';
 import { onChosenResult, onInlineQuery } from './inline.js';
-import { checkJoin, lockKeyboard, sendLock } from './join.js';
+import { checkJoin, freePass, lockKey, lockKeyboard, sendLock } from './join.js';
 import { sendHelp, sendHint, sendLanguagePicker, sendUploadHow, sendWelcome } from './menu.js';
 import { showFavCard, showFavs, showTags, toggleFav, toggleLike } from './collection.js';
 import { sideTasks } from './jobs.js';
-import { showLeaderboard, showOtherProfile, showProfile, showPublicCard, toggleVisibility } from './social.js';
+import {
+  showInvite, showInviters, showLeaderboard, showOtherProfile, showProfile, showPublicCard, showRandom, tellInviter, toggleVisibility,
+} from './social.js';
 import { showOverview, showQueries } from './stats.js';
 import * as mine from './mine.js';
 import { confirmDelete, doDelete, showCard, showList } from './mine.js';
@@ -80,10 +97,24 @@ export function parseCommand(text) {
 async function onCommand(ctx, user, msg, cmd, role, nowSec) {
   switch (cmd.name) {
     case 'start':
-      if (!isLang(user.lang)) return sendLanguagePicker(ctx, { [START_UPLOAD]: 'u', [START_FAV]: 'f' }[cmd.arg] || '');
+      if (!isLang(user.lang)) return sendLanguagePicker(ctx, { [START_UPLOAD]: 'u', [START_FAV]: 'f', [START_REQUEST]: 'q' }[cmd.arg] || '');
       if (cmd.arg === START_UPLOAD) return sendUploadHow(ctx);
       if (cmd.arg === START_FAV) return showFavs(ctx, user, 0, nowSec);
+      if (cmd.arg === START_REQUEST) return requests.offerFromSearch(ctx, user, nowSec);
       return sendWelcome(ctx, msg.from, nowSec, role);
+    case 'random':
+      return showRandom(ctx, user);
+    case 'requests':
+    case 'request':
+      return requests.showRequests(ctx, 0, nowSec);
+    case 'invite':
+      return showInvite(ctx, user, nowSec);
+    case 'bulk':
+      if (bulk.canBulk(role)) return bulk.toggle(ctx, user, role, nowSec);
+      return sendHint(ctx, '', nowSec);
+    case 'export':
+      if (role === 'owner') return exportAll(ctx, nowSec);
+      return sendHint(ctx, '', nowSec);
     case 'help':
       return sendHelp(ctx, nowSec, null, role);
     case 'lang':
@@ -109,6 +140,11 @@ async function onCommand(ctx, user, msg, cmd, role, nowSec) {
         await store.clearState(user.id);
         return send(ctx, 'cancel', t(ctx.lang, 'edit.cancelled'));
       }
+      if (user.state === requests.STATE_REQUEST) {
+        await store.clearState(user.id);
+        return send(ctx, 'cancel', t(ctx.lang, 'req.cancelled'));
+      }
+      if (user.state === bulk.STATE_BULK) return bulk.stop(ctx, user);
       return send(ctx, 'cancel', t(ctx.lang, (await upload.cancel(ctx, user)) ? 'cancel.done' : 'cancel.none'));
     case 'admin':
       if (role) return adminUi.showPanel(ctx, role);
@@ -128,10 +164,16 @@ async function onCommand(ctx, user, msg, cmd, role, nowSec) {
 async function onContent(ctx, user, msg, role, settings, nowSec) {
   if (role && user.state && user.state.startsWith('adm:')) {
     if (user.state === bc.STATE_BROADCAST && role === 'owner') return bc.onDraft(ctx, user, msg, nowSec);
+    if (user.state === synonyms.STATE_SYN && role !== 'mod' && typeof msg.text === 'string') return synonyms.onInput(ctx, user, msg, nowSec);
     if (await adminUi.onInput(ctx, user, role, msg, nowSec)) return;
+  }
+  if (bulk.inBulk(user, role, nowSec)) {
+    if (upload.mediaOf(msg)) return bulk.onMedia(ctx, user, msg, settings, nowSec);
+    if (typeof msg.text === 'string') return bulk.onText(ctx, user, msg, settings, nowSec);
   }
   if (upload.mediaOf(msg)) return upload.onMedia(ctx, user, msg, role, settings, nowSec);
   if (typeof msg.text === 'string') {
+    if (user.state === requests.STATE_REQUEST) return requests.onText(ctx, user, msg, nowSec);
     if (user.state === upload.STATE_KEYWORDS) return upload.onKeywords(ctx, user, msg, role, settings, nowSec);
     if (user.state === mine.STATE_EDIT) return mine.onEditKeywords(ctx, user, msg, role, settings, nowSec);
     return sendHint(ctx, msg.text, nowSec);
@@ -159,17 +201,29 @@ export async function onMessage(msg) {
     }
   }
   const cmd = parseCommand(msg.text);
+  if (cmd && cmd.name === 'start') await maybeInvite(ctx, user, msg.from, cmd.arg, nowSec);
   if (cmd && (cmd.name === 'lang' || (cmd.name === 'start' && !isLang(user.lang)))) {
     await onCommand(ctx, user, msg, cmd, role, nowSec);
   } else {
     const settings = await adminStore.getSettings();
-    const join = await checkJoin(ctx, user, settings, nowSec, { role });
-    if (!join.ok) await sendLock(ctx, join.missing);
+    const uploading = !!upload.mediaOf(msg) && !bulk.inBulk(user, role, nowSec);
+    const join = freePass(user, role, settings, uploading) ? { ok: true } : await checkJoin(ctx, user, settings, nowSec, { role });
+    if (!join.ok) await sendLock(ctx, join.missing, lockKey(user, settings, uploading), { n: settings.joinfree });
     else if (cmd) await onCommand(ctx, user, msg, cmd, role, nowSec);
     else await onContent(ctx, user, msg, role, settings, nowSec);
   }
   await sideTasks(ctx, nowSec);
   return { trace: ctx.trace };
+}
+
+/* Phase 7: a brand-new user's first /start through an invite link (r<inviter id>) counts for the
+   inviter (once; created in this very update, so returning users and button-only users don't). */
+async function maybeInvite(ctx, user, from, arg, nowSec) {
+  const m = START_REF_RE.exec(arg || '');
+  if (!m || user.created_at !== nowSec || user.ref_by) return;
+  const inviter = Number(m[1]);
+  const n = await recordInvite(user.id, inviter);
+  if (n) await tellInviter(ctx, inviter, from, n);
 }
 
 const int = (s) => (/^\d{1,15}$/.test(s || '') ? Number(s) : null);
@@ -181,7 +235,7 @@ async function onAdminButton(ctx, user, role, cq, [op, x, y], msgId, nowSec) {
     return answer(ctx, t(ctx.lang, 'adm.denied'), true);
   }
   const id = int(x);
-  const needId = ['qs', 'ok', 'no', 'nb', 'nby', 'qk', 'rs', 'rk', 'rd', 'rb', 'rby', 'rq', 'uc', 'ub', 'uu', 'uh', 'uhy', 'adr', 'adt', 'bcy', 'bcn', 'bcx', 'bcs'];
+  const needId = ['qs', 'ok', 'no', 'nb', 'nby', 'qk', 'rs', 'rk', 'rd', 'rb', 'rby', 'rq', 'uc', 'ub', 'uu', 'uh', 'uhy', 'adr', 'adt', 'bcy', 'bcn', 'bcx', 'bcs', 'syr'];
   if (needId.includes(op) && id === null) return answer(ctx);
   switch (op) {
     case 'p': await answer(ctx); return adminUi.showPanel(ctx, role, msgId);
@@ -227,16 +281,25 @@ async function onAdminButton(ctx, user, role, cq, [op, x, y], msgId, nowSec) {
     case 'bcn': return bc.cancelDraft(ctx, id, msgId);
     case 'bcx': return bc.nextBatch(ctx, id, msgId, nowSec);
     case 'bcs': return bc.stop(ctx, id, msgId, nowSec);
+    case 'sy': await answer(ctx); return synonyms.showSynonyms(ctx, msgId);
+    case 'sya': await answer(ctx); return adminUi.askInput(ctx, user, synonyms.STATE_SYN, 'syn.ask', nowSec);
+    case 'syr': return synonyms.remove(ctx, id, msgId);
+    case 'bk': return bulk.toggle(ctx, user, role, nowSec);
+    case 'aib': return backfill.showBackfill(ctx, msgId);
+    case 'aibx': return backfill.runBatch(ctx, msgId, nowSec);
+    case 'ex': await answer(ctx); return exportAll(ctx, nowSec);
     default: return answer(ctx);
   }
 }
 
 /* After the language: the join lock, or the welcome / upload help. */
 async function afterLanguage(ctx, user, role, from, next, nowSec) {
-  const join = await checkJoin(ctx, user, await adminStore.getSettings(), nowSec, { role });
-  if (!join.ok) return sendLock(ctx, join.missing);
+  const settings = await adminStore.getSettings();
+  const join = freePass(user, role, settings, false) ? { ok: true } : await checkJoin(ctx, user, settings, nowSec, { role });
+  if (!join.ok) return sendLock(ctx, join.missing, lockKey(user, settings, false), { n: settings.joinfree });
   if (next === 'u') return sendUploadHow(ctx);
   if (next === 'f') return showFavs(ctx, user, 0, nowSec);
+  if (next === 'q') return requests.offerFromSearch(ctx, user, nowSec);
   return sendWelcome(ctx, from, nowSec, role);
 }
 
@@ -256,7 +319,7 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
     return afterLanguage(ctx, user, role, cq.from, b, nowSec);
   }
   const settings = await adminStore.getSettings();
-  const join = await checkJoin(ctx, user, settings, nowSec, { role, fresh: code === 'j' });
+  const join = code !== 'j' && freePass(user, role, settings, false) ? { ok: true } : await checkJoin(ctx, user, settings, nowSec, { role, fresh: code === 'j' });
   if (code === 'j') {
     if (!join.ok) {
       await editKeyboard(ctx, 'join.lock', msgId, lockKeyboard(ctx.lang, join.missing));
@@ -268,7 +331,7 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
   }
   if (!join.ok) {
     await answer(ctx, t(ctx.lang, 'join.alert'), true);
-    return sendLock(ctx, join.missing);
+    return sendLock(ctx, join.missing, lockKey(user, settings, false), { n: settings.joinfree });
   }
   switch (code) {
     case 'm':
@@ -282,7 +345,27 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
       if (a === 'tags') return showTags(ctx, nowSec);
       if (a === 'top') return showLeaderboard(ctx, 'w', nowSec);
       if (a === 'me') return showProfile(ctx, user, nowSec);
+      if (a === 'rnd') return showRandom(ctx, user);
+      if (a === 'req') return requests.showRequests(ctx, 0, nowSec);
+      if (a === 'inv') return showInvite(ctx, user, nowSec);
       return;
+    case 'rnd':
+      return showRandom(ctx, user);
+    case 'rq':
+      if (a === 'l') {
+        await answer(ctx);
+        return requests.showRequests(ctx, int(b) || 0, nowSec, msgId);
+      }
+      if (a === 'n') return requests.askNew(ctx, user, nowSec);
+      if (a === 'q') return requests.requestOffered(ctx, user, nowSec);
+      if (a === 'x') return requests.cancelNew(ctx, user, msgId);
+      if (int(b) === null) return;
+      if (a === 'o') return requests.showRequest(ctx, user, role, int(b), nowSec, msgId);
+      if (a === 'u') return requests.claim(ctx, user, int(b), nowSec);
+      if (a === 'd') return requests.remove(ctx, user, role, int(b), msgId);
+      return;
+    case 'bk':
+      return bulk.stop(ctx, user, msgId);
     case 'up': {
       if (a === 'p') return int(b) === null ? answer(ctx) : upload.togglePrivate(ctx, user, int(b), msgId, nowSec);
       if (a === 's') return int(b) === null ? answer(ctx) : upload.useSuggestions(ctx, user, int(b), role, settings, nowSec);
@@ -322,6 +405,7 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
       return showFavCard(ctx, user, int(a));
     case 'lb':
       await answer(ctx);
+      if (a === 'i') return showInviters(ctx, msgId);
       return showLeaderboard(ctx, a === 'l' ? 'l' : 'w', nowSec, msgId);
     case 'lm':
       if (int(a) === null) return;

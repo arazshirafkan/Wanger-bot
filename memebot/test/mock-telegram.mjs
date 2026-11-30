@@ -82,8 +82,8 @@ const MEDIA_METHODS = {
 };
 
 /** A Gemini generateContent answer carrying our JSON fields. */
-export function geminiAnswer({ keywords = ['گربه', 'خنده دار'], text = 'وقتی سلام می کنی', nsfw = false, reason = '' }) {
-  const json = JSON.stringify({ keywords, text, nsfw, reason });
+export function geminiAnswer({ keywords = ['گربه', 'خنده دار'], text = 'وقتی سلام می کنی', speech = '', latin = [], nsfw = false, reason = '' }) {
+  const json = JSON.stringify({ keywords, text, speech, latin, nsfw, reason });
   return { status: 200, json: { candidates: [{ content: { role: 'model', parts: [{ text: json }] }, finishReason: 'STOP' }] } };
 }
 
@@ -111,6 +111,8 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
     rateLimitCount: 0,
     // Phase 6: file downloads (getFile + /file/…) and a fake Gemini API (/gemini/…, see test/sdk/fetch.mjs)
     downloads: [], // file ids downloaded
+    files: new Map(), // file id -> Buffer, to give a file real bytes (default: "IMG:<file id>")
+    documents: [], // sendDocument: { chat_id, name, type, bytes, caption }
     gemini: {
       keys: new Set(), // API keys Google accepts
       calls: [], // { method, path, key, body }
@@ -300,6 +302,15 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
       return ok({ ...src, message_id, chat: chatObject(ch.id), forward_origin: { type: 'user', sender_user: src.from } });
     },
     ...Object.fromEntries(Object.keys(MEDIA_METHODS).map((m) => [m, mediaSend(m)])),
+    sendDocument: (p) => {
+      const r = reachable(p.chat_id);
+      if (r) return r;
+      if (!p.document || !p.document.bytes) return err(400, 'Bad Request: there is no document in the request');
+      if (p.caption && p.caption.length > 1024) return err(400, 'Bad Request: message caption is too long');
+      const message_id = newMessage(p.chat_id, { media: 'document', markup: 'null' });
+      state.documents.push({ chat_id: Number(p.chat_id), name: p.document.filename, type: p.document.type, bytes: p.document.bytes, caption: p.caption });
+      return ok({ message_id, chat: { id: Number(p.chat_id) }, document: { file_name: p.document.filename, file_size: p.document.bytes.length } });
+    },
     getFile: (p) => {
       if (!p.file_id || state.badFiles.has(p.file_id)) return err(400, 'Bad Request: wrong file_id or the file is temporarily unavailable');
       return ok({ file_id: p.file_id, file_unique_id: `u${p.file_id}`, file_size: fileBytes(p.file_id).length, file_path: `files/${p.file_id}` });
@@ -358,7 +369,37 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
     return state.botTexts.get(k);
   }
 
-  const fileBytes = (fileId) => Buffer.from(`IMG:${fileId}`, 'utf8');
+  const fileBytes = (fileId) => state.files.get(fileId) || Buffer.from(`IMG:${fileId}`, 'utf8');
+
+  /* multipart/form-data (InputFile uploads): fields, and files as { filename, type, bytes }. */
+  function parseMultipart(body, contentType) {
+    const m = /boundary=(.+)$/.exec(contentType || '');
+    if (!m) return {};
+    const sep = Buffer.from(`--${m[1]}`);
+    const out = {};
+    let pos = body.indexOf(sep);
+    while (pos >= 0) {
+      const next = body.indexOf(sep, pos + sep.length);
+      if (next < 0) break;
+      const part = body.subarray(pos + sep.length + 2, next - 2);
+      const headEnd = part.indexOf('\r\n\r\n');
+      const head = part.subarray(0, headEnd).toString('utf8');
+      const data = part.subarray(headEnd + 4);
+      const name = /name="([^"]+)"/.exec(head)[1];
+      const file = /filename="([^"]*)"/.exec(head);
+      if (file) out[name] = { filename: file[1], type: (/Content-Type: (\S+)/i.exec(head) || [])[1], bytes: Buffer.from(data) };
+      else {
+        const v = data.toString('utf8');
+        try {
+          out[name] = /^[[{]/.test(v) ? JSON.parse(v) : v;
+        } catch {
+          out[name] = v;
+        }
+      }
+      pos = next;
+    }
+    return out;
+  }
 
   async function gemini(req, body, res) {
     const key = req.headers['x-goog-api-key'] || '';
@@ -398,7 +439,9 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
       const method = req.url.split('/').pop();
       let params = {};
       try {
-        params = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+        const raw = Buffer.concat(chunks);
+        params = /multipart\/form-data/.test(req.headers['content-type'] || '') ? parseMultipart(raw, req.headers['content-type'])
+          : chunks.length ? JSON.parse(raw.toString('utf8')) : {};
       } catch {
         params = {};
       }

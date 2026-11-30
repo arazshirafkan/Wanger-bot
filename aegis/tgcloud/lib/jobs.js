@@ -62,6 +62,7 @@ async function housekeeping(ctx) {
   if (!(await kv.claim('gc_at', now, GC_INTERVAL_SEC))) return;
   ctx.gc = {
     updates: await dedupe.sweep(now, UPDATE_KEEP_SEC),
+    presses: await dedupe.sweepPresses(now),
     states: await state.sweep(now),
     staleCounts: await chats.refreshStaleCounts(ctx, 3, 1500),
     adminActions: await adminActions.sweep(now, BETRAY_KEEP_SEC),

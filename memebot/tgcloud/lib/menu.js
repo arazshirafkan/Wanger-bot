@@ -1,6 +1,7 @@
 /*
  * Welcome, help, the language picker and the hint for stray text.
- * callback_data: lang:<code>[:u] (u = show the upload help next) | m:up | m:my | m:fav | m:tags | m:top | m:me | m:help | m:lang
+ * callback_data: lang:<code>[:u|:f|:q] (then: the upload help, favourites, the request offer) | m:up | m:my | m:fav | m:tags
+ *   | m:top | m:me | m:help | m:lang | m:rnd | m:req | m:inv (Phase 7)
  *   | m:adm (staff only: opens the admin / moderator panel; the button is shown only to staff)
  */
 import { DAILY_UPLOADS } from './config.js';
@@ -18,6 +19,8 @@ export function mainKeyboard(lang, role = null) {
     [{ text: t(lang, 'menu.upload'), callback_data: 'm:up' }, { text: t(lang, 'menu.my'), callback_data: 'm:my' }],
     [{ text: t(lang, 'menu.fav'), callback_data: 'm:fav' }, { text: t(lang, 'menu.tags'), callback_data: 'm:tags' }],
     [{ text: t(lang, 'menu.top'), callback_data: 'm:top' }, { text: t(lang, 'menu.profile'), callback_data: 'm:me' }],
+    [{ text: t(lang, 'menu.random'), callback_data: 'm:rnd' }, { text: t(lang, 'menu.hot'), switch_inline_query_current_chat: '🔥 ' }],
+    [{ text: t(lang, 'menu.requests'), callback_data: 'm:req' }, { text: t(lang, 'menu.invite'), callback_data: 'm:inv' }],
     [{ text: t(lang, 'menu.search'), switch_inline_query_current_chat: '' }],
     [{ text: t(lang, 'menu.lang'), callback_data: 'm:lang' }, { text: t(lang, 'menu.help'), callback_data: 'm:help' }],
   ];

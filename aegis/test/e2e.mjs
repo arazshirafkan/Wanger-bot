@@ -5584,7 +5584,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۳/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۷۴/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -5928,6 +5928,53 @@ await scenario('💓 the heartbeat: the owner\'s fresh signed call runs the time
   assert.equal(await code(() => bcLive({ action: 'beat' }, { initData: { user: U.ali, auth_date: now } })), 'OWNER_ONLY');
 });
 
+await scenario('🔎 the press log: every button press is kept 3 days with what the person saw (shown / silent) and any Bot API call that failed', async () => {
+  const before = row('SELECT count(*) AS n FROM aegis_press_log').n;
+  const c = await dm(U.ali, '/start');
+  const mid = midOf(sent(c).at(-1));
+  await press(U.ali, 'hp', mid);
+  const last = row('SELECT * FROM aegis_press_log ORDER BY id DESC LIMIT 1');
+  assert.deepEqual([last.data, last.outcome, last.user_id, last.chat_id], ['hp', 'shown', U.ali.id, U.ali.id]);
+  assert.match(last.detail, /^in: private/);
+  await press(U.ali, 'nop', mid);
+  assert.deepEqual(['nop', 'silent'], ['data', 'outcome'].map((k) => row('SELECT * FROM aegis_press_log ORDER BY id DESC LIMIT 1')[k]));
+  assert.equal(row('SELECT count(*) AS n FROM aegis_press_log').n, before + 2);
+  const kinds = rows('SELECT DISTINCT kind FROM aegis_updates').map((r) => r.kind);
+  assert.ok(kinds.includes('callback_query') && kinds.includes('message'), kinds.join(','));
+});
+
+await scenario('a private-chat button pressed without a private message (an inline message, no message, or a copy in a group) is never silent: it is handled in the private chat, or answered with a notice', async () => {
+  const stray = { id: 860000201, is_bot: false, first_name: 'Stray', language_code: 'en' };
+  const c = await dm(stray, '/start');
+  assert.match(sent(c)[0].params.text, /Choose your language/);
+  /* a button on an inline message: Telegram sends inline_message_id and no message */
+  const r1 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'lg:en' });
+  assert.ok(r1.find((x) => x.method === 'answerCallbackQuery').params.text, 'answered with «language saved»');
+  assert.equal(row('SELECT lang_set FROM aegis_users WHERE user_id = ?', stray.id).lang_set, 1);
+  assert.ok(sent(r1).some((x) => x.params.chat_id === stray.id), 'the next screen goes to the private chat');
+  assert.equal(r1.filter((x) => x.method === 'editMessageText').length, 0, 'the inline message itself is not edited (its chat is unknown)');
+  join(stray, -1001, -1002, -1004, -1005);
+  const r2 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'lg:zh' });
+  assert.ok(sent(r2).some((x) => x.params.chat_id === stray.id && /你好/.test(x.params.text)), 'the welcome, in Chinese, in the private chat');
+  const r3 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'hp' });
+  assert.ok(sent(r3).some((x) => x.params.chat_id === stray.id && /帮助/.test(x.params.text)), 'help in the private chat');
+  const r4 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'op' });
+  assert.equal(sent(r4).length, 0, 'the owner panel stays the owner\'s');
+  /* no message at all, and a copy of the picker in a group: the language is still saved */
+  await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', data: 'lg:en' });
+  assert.equal(row('SELECT lang FROM aegis_users WHERE user_id = ?', stray.id).lang, 'en');
+  const g = { message_id: 1, date: 1, chat: { id: -1009988, type: 'supergroup', title: 'G' } };
+  await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', data: 'lg:fr', message: g });
+  assert.equal(row('SELECT lang FROM aegis_users WHERE user_id = ?', stray.id).lang, 'fr');
+  /* any other private-chat button in a group: a notice, not silence; the owner's buttons stay silent */
+  const r5 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', data: 'hp', message: g });
+  const a5 = r5.find((x) => x.method === 'answerCallbackQuery');
+  assert.deepEqual([a5.params.show_alert, /\/start/.test(a5.params.text), /@aegis_test_bot/.test(a5.params.text)], [true, true, true]);
+  assert.equal(row('SELECT outcome FROM aegis_press_log ORDER BY id DESC LIMIT 1').outcome, 'shown');
+  const r6 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', data: 'op', message: g });
+  assert.equal(r6.find((x) => x.method === 'answerCallbackQuery').params.text, undefined);
+});
+
 await scenario('every language renders the main screens; no unexpected console errors', async () => {
   for (const [u, lang, re] of [[U.dan, 'en', /Hello \u2068Dan &lt;b&gt;\u2069!/], [U.li, 'zh', /你好/], [U.ivan, 'ru', /Здравствуйте/]]) {
     if (u === U.ivan) await member({ id: u.id, type: 'private' }, u, 'kicked', 'member');
@@ -5939,6 +5986,22 @@ await scenario('every language renders the main screens; no unexpected console e
     assert.match(sent(await dm(u, '/help'))[0].params.text, /\/language/);
   }
   assert.deepEqual(errors, []);
+});
+
+await scenario('every button Aegis posted in a group or channel during this run uses a prefix the router handles there (else a press would be dropped silently)', async () => {
+  const { GROUP_HEADS } = await import('../tgcloud/lib/router.js');
+  const bad = new Map();
+  for (const c of mock.state.calls) {
+    const p = c.params || {};
+    const kb = p.reply_markup && p.reply_markup.inline_keyboard;
+    if (!kb || !(Number(p.chat_id) < 0 || /^@/.test(String(p.chat_id)))) continue;
+    for (const b of kb.flat()) {
+      if (!b.callback_data) continue;
+      const head = String(b.callback_data).split(':')[0];
+      if (!GROUP_HEADS.has(head)) bad.set(`${head} ← ${b.callback_data}`, `${c.method}: ${String(p.text || p.caption || '').slice(0, 60)}`);
+    }
+  }
+  assert.deepEqual([...bad.entries()], []);
 });
 
 await mock.close();

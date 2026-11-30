@@ -14,9 +14,10 @@ import * as store from './store.js';
 import { call, describeError, remove, send } from './tg.js';
 import { esc } from './util.js';
 
-const COMMANDS = ['start', 'my', 'fav', 'tags', 'top', 'profile', 'lang', 'help', 'cancel'];
+const COMMANDS = ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel'];
+const OWNER_COMMANDS = ['admin', 'bulk', 'export'];
 /* Bump when COMMANDS or the descriptions change: the owner's next /start applies them again. */
-const MENUS_VER = 1;
+const MENUS_VER = 2;
 
 /* A staff member's own command menu: the usual commands plus /admin (on), or back to the
    default menu (off). Fails quietly if they never opened the bot. */
@@ -38,7 +39,7 @@ async function applyMenus(ctx, ownerLang, nowSec) {
     await call(ctx, 'setMyDescription', { description: t(lang, 'bot.description'), ...scope }, 'setup.description');
     await call(ctx, 'setMyShortDescription', { short_description: t(lang, 'bot.short'), ...scope }, 'setup.short');
   }
-  const ownerCommands = [...COMMANDS, 'admin'].map((c) => ({ command: c, description: t(ownerLang, `cmd.${c}`) }));
+  const ownerCommands = [...COMMANDS, ...OWNER_COMMANDS].map((c) => ({ command: c, description: t(ownerLang, `cmd.${c}`) }));
   await call(ctx, 'setMyCommands', { commands: ownerCommands, scope: { type: 'chat', chat_id: ENV.ownerId } }, 'setup.owner_commands');
   await store.kvSet('menus:ver', '', MENUS_VER);
 }

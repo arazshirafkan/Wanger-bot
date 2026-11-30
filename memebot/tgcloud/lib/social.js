@@ -7,15 +7,21 @@
  * Saturday to Friday, Tehran time; points = uses + 3 × likes of public memes in that week. A top
  * meme opens as a card (lm:<id>: the meme, ⭐, 👍, try it); an uploader who didn't hide their name
  * opens their profile (pf:<uid>). Banned users are left out.
+ *
+ * Phase 7: invites (/invite, m:inv, and on the profile): the user's link t.me/<bot>?start=r<id>,
+ * how many joined through it and the bonus uploads it gives; lb:i lists the top inviters.
+ * 🎲 a random public meme (/random, m:rnd; rnd = another one).
  */
-import { APPROVED, KIND_ICON, LB_TOP, LIKE_WEIGHT } from './config.js';
+import { APPROVED, KIND_ICON, LB_TOP, LIKE_WEIGHT, REF_BONUS, REF_BONUS_MAX, REF_TOP } from './config.js';
+import { botUsername } from './bot.js';
 import { favButton, likeButton } from './collection.js';
-import { date, num, t } from './i18n.js';
+import { date, langOf, num, t } from './i18n.js';
 import { firstWord } from './normalize.js';
 import * as social from './socialstore.js';
 import * as store from './store.js';
 import { answer, captionable, edit, send, sendMeme } from './tg.js';
-import { cut, firstDayOfWeek, iso, tehranWeek } from './util.js';
+import { dailyMax } from './upload.js';
+import { cut, esc, firstDayOfWeek, iso, tehranWeek } from './util.js';
 
 const MEDALS = ['🥇', '🥈', '🥉', '🏅', '🏅'];
 
@@ -28,7 +34,10 @@ async function profileText(lang, u, own, nowSec) {
     t(lang, 'profile.stats', { memes: st.memes, uses: st.uses, likes: st.likes }),
     wr.rank ? t(lang, 'profile.week', { n: wr.score, rank: wr.rank }) : t(lang, 'profile.week_none'),
   ];
-  if (own) lines.push(t(lang, u.lb_hidden ? 'profile.hidden' : 'profile.visible'));
+  if (own) {
+    lines.push(t(lang, 'profile.invites', { n: u.ref_n || 0 }));
+    lines.push(t(lang, u.lb_hidden ? 'profile.hidden' : 'profile.visible'));
+  }
   return lines.join('\n');
 }
 
@@ -37,7 +46,7 @@ export async function showProfile(ctx, user, nowSec, messageId = null) {
   const text = await profileText(ctx.lang, user, true, nowSec);
   const kb = [
     [{ text: t(ctx.lang, user.lb_hidden ? 'profile.show_btn' : 'profile.hide_btn'), callback_data: 'pv:t' }],
-    [{ text: t(ctx.lang, 'menu.top'), callback_data: 'lb:w' }],
+    [{ text: t(ctx.lang, 'menu.top'), callback_data: 'lb:w' }, { text: t(ctx.lang, 'menu.invite'), callback_data: 'm:inv' }],
   ];
   if (messageId && (await edit(ctx, 'profile', messageId, text, kb))) return;
   await send(ctx, 'profile', text, kb);
@@ -85,7 +94,10 @@ export async function showLeaderboard(ctx, which, nowSec, messageId = null) {
   for (let i = 0; i < visible.length; i += 2) {
     kb.push(visible.slice(i, i + 2).map((u) => ({ text: `👤 ${cut(u.first_name || String(u.id), 20)}`, callback_data: `pf:${u.id}` })));
   }
-  kb.push([which === 'l' ? { text: t(lang, 'lb.this_btn'), callback_data: 'lb:w' } : { text: t(lang, 'lb.last_btn'), callback_data: 'lb:l' }]);
+  kb.push([
+    which === 'l' ? { text: t(lang, 'lb.this_btn'), callback_data: 'lb:w' } : { text: t(lang, 'lb.last_btn'), callback_data: 'lb:l' },
+    { text: t(lang, 'lb.inviters_btn'), callback_data: 'lb:i' },
+  ]);
   if (messageId && (await edit(ctx, 'leaderboard', messageId, text, kb))) return;
   await send(ctx, 'leaderboard', text, kb);
 }
@@ -101,6 +113,63 @@ export async function showPublicCard(ctx, user, id) {
   const caption = captionable(m.kind) ? t(ctx.lang, 'card.public', { kw: iso(m.keywords), uses: m.uses, likes: m.likes }) : null;
   try {
     await sendMeme(ctx, 'card.public', ctx.chatId, m.kind, m.file_id, caption, kb);
+  } catch (err) {
+    return answer(ctx, t(ctx.lang, 'error'), true);
+  }
+  return answer(ctx);
+}
+
+/* ---------- Phase 7: invites, random memes ---------- */
+
+export const inviteLink = (bot, uid) => `https://t.me/${bot}?start=r${uid}`;
+
+/* /invite, m:inv */
+export async function showInvite(ctx, user, nowSec) {
+  const bot = await botUsername(ctx, nowSec);
+  const link = inviteLink(bot, user.id);
+  const n = user.ref_n || 0;
+  const text = t(ctx.lang, 'invite.card', {
+    link: esc(link), n, limit: dailyMax(null, user), bonus: Math.min(REF_BONUS_MAX, REF_BONUS * n), per: REF_BONUS, max: REF_BONUS_MAX,
+  });
+  const share = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t(ctx.lang, 'invite.share_text'))}`;
+  await send(ctx, 'invite', text, [[{ text: t(ctx.lang, 'invite.share_btn'), url: share }], [{ text: t(ctx.lang, 'lb.inviters_btn'), callback_data: 'lb:i' }]]);
+}
+
+/* A new user came through someone's link: the inviter is told. */
+export async function tellInviter(ctx, inviterId, newcomer, n) {
+  const u = await store.getUser(inviterId);
+  if (!u || u.blocked) return;
+  const lang = langOf(u, null);
+  const text = t(lang, 'invite.joined', { name: iso(cut(newcomer.first_name || '—', 30)), n, bonus: Math.min(REF_BONUS_MAX, REF_BONUS * n) });
+  await send(ctx, 'invite.joined', text, null, { chatId: inviterId });
+}
+
+/* lb:i — the top inviters (all time). */
+export async function showInviters(ctx, messageId = null) {
+  const rows = await social.topInviters(REF_TOP);
+  const medal = (i) => (i < MEDALS.length ? MEDALS[i] : '▫\uFE0F');
+  const lines = rows.map((u, i) => `${medal(i)} ${u.hidden ? t(ctx.lang, 'lb.anon') : iso(cut(u.first_name || '—', 24))} — ${t(ctx.lang, 'invite.count', { n: u.ref_n })}`);
+  const text = [t(ctx.lang, 'invite.top'), '', ...(lines.length ? lines : [t(ctx.lang, 'lb.none')])].join('\n');
+  const kb = [[{ text: t(ctx.lang, 'lb.this_btn'), callback_data: 'lb:w' }, { text: t(ctx.lang, 'menu.invite'), callback_data: 'm:inv' }]];
+  if (messageId && (await edit(ctx, 'inviters', messageId, text, kb))) return;
+  await send(ctx, 'inviters', text, kb);
+}
+
+/* /random, m:rnd, rnd — a random public meme as a card, with "🎲 another". */
+export async function showRandom(ctx, user) {
+  const [m] = await store.randomMemes(1);
+  if (!m) {
+    await answer(ctx);
+    return send(ctx, 'random.none', t(ctx.lang, 'random.none'));
+  }
+  const kb = [
+    [favButton(ctx.lang, m.id, await store.isFav(user.id, m.id))],
+    [likeButton(m.id, m.likes), { text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: firstWord(m.keywords) }],
+    [{ text: t(ctx.lang, 'random.again_btn'), callback_data: 'rnd' }],
+  ];
+  const caption = captionable(m.kind) ? t(ctx.lang, 'card.public', { kw: iso(m.keywords), uses: m.uses || 0, likes: m.likes || 0 }) : null;
+  try {
+    await sendMeme(ctx, 'random', ctx.chatId, m.kind, m.file_id, caption, kb);
   } catch (err) {
     return answer(ctx, t(ctx.lang, 'error'), true);
   }

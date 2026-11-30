@@ -13,7 +13,10 @@
  *   a:bl:<page> banned users | a:ad staff | a:ada add admin | a:adm add moderator
  *   a:adt:<uid> switch admin ↔ moderator | a:adr:<uid> remove from staff | a:ss / a:sq / a:sm stats
  *   a:st settings | a:st:<name>:<+|-|t> change one | a:ch channels | a:cha add | a:chr:<chatId> remove
- * Text inputs (users.state): adm:user, adm:admin, adm:chan (and adm:bc in lib/broadcast.js).
+ *   Phase 7: a:sy synonyms (lib/synonyms.js) and a:bk bulk upload (owner, admins); a:aib AI for old
+ *   memes (lib/backfill.js) and a:ex export (owner). The owner's panel says so while there is no
+ *   moderator yet.
+ * Text inputs (users.state): adm:user, adm:admin, adm:chan, adm:syn (and adm:bc in lib/broadcast.js).
  */
 import { ENV } from './env.js';
 import { ADMIN_PAGE, AI_DAILY, APPROVED, HIDDEN, MAX_CHANNELS, PENDING, ROLE_ADMIN, ROLE_MOD, SETTINGS } from './config.js';
@@ -28,7 +31,7 @@ import * as store from './store.js';
 import { answer, call, edit, send } from './tg.js';
 import { cut, esc, iso, now, parseJson } from './util.js';
 
-export const OWNER_ONLY = ['ad', 'ada', 'adm', 'adt', 'adr', 'st', 'ch', 'cha', 'chr', 'bc', 'bcy', 'bcn', 'bcx', 'bcs'];
+export const OWNER_ONLY = ['ad', 'ada', 'adm', 'adt', 'adr', 'st', 'ch', 'cha', 'chr', 'bc', 'bcy', 'bcn', 'bcx', 'bcs', 'aib', 'aibx', 'ex'];
 export const MOD_ALLOWED = ['p', 'x', 'q', 'qs', 'ok', 'no', 'qk'];
 export const STATE_USER = 'adm:user';
 export const STATE_ADMIN = 'adm:admin';
@@ -48,15 +51,18 @@ export async function showPanel(ctx, role, messageId = null) {
     return;
   }
   const [reported, users, banned] = [await admin.countReported(), await admin.countUsers(), await admin.countBanned()];
-  const text = t(ctx.lang, 'adm.title', { pending, reported, users, banned });
+  let text = t(ctx.lang, 'adm.title', { pending, reported, users, banned });
+  if (role === 'owner' && !(await admin.countStaff())) text += `\n\n${t(ctx.lang, 'adm.no_staff')}`;
   const kb = [
     [{ text: t(ctx.lang, 'adm.queue_btn', { n: pending }), callback_data: 'a:q' }, { text: t(ctx.lang, 'adm.reports_btn', { n: reported }), callback_data: 'a:r' }],
     [{ text: t(ctx.lang, 'adm.users_btn'), callback_data: 'a:u' }, { text: t(ctx.lang, 'adm.banned_btn', { n: banned }), callback_data: 'a:bl:0' }],
-    [{ text: t(ctx.lang, 'adm.stats_btn'), callback_data: 'a:ss' }],
+    [{ text: t(ctx.lang, 'adm.stats_btn'), callback_data: 'a:ss' }, { text: t(ctx.lang, 'adm.synonyms_btn'), callback_data: 'a:sy' }],
+    [{ text: t(ctx.lang, 'adm.bulk_btn'), callback_data: 'a:bk' }],
   ];
   if (role === 'owner') {
     kb.push([{ text: t(ctx.lang, 'adm.channels_btn'), callback_data: 'a:ch' }, { text: t(ctx.lang, 'adm.broadcast_btn'), callback_data: 'a:bc' }]);
     kb.push([{ text: t(ctx.lang, 'adm.settings_btn'), callback_data: 'a:st' }, { text: t(ctx.lang, 'adm.admins_btn'), callback_data: 'a:ad' }]);
+    kb.push([{ text: t(ctx.lang, 'adm.backfill_btn'), callback_data: 'a:aib' }, { text: t(ctx.lang, 'adm.export_btn'), callback_data: 'a:ex' }]);
   }
   if (messageId && (await edit(ctx, 'adm.panel', messageId, text, kb))) return;
   await send(ctx, 'adm.panel', text, kb);
@@ -209,8 +215,10 @@ export async function showSettings(ctx, messageId) {
   const hide = s.hide ? t(ctx.lang, 'adm.hide_n', { n: s.hide }) : t(ctx.lang, 'adm.never');
   const st = await aiStatus(now());
   const aistate = !st.key ? t(ctx.lang, 'adm.ai_nokey') : st.paused ? t(ctx.lang, 'adm.ai_paused') : t(ctx.lang, 'adm.ai_today', { n: st.today, max: AI_DAILY });
+  const joinfree = s.joinfree ? t(ctx.lang, 'adm.joinfree_n', { n: s.joinfree }) : t(ctx.lang, 'adm.joinfree_none');
   const text = t(ctx.lang, 'adm.settings_title', {
     moderation: onOff(ctx.lang, s.moderation), trust, hide, join: onOff(ctx.lang, s.join), likebtn: onOff(ctx.lang, s.likebtn), motd: onOff(ctx.lang, s.motd), ai: onOff(ctx.lang, s.ai), aistate,
+    joinfree, digest: onOff(ctx.lang, s.digest),
   });
   const step = (name, shown) => [
     { text: '➖', callback_data: `a:st:${name}:-` },
@@ -222,9 +230,11 @@ export async function showSettings(ctx, messageId) {
     step('trust', `⭐\uFE0F ${trust}`),
     step('hide', `🙈 ${hide}`),
     [{ text: t(ctx.lang, 'adm.toggle_join', { v: onOff(ctx.lang, s.join) }), callback_data: 'a:st:join:t' }],
+    step('joinfree', `🎁 ${joinfree}`),
     [{ text: t(ctx.lang, 'adm.toggle_likebtn', { v: onOff(ctx.lang, s.likebtn) }), callback_data: 'a:st:likebtn:t' }],
     [{ text: t(ctx.lang, 'adm.toggle_motd', { v: onOff(ctx.lang, s.motd) }), callback_data: 'a:st:motd:t' }],
     [{ text: t(ctx.lang, 'adm.toggle_ai', { v: onOff(ctx.lang, s.ai) }), callback_data: 'a:st:ai:t' }],
+    [{ text: t(ctx.lang, 'adm.toggle_digest', { v: onOff(ctx.lang, s.digest) }), callback_data: 'a:st:digest:t' }],
     back(ctx.lang),
   ];
   if (messageId && (await edit(ctx, 'adm.settings', messageId, text, kb))) return;
@@ -237,7 +247,7 @@ export async function changeSetting(ctx, name, op, messageId) {
   const s = await admin.getSettings();
   let v = s[name];
   if (op === 't') v = v ? 0 : 1;
-  else v = Math.min(def.max, Math.max(def.min, v + (op === '+' ? 1 : -1)));
+  else v = Math.min(def.max, Math.max(def.min, v + (op === '+' ? 1 : -1) * (def.step || 1)));
   if (v !== s[name]) {
     await admin.setSetting(name, v);
     if (name === 'join') await admin.bumpJoinVersion();

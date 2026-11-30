@@ -73,7 +73,7 @@ export const countStatus = async (status) => (await db.get(sql`SELECT count(*) A
 const CARD_COLS = sql`m.id AS id, m.kind AS kind, m.file_id AS file_id, m.keywords AS keywords, m.uploader_id AS uploader_id,
   m.status AS status, m.uses AS uses, m.reports AS reports, m.created_at AS created_at,
   u.first_name AS first_name, u.username AS username, u.approved_n AS approved_n, u.banned AS banned,
-  m.ai_flag AS ai_flag, m.ai_reason AS ai_reason, m.ocr AS ocr`;
+  m.ai_flag AS ai_flag, m.ai_reason AS ai_reason, m.ocr AS ocr, m.speech AS speech`;
 
 /* The oldest pending meme after `afterId` (0 = from the start), with its uploader. */
 export const nextPending = (afterId) => db.get(sql`
@@ -260,4 +260,50 @@ export async function addBroadcastCounts(id, sent, failed) {
 
 export async function markBlocked(uid) {
   await db.run(sql`UPDATE users SET blocked = 1 WHERE id = ${uid}`);
+}
+
+export const countStaff = async () => (await db.get(sql`SELECT count(*) AS n FROM admins`)).n;
+
+/* ---------- Phase 7: synonyms ---------- */
+
+export const listSynonyms = (limit) => db.all(sql`SELECT id, word, alt FROM synonyms ORDER BY word, alt LIMIT ${limit}`);
+
+/* Every word of the group becomes a synonym of every other one (both directions). Returns the
+   number of new pairs. */
+export async function addSynonymGroup(words, t) {
+  let values = null;
+  for (const a of words) for (const b of words) if (a !== b) values = values ? sql`${values}, (${a}, ${b}, ${t})` : sql`(${a}, ${b}, ${t})`;
+  if (!values) return 0;
+  const r = await db.run(sql`INSERT OR IGNORE INTO synonyms (word, alt, created_at) VALUES ${values}`);
+  return r.rowsAffected;
+}
+
+/* Removes a word (the row's `word`) from every group it is in. Returns the word, or null. */
+export async function removeSynonymWord(id) {
+  const row = await db.get(sql`SELECT word FROM synonyms WHERE id = ${id}`);
+  if (!row) return null;
+  await db.run(sql`DELETE FROM synonyms WHERE word = ${row.word}`);
+  await db.run(sql`DELETE FROM synonyms WHERE alt = ${row.word}`);
+  return row.word;
+}
+
+/* ---------- Phase 7: export (owner backup), page by page ---------- */
+
+export const exportMemes = (after, limit) => db.all(sql`SELECT * FROM memes WHERE id > ${after} ORDER BY id LIMIT ${limit}`);
+export const exportUsers = (after, limit) => db.all(sql`
+  SELECT id, lang, first_name, username, created_at, seen_at, banned, approved_n, lb_hidden, ref_by, ref_n
+  FROM users WHERE id > ${after} ORDER BY id LIMIT ${limit}`);
+export const exportFavorites = (afterRow, limit) => db.all(sql`SELECT rowid AS r, user_id, meme_id, created_at FROM favorites WHERE rowid > ${afterRow} ORDER BY rowid LIMIT ${limit}`);
+export const exportLikes = (afterRow, limit) => db.all(sql`SELECT rowid AS r, user_id, meme_id, created_at FROM likes WHERE rowid > ${afterRow} ORDER BY rowid LIMIT ${limit}`);
+export const exportSmall = async () => ({
+  admins: await db.all(sql`SELECT user_id, role, added_by, added_at FROM admins LIMIT 200`),
+  channels: await db.all(sql`SELECT chat_id, username, title, link, added_at FROM channels LIMIT 20`),
+  synonyms: await db.all(sql`SELECT word, alt FROM synonyms ORDER BY id LIMIT 5000`),
+  requests: await db.all(sql`SELECT id, user_id, text, status, created_at, meme_id FROM requests ORDER BY id DESC LIMIT 5000`),
+});
+
+/* ---------- Phase 7: bulk upload bookkeeping (kv rows bulk:<uid>:<message id>) ---------- */
+
+export async function pruneBulk(before) {
+  await db.run(sql`DELETE FROM kv WHERE key >= 'bulk:' AND key < 'bulk;' AND n < ${before}`);
 }

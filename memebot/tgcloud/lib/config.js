@@ -57,6 +57,9 @@ export const PRIVATE = 'private';
 export const START_UPLOAD = 'upload';
 export const START_JOIN = 'join';
 export const START_FAV = 'fav';
+/* Phase 7: "request this meme" (inline, nothing found) and invite links (/start r<inviter id>). */
+export const START_REQUEST = 'req';
+export const START_REF_RE = /^r(\d{4,15})$/;
 
 /* Phase 3: favourites per user, hashtags listed by /tags. */
 export const FAV_MAX = 500;
@@ -71,6 +74,10 @@ export const SETTINGS = {
   likebtn: { key: 'set:likebtn', def: 1, min: 0, max: 1 },
   motd: { key: 'set:motd', def: 1, min: 0, max: 1 },
   ai: { key: 'set:ai', def: 1, min: 0, max: 1 },
+  /* Phase 7: memes a non-member may send through inline mode before forced join applies (0 = join
+     first, as before); uploading always needs the join. The owner's daily report. */
+  joinfree: { key: 'set:joinfree', def: 10, min: 0, max: 100, step: 5 },
+  digest: { key: 'set:digest', def: 1, min: 0, max: 1 },
 };
 
 /* Reports: reasons a user can pick, and how many reports one user may file per day. */
@@ -136,3 +143,40 @@ export const AI_MAX_BYTES = 1500000;
 export const AI_SUGGEST = 8;
 export const AI_OCR_MAX = 500;
 export const AI_OCR_WORDS = 20;
+/* Phase 7: voice messages and short videos are sent whole, so the AI hears what is said (and sees
+   the video); larger ones fall back to the thumbnail. Words spoken and Finglish spellings are
+   indexed too. 429s: Google's per-minute limit pauses AI for the delay Google asks for (at most
+   AI_RPM_PAUSE_MAX), the daily one for AI_PAUSE. Old memes are analysed AI_BACKFILL_BATCH at a time. */
+export const AI_VOICE_MAX = 2000000;
+export const AI_VIDEO_MAX = 4000000;
+export const AI_VIDEO_SECONDS = 90;
+export const AI_SPEECH_MAX = 500;
+export const AI_SPEECH_WORDS = 30;
+export const AI_ALT_MAX = 6;
+export const AI_RPM_PAUSE_MAX = 300;
+export const AI_BACKFILL_BATCH = 2;
+
+/* Phase 7: bulk upload (owner and admins): the mode ends by itself after BULK_TTL seconds; a meme
+   without keywords waits BULK_WAIT seconds for a reply with them. */
+export const BULK_TTL = 6 * 3600;
+export const BULK_WAIT = 86400;
+
+/* Phase 7: invites — each invited user adds REF_BONUS uploads a day, at most REF_BONUS_MAX. */
+export const REF_BONUS = 2;
+export const REF_BONUS_MAX = 20;
+export const REF_TOP = 10;
+
+/* Phase 7: meme requests — open ones are listed for REQ_DAYS days, REQ_OPEN_MAX per user. */
+export const REQ_MAX_CHARS = 80;
+export const REQ_OPEN_MAX = 3;
+export const REQ_DAYS = 30;
+export const REQ_PAGE = 8;
+export const REQ_CLAIM = 3600;
+
+/* Phase 7: synonyms (admin panel) and random memes. */
+export const SYN_MAX_GROUP = 8;
+export const SYN_LIST = 30;
+export const RANDOM_INLINE = 20;
+
+/* Phase 7: the owner's daily report, sent by the first update after DIGEST_HOUR (Tehran). */
+export const DIGEST_HOUR = 9;

@@ -963,6 +963,7 @@ export default {
   "common.no": "Non",
   "common.off": "DÉSACTIVÉ",
   "common.on": "ACTIVÉ",
+  "common.press_private": "Ce bouton fonctionne dans ma discussion privée : ouvrez {bot} et envoyez /start.",
   "common.refresh": "🔄 Actualiser",
   "common.sep": ", ",
   "common.yes_remove": "🗑 Oui, retirer",

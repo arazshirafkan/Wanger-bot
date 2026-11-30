@@ -36,7 +36,8 @@ const label = (text) => [[{ text, callback_data: 'nop' }]];
 
 /* Phase 6: what the AI said about a meme, for the cards. */
 const aiLines = (lang, m) => (m.ai_flag ? `\n${t(lang, 'adm.ai_flag', { reason: esc(m.ai_reason || '—') })}` : '')
-  + (m.ocr ? `\n${t(lang, 'adm.ai_ocr', { text: iso(cut(m.ocr, 200)) })}` : '');
+  + (m.ocr ? `\n${t(lang, 'adm.ai_ocr', { text: iso(cut(m.ocr, 200)) })}` : '')
+  + (m.speech ? `\n${t(lang, 'adm.ai_speech', { text: iso(cut(m.speech, 200)) })}` : '');
 
 async function tellUser(ctx, uid, key, vars, extraKey = null) {
   const u = await store.getUser(uid);

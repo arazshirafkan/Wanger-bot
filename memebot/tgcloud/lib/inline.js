@@ -19,12 +19,20 @@
  *  Phase 4: results are ranked by score (uses + 3 × likes); with the likebtn setting on, each sent
  *  meme carries a 👍 button.
  *
+ * Phase 7: "@bot 🔥" (or داغ / hot) — this week's best memes (last week's while this one is empty);
+ * "@bot 🎲" (تصادفی / random) — a run of random memes. A search with no result offers to request
+ * the meme (/start req, lib/requests.js). Forced join is soft: a non-member may send
+ * settings.joinfree memes first (users.sends, counted on chosen_inline_result; for someone who never
+ * opened the bot, their recent_uses rows).
+ *
  * Result ids are "m<meme id>"; chosen_inline_result (BotFather /setinlinefeedback) turns them into
  * usage counts and the user's recent list.
  */
 import {
-  INLINE_CACHE, INLINE_MAX_OFFSET, INLINE_PAGE, INLINE_PERSONAL_CACHE, OWN_SHOW, RECENT_KEEP, RECENT_SHOW, START_UPLOAD, USE_COOLDOWN,
+  INLINE_CACHE, INLINE_MAX_OFFSET, INLINE_PAGE, INLINE_PERSONAL_CACHE, OWN_SHOW, RANDOM_INLINE, RECENT_KEEP, RECENT_SHOW, START_REQUEST, START_UPLOAD,
+  USE_COOLDOWN,
 } from './config.js';
+import { addSend } from './socialstore.js';
 import { START_FAV, START_JOIN } from './config.js';
 import * as admin from './adminstore.js';
 import { roleOf } from './bot.js';
@@ -36,7 +44,7 @@ import * as store from './store.js';
 import { likeButton } from './collection.js';
 import { bumpDay, settleChosen, trackQuery } from './statsstore.js';
 import { call, describeError, keyboard } from './tg.js';
-import { cut } from './util.js';
+import { cut, tehranWeek } from './util.js';
 
 /* Modifier words of every language, built once when the module loads. */
 const ALIASES = aliasMap(LOCALES);
@@ -68,8 +76,30 @@ async function searchPage(q, query, lang) {
   if (off > INLINE_MAX_OFFSET) return { results: [], next: '' };
   const rows = await store.search(query, INLINE_PAGE + 1, off, q.from.id);
   const out = { results: rows.slice(0, INLINE_PAGE), next: rows.length > INLINE_PAGE ? String(off + INLINE_PAGE) : '' };
-  if (!off && !rows.length) out.button = { text: t(lang, 'inline.none'), start_parameter: START_UPLOAD };
+  if (!off && !rows.length) out.button = { text: t(lang, 'inline.none_req'), start_parameter: START_REQUEST };
   return out;
+}
+
+/* "@bot 🔥": this week's best (offset "w<n>"), or last week's (offset "l<n>") while this week has
+   none yet; nothing in either → the most popular ones. */
+async function hotPage(q, kind, nowSec) {
+  const m = /^([wl])(\d{1,6})$/.exec(String(q.offset || ''));
+  const off = m ? Number(m[2]) : 0;
+  if (off > INLINE_MAX_OFFSET) return { results: [], next: '' };
+  const week = tehranWeek(nowSec);
+  let which = m ? m[1] : 'w';
+  let rows = await store.hot(which === 'w' ? week : week - 1, kind, INLINE_PAGE + 1, off);
+  if (!m && !rows.length) {
+    which = 'l';
+    rows = await store.hot(week - 1, kind, INLINE_PAGE + 1, 0);
+  }
+  if (!m && !rows.length) return { results: (await store.popular(INLINE_PAGE, 0)), next: '' };
+  return { results: rows.slice(0, INLINE_PAGE), next: rows.length > INLINE_PAGE ? `${which}${off + INLINE_PAGE}` : '' };
+}
+
+/* "@bot 🎲": random memes (a new draw on every query, never cached). */
+async function randomPage(kind) {
+  return { results: await store.randomMemes(RANDOM_INLINE, kind), next: '' };
 }
 
 /* "@bot fav" (optionally with a type): the user's favourites, newest starred first. */
@@ -109,6 +139,11 @@ async function homePage(q, lang) {
 async function gate(ctx, q, user, lang, settings, nowSec) {
   if (user && user.banned) return { results: [], next: '' };
   if (!settings.joinActive) return null;
+  if (settings.joinfree > 0) {
+    if (user && (user.sends || 0) < settings.joinfree) return null;
+    /* Never opened the bot (no user row): their sends are counted by the recent list (≤ RECENT_KEEP). */
+    if (!user && (await store.countRecent(q.from.id)) < Math.min(settings.joinfree, RECENT_KEEP)) return null;
+  }
   const locked = { results: [], next: '', button: { text: t(lang, 'join.inline'), start_parameter: START_JOIN } };
   if (!user) return (await roleOf(q.from.id)) ? null : locked;
   if (user.join_ok && user.join_ver === settings.joinVer && user.join_until > nowSec) return null;
@@ -121,16 +156,24 @@ export async function onInlineQuery(ctx, q, nowSec) {
   const user = await store.getUser(q.from.id);
   const lang = langOf(user, q.from);
   let mode = 'home';
-  if (query.fav && !query.words.length) mode = 'fav';
+  if (query.random && !query.words.length) mode = 'random';
+  else if (query.hot && !query.words.length) mode = 'hot';
+  else if (query.fav && !query.words.length) mode = 'fav';
   else if (query.words.length || query.kind || query.fav) mode = 'search';
   const settings = await admin.getSettings();
   const gated = await gate(ctx, q, user, lang, settings, nowSec);
-  const page = gated
-    || (mode === 'fav' ? await favPage(q, query.kind, lang) : mode === 'search' ? await searchPage(q, query, lang) : await homePage(q, lang));
+  const pages = {
+    fav: () => favPage(q, query.kind, lang),
+    search: () => searchPage(q, query, lang),
+    hot: () => hotPage(q, query.kind, nowSec),
+    random: () => randomPage(query.kind),
+    home: () => homePage(q, lang),
+  };
+  const page = gated || (await pages[mode]());
   const params = {
     inline_query_id: q.id,
     results: page.results.map((m) => toResult(m, !!settings.likebtn)).filter(Boolean),
-    cache_time: mode === 'search' ? INLINE_CACHE : INLINE_PERSONAL_CACHE,
+    cache_time: mode === 'random' ? 0 : mode === 'search' || mode === 'hot' ? INLINE_CACHE : INLINE_PERSONAL_CACHE,
     is_personal: true,
     next_offset: page.next,
   };
@@ -151,6 +194,7 @@ export async function onChosenResult(ctx, r, nowSec) {
   const m = /^m(\d{1,15})$/.exec(String(r.result_id || ''));
   if (!m || !r.from) return false;
   const counted = await store.recordUse(r.from.id, Number(m[1]), nowSec, USE_COOLDOWN, RECENT_KEEP);
+  await addSend(r.from.id);
   await bumpDay('send', nowSec);
   const query = parseQuery(r.query || '', ALIASES);
   await settleChosen(r.from.id, query.fav ? '' : query.words.join(' '), nowSec);

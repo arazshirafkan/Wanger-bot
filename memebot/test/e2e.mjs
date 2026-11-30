@@ -10,6 +10,7 @@ import * as schema from '../tgcloud/schema.js';
 import { ENV } from '../tgcloud/lib/env.js';
 import { DAILY_UPLOADS, INLINE_CACHE, INLINE_PERSONAL_CACHE } from '../tgcloud/lib/config.js';
 import { insertMeme } from '../tgcloud/lib/store.js';
+import { dailyMax } from '../tgcloud/lib/upload.js';
 import { indexWords } from '../tgcloud/lib/normalize.js';
 
 const OWNER = 5557901897;
@@ -24,6 +25,8 @@ process.env.TG_MOCK_URL = `http://127.0.0.1:${await mock.listen()}`;
 setupDatabase(schema); // what `npx tgcloud migrate` does on the platform
 // The Phase 1 scenarios run with moderation off (an owner setting); the Phase 2 ones turn it on.
 rawDatabase().prepare("INSERT INTO kv (key, value, n) VALUES ('set:moderation', '', 0)").run();
+// The owner's daily report (Phase 7) would land in the middle of older scenarios: off until its own.
+rawDatabase().prepare("INSERT INTO kv (key, value, n) VALUES ('set:digest', '', 0)").run();
 ENV.ownerId = OWNER;
 ENV.backupChannelId = BACKUP;
 // Phases 1–3 were built with the channel as a private archive (every upload forwarded) and no meme
@@ -191,7 +194,7 @@ scenario('first /start asks for the language in every language; picking it shows
   const welcome = sends(r.calls)[0];
   assert.match(welcome.params.text, /@meme_test_bot/);
   assert.match(welcome.params.text, /سلام Ali/);
-  assert.deepEqual(buttons(welcome).map((b) => b.callback_data || 'inline'), ['m:up', 'm:my', 'm:fav', 'm:tags', 'm:top', 'm:me', 'inline', 'm:lang', 'm:help']);
+  assert.deepEqual(buttons(welcome).map((b) => b.callback_data || 'inline'), ['m:up', 'm:my', 'm:fav', 'm:tags', 'm:top', 'm:me', 'm:rnd', 'inline', 'm:req', 'm:inv', 'inline', 'm:lang', 'm:help']);
   assert.equal(one('SELECT lang FROM users WHERE id = ?', U.ali.id).lang, 'fa');
 });
 
@@ -253,10 +256,10 @@ scenario('inline search finds it with every spelling (ZWNJ, Arabic letters, digi
   }
   const none = await inline(U.sara, 'گربه سگ');
   assert.deepEqual(none.ids, []);
-  assert.deepEqual(none.p.button, { text: '😕 پیدا نشد؛ تو آپلودش کن!', start_parameter: 'upload' });
+  assert.deepEqual(none.p.button, { text: '🙋 نداریمش — درخواست بده یا خودت آپلود کن', start_parameter: 'req' });
   assert.ok(none.queries <= 3);
   const en = await inline(U.ann, 'zzz');
-  assert.match(en.p.button.text, /Not found/);
+  assert.match(en.p.button.text, /Not here yet/);
 });
 
 scenario('every kind gives a valid cached result: GIF, video and voice (with titles), sticker', async () => {
@@ -541,10 +544,10 @@ scenario('owner /setup: commands and descriptions in both languages, inline mode
   const { calls } = await say(U.owner, '/setup');
   const fa = mock.state.botTexts.get('');
   const en = mock.state.botTexts.get('en');
-  assert.deepEqual(fa.commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'profile', 'lang', 'help', 'cancel']);
+  assert.deepEqual(fa.commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel']);
   assert.equal(fa.commands[1].description, 'میم‌های من');
   assert.equal(en.commands[1].description, 'My memes');
-  assert.deepEqual(mock.state.botTexts.get(`chat:${OWNER}/`).commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'profile', 'lang', 'help', 'cancel', 'admin'], 'the owner\'s own menu has /admin');
+  assert.deepEqual(mock.state.botTexts.get(`chat:${OWNER}/`).commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel', 'admin', 'bulk', 'export'], 'the owner\'s own menu has /admin');
   assert.ok(fa.description && en.short);
   const report = lastText(calls);
   assert.match(report, /حالت اینلاین روشنه/);
@@ -593,7 +596,7 @@ async function panel(u) {
 
 scenario('phase 2 — settings: the owner turns moderation on and changes the thresholds from the panel', async () => {
   const p = await panel(U.owner);
-  assert.deepEqual(buttons(p).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss', 'a:ch', 'a:bc', 'a:st', 'a:ad']);
+  assert.deepEqual(buttons(p).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss', 'a:sy', 'a:bk', 'a:ch', 'a:bc', 'a:st', 'a:ad', 'a:aib', 'a:ex']);
   const id = p.result.message_id;
   const st = await press(U.owner, 'a:st', id);
   assert.match(st.calls.find((c) => c.method === 'editMessageText').params.text, /میم‌های جدید: خاموش/);
@@ -688,7 +691,8 @@ scenario('phase 2 — admins: the owner adds one; they get the queue, reports an
   const p = await panel(U.owner);
   await press(U.owner, 'a:ad', p.result.message_id);
   await press(U.owner, 'a:ada', p.result.message_id);
-  assert.match(sends((await say(U.owner, '@NIMA_T')).calls)[0].params.text, /پیدا نشد/, 'nima never wrote to the bot');
+  const first = await say(U.owner, '@NIMA_T');
+  assert.match(sends(first.calls)[0].params.text, /پیدا نشد/, `nima never wrote to the bot: ${sends(first.calls).map((c) => c.params.text).join(' | ')}`);
   await say(U.nima, '/start');
   await press(U.owner, 'a:ada', p.result.message_id);
   const add = await say(U.owner, '@NIMA_T');
@@ -696,7 +700,7 @@ scenario('phase 2 — admins: the owner adds one; they get the queue, reports an
   assert.match(toUser(add.calls, U.nima.id)[0].params.text, /ادمین ربات شدید/, 'the new admin is told');
   assert.ok(one('SELECT user_id FROM admins WHERE user_id = ?', U.nima.id));
   const np = await panel(U.nima);
-  assert.deepEqual(buttons(np).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss']);
+  assert.deepEqual(buttons(np).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss', 'a:sy', 'a:bk']);
   for (const data of ['a:st', 'a:bc', 'a:ch', 'a:ad', `a:adr:${U.nima.id}`]) assert.equal((await press(U.nima, data, np.result.message_id)).answer.text, '⛔️ دسترسی نداری.', data);
   advance(1900);
   await media(U.kian, 'photo', 'K1');
@@ -803,6 +807,8 @@ scenario('phase 2 — bans: find by @username; banning rejects waiting memes; ba
 scenario('phase 2 — forced join: channels added by @username or a forwarded post; members pass, others get a lock (PM) or a join button (inline); cached; a broken channel is skipped', async () => {
   const PUB = -1003000000001;
   const PRIV = -1003000000002;
+  // Forced join as built in Phase 2 (join first); Phase 7's free sends are tested on their own.
+  rawDatabase().prepare("INSERT INTO kv (key, value, n) VALUES ('set:joinfree', '', 0) ON CONFLICT(key) DO UPDATE SET n = 0").run();
   mock.addChannel(PUB, { title: 'Meme channel', username: 'memechan' });
   mock.addChannel(PRIV, { title: 'Private memes' });
   mock.addChannel(-1003000000003, { title: 'Not admin', username: 'notadminchan', admin: false });
@@ -1206,7 +1212,7 @@ scenario('phase 4 — profile and weekly leaderboard: points this week, rank, hi
   assert.ok(text.indexOf('رتبه دو') < text.indexOf('رتبه یک'), 'R2 (6 points) above R1 (3 points)');
   assert.match(text, /6 points/);
   assert.match(text, /Mina.*9 points/);
-  assert.deepEqual(buttons(top).map((b) => b.callback_data), [`lm:${r2}`, `lm:${r1}`, `pf:${U.mina.id}`, 'lb:l']);
+  assert.deepEqual(buttons(top).map((b) => b.callback_data), [`lm:${r2}`, `lm:${r1}`, `pf:${U.mina.id}`, 'lb:l', 'lb:i']);
 
   const prof = sends((await say(U.mina, '/profile')).calls)[0];
   assert.match(prof.params.text, /۹ امتیاز/);
@@ -1446,12 +1452,19 @@ scenario('phase 6 — suggestions on the keywords question, saved with one butto
   assert.deepEqual([mock.state.downloads.at(-1), geminiPosts().at(-1).body.contents[0].parts[0].inline_data.mime_type], ['F_AI3', 'image/webp'], 'a static sticker as it is');
   assert.equal(st.calls.filter((c) => c.method === 'editMessageText').length, 0, 'nothing to suggest: the question stays');
   const thumb = { file_id: 'T_AI6', file_unique_id: 'tAI6', width: 320, height: 180 };
-  await say(ava, { video: { file_id: 'F_AI6', file_unique_id: 'AI6', width: 640, height: 360, duration: 9, thumbnail: thumb } });
-  assert.deepEqual([mock.state.downloads.at(-1), geminiPosts().at(-1).body.contents[0].parts[0].inline_data.mime_type], ['T_AI6', 'image/jpeg'], 'a video: its thumbnail');
-  const n = geminiPosts().length;
+  const lastSent = () => [mock.state.downloads.at(-1), geminiPosts().at(-1).body.contents[0].parts[0].inline_data.mime_type];
+  await say(ava, { video: { file_id: 'F_AI6', file_unique_id: 'AI6', width: 640, height: 360, duration: 9, file_size: 900000, mime_type: 'video/mp4', thumbnail: thumb } });
+  assert.deepEqual(lastSent(), ['F_AI6', 'video/mp4'], 'phase 7: a short video is sent whole, so the AI hears it');
+  await say(ava, { video: { file_id: 'F_AI7', file_unique_id: 'AI7', width: 640, height: 360, duration: 9, file_size: 9000000, mime_type: 'video/mp4', thumbnail: thumb } });
+  assert.deepEqual(lastSent(), ['T_AI6', 'image/jpeg'], 'a big video: its thumbnail');
+  await say(ava, { video: { file_id: 'F_AI8', file_unique_id: 'AI8', width: 640, height: 360, duration: 300, file_size: 3000000, mime_type: 'video/mp4', thumbnail: thumb } });
+  assert.deepEqual(lastSent(), ['T_AI6', 'image/jpeg'], 'a long video: its thumbnail');
   await media(ava, 'voice', 'AI4');
-  await media(ava, 'video', 'AI5');
-  assert.equal(geminiPosts().length, n, 'voice, or a video without a thumbnail: no AI');
+  assert.deepEqual(lastSent(), ['F_AI4', 'audio/ogg'], 'phase 7: voice messages are heard');
+  const n = geminiPosts().length;
+  await say(ava, { video: { file_id: 'F_AI9', file_unique_id: 'AI9', width: 640, height: 360, duration: 9, file_size: 9000000 } });
+  await say(ava, { voice: { file_id: 'F_AI5', file_unique_id: 'AI5', duration: 400, file_size: 5000000 } });
+  assert.equal(geminiPosts().length, n, 'a big video without a thumbnail, or a big voice: no AI');
   await say(ava, '/cancel');
   mock.state.gemini.reply = null;
 });
@@ -1576,7 +1589,7 @@ scenario('the main menu has a panel button for staff only; the owner\'s /start s
   assert.ok(buttons(p).some((b) => b.callback_data === 'a:ad'), 'with 👮 admins and moderators');
   assert.ok(buttons(sends((await say(U.owner, '/help')).calls)[0]).some((b) => b.callback_data === 'm:adm'), 'under /help too');
 
-  rawDatabase().prepare("INSERT INTO admins (user_id, added_by, added_at, role) VALUES (?, ?, ?, 'mod')").run(U.nima.id, OWNER, nowSec());
+  rawDatabase().prepare("INSERT OR REPLACE INTO admins (user_id, added_by, added_at, role) VALUES (?, ?, ?, 'mod')").run(U.nima.id, OWNER, nowSec());
   const mw = (await welcome(U.nima)).m;
   assert.deepEqual([buttons(mw)[0].callback_data, buttons(mw)[0].text], ['m:adm', '🛡 پنل ناظر']);
   assert.match(sends((await press(U.nima, 'm:adm', mw.result.message_id)).calls)[0].params.text, /پنل ناظر/);
@@ -1586,6 +1599,385 @@ scenario('the main menu has a panel button for staff only; the owner\'s /start s
   assert.ok(!buttons(uw).some((b) => b.callback_data === 'm:adm'), 'not for ordinary users');
   const denied = await press(U.sara, 'm:adm', uw.result.message_id);
   assert.equal(sends(denied.calls).length, 0, 'and pressing an old button does nothing');
+});
+
+// ---------- phase 7 ----------
+
+const P7 = {
+  bea: person(810000013, 'Bea'), cy: person(810000014, 'Cy'), dan: person(810000015, 'Dan'), eve: person(810000016, 'Eve', 'en'),
+  fox: person(810000017, 'Fox'), gil: person(810000018, 'Gil'),
+};
+const setKv = (key, n) => rawDatabase().prepare("INSERT INTO kv (key, value, n) VALUES (?, '', ?) ON CONFLICT(key) DO UPDATE SET n = excluded.n").run(key, n);
+const enableAi = () => {
+  rawDatabase().prepare("INSERT INTO kv (key, value, n) VALUES ('secret:gemini', ?, 0) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KEY);
+  setKv('ai:pause', 0);
+  setKv('set:ai', 1);
+};
+const tempMod = (u) => rawDatabase().prepare("INSERT OR REPLACE INTO admins (user_id, added_by, added_at, role) VALUES (?, ?, ?, 'mod')").run(u.id, OWNER, nowSec());
+const dropStaff = (u) => rawDatabase().prepare('DELETE FROM admins WHERE user_id = ?').run(u.id);
+const edited = (calls) => calls.filter((c) => c.method === 'editMessageText').pop();
+const memeSends = (calls) => calls.filter((c) => /^send(Photo|Animation|Video|Sticker|Voice)$/.test(c.method));
+
+scenario('phase 7 — the AI hears voice memes; words spoken and Finglish spellings are searchable; Google\'s per-minute limit pauses AI only briefly', async () => {
+  enableAi();
+  advance(3600);
+  mock.state.gemini.reply = () => geminiAnswer({ keywords: ['دیالوگ معروف'], text: '', speech: 'برو بابا دلت خوشه', latin: ['dialog', 'ma\'roof!', 'DIALOG'] });
+  const m = await media(P7.bea, 'voice', 'V71');
+  const ed = edited(m.calls);
+  assert.match(ed.params.text, /پیشنهاد هوش مصنوعی:<\/b> .*دیالوگ معروف/);
+  assert.match(ed.params.text, /شنیدم:<\/b> .*برو بابا دلت خوشه/);
+  await press(P7.bea, `up:s:${m.message.message_id}`, sends(m.calls)[0].result.message_id);
+  const row = one('SELECT id, keywords, speech, ai_alt, ai_at FROM memes WHERE file_unique_id = ?', 'V71');
+  assert.deepEqual([row.keywords, row.speech, row.ai_alt], ['دیالوگ معروف', 'برو بابا دلت خوشه', 'dialog'], 'Finglish: Latin words only, once');
+  assert.ok(row.ai_at > 0);
+  assert.ok((await inline(P7.bea, 'دلت خوشه')).ids.includes(`m${row.id}`), 'words spoken');
+  assert.ok((await inline(P7.bea, 'dialog')).ids.includes(`m${row.id}`), 'Finglish');
+
+  mock.state.gemini.reply = () => ({ status: 429, json: { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'quota', details: [
+    { '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] },
+    { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }] } } });
+  await upload(P7.bea, 'photo', 'V72', 'سهمیه دقیقه');
+  assert.equal(kvN('ai:pause') - (nowSec() - typing), 37, 'per-minute limit: as long as Google asks');
+  advance(60);
+  mock.state.gemini.reply = () => ({ status: 429, json: { error: { code: 429, details: [
+    { violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }, { retryDelay: '20s' }] } } });
+  await upload(P7.bea, 'photo', 'V73', 'سهمیه روز');
+  assert.equal(kvN('ai:pause') - (nowSec() - typing), 3600, 'daily quota: an hour');
+  setKv('ai:pause', 0);
+  mock.state.gemini.reply = null;
+});
+
+scenario('phase 7 — AI for older memes: owner only, a batch per press; text, speech and Finglish indexed; a flagged public meme goes back to the queue; unreadable files are marked', async () => {
+  enableAi();
+  rawDatabase().prepare('UPDATE memes SET ai_at = 1 WHERE ai_at IS NULL').run();
+  const olds = [['OLD1', 'photo', 'قدیمی یک'], ['OLD2', 'video', 'قدیمی دو'], ['OLD3', 'sticker', 'قدیمی سه']];
+  for (const [uid, kind, kw] of olds) {
+    await insertMeme({ fileId: `F_${uid}`, fileUniqueId: uid, kind, keywords: kw, uploaderId: U.mina.id, words: indexWords(kw), t: nowSec(), status: 'approved' });
+  }
+  mock.state.files.set('F_OLD1', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('JFIF-old-one-padding')]));
+  mock.state.files.set('F_OLD2', Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42-old-two-padding')]));
+  mock.state.files.set('F_OLD3', Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 1, 2, 3, 4, 5]));
+  mock.state.gemini.reply = (body) => (body.contents[0].parts[0].inline_data.mime_type === 'video/mp4'
+    ? geminiAnswer({ keywords: ['x'], text: '', speech: 'صدای قدیمی', nsfw: true, reason: 'gore' })
+    : geminiAnswer({ keywords: ['x'], text: 'نوشته قدیمی', latin: ['ghadimi'] }));
+  assert.equal((await press(U.sara, 'a:aib', 1)).answer.text, '⛔️ دسترسی نداری.');
+  const p = await panel(U.owner);
+  const id = p.result.message_id;
+  const view = edited((await press(U.owner, 'a:aib', id)).calls);
+  assert.match(view.params.text, /۳ میم هنوز تحلیل نشده/);
+  assert.deepEqual(buttons(view).map((b) => b.callback_data), ['a:aibx', 'a:p']);
+  const g0 = geminiPosts().length;
+  const run1 = edited((await press(U.owner, 'a:aibx', id)).calls);
+  assert.match(run1.params.text, /تحلیل شد: ۲ · ⚠️ رفت توی صف تأیید: ۱/);
+  assert.match(run1.params.text, /۱ میم هنوز تحلیل نشده/);
+  const o1 = one('SELECT id, ocr, ai_alt, ai_at, status FROM memes WHERE file_unique_id = ?', 'OLD1');
+  const o2 = one('SELECT speech, ai_flag, status FROM memes WHERE file_unique_id = ?', 'OLD2');
+  assert.deepEqual([o1.ocr, o1.ai_alt, o1.status], ['نوشته قدیمی', 'ghadimi', 'approved'], 'keywords and status unchanged');
+  assert.deepEqual([o2.speech, o2.ai_flag, o2.status], ['صدای قدیمی', 1, 'pending'], 'flagged: back to the queue');
+  assert.ok((await inline(U.sara, 'نوشته قدیمی')).ids.includes(`m${o1.id}`));
+  assert.ok((await inline(U.sara, 'ghadimi')).ids.includes(`m${o1.id}`));
+  const run2 = edited((await press(U.owner, 'a:aibx', id)).calls);
+  assert.match(run2.params.text, /قابل خوندن نبود: ۱/);
+  assert.match(run2.params.text, /تحلیل شدن/);
+  assert.equal(geminiPosts().length, g0 + 2, 'the unreadable file never reached Google');
+  assert.ok(one('SELECT ai_at FROM memes WHERE file_unique_id = ?', 'OLD3').ai_at > 0, 'marked as looked at');
+  assert.deepEqual(buttons(run2).map((b) => b.callback_data), ['a:p']);
+  rawDatabase().prepare("UPDATE kv SET value = '' WHERE key = 'secret:gemini'").run();
+  rawDatabase().prepare('UPDATE memes SET ai_at = NULL WHERE file_unique_id = ?').run('OLD3');
+  const off = await press(U.owner, 'a:aibx', id);
+  assert.deepEqual([off.answer.show_alert, /در دسترس نیست/.test(off.answer.text)], [true, true], 'no AI: an alert');
+  rawDatabase().prepare('UPDATE memes SET ai_at = 1 WHERE file_unique_id = ?').run('OLD3');
+  mock.state.gemini.reply = null;
+});
+
+scenario('phase 7 — bulk upload: owner and admins only; albums saved at once with AI keywords or the caption; asked when there are none; replies set or change keywords; flagged ones wait', async () => {
+  enableAi();
+  advance(3600);
+  assert.doesNotMatch(lastText((await say(U.sara, '/bulk')).calls), /آپلود گروهی/, 'not for ordinary users');
+  tempMod(P7.cy);
+  await say(P7.cy, '/start');
+  assert.doesNotMatch(lastText((await say(P7.cy, '/bulk')).calls), /آپلود گروهی/, 'not for moderators');
+  assert.equal((await press(P7.cy, 'a:bk', 1)).answer.text, '⛔️ دسترسی نداری.');
+  dropStaff(P7.cy);
+  const on = await say(U.owner, '/bulk');
+  assert.match(lastText(on.calls), /آپلود گروهی روشن شد/);
+  assert.deepEqual(buttons(sends(on.calls)[0]).map((b) => b.callback_data), ['bk:x']);
+  const album = [];
+  for (const uid of ['BK1', 'BK2', 'BK3']) album.push(await say(U.owner, FILES.photo(uid), { media_group_id: 'alb7' }));
+  for (const uid of ['BK1', 'BK2', 'BK3']) {
+    const r = one('SELECT status, keywords, ocr FROM memes WHERE file_unique_id = ?', uid);
+    assert.deepEqual([r.status, r.keywords, r.ocr], ['approved', 'گربه، خنده دار', 'وقتی سلام می کنی'], uid);
+  }
+  assert.match(sends(album[0].calls)[0].params.text, /^✅ #m\d+ · .*گربه/);
+  assert.ok(backupOf(memeId('BK1')) > 0, 'public: posted to the channel');
+  setKv('set:ai', 0);
+  await say(U.owner, { ...FILES.photo('BK4'), caption: 'کپشن باحال @somechannel https://t.me/somechannel/12' });
+  assert.equal(one('SELECT keywords FROM memes WHERE file_unique_id = ?', 'BK4').keywords, 'کپشن باحال', 'no AI: the caption without links');
+  const ask = await say(U.owner, FILES.photo('BK5'));
+  assert.match(lastText(ask.calls), /ریپلای کن/);
+  assert.equal(one('SELECT count(*) AS n FROM memes WHERE file_unique_id = ?', 'BK5').n, 0);
+  await say(U.owner, 'جواب ریپلای', { reply_to_message: { message_id: sends(ask.calls)[0].result.message_id } });
+  assert.equal(one('SELECT keywords FROM memes WHERE file_unique_id = ?', 'BK5').keywords, 'جواب ریپلای');
+  const change = await say(U.owner, 'کلمه جدید', { reply_to_message: { message_id: sends(album[1].calls)[0].result.message_id } });
+  assert.match(lastText(change.calls), /^✏️ #m\d+ · .*کلمه جدید/);
+  assert.equal(one('SELECT keywords FROM memes WHERE file_unique_id = ?', 'BK2').keywords, 'کلمه جدید');
+  assert.ok((await inline(U.sara, 'کلمه جدید')).ids.includes(`m${memeId('BK2')}`));
+  assert.match(lastText((await say(U.owner, 'سلام')).calls), /آپلود گروهی روشنه/);
+  const dup = await say(U.owner, FILES.photo('BK1'));
+  assert.doesNotMatch(lastText(dup.calls), /^✅ #m/);
+  assert.equal(one('SELECT count(*) AS n FROM memes WHERE file_unique_id = ?', 'BK1').n, 1);
+  setKv('set:ai', 1);
+  mock.state.gemini.reply = () => geminiAnswer({ keywords: ['بد'], nsfw: true, reason: 'nudity' });
+  const fl = await say(U.owner, FILES.photo('BK6'));
+  assert.equal(status(memeId('BK6')), 'pending', 'flagged in bulk mode: the queue, even for the owner');
+  assert.ok(sends(fl.calls).some((c) => /صف تأیید/.test(c.params.text)));
+  mock.state.gemini.reply = null;
+  const off = await say(U.owner, '/bulk');
+  assert.match(lastText(off.calls), /خاموش شد\. ۶ میم ذخیره شد/);
+  assert.equal(one('SELECT state FROM users WHERE id = ?', OWNER).state, null);
+  const later = await say(U.owner, FILES.photo('BK7'));
+  assert.match(lastText(later.calls), /کلمه‌ی کلیدی/, 'bulk mode off: the usual keywords question');
+  await say(U.owner, '/cancel');
+});
+
+scenario('phase 7 — search: plural and comparative forms find the word; admins keep synonyms in the panel; a search is still one query', async () => {
+  advance(600);
+  await upload(U.mina, 'photo', 'SY1', 'قهقهه');
+  const id = memeId('SY1');
+  assert.equal(status(id), 'approved');
+  const plural = await inline(U.sara, `قهقهه‌ها`);
+  assert.ok(plural.ids.includes(`m${id}`), 'a plural finds the word');
+  assert.ok(plural.queries <= 3, `${plural.queries} queries`);
+  const p = await panel(U.owner);
+  const pid = p.result.message_id;
+  assert.match(edited((await press(U.owner, 'a:sy', pid)).calls).params.text, /هنوز مترادفی/);
+  await press(U.owner, 'a:sya', pid);
+  const add = await say(U.owner, 'قهقهه = هرهر، کرکر');
+  assert.match(sends(add.calls)[0].params.text, /مترادف شدن/);
+  assert.equal(one('SELECT count(*) AS n FROM synonyms').n, 6, 'every pair, both ways');
+  assert.match(lastText(add.calls), /هرهر/, 'the list again');
+  const syn = await inline(U.sara, 'هرهر');
+  assert.ok(syn.ids.includes(`m${id}`), 'a synonym finds it');
+  assert.ok(syn.queries <= 3, `${syn.queries} queries`);
+  await press(U.owner, 'a:sya', pid);
+  assert.match(sends((await say(U.owner, 'خنده دار = بامزه')).calls)[0].params.text, /هر مورد یک کلمه/);
+  const rid = one("SELECT id FROM synonyms WHERE word = 'هرهر'").id;
+  await press(U.owner, `a:syr:${rid}`, pid);
+  assert.equal(one("SELECT count(*) AS n FROM synonyms WHERE word = 'هرهر' OR alt = 'هرهر'").n, 0);
+  assert.ok(!(await inline(U.sara, 'هرهر')).ids.includes(`m${id}`));
+  assert.ok((await inline(U.sara, 'کرکر')).ids.includes(`m${id}`), 'the rest of the group stays');
+  tempMod(P7.cy);
+  assert.equal((await press(P7.cy, 'a:sy', 1)).answer.text, '⛔️ دسترسی نداری.', 'moderators can\'t');
+  dropStaff(P7.cy);
+});
+
+scenario('phase 7 — requests: a search with no result offers one; everyone sees the list; "I have it" + an upload fulfils it and the requester is told', async () => {
+  advance(600);
+  const none = await inline(P7.dan, 'پنگوئن رقصنده');
+  assert.deepEqual([none.ids, none.p.button.start_parameter], [[], 'req']);
+  const st = await say(P7.dan, '/start req');
+  const pick = sends(st.calls)[0];
+  assert.deepEqual(buttons(pick).map((b) => b.callback_data), ['lang:fa:q', 'lang:en:q']);
+  const offer = sends((await press(P7.dan, 'lang:fa:q', pick.result.message_id)).calls)[0];
+  assert.match(offer.params.text, /پنگوین رقصنده/, 'the search, as normalised for search');
+  assert.deepEqual(buttons(offer).map((b) => b.callback_data), ['rq:q', 'm:up', 'rq:l:0']);
+  assert.match(sends((await press(P7.dan, 'rq:q', offer.result.message_id)).calls)[0].params.text, /درخواستت ثبت شد/);
+  const req = one('SELECT id, text, status FROM requests WHERE user_id = ?', P7.dan.id);
+  assert.deepEqual([req.text, req.status], ['پنگوین رقصنده', 'open']);
+
+  const list = sends((await say(U.sara, '/requests')).calls)[0];
+  assert.match(list.params.text, /پنگوین رقصنده/);
+  assert.ok(buttons(list).some((b) => b.callback_data === `rq:o:${req.id}`));
+  const card = edited((await press(U.sara, `rq:o:${req.id}`, list.result.message_id)).calls);
+  assert.deepEqual(buttons(card).map((b) => b.callback_data || 'inline'), [`rq:u:${req.id}`, 'inline', 'rq:l:0'], 'no delete for others');
+  const deny = await press(U.sara, `rq:d:${req.id}`, list.result.message_id);
+  assert.equal(deny.answer.show_alert, true);
+  await press(U.sara, `rq:u:${req.id}`, list.result.message_id);
+  await media(U.sara, 'photo', 'RQ1');
+  const k = await say(U.sara, 'پنگوئن رقصنده');
+  const told = toUser(k.calls, P7.dan.id)[0];
+  assert.match(told.params.text, /میم درخواستیت رو آپلود کرد/);
+  assert.equal(one('SELECT status, meme_id FROM requests WHERE id = ?', req.id).meme_id, memeId('RQ1'));
+  assert.equal(one('SELECT status FROM requests WHERE id = ?', req.id).status, 'done');
+  assert.ok(sends(k.calls).some((c) => /با میم تو انجام شد/.test(c.params.text)));
+  await upload(U.sara, 'photo', 'RQ2', 'پنگوئن دوم');
+  assert.equal(allTo(P7.dan.id, /میم درخواستیت/).length, 1, 'fulfilled once');
+
+  for (const text of ['میم یک', 'میم دو', 'میم سه']) {
+    await press(P7.dan, 'rq:n', 1);
+    await say(P7.dan, text);
+  }
+  await press(P7.dan, 'rq:n', 1);
+  assert.match(lastText(mock.state.calls.slice(-3)), /حداکثر ۳ درخواست/);
+  const mine = one("SELECT id FROM requests WHERE user_id = ? AND text = 'میم یک'", P7.dan.id).id;
+  const own = edited((await press(P7.dan, `rq:o:${mine}`, 1)).calls);
+  assert.ok(buttons(own).some((b) => b.callback_data === `rq:d:${mine}`), 'the requester may delete');
+  await press(P7.dan, `rq:d:${mine}`, 1);
+  assert.equal(one('SELECT status FROM requests WHERE id = ?', mine).status, 'deleted');
+  await press(P7.dan, 'rq:n', 1);
+  assert.match(lastText((await say(P7.dan, 'https://t.me/spam')).calls), /لینک/);
+  assert.match(lastText((await say(P7.dan, '/cancel')).calls), /درخواست لغو شد/);
+});
+
+scenario('phase 7 — soft forced join: N free sends first (inline and the menu work), uploading needs the join at once; strangers too', async () => {
+  const CH = -1003000000077;
+  mock.addChannel(CH, { title: 'Join me', username: 'joinme77' });
+  rawDatabase().prepare('INSERT INTO channels (chat_id, username, title, link, added_at) VALUES (?, ?, ?, ?, ?)').run(CH, 'joinme77', 'Join me', 'https://t.me/joinme77', nowSec());
+  setKv('join:ver', (kvN('join:ver') || 0) + 1);
+  setKv('set:join', 1);
+  setKv('set:joinfree', 2);
+  const fox = P7.fox;
+  const st = await say(fox, '/start');
+  const welcome = sends((await press(fox, 'lang:fa', sends(st.calls)[0].result.message_id)).calls)[0];
+  assert.match(welcome.params.text, /سلام Fox/, 'no lock while sends are free');
+  assert.ok((await inline(fox, 'گربه')).ids.length > 0, 'inline works');
+  assert.doesNotMatch(lastText((await say(fox, '/top')).calls), /عضو این کانال/);
+  const up = await say(fox, FILES.photo('SJ1'));
+  assert.match(lastText(up.calls), /برای آپلود میم اول عضو/);
+  assert.match(lastText(up.calls), /تا ۲ میم/);
+  const ids = (await inline(fox, 'گربه')).ids;
+  await chosen(fox, ids[0], 'گربه');
+  await chosen(fox, ids[1], 'گربه');
+  assert.equal(one('SELECT sends FROM users WHERE id = ?', fox.id).sends, 2);
+  const locked = await inline(fox, 'گربه');
+  assert.deepEqual([locked.ids, locked.p.button.start_parameter], [[], 'join'], 'free sends used: join first');
+  const lock = await say(fox, '/top');
+  assert.match(lastText(lock.calls), /۲ میم رایگانت رو فرستادی/);
+  mock.setMember(CH, fox.id);
+  const ok = await press(fox, 'j:chk', sends(lock.calls)[0].result.message_id);
+  assert.match(edited(ok.calls).params.text, /حالا می‌تونی/);
+  assert.ok((await inline(fox, 'گربه')).ids.length > 0);
+
+  const stranger = { id: 899000077, is_bot: false, first_name: 'S', language_code: 'fa' };
+  const s1 = await inline(stranger, 'گربه');
+  assert.ok(s1.ids.length > 1, 'never opened the bot: free too');
+  await chosen(stranger, s1.ids[0], 'گربه');
+  await chosen(stranger, s1.ids[1], 'گربه');
+  assert.equal(one('SELECT count(*) AS n FROM users WHERE id = ?', stranger.id).n, 0, 'no user row from inline use');
+  assert.equal((await inline(stranger, 'گربه')).p.button.start_parameter, 'join', 'their sends are counted too');
+
+  rawDatabase().prepare('DELETE FROM channels WHERE chat_id = ?').run(CH);
+  setKv('join:ver', kvN('join:ver') + 1);
+  setKv('set:joinfree', 10);
+});
+
+scenario('phase 7 — invites: a new user\'s /start r<id> counts once for the inviter (who is told) and raises their daily limit; /invite; top inviters', async () => {
+  const card = sends((await say(U.sara, '/invite')).calls)[0];
+  assert.match(card.params.text, new RegExp(`t\\.me/meme_test_bot\\?start=r${U.sara.id}`));
+  assert.ok(buttons(card)[0].url.startsWith(`https://t.me/share/url?url=https%3A%2F%2Ft.me%2Fmeme_test_bot%3Fstart%3Dr${U.sara.id}&text=`));
+  const ref0 = one('SELECT ref_n FROM users WHERE id = ?', U.sara.id).ref_n;
+  const st = await say(P7.gil, `/start r${U.sara.id}`);
+  assert.equal(one('SELECT ref_by FROM users WHERE id = ?', P7.gil.id).ref_by, U.sara.id);
+  assert.equal(one('SELECT ref_n FROM users WHERE id = ?', U.sara.id).ref_n, ref0 + 1);
+  assert.match(toUser(st.calls, U.sara.id)[0].params.text, /Gil.*با لینک تو اومد/);
+  assert.deepEqual(buttons(sends(st.calls).find((c) => Number(c.params.chat_id) === P7.gil.id)).map((b) => b.callback_data), ['lang:fa', 'lang:en'], 'the newcomer gets the language picker as usual');
+  await say(P7.gil, `/start r${U.sara.id}`);
+  await say(U.ali, `/start r${U.sara.id}`);
+  await say(P7.eve, `/start r${P7.eve.id}`);
+  assert.equal(one('SELECT ref_n FROM users WHERE id = ?', U.sara.id).ref_n, ref0 + 1, 'once; old users don\'t count');
+  assert.equal(one('SELECT ref_by FROM users WHERE id = ?', P7.eve.id).ref_by, null, 'nobody invites themselves');
+  const sara = one('SELECT ref_n FROM users WHERE id = ?', U.sara.id);
+  assert.equal(dailyMax(null, sara), DAILY_UPLOADS + 2 * sara.ref_n);
+  assert.match(sends((await say(U.sara, '/invite')).calls)[0].params.text, new RegExp(`روزی ${faDigits(DAILY_UPLOADS + 2 * sara.ref_n)} میم`));
+  const top = sends((await say(U.sara, '/top')).calls)[0];
+  assert.ok(buttons(top).some((b) => b.callback_data === 'lb:i'));
+  const inviters = edited((await press(U.sara, 'lb:i', top.result.message_id)).calls);
+  assert.match(inviters.params.text, /بیشترین دعوت/);
+  assert.match(inviters.params.text, /Sara/);
+  assert.match(sends((await say(U.sara, '/profile')).calls)[0].params.text, /دوستانی که دعوت کردی: [۱-۹]/);
+});
+
+scenario('phase 7 — 🎲 random and 🔥 hot: a card with "another one", inline random (never cached), this week\'s best', async () => {
+  const r = await say(U.sara, '/random');
+  const card = memeSends(r.calls)[0];
+  assert.ok(card, 'a meme card');
+  assert.ok(buttons(card).some((b) => b.callback_data === 'rnd'));
+  assert.equal(memeSends((await press(U.sara, 'rnd', card.result.message_id)).calls).length, 1);
+  const menu = sends((await say(U.sara, '/start')).calls)[0];
+  assert.ok(buttons(menu).some((b) => b.switch_inline_query_current_chat === '🔥 '));
+  const ri = await inline(U.sara, '🎲');
+  assert.ok(ri.ids.length > 0 && ri.ids.length <= 20);
+  assert.equal(ri.p.cache_time, 0);
+  const rv = await inline(U.sara, 'تصادفی ویس');
+  assert.ok(rv.ids.every((x) => one('SELECT kind FROM memes WHERE id = ?', Number(x.slice(1))).kind === 'voice'));
+  for (const u of [U.ali, U.reza, U.ann]) await chosen(u, `m${memeId('SY1')}`, '');
+  const week = Math.floor((Math.floor((nowSec() + 12600) / 86400) + 5) / 7);
+  const expected = sql(`SELECT w.meme_id AS id FROM meme_week w JOIN memes m ON m.id = w.meme_id
+    WHERE w.week = ? AND m.status = 'approved' ORDER BY w.score DESC, m.id DESC LIMIT 50`, week).map((x) => `m${x.id}`);
+  const hot = await inline(U.sara, '🔥');
+  assert.deepEqual(hot.ids, expected, 'this week\'s points order');
+  assert.ok(hot.ids.includes(`m${memeId('SY1')}`));
+  assert.deepEqual((await inline(U.sara, 'داغ')).ids, expected, 'the word works too');
+});
+
+scenario('phase 7 — /export: owner only; one JSON file with every meme, user, favourite and setting, never the Gemini key', async () => {
+  enableAi();
+  const before = mock.state.documents.length;
+  await say(U.sara, '/export');
+  assert.equal(mock.state.documents.length, before, 'not for others');
+  const ex = await say(U.owner, '/export');
+  assert.match(sends(ex.calls)[0].params.text, /آماده می‌کنم/);
+  const doc = mock.state.documents.at(-1);
+  assert.equal(doc.chat_id, OWNER);
+  assert.match(doc.name, /^memebot-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  assert.equal(doc.type, 'application/json');
+  const raw = doc.bytes.toString('utf8');
+  const data = JSON.parse(raw);
+  assert.equal(data.format, 'memebot-backup-1');
+  assert.equal(data.memes.length, one('SELECT count(*) AS n FROM memes').n);
+  assert.equal(data.users.length, one('SELECT count(*) AS n FROM users').n);
+  assert.equal(data.favorites.length, one('SELECT count(*) AS n FROM favorites').n);
+  assert.equal(data.likes.length, one('SELECT count(*) AS n FROM likes').n);
+  assert.ok(data.memes.some((m) => m.keywords === 'قهقهه'), 'Persian round-trips');
+  assert.deepEqual([data.synonyms.length, data.requests.length], [one('SELECT count(*) AS n FROM synonyms').n, one('SELECT count(*) AS n FROM requests').n]);
+  assert.ok(data.synonyms.length && data.requests.length, `synonyms ${data.synonyms.length}, requests ${data.requests.length}`);
+  assert.deepEqual([data.settings.moderation, data.settings.joinfree], [1, 10], 'the settings in effect');
+  assert.ok(!raw.includes(KEY) && !raw.includes('secret:gemini'), 'no secrets');
+  assert.match(doc.caption, /میم/);
+});
+
+scenario('phase 7 — the owner\'s daily report: once a day after 09:00 Tehran on the side of other updates; switchable; a hint while there is no moderator', async () => {
+  setKv('set:digest', 1);
+  const nextAt10 = () => {
+    const day = Math.floor((nowSec() + 12600) / 86400);
+    clock = ((day + 1) * 86400 - 12600 + 10 * 3600) * 1000;
+  };
+  const staff = sql('SELECT * FROM admins');
+  rawDatabase().prepare('DELETE FROM admins').run();
+  nextAt10();
+  const r = await say(U.sara, 'سلام');
+  const report = toUser(r.calls, OWNER).find((c) => /گزارش دیروز/.test(c.params.text));
+  assert.ok(report, 'sent on the side of someone else\'s message');
+  assert.match(report.params.text, /آپلود: [۰-۹]+ · 🔎 جستجو: [۰-۹]+/);
+  assert.match(report.params.text, /هنوز ناظری نداری/);
+  assert.deepEqual(buttons(report).map((b) => b.callback_data), ['a:q', 'a:p']);
+  const again = await say(U.sara, 'سلام دوباره');
+  assert.ok(!toUser(again.calls, OWNER).some((c) => /گزارش دیروز/.test(c.params.text)), 'once a day');
+  assert.match((await panel(U.owner)).params.text, /هنوز ناظری نداری/, 'and on the panel');
+  for (const a of staff) rawDatabase().prepare('INSERT INTO admins (user_id, added_by, added_at, role) VALUES (?, ?, ?, ?)').run(a.user_id, a.added_by, a.added_at, a.role);
+  if (!staff.length) tempMod(P7.cy);
+  assert.doesNotMatch((await panel(U.owner)).params.text, /هنوز ناظری/);
+  const p = await panel(U.owner);
+  await press(U.owner, 'a:st:digest:t', p.result.message_id);
+  assert.equal(kvN('set:digest'), 0);
+  nextAt10();
+  const off = await say(U.sara, 'سلام');
+  assert.ok(!toUser(off.calls, OWNER).some((c) => /گزارش دیروز/.test(c.params.text)), 'switched off');
+  if (!staff.length) dropStaff(P7.cy);
+});
+
+scenario('phase 7 — settings: free sends before the join in steps of 5; the daily report switch', async () => {
+  setKv('set:joinfree', 10);
+  const p = await panel(U.owner);
+  const st = edited((await press(U.owner, 'a:st', p.result.message_id)).calls);
+  assert.match(st.params.text, /بدون عضویت: ۱۰ میم رایگان/);
+  assert.ok(buttons(st).some((b) => b.callback_data === 'a:st:joinfree:+') && buttons(st).some((b) => b.callback_data === 'a:st:digest:t'));
+  await press(U.owner, 'a:st:joinfree:+', p.result.message_id);
+  assert.equal(kvN('set:joinfree'), 15);
+  for (let i = 0; i < 4; i += 1) await press(U.owner, 'a:st:joinfree:-', p.result.message_id);
+  assert.equal(kvN('set:joinfree'), 0, 'never below 0');
+  assert.match(edited((await press(U.owner, 'a:st', p.result.message_id)).calls).params.text, /بدون عضویت: عضویت از اول/);
+  setKv('set:joinfree', 10);
 });
 
 // ---------- run ----------

@@ -254,6 +254,15 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   at most 5 minutes old; it signs as the owner because only the owner endpoint may run timed work.
 - **Per-chat throttles** live in the chat's own `aegis_chat_settings` rows (keys starting with «_»), never in
   the bot-wide `aegis_kv`.
+- **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with
+  `inline_message_id` and no `message`, and were dropped silently): such a press is handled like one in the
+  private chat, with the same checks, and its screen is sent to the person's private chat as a new message
+  (the inline message's chat isn't known, so it isn't edited — it could be a group). A private-chat button
+  pressed in a group (a copy) gets a notice to open the private chat; a language button still saves the
+  language. The owner's and the team's buttons stay silent for anyone else.
+- **The press log** (`aegis_press_log`, 3 days): every button press with what the person saw («shown» /
+  «silent») and the Bot API calls that failed; `aegis_updates.kind` keeps each update's type. For diagnosis
+  only — no message text is kept.
 
 ## Phase 10
 

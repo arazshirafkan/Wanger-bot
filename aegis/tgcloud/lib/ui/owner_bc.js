@@ -296,7 +296,7 @@ export async function callback(ctx, lang, parts, place) {
         return showProgress(ctx, lang, place, id);
       }
       await answer(ctx, t(lang, 'bc.toast_batch', { n: r.attempted }));
-      await bc.setPanel(id, place.chat_id, place.message_id);
+      if (place && place.message_id) await bc.setPanel(id, place.chat_id, place.message_id);
       await afterBatch(ctx, { ...r, row: await bc.get(id) }, lang);
       return place;
     }
