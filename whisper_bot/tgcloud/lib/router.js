@@ -42,12 +42,14 @@
 // channel ticks the outside clock → the due work; posts elsewhere only carry the usual side work.
 import { OWNER_ID } from './config.js';
 import * as admin from './admin.js';
+import * as ads from './ads.js';
 import * as anon from './anon.js';
 import * as anonset from './anonset.js';
 import * as confess from './confess.js';
 import { showCards } from './card.js';
 import { langOf, t } from './i18n.js';
 import * as inbox from './inbox.js';
+import * as intro from './intro.js';
 import { afterUpdate } from './maint.js';
 import * as menu from './menu.js';
 import * as profile from './profile.js';
@@ -55,13 +57,14 @@ import * as qbox from './qbox.js';
 import * as qotd from './qotd.js';
 import { getBox } from './qstore.js';
 import * as rchat from './rchat.js';
+import * as vanity from './vanity.js';
 import { can, getStaff } from './staff.js';
 import { isOurWake, isTickPost } from './wake.js';
 import {
   clearState, getState, getUser, loadKv, touchUser,
 } from './store.js';
 import {
-  answer, call, createCtx, describeError, send,
+  answer, call, createCtx, describeError, send, show,
 } from './tg.js';
 import {
   handleChosen, handleDeepRead, handleInline, handleShowButton,
@@ -72,7 +75,7 @@ import * as wpm from './wpm.js';
 // What a staff member's pending input needs (lib/staff.js): checked again when the input arrives.
 const STAFF_STATES = {
   add_channel: 'ch', ban: 'ban', unban: 'ban', bc_wait: 'bc', bc_btn: 'bc', wake_chat: 'owner', admin_add: 'owner', cf_chat: 'owner',
-  ai_key: 'owner', ai_model: 'owner',
+  ai_key: 'owner', ai_model: 'owner', ad_text: 'owner', ad_url: 'owner', ad_gap: 'owner',
 };
 // What each panel button needs: 'any' = any staff member, 'owner' = the owner alone.
 const ADMIN_ACTIONS = {
@@ -88,6 +91,7 @@ const ADMIN_ACTIONS = {
   wk: 'owner', wkc: 'owner', wkp: 'owner', wkg: 'owner',
   hl: 'owner',
   ai: 'owner', aik: 'owner', aio: 'owner', ait: 'owner', aim: 'owner', aims: 'owner', aimc: 'owner', aix: 'owner',
+  sp: 'owner', spt: 'owner', spu: 'owner', spg: 'owner', spo: 'owner', spx: 'owner',
 };
 const PROFILE_STATES = new Set(['profile_name', 'profile_bio', 'profile_photo']);
 
@@ -167,6 +171,7 @@ async function routeState(ctx, message, user, kv, st) {
     if (st.state === 'cf_chat') return confess.onChannelInput(ctx, user, kv, message);
     if (st.state === 'ai_key') return admin.onAiKey(ctx, user, message);
     if (st.state === 'ai_model') return admin.onAiModel(ctx, user, message);
+    if (st.state === 'ad_text' || st.state === 'ad_url' || st.state === 'ad_gap') return ads.onInput(ctx, user, kv, st.state, message.text);
     return admin.onBanInput(ctx, user, message.text, st.state === 'ban');
   }
   if (user.banned && !isOwner) return send(ctx, 'banned', t(ctx.lang, 'e.banned'));
@@ -176,7 +181,9 @@ async function routeState(ctx, message, user, kv, st) {
       return wpm.onBlockInput(ctx, user, message.text);
     case 'anon_send':
     case 'anon_reply':
-      return anon.onAnonMessage(ctx, user, message, st);
+      return anon.onAnonMessage(ctx, user, message, st, kv);
+    case 'a_vanity':
+      return vanity.onInput(ctx, user, kv, message.text);
     case 'inbox_search':
       return inbox.onSearch(ctx, user, message.text, st.data);
     case 'word_add':
@@ -395,6 +402,10 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       if (a1 === 'n') return rchat.end(ctx, user, { next: true });
       if (a1 === 'r') return rchat.askReport(ctx, user);
       if (a1 === 'ry') return rchat.end(ctx, user, { report: true });
+      if (a1 === 't') return rchat.showTags(ctx, user, a2 || '');
+      if (a1 === 'u' || a1 === 'd') return rchat.rate(ctx, user, a1 === 'u');
+      if (a1 === 'q') return rchat.nextIce(ctx, user);
+      if (a1 === 'xy') return rchat.offerExchange(ctx, user);
       return answer(ctx, t(ctx.lang, 'rc.report_cancelled'));
     // ----- channel question boxes -----
     case 'qb':
@@ -427,7 +438,23 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
     case 'al':
       if (a1 === 't') return anon.toggleAnon(ctx, user, kv);
       if (a1 === 'new') return anon.newAnonLink(ctx, user, kv);
+      if (a1 === 'v') return vanity.ask(ctx, user, kv);
+      await clearState(user.id); // cancel from the custom-link question
       return anon.showAnonLink(ctx, user, kv);
+    // ----- introductions with consent (lib/intro.js) -----
+    case 'iq':
+      return intro.confirm(ctx, user, a1);
+    case 'iqy':
+      return intro.request(ctx, user, a1);
+    case 'iqn':
+      await answer(ctx);
+      return show(ctx, 'intro_cancelled', t(ctx.lang, 'it.cancelled'), null);
+    case 'iy':
+      return intro.accept(ctx, user, a1);
+    case 'in':
+      return intro.decline(ctx, user, a1);
+    case 'io':
+      return intro.turnOff(ctx, user, a1);
     case 'ac':
       return anon.pickCategory(ctx, user, a1);
     case 'rt':
@@ -480,6 +507,7 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       if (a1 === 't') await anon.setPaused(ctx, user, user.anonOn);
       if (a1 === 'new') await anon.renewLink(ctx, user);
       if (a1 === 'r') await profile.setRatingVisible(ctx, user, !user.showRating);
+      if (a1 === 'i') await intro.toggle(ctx, user);
       return anonset.showSettings(ctx, user);
     case 'dd':
       return anonset.askDeleteData(ctx);
@@ -571,6 +599,17 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
     case 'hl':
       await answer(ctx);
       return admin.showHealth(ctx, kv);
+    case 'sp':
+      await clearState(user.id);
+      return ads.showPanel(ctx, kv);
+    case 'spt':
+    case 'spu':
+    case 'spg':
+      return ads.ask(ctx, user, action.slice(2));
+    case 'spo':
+      return ads.toggle(ctx, kv);
+    case 'spx':
+      return ads.clear(ctx, kv);
     case 'ai':
       await clearState(user.id);
       return admin.showAi(ctx);

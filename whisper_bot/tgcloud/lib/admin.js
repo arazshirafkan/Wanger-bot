@@ -67,7 +67,7 @@ export async function showPanel(ctx, kv, staff) {
   if (staff.owner) {
     kb.push([btn(T(ctx, 'adm.btn_admins'), 'a:ad'), btn(T(ctx, 'adm.btn_cf_settings'), 'a:cfs')]);
     kb.push([btn(T(ctx, 'adm.btn_clock'), 'a:wk'), btn(T(ctx, 'adm.btn_health'), 'a:hl')]);
-    kb.push([btn(T(ctx, 'adm.btn_ai'), 'a:ai')]);
+    kb.push([btn(T(ctx, 'adm.btn_ai'), 'a:ai'), btn(T(ctx, 'adm.btn_ads'), 'a:sp')]);
   }
   const title = staff.owner ? T(ctx, 'adm.title_owner') : T(ctx, 'adm.title_admin', { perms: permNames(ctx, [...staff.perms]) });
   return show(ctx, 'admin_panel', `${title}\n\n${T(ctx, 'adm.panel', {

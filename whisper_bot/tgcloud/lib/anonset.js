@@ -9,6 +9,7 @@ import { aiReady, aiStatus } from './ai.js';
 import { ensureAnonCode } from './anon.js';
 import { unlinkAuthor } from './cstore.js';
 import { forgetQboxUser } from './qstore.js';
+import { deleteFor as deleteIntros } from './intro.js';
 import { normalize } from './filter.js';
 import { num, t } from './i18n.js';
 import { clearState, setState, setUserField } from './store.js';
@@ -94,6 +95,7 @@ export async function showSettings(ctx, user) {
   const kb = [
     [btn(T(ctx, user.anonOn ? 'a.btn_pause' : 'a.btn_resume'), 'as:t'), btn(T(ctx, 'a.btn_new_link'), 'as:new')],
     [btn(`${T(ctx, 'pf.rating_visible')}: ${onOff(ctx, user.showRating)}`, 'as:r')],
+    [btn(T(ctx, user.introOff ? 'as.btn_intro_off' : 'as.btn_intro_on'), 'as:i')],
     [btn(T(ctx, 'as.btn_privacy'), 'pv'), btn(T(ctx, 'privacy.btn_delete'), 'dd')],
     [btn(T(ctx, 'btn.back'), 'an')],
   ];
@@ -122,6 +124,7 @@ export async function deleteData(ctx, user) {
   await deleteRatingsOf(user.id);
   await unlinkAuthor(user.id);
   await forgetQboxUser(user.id);
+  await deleteIntros(user.id);
   for (const col of ['p_name', 'p_bio', 'p_photo', 'q_text']) await setUserField(user.id, col, null);
   await setUserField(user.id, 'q_mode', 0);
   Object.assign(user, {

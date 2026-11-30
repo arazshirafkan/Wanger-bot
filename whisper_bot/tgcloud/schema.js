@@ -63,6 +63,14 @@ export const users = table('users', {
   qdPush: integer('qd_push').notNull().default(0), // gets the question of the day every morning
   aAi: integer('a_ai').notNull().default(1), // the smart filter (lib/ai.js) checks messages to them, when the owner turned it on
   cmdSet: text('cmd_set').notNull().default(''), // the command menu set for their chat: '<lang>' or '<lang>+a' (with /admin)
+  introOff: integer('intro_off').notNull().default(0), // takes no introduction requests (lib/intro.js)
+  rcTags: text('rc_tags').notNull().default(''), // random chat interests, comma-separated keys (lib/config.js RC_TAGS)
+  rcKarma: integer('rc_karma').notNull().default(0), // 👍 / 👎 from past partners; low = matched last
+  rcPrev: integer('rc_prev').notNull().default(0), // the last partner, until they are rated
+  rcPrevAt: integer('rc_prev_at').notNull().default(0),
+  rcXid: integer('rc_xid').notNull().default(0), // the partner they offered to exchange usernames with
+  rcIceAt: integer('rc_ice_at').notNull().default(0), // their last "another question" in a chat
+  adAt: integer('ad_at').notNull().default(0), // when they last saw the sponsored line (lib/ads.js)
 }, (t) => ({
   byUsername: index('idx_users_username').on(t.usernameLc),
   byAnonCode: uniqueIndex('uq_users_anon_code').on(t.anonCode),
@@ -404,4 +412,21 @@ export const qboxQuestions = table('qbox_questions', {
   byBox: index('idx_qbq_box').on(t.boxId, t.status, t.id), // the owner's list
   bySender: index('idx_qbq_from').on(t.fromId, t.createdAt), // the asker's limits
   byAge: index('idx_qbq_age').on(t.status, t.createdAt), // lazy cleanup of filtered and deleted ones
+}));
+
+// Introduction requests (lib/intro.js): the recipient of an anonymous message asks its sender to say
+// who they are. Only if the sender accepts does either learn anything; a declined or unanswered
+// request tells the asker nothing. One per message.
+export const intros = table('intros', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  msgId: text('msg_id').notNull(), // anon_msgs.id it was asked about
+  askerId: integer('asker_id').notNull(), // who got the message
+  senderId: integer('sender_id').notNull(), // who wrote it, asked to introduce themselves
+  status: text('status').notNull().default('pending'), // pending / accepted / declined
+  createdAt: integer('created_at').notNull(),
+  decidedAt: integer('decided_at').notNull().default(0),
+}, (t) => ({
+  byMsg: uniqueIndex('uq_intros_msg').on(t.msgId),
+  byAsker: index('idx_intros_asker').on(t.askerId, t.createdAt), // the asker's daily limit
+  bySender: index('idx_intros_sender').on(t.senderId, t.createdAt), // the sender's daily limit
 }));

@@ -10,6 +10,7 @@
 // (offensive words in fa/en/ru, links, the user's own words) hide messages into a "filtered" folder
 // instead of delivering them; per-sender rate limits and duplicate detection; senders blocked or
 // reported by several people are restricted automatically; a link can be paused or replaced at once.
+import { adFor } from './ads.js';
 import {
   ANON_CODE_LEN, ANON_MAX_LEN, CATEGORIES, OWNER_ID, PICKABLE_CATEGORIES, REACTIONS,
 } from './config.js';
@@ -40,7 +41,8 @@ import {
 const T = (ctx, k, v) => t(ctx.lang, k, v);
 const N = (ctx, n) => num(ctx.lang, n);
 
-export const isAnonCode = (s) => typeof s === 'string' && new RegExp(`^[0-9A-Za-z]{${ANON_CODE_LEN}}$`).test(s);
+// a random code, or a custom name (lib/vanity.js) typed in any case
+export const isAnonCode = (s) => typeof s === 'string' && new RegExp(`^(?:[0-9A-Za-z]{${ANON_CODE_LEN}}|[A-Za-z][A-Za-z0-9_]{3,23})$`).test(s);
 const isRef = (s) => /^[0-9A-Za-z]{10}$/.test(String(s));
 export const linkOf = (botUsername, code) => startLink(botUsername, `a_${code}`);
 export const catLabel = (lang, cat) => `${CATEGORIES[cat] || CATEGORIES.g} ${t(lang, `cat.${CATEGORIES[cat] ? cat : 'g'}`)}`;
@@ -111,6 +113,7 @@ export async function showAnonLink(ctx, user, kv, note = '') {
   const kb = [
     [urlBtn(T(ctx, 'a.btn_share'), share), btn(T(ctx, 'a.btn_card'), 'cd')],
     [btn(T(ctx, user.anonOn ? 'a.btn_pause' : 'a.btn_resume'), 'al:t'), btn(T(ctx, 'a.btn_new_link'), 'al:new')],
+    [btn(T(ctx, 'a.btn_vanity'), 'al:v')],
     [btn(T(ctx, 'btn.back'), 'an')],
   ];
   return show(ctx, 'anon_link', `${note ? `${note}\n\n` : ''}${T(ctx, 'a.link_text', {
@@ -285,12 +288,14 @@ export function reactionRow(id, reaction = null, inbox = false) {
 }
 
 /** The buttons under a delivered message, in the recipient's language. */
-export function deliveredButtons(lang, id, blocked = false, reaction = null) {
-  return [
+export function deliveredButtons(lang, id, blocked = false, reaction = null, intro = true) {
+  const kb = [
     [btn(t(lang, 'a.btn_reply'), `ar:${id}`), btn(t(lang, blocked ? 'a.btn_unblock' : 'a.btn_block'), `ab:${id}`)],
     [btn(t(lang, 'a.btn_report'), `ap:${id}`), btn(t(lang, 'a.btn_more'), `iv:${id}`)],
-    reactionRow(id, reaction),
   ];
+  if (intro) kb.push([btn(t(lang, 'a.btn_intro'), `iq:${id}`)]); // lib/intro.js: only when the sender is the anonymous side
+  kb.push(reactionRow(id, reaction));
+  return kb;
 }
 
 /**
@@ -316,7 +321,7 @@ export async function react(ctx, user, id, index, { inbox = false } = {}) {
   await tellReaction(ctx, row, next);
   if (!inbox && ctx.messageId) {
     const blocked = await isAnonBlocked(user.id, row.fromId);
-    await editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, blocked, next));
+    await editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, blocked, next, row.anon));
   }
   return true;
 }
@@ -350,13 +355,13 @@ export async function toggleBlock(ctx, user, id, { fromInbox = false } = {}) {
   if (await isAnonBlocked(user.id, row.fromId)) {
     await removeAnonBlock(user.id, row.fromId);
     await answer(ctx, T(ctx, 'a.unblocked'), { alert: true });
-    return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, false, row.reaction));
+    return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, false, row.reaction, row.anon));
   }
   const r = await addAnonBlock(user.id, row.fromId);
   if (r === 'full') return answer(ctx, T(ctx, 'a.block_full'), { alert: true });
   if (r === 'ok' && row.anon) await addStrike(row.fromId, user.id);
   await answer(ctx, T(ctx, 'a.blocked'), { alert: true });
-  return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, true, row.reaction));
+  return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, true, row.reaction, row.anon));
 }
 
 /** "🚩 گزارش": asks first — the report shares this message's content with the bot's owner. */
@@ -409,9 +414,9 @@ export function contentOf(m) {
 }
 
 /** Delivers to `to`: a text message with a header, or a header and an exact copy of the media. */
-async function deliver(ctx, message, c, target, id, header, replyTo) {
+async function deliver(ctx, message, c, target, id, header, replyTo, anon = true) {
   const lang = langOf(target);
-  const kb = { inline_keyboard: deliveredButtons(lang, id) };
+  const kb = { inline_keyboard: deliveredButtons(lang, id, false, null, anon) };
   const opts = { silent: target.aSilent, replyTo };
   if (c.kind === 'text' && c.body.length <= 3800) {
     const r = await send(ctx, 'anon_deliver', `${header}\n\n${esc(c.body)}`, kb.inline_keyboard, target.id, { ...opts, secret: true, rethrow: true });
@@ -502,7 +507,7 @@ export async function relayAnon(ctx, user, message, st) {
   if (!reason) {
     const lang = langOf(target);
     try {
-      const delivered = await deliver(ctx, message, c, target, id, deliveryHeader(lang, anon, cat, q, user, cf), replyTo);
+      const delivered = await deliver(ctx, message, c, target, id, deliveryHeader(lang, anon, cat, q, user, cf), replyTo, !!anon);
       if (delivered) await setDelivered(id, delivered);
     } catch (err) {
       if (isApiError(err) && err.code === 403) {
@@ -520,7 +525,7 @@ export async function relayAnon(ctx, user, message, st) {
 }
 
 /** The visitor's (or a replier's) message, while user_state is anon_send / anon_reply. */
-export async function onAnonMessage(ctx, user, message, st) {
+export async function onAnonMessage(ctx, user, message, st, kv = null) {
   const r = await relayAnon(ctx, user, message, st);
   if (r.error) {
     if (r.error.clear) await clearState(user.id);
@@ -533,5 +538,8 @@ export async function onAnonMessage(ctx, user, message, st) {
     : [[btn(T(ctx, 'btn.home'), 'm')]];
   // To a confession's author (lib/confess.js): no button that would lead to their profile.
   if (st.data && st.data.via === 'cf') kb = [[btn(T(ctx, 'cf.btn_dm_again'), `cxw:${st.data.cf}`)], [btn(T(ctx, 'btn.home'), 'm')]];
-  return send(ctx, 'anon_sent', T(ctx, st.state === 'anon_send' ? 'a.sent' : (r.anon || r.cf ? 'a.reply_sent_anon' : 'a.reply_sent')), kb);
+  const ad = await adFor(ctx, kv, user); // the owner's sponsored line, now and then (lib/ads.js)
+  if (ad && ad.row) kb = [...kb, ad.row];
+  const text = T(ctx, st.state === 'anon_send' ? 'a.sent' : (r.anon || r.cf ? 'a.reply_sent_anon' : 'a.reply_sent'));
+  return send(ctx, 'anon_sent', ad ? `${text}${ad.line}` : text, kb);
 }

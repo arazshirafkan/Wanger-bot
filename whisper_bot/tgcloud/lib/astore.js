@@ -17,7 +17,10 @@ export const FOLDER = { inbox: 0, archive: 1, filtered: 2 };
 // ---------- the link ----------
 
 export async function getUserByAnonCode(code) {
-  return toUser(await db.get(sql`SELECT ${USER_COLS} FROM users WHERE anon_code = ${code}`));
+  const exact = toUser(await db.get(sql`SELECT ${USER_COLS} FROM users WHERE anon_code = ${code}`));
+  if (exact || code === code.toLowerCase()) return exact;
+  // a custom name is stored lowercase (lib/vanity.js); someone may type it as they like
+  return toUser(await db.get(sql`SELECT ${USER_COLS} FROM users WHERE anon_code = ${code.toLowerCase()}`));
 }
 
 /** Sets the user's link code; false if the code is taken. */

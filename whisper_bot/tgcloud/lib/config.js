@@ -118,3 +118,21 @@ export const WAKE_MAX_WAIT_SEC = 10; // a 429 wait up to this long is woken thro
 
 // Iran Standard Time, UTC+03:30 — "whispers today" counts by the local date.
 export const TZ_OFFSET_MIN = 210;
+
+// ---------- custom links, introductions, random chat extras, the sponsored line ----------
+
+export const VANITY_RE = /^[a-z][a-z0-9_]{3,23}$/; // a_<name>: 4–24 characters, stored lowercase
+export const VANITY_RESERVED = ['admin', 'admins', 'owner', 'support', 'help', 'bot', 'bots', 'official', 'telegram',
+  'wanger', 'wangerbots', 'whisper', 'shadow', 'start', 'settings', 'null', 'undefined', 'test', 'root', 'staff'];
+export const INTRO_TTL_SEC = 7 * 86400; // an unanswered introduction request expires
+export const INTRO_ASK_PER_DAY = 10; // requests one person may send in 24 hours
+export const INTRO_RECV_PER_DAY = 3; // requests one sender may get in 24 hours
+export const RC_TAGS = ['music', 'film', 'game', 'sport', 'book', 'tech', 'travel', 'food', 'art', 'study', 'love', 'fun'];
+export const RC_TAGS_MAX = 3;
+export const RC_KARMA_LOW = -3; // at or below: matched only when nobody else is waiting
+export const RC_KARMA_MIN = -10;
+export const RC_KARMA_MAX = 10;
+export const RC_RATE_TTL_SEC = 3600; // a finished chat can be rated for an hour
+export const RC_ICE_GAP_SEC = 8; // between two "another question" presses
+export const AD_MAX_LEN = 200;
+export const AD_GAP_DEFAULT_H = 12; // hours between two sponsored lines for one person

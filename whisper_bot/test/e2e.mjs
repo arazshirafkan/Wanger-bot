@@ -578,7 +578,7 @@ await scenario('input validation and the no-feedback fallback', async () => {
 await scenario('/admin: only numeric id 5557901897; everyone else refused', async () => {
   const p = await say(U.owner, '/admin');
   assert.match(p.text, /پنل مالک/);
-  assert.deepEqual(dataOf(p.kb), ['a:ch', 'a:add', 'a:j', 'a:ban', 'a:unban', 'a:st', 'a:rp', 'a:cf', 'a:bc', 'a:ad', 'a:cfs', 'a:wk', 'a:hl', 'a:ai']);
+  assert.deepEqual(dataOf(p.kb), ['a:ch', 'a:add', 'a:j', 'a:ban', 'a:unban', 'a:st', 'a:rp', 'a:cf', 'a:bc', 'a:ad', 'a:cfs', 'a:wk', 'a:hl', 'a:ai', 'a:sp']);
   assert.match((await say(U.ali, '/admin')).text, /فقط برای مالک/);
   for (const d of ['a', 'a:ch', 'a:bc', 'a:rp', 'a:rb:1']) assert.match((await press(U.ali, d)).answer.text, /فقط برای مالک/);
   assert.match((await say(person(710004242, 'owner_t'), '/admin')).text, /فقط برای مالک|Choose|عضو/);
@@ -864,7 +864,7 @@ await scenario('opening a link: the photo + "در حال ارسال پیام ب�
   assert.equal(delivered.params.text, `📨 <b>پیام ناشناس جدید</b> · 💌 اعتراف\n\n${text}`);
   firstRef = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
   assert.deepEqual(dataOf(delivered.params.reply_markup.inline_keyboard), [`ar:${firstRef}`, `ab:${firstRef}`, `ap:${firstRef}`, `iv:${firstRef}`,
-    ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
+    `iq:${firstRef}`, ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
   noTrace(sent.calls, U.sara.id, U.ali);
   assert.match(sent.text, /پیامت ناشناس فرستاده شد/);
   assert.deepEqual({ ...row('SELECT from_id, to_id, cat, folder, unread FROM anon_msgs WHERE id = ?', firstRef) }, { from_id: U.ali.id, to_id: U.sara.id, cat: 'c', folder: 0, unread: 1 });
@@ -1347,14 +1347,14 @@ await scenario('reactions: the recipient reacts under the message or in the inbo
   const mid = delivered.result.result.message_id;
   const kb = delivered.params.reply_markup.inline_keyboard;
   const ref = kb[0][0].callback_data.slice(3);
-  assert.deepEqual(kb[2].map((b) => b.text), ['❤', '🔥', '🤣', '😱', '😢']);
+  assert.deepEqual(kb.at(-1).map((b) => b.text), ['❤', '🔥', '🤣', '😱', '😢']);
   const r1 = await press(host, `ae:${ref}:0`, { messageId: mid });
   assert.match(r1.answer.text, /❤/);
   const rx = r1.calls.find((c) => c.method === 'setMessageReaction');
   assert.deepEqual([Number(rx.params.chat_id), rx.params.message_id, rx.params.reaction], [U.reza.id, sent.message.message_id, [{ type: 'emoji', emoji: '❤' }]]);
   assert.ok(rx.result.ok);
   noTrace(r1.calls, U.reza.id, host);
-  assert.equal(r1.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard[2][0].text, '❤✓');
+  assert.equal(r1.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard.at(-1)[0].text, '❤✓');
   assert.equal(row('SELECT reaction FROM anon_msgs WHERE id = ?', ref).reaction, '❤');
   // in the inbox view: another one replaces it; the same again takes it back
   const v = await press(host, `iv:${ref}`, { messageId: mid });
@@ -1820,7 +1820,7 @@ const keyText = (k) => ({ next: '⏭ بعدی', end: '❌ پایان چت', repo
 
 await scenario('random chat: matched with someone of the same language; messages go across anonymous and protected', async () => {
   const home = await press(U.ali, 'rc');
-  assert.deepEqual(dataOf(home.kb), ['rc:go', 'rc:m', 'm']);
+  assert.deepEqual(dataOf(home.kb), ['rc:go', 'rc:t', 'rc:m', 'm']);
   assert.match((await press(U.ali, 'rc:go')).text, /دنبال یک نفر می‌گردم/);
   assert.ok(queued(U.ali));
   assert.match((await press(U.ivan, 'rc:go')).text, /Ищу собеседника/, 'another language: not matched');
@@ -1829,7 +1829,12 @@ await scenario('random chat: matched with someone of the same language; messages
   assert.equal(partnerOf(U.ali), U.nima.id);
   assert.ok(!queued(U.ali) && !queued(U.nima));
   const toAli = sentTo(c.calls, U.ali.id).find((m) => /وصل شدی/.test(m.params.text));
-  assert.deepEqual(toAli.params.reply_markup.keyboard.flat().map((b) => b.text), ['⏭ بعدی', '❌ پایان چت', '🚩 گزارش']);
+  assert.deepEqual(toAli.params.reply_markup.keyboard.flat().map((b) => b.text), ['⏭ بعدی', '❌ پایان چت', '📇 تبادل آیدی', '🚩 گزارش']);
+  // an ice-breaker question for both, the same one, with "another question"
+  const ice = (calls, id) => sentTo(calls, id).find((m) => /یخ‌شکن/.test(m.params.text));
+  assert.ok(ice(c.calls, U.ali.id) && ice(c.calls, U.nima.id), 'an ice-breaker for both');
+  assert.equal(ice(c.calls, U.ali.id).params.text, ice(c.calls, U.nima.id).params.text);
+  assert.deepEqual(dataOf(ice(c.calls, U.ali.id).params.reply_markup.inline_keyboard), ['rc:q']);
   assert.ok(c.calls.some((m) => Number(m.params.chat_id) === U.nima.id && m.params.reply_markup && m.params.reply_markup.keyboard));
   advance(2);
   const hi = await say(U.nima, 'سلام، خوبی؟ <b>تست</b>');

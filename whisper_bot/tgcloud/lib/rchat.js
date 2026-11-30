@@ -7,16 +7,25 @@
 // (next / end / report) in each side's language. A report ends the chat, keeps the two apart for good
 // (rc_blocks) and counts as a strike — three different people within a week restrict the sender
 // (lib/astore.js addStrike).
+// Extras: up to RC_TAGS_MAX interests (users.rc_tags) — someone sharing one is matched first; people
+// rated 👎 often (users.rc_karma ≤ RC_KARMA_LOW) only when nobody else waits. A new chat starts with
+// an ice-breaker question ("🎲 another" sends a new one to both). After a chat each side may rate the
+// other once (users.rc_prev, for an hour). "📇" offers to exchange usernames: only when both sides
+// offered (users.rc_xid) does each get the other's — never one-sided.
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import {
-  RC_IDLE_SEC, RC_MAX_LEN, RC_MIN_GAP_SEC, RC_QUEUE_TTL_SEC,
+  RC_ICE_GAP_SEC, RC_IDLE_SEC, RC_KARMA_LOW, RC_KARMA_MAX, RC_KARMA_MIN, RC_MAX_LEN, RC_MIN_GAP_SEC, RC_QUEUE_TTL_SEC,
+  RC_RATE_TTL_SEC, RC_TAGS, RC_TAGS_MAX,
 } from './config.js';
 import { addStrike } from './astore.js';
 import {
   hasLink, hasPhone, isOffensive, normalize,
 } from './filter.js';
-import { langOf, t } from './i18n.js';
+import {
+  langOf, list, num, t,
+} from './i18n.js';
+import { whoLine } from './intro.js';
 import {
   bump, getUser, markInactive, setUserField,
 } from './store.js';
@@ -34,7 +43,7 @@ const RELAYED = ['sticker', 'animation', 'voice', 'video_note', 'photo', 'video'
 /** The chat controls under the message box, in `lang`. */
 function controls(lang) {
   return {
-    keyboard: [[{ text: t(lang, 'rc.k_next') }, { text: t(lang, 'rc.k_end') }], [{ text: t(lang, 'rc.k_report') }]],
+    keyboard: [[{ text: t(lang, 'rc.k_next') }, { text: t(lang, 'rc.k_end') }], [{ text: t(lang, 'rc.k_xid') }, { text: t(lang, 'rc.k_report') }]],
     resize_keyboard: true,
     is_persistent: true,
     input_field_placeholder: t(lang, 'rc.placeholder'),
@@ -42,11 +51,14 @@ function controls(lang) {
 }
 const REMOVE = { remove_keyboard: true };
 
-/** 'next' | 'end' | 'report' when the text is one of the control buttons (in any language). */
+/** 'next' | 'end' | 'report' | 'xid' when the text is one of the control buttons (in any language). */
 function controlOf(text) {
-  for (const key of ['next', 'end', 'report']) if (LANGS.some((l) => t(l, `rc.k_${key}`) === text)) return key;
+  for (const key of ['next', 'end', 'report', 'xid']) if (LANGS.some((l) => t(l, `rc.k_${key}`) === text)) return key;
   return null;
 }
+
+const tagLabels = (lang, tags) => tags.map((k) => t(lang, `rc.tag.${k}`)).join('، ');
+const shared = (a, b) => a.filter((k) => b.includes(k));
 
 /** A tap on the chat controls: handled before anything else the user was in the middle of. */
 export const isControl = (message) => typeof message.text === 'string' && !!controlOf(message.text.trim());
@@ -65,26 +77,35 @@ async function leaveQueue(userId) {
   await db.run(sql`DELETE FROM rc_queue WHERE user_id = ${userId}`);
 }
 
-/** Connects `user` with the longest-waiting free person of their language, or returns null. */
+/**
+ * Connects `user` with a free person of their language, or returns null: among the ten who waited
+ * longest, someone sharing an interest first, people rated down often last.
+ */
 async function claimPartner(user, now) {
   const lang = user.blang;
   await db.run(sql`
     DELETE FROM rc_queue WHERE user_id IN (
       SELECT user_id FROM rc_queue WHERE lang = ${lang} AND since < ${now - RC_QUEUE_TTL_SEC} ORDER BY since LIMIT 20)`);
   const rows = await db.all(sql`
-    SELECT user_id FROM rc_queue WHERE lang = ${lang} AND user_id != ${user.id} ORDER BY since LIMIT 10`);
-  for (const r of rows) {
+    SELECT q.user_id, u.rc_tags, u.rc_karma FROM rc_queue q JOIN users u ON u.user_id = q.user_id
+    WHERE q.lang = ${lang} AND q.user_id != ${user.id} ORDER BY q.since LIMIT 10`);
+  const rank = (r) => {
+    const tags = String(r.rc_tags || '').split(',').filter(Boolean);
+    return (Number(r.rc_karma) <= RC_KARMA_LOW ? 2 : 0) + (shared(user.rcTags || [], tags).length ? 0 : 1);
+  };
+  const ordered = rows.map((r, i) => ({ r, i, k: rank(r) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
+  for (const r of ordered) {
     const pid = Number(r.user_id);
     if (await blockedPair(user.id, pid)) continue;
     if (!(await db.run(sql`DELETE FROM rc_queue WHERE user_id = ${pid}`)).rowsAffected) continue; // taken meanwhile
     const mine = await db.run(sql`
-      UPDATE users SET rc_partner = ${pid}, rc_since = ${now}, rc_last = ${now} WHERE user_id = ${user.id} AND rc_partner = 0`);
+      UPDATE users SET rc_partner = ${pid}, rc_since = ${now}, rc_last = ${now}, rc_xid = 0 WHERE user_id = ${user.id} AND rc_partner = 0`);
     if (!mine.rowsAffected) { // this user got connected meanwhile: give the other their place back
       await db.run(sql`INSERT INTO rc_queue (user_id, lang, since) VALUES (${pid}, ${lang}, ${now}) ON CONFLICT(user_id) DO NOTHING`);
       return null;
     }
     const theirs = await db.run(sql`
-      UPDATE users SET rc_partner = ${user.id}, rc_since = ${now}, rc_last = ${now}
+      UPDATE users SET rc_partner = ${user.id}, rc_since = ${now}, rc_last = ${now}, rc_xid = 0
       WHERE user_id = ${pid} AND rc_partner = 0 AND banned = 0`);
     if (theirs.rowsAffected) return pid;
     await db.run(sql`UPDATE users SET rc_partner = 0 WHERE user_id = ${user.id} AND rc_partner = ${pid}`);
@@ -92,23 +113,118 @@ async function claimPartner(user, now) {
   return null;
 }
 
-/** Ends the chat on both rows (only while they are still each other's partner). */
-async function disconnect(a, b) {
-  await db.run(sql`UPDATE users SET rc_partner = 0 WHERE user_id = ${a} AND rc_partner = ${b}`);
-  await db.run(sql`UPDATE users SET rc_partner = 0 WHERE user_id = ${b} AND rc_partner = ${a}`);
+/**
+ * Ends the chat on both rows (only while they are still each other's partner); each may then rate the
+ * other for an hour, unless `rate` is false (a report).
+ */
+async function disconnect(a, b, { rate = true } = {}) {
+  const now = nowSec();
+  const prevA = rate ? b : 0;
+  const prevB = rate ? a : 0;
+  await db.run(sql`UPDATE users SET rc_partner = 0, rc_xid = 0, rc_prev = ${prevA}, rc_prev_at = ${now} WHERE user_id = ${a} AND rc_partner = ${b}`);
+  await db.run(sql`UPDATE users SET rc_partner = 0, rc_xid = 0, rc_prev = ${prevB}, rc_prev_at = ${now} WHERE user_id = ${b} AND rc_partner = ${a}`);
 }
+
+const canRate = (user) => !!user.rcPrev && nowSec() - user.rcPrevAt < RC_RATE_TTL_SEC;
+const rateRow = (lang) => [btn(t(lang, 'rc.btn_rate_up'), 'rc:u'), btn(t(lang, 'rc.btn_rate_down'), 'rc:d')];
+
+/** An ice-breaker question (the same one for both: they share a language). */
+function iceIndex() {
+  return Math.floor(Math.random() * 1000000);
+}
+const iceText = (lang, i) => {
+  const pool = list(lang, 'rc.ice');
+  return pool.length ? t(lang, 'rc.ice_q', { q: esc(pool[i % pool.length]) }) : '';
+};
+const iceKb = (lang) => [[btn(t(lang, 'rc.btn_ice'), 'rc:q')]];
 
 // ---------- screens ----------
 
 export async function showHome(ctx, user, note = '') {
   if (user.rcPartner) return show(ctx, 'rc_in_chat', `${note ? `${note}\n\n` : ''}${T(ctx, 'rc.in_chat')}`, [[btn(T(ctx, 'rc.btn_end'), 'rc:e')]]);
   if (await inQueue(user.id)) return show(ctx, 'rc_waiting', T(ctx, 'rc.waiting'), [[btn(T(ctx, 'rc.btn_cancel'), 'rc:x')]]);
-  const kb = [
-    [btn(T(ctx, 'rc.btn_find'), 'rc:go')],
-    [btn(T(ctx, user.rcMedia ? 'rc.btn_media_on' : 'rc.btn_media_off'), 'rc:m')],
-    [btn(T(ctx, 'btn.home'), 'm')],
-  ];
-  return show(ctx, 'rc_home', `${note ? `${note}\n\n` : ''}${T(ctx, 'rc.home')}`, kb);
+  const tags = user.rcTags && user.rcTags.length ? tagLabels(ctx.lang, user.rcTags) : T(ctx, 'rc.tags_none');
+  const kb = [];
+  if (canRate(user)) kb.push(rateRow(ctx.lang));
+  kb.push([btn(T(ctx, 'rc.btn_find'), 'rc:go')]);
+  kb.push([btn(T(ctx, 'rc.btn_tags', { tags }), 'rc:t')]);
+  kb.push([btn(T(ctx, user.rcMedia ? 'rc.btn_media_on' : 'rc.btn_media_off'), 'rc:m')]);
+  kb.push([btn(T(ctx, 'btn.home'), 'm')]);
+  const rate = canRate(user) ? `${T(ctx, 'rc.rate_q')}\n\n` : '';
+  return show(ctx, 'rc_home', `${note ? `${note}\n\n` : ''}${rate}${T(ctx, 'rc.home')}`, kb);
+}
+
+/** "rc:t" the interests screen; "rc:t:<key>" toggles one (at most RC_TAGS_MAX). */
+export async function showTags(ctx, user, key = '') {
+  const mine = [...(user.rcTags || [])];
+  if (key) {
+    if (!RC_TAGS.includes(key)) return answer(ctx, T(ctx, 'e.old_button'));
+    const i = mine.indexOf(key);
+    if (i >= 0) mine.splice(i, 1);
+    else if (mine.length >= RC_TAGS_MAX) return answer(ctx, T(ctx, 'rc.tags_max', { n: num(ctx.lang, RC_TAGS_MAX) }), { alert: true });
+    else mine.push(key);
+    user.rcTags = mine;
+    await setUserField(user.id, 'rc_tags', mine.join(','));
+  }
+  await answer(ctx);
+  const b = (k) => btn(`${mine.includes(k) ? '✅ ' : ''}${T(ctx, `rc.tag.${k}`)}`, `rc:t:${k}`);
+  const kb = [];
+  for (let i = 0; i < RC_TAGS.length; i += 3) kb.push(RC_TAGS.slice(i, i + 3).map(b));
+  kb.push([btn(T(ctx, 'btn.back'), 'rc')]);
+  return show(ctx, 'rc_tags', T(ctx, 'rc.tags_title', { n: num(ctx.lang, RC_TAGS_MAX) }), kb);
+}
+
+/** "rc:u" / "rc:d": a 👍 or 👎 for the last partner, once, within the hour. */
+export async function rate(ctx, user, up) {
+  if (!canRate(user)) return answer(ctx, T(ctx, 'rc.rate_gone'), { alert: true });
+  const pid = user.rcPrev;
+  const done = await db.run(sql`UPDATE users SET rc_prev = 0 WHERE user_id = ${user.id} AND rc_prev = ${pid}`);
+  if (done.rowsAffected) {
+    await db.run(up
+      ? sql`UPDATE users SET rc_karma = min(${RC_KARMA_MAX}, rc_karma + 1) WHERE user_id = ${pid}`
+      : sql`UPDATE users SET rc_karma = max(${RC_KARMA_MIN}, rc_karma - 1) WHERE user_id = ${pid}`);
+  }
+  user.rcPrev = 0;
+  await answer(ctx, T(ctx, 'rc.rated'));
+  return showHome(ctx, user);
+}
+
+/** "rc:q": another ice-breaker, to both. */
+export async function nextIce(ctx, user) {
+  const now = nowSec();
+  if (!user.rcPartner) return answer(ctx, T(ctx, 'rc.not_in_chat'), { alert: true });
+  if (now - user.rcIceAt < RC_ICE_GAP_SEC) return answer(ctx, T(ctx, 'rc.ice_wait'));
+  await setUserField(user.id, 'rc_ice_at', now);
+  const partner = await getUser(user.rcPartner);
+  if (!partner || partner.rcPartner !== user.id) return answer(ctx, T(ctx, 'rc.partner_gone'), { alert: true });
+  await answer(ctx);
+  const i = iceIndex();
+  const plang = langOf(partner);
+  await send(ctx, 'rc_ice', iceText(plang, i), iceKb(plang), partner.id);
+  ctx.messageId = null;
+  return send(ctx, 'rc_ice', iceText(ctx.lang, i), iceKb(ctx.lang));
+}
+
+/** "📇": offers to exchange usernames; when both offered, each gets the other's. */
+export async function offerExchange(ctx, user) {
+  const pid = user.rcPartner;
+  const partner = pid ? await getUser(pid) : null;
+  if (!partner || partner.rcPartner !== user.id) {
+    if (ctx.callbackId) await answer(ctx, T(ctx, 'rc.not_in_chat'), { alert: true });
+    return null;
+  }
+  if (ctx.callbackId) await answer(ctx);
+  ctx.messageId = null;
+  if (user.rcXid === pid && partner.rcXid !== user.id) return send(ctx, 'rc_xid_wait', T(ctx, 'rc.xid_again'));
+  await db.run(sql`UPDATE users SET rc_xid = ${pid} WHERE user_id = ${user.id} AND rc_partner = ${pid}`);
+  user.rcXid = pid;
+  const plang = langOf(partner);
+  if (partner.rcXid === user.id) { // both agreed
+    await send(ctx, 'rc_xid_done', t(plang, 'rc.xid_done', { who: whoLine(user) }), null, pid);
+    return send(ctx, 'rc_xid_done', T(ctx, 'rc.xid_done', { who: whoLine(partner) }));
+  }
+  await send(ctx, 'rc_xid_offer', t(plang, 'rc.xid_offer'), [[btn(t(plang, 'rc.btn_xid_yes'), 'rc:xy')]], pid);
+  return send(ctx, 'rc_xid_asked', T(ctx, 'rc.xid_asked'));
 }
 
 export async function toggleMedia(ctx, user) {
@@ -142,9 +258,11 @@ export async function find(ctx, user) {
   await leaveQueue(user.id);
   const partner = await getUser(pid);
   const plang = langOf(partner);
+  const common = shared(user.rcTags || [], partner.rcTags || []);
+  const hello = (lang) => t(lang, 'rc.connected') + (common.length ? `\n${t(lang, 'rc.connected_common', { tags: tagLabels(lang, common) })}` : '');
   try {
     await call(ctx, 'sendMessage', {
-      chat_id: pid, text: t(plang, 'rc.connected'), parse_mode: 'HTML', reply_markup: controls(plang),
+      chat_id: pid, text: hello(plang), parse_mode: 'HTML', reply_markup: controls(plang),
     }, 'rc_connected');
   } catch (err) {
     await disconnect(user.id, pid);
@@ -155,7 +273,10 @@ export async function find(ctx, user) {
   user.rcPartner = pid;
   await bump('n_rchats', 1); // a chat that really started
   ctx.messageId = null;
-  return send(ctx, 'rc_connected', T(ctx, 'rc.connected'), null, ctx.chatId, { replyMarkup: controls(ctx.lang) });
+  await send(ctx, 'rc_connected', hello(ctx.lang), null, ctx.chatId, { replyMarkup: controls(ctx.lang) });
+  const i = iceIndex();
+  await send(ctx, 'rc_ice', iceText(plang, i), iceKb(plang), pid);
+  return send(ctx, 'rc_ice', iceText(ctx.lang, i), iceKb(ctx.lang));
 }
 
 export async function cancelSearch(ctx, user) {
@@ -174,8 +295,11 @@ export async function end(ctx, user, { next = false, report = false } = {}) {
     await send(ctx, 'rc_ended', T(ctx, 'rc.not_in_chat'), null, ctx.chatId, { replyMarkup: REMOVE });
     return next ? find(ctx, user) : showHome(ctx, user);
   }
-  await disconnect(user.id, pid);
+  await disconnect(user.id, pid, { rate: !report });
   user.rcPartner = 0;
+  user.rcXid = 0;
+  user.rcPrev = report ? 0 : pid;
+  user.rcPrevAt = nowSec();
   if (report) {
     await db.run(sql`INSERT INTO rc_blocks (user_id, blocked_id, at) VALUES (${user.id}, ${pid}, ${nowSec()}) ON CONFLICT DO NOTHING`);
     await addStrike(pid, user.id);
@@ -184,7 +308,9 @@ export async function end(ctx, user, { next = false, report = false } = {}) {
   if (partner && partner.active) {
     const plang = langOf(partner);
     await send(ctx, 'rc_partner_left', t(plang, 'rc.partner_left'), null, pid, { replyMarkup: REMOVE });
-    await send(ctx, 'rc_home', t(plang, 'rc.again'), [[btn(t(plang, 'rc.btn_find'), 'rc:go')], [btn(t(plang, 'btn.home'), 'm')]], pid);
+    const again = [[btn(t(plang, 'rc.btn_find'), 'rc:go')], [btn(t(plang, 'btn.home'), 'm')]];
+    if (!report) again.unshift(rateRow(plang));
+    await send(ctx, 'rc_home', `${report ? '' : `${t(plang, 'rc.rate_q')}\n\n`}${t(plang, 'rc.again')}`, again, pid);
   }
   if (ctx.callbackId) await answer(ctx, report ? T(ctx, 'rc.reported') : undefined, report ? { alert: true } : {});
   ctx.messageId = null;
@@ -210,6 +336,7 @@ export async function onMessage(ctx, user, message) {
   if (control === 'end') return end(ctx, user);
   if (control === 'next') return end(ctx, user, { next: true });
   if (control === 'report') return askReport(ctx, user);
+  if (control === 'xid') return offerExchange(ctx, user);
   const partner = await getUser(user.rcPartner);
   if (!partner || partner.rcPartner !== user.id || partner.banned) {
     await disconnect(user.id, user.rcPartner);

@@ -5,6 +5,7 @@
 // language they chose in the bot (with /admin for the owner and the admins).
 import { LANGS } from './config.js';
 import { botInfo } from './bot.js';
+import { adFor } from './ads.js';
 import { inboxUrl } from './card.js';
 import { channelUrl, checkJoin } from './join.js';
 import { langOf, t } from './i18n.js';
@@ -68,7 +69,10 @@ export async function showMain(ctx, user, kv, note = '') {
   const bot = await botInfo(ctx, kv);
   const name = esc(user.pName || user.firstName || '');
   const text = T(ctx, 'main.text', { name, bot: esc(bot.username || 'bot') }) + T(ctx, 'main.line_confess');
-  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}`, await menuKeyboard(ctx, user, kv));
+  const kb = await menuKeyboard(ctx, user, kv);
+  const ad = await adFor(ctx, kv, user); // the owner's sponsored line, now and then (lib/ads.js)
+  if (ad && ad.row) kb.push(ad.row);
+  return show(ctx, 'main', `${note ? `${note}\n\n` : ''}${text}${ad ? ad.line : ''}`, kb);
 }
 
 export async function showWhisperSection(ctx, kv) {
