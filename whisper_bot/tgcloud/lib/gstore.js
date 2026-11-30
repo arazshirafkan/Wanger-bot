@@ -85,13 +85,15 @@ export async function undecideMsg(id) {
   await db.run(sql`UPDATE gbox_msgs SET status = 'pending', decided_at = 0 WHERE id = ${id} AND status = 'posted'`);
 }
 
-/** The box's next number, and the message posted under it. */
-export async function setPosted(msgId, boxId, postMsg) {
-  await db.run(sql`UPDATE gboxes SET n_posts = n_posts + 1 WHERE id = ${boxId}`);
-  const b = await db.get(sql`SELECT n_posts FROM gboxes WHERE id = ${boxId}`);
-  const n = num(b && b.n_posts);
+/** The box's next number (taken before posting, so the post can carry it; a failed post leaves a gap). */
+export async function takeNumber(boxId) {
+  const r = await db.run(sql`UPDATE gboxes SET n_posts = n_posts + 1 WHERE id = ${boxId} RETURNING n_posts`);
+  return num(r.rows && r.rows[0] && r.rows[0].n_posts);
+}
+
+/** The message posted in the group as #n. */
+export async function setPosted(msgId, n, postMsg) {
   await db.run(sql`UPDATE gbox_msgs SET num = ${n}, post_msg = ${postMsg} WHERE id = ${msgId}`);
-  return n;
 }
 
 export async function markRemoved(id) {

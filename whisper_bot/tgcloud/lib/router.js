@@ -42,10 +42,12 @@
 // channel ticks the outside clock → the due work; posts elsewhere only carry the usual side work.
 import { OWNER_ID } from './config.js';
 import * as admin from './admin.js';
+import { botInfo } from './bot.js';
 import * as ads from './ads.js';
 import * as anon from './anon.js';
 import * as anonset from './anonset.js';
 import * as confess from './confess.js';
+import * as gbox from './gbox.js';
 import { showCards } from './card.js';
 import { langOf, t } from './i18n.js';
 import * as inbox from './inbox.js';
@@ -58,6 +60,7 @@ import * as qotd from './qotd.js';
 import { getBox } from './qstore.js';
 import * as rchat from './rchat.js';
 import * as vanity from './vanity.js';
+import * as weekly from './weekly.js';
 import { can, getStaff } from './staff.js';
 import { isOurWake, isTickPost } from './wake.js';
 import {
@@ -86,7 +89,7 @@ const ADMIN_ACTIONS = {
   rp: 'rp', rv: 'rp', rb: 'rp', rr: 'rp', rd: 'rp',
   bc: 'bc', bcy: 'bc', bcn: 'bc', bcc: 'bc', bcs: 'bc', bcp: 'bc', bca: 'bc', bcb: 'bc', bcbx: 'bc',
   cf: 'cf', cfv: 'cf', cfa: 'cf', cfr: 'cf', cfb: 'cf', cfh: 'cf',
-  cfs: 'owner', cfsc: 'owner', cfst: 'owner', cfsx: 'owner',
+  cfs: 'owner', cfsc: 'owner', cfst: 'owner', cfsx: 'owner', cfsw: 'owner',
   ad: 'owner', adn: 'owner', adv: 'owner', adp: 'owner', adx: 'owner', adxy: 'owner',
   wk: 'owner', wkc: 'owner', wkp: 'owner', wkg: 'owner',
   hl: 'owner',
@@ -117,9 +120,18 @@ export async function onMessage(message) {
   const ctx = createCtx({ userId: message && message.from && message.from.id, chatId: message && message.chat && message.chat.id });
   let kv = null;
   try {
-    if (message && message.chat && message.chat.type !== 'private' && message.is_automatic_forward) {
-      kv = await loadKv(); // a channel post copied into its discussion group: the Anonymous Wall's comments
-      await confess.onAutoForward(ctx, kv, message);
+    if (message && message.chat && message.chat.type !== 'private') {
+      if (message.is_automatic_forward) {
+        kv = await loadKv(); // a channel post copied into its discussion group: the Anonymous Wall's comments
+        await confess.onAutoForward(ctx, kv, message);
+      } else if (message.reply_to_message && message.reply_to_message.is_automatic_forward) {
+        kv = await loadKv(); // a comment under a wall post: counted for the week's top
+        await confess.onGroupComment(ctx, kv, message);
+      } else if (message.from && !message.from.is_bot && typeof message.text === 'string' && /^\/anonbox/i.test(message.text)) {
+        kv = await loadKv();
+        const bot = await botInfo(ctx, kv);
+        if (gbox.isBoxCommand(message.text, bot.username)) await gbox.onGroupCommand(ctx, kv, message); // lib/gbox.js
+      }
       return result(ctx);
     }
     if (!message || !message.from || !message.chat || message.from.is_bot) return result(ctx);
@@ -184,6 +196,8 @@ async function routeState(ctx, message, user, kv, st) {
       return anon.onAnonMessage(ctx, user, message, st, kv);
     case 'a_vanity':
       return vanity.onInput(ctx, user, kv, message.text);
+    case 'gb_write':
+      return gbox.onMessage(ctx, user, kv, message, st);
     case 'inbox_search':
       return inbox.onSearch(ctx, user, message.text, st.data);
     case 'word_add':
@@ -242,6 +256,14 @@ async function routeMessage(ctx, message, user, kv) {
     if (!isOwner && !(await menu.requireJoin(ctx, user, kv))) return null; // the target waits in user_state
     return confess.showDmCard(ctx, Number(c.arg.slice(3)));
   }
+
+  if (c && c.cmd === 'start' && /^g_[0-9A-Za-z]{8}$/.test(c.arg)) { // a group's anonymous box (lib/gbox.js)
+    const box = await gbox.openBox(ctx, user, c.arg.slice(2));
+    if (!box) return null;
+    if (!isOwner && !(await menu.requireJoin(ctx, user, kv))) return null; // the box waits in user_state
+    return gbox.showAsk(ctx, box);
+  }
+  if (c && c.cmd === 'start' && c.arg === 'gbox') return gbox.showHome(ctx, user);
 
   if (c && c.cmd === 'start' && /^q_[0-9A-Za-z]{10}$/.test(c.arg)) { // a channel's question box
     const box = await qbox.openBox(ctx, user, c.arg.slice(2));
@@ -344,6 +366,7 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
     if (!staff) return answer(ctx, t(ctx.lang, 'e.owner_only'), { alert: true });
     return routeAdmin(ctx, user, kv, staff, a1 || '', a2, parts[3]);
   }
+  if (!isPrivate && head === 'gb' && a1 === 'r') return gbox.report(ctx, user, a2); // 🚩 under a group box post
   if (!isPrivate) return answer(ctx, t(ctx.lang, 'e.private_only'));
   if (head === 'L') return menu.chooseLang(ctx, user, kv, a1, (c, u, k) => continueOrMain(c, u, k));
   if (user.banned && !isOwner) return answer(ctx, t(ctx.lang, 'e.banned'), { alert: true });
@@ -421,6 +444,24 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       return confess.startWrite(ctx, user, kv);
     case 'co':
       return confess.toggleOption(ctx, user, a1);
+    case 'ct':
+      return confess.toggleTopic(ctx, user, a1);
+    // ----- the weekly recap (lib/weekly.js) and group anonymous boxes (lib/gbox.js) -----
+    case 'wr':
+      if (a1 === 'p') return weekly.togglePush(ctx, user, kv);
+      return weekly.showRecap(ctx, user, kv);
+    case 'gbw':
+      return gbox.writeAgain(ctx, user, a1);
+    case 'gb':
+      if (!a1) return gbox.showHome(ctx, user);
+      if (a1 === 's') return gbox.showBox(ctx, user, a2);
+      if (a1 === 'a' || a1 === 'o') return gbox.toggle(ctx, user, a2, a1);
+      if (a1 === 'x') return gbox.askRemove(ctx, user, a2);
+      if (a1 === 'xy') return gbox.doRemove(ctx, user, a2);
+      if (a1 === 'y' || a1 === 'n' || a1 === 'b') return gbox.decide(ctx, user, kv, a2, a1);
+      if (a1 === 'd' || a1 === 'db') return gbox.remove(ctx, user, a2, a1 === 'db');
+      if (a1 === 'r') return gbox.report(ctx, user, a2);
+      return answer(ctx, t(ctx.lang, 'e.old_button'));
     case 'cs':
       return confess.submit(ctx, user, kv);
     case 'cm':
@@ -656,6 +697,8 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
       return confess.toggleOn(ctx, kv);
     case 'cfsx':
       return confess.removeChannel(ctx, kv);
+    case 'cfsw':
+      return confess.toggleTop(ctx, kv);
     default:
       return answer(ctx, t(ctx.lang, 'e.old_button'));
   }
@@ -678,6 +721,22 @@ export async function onPoll(poll) {
 }
 
 /** A post in a channel the bot is in: in the wake channel, a tick of the outside clock (deleted). */
+/** message_reaction_count: a post's reactions changed (the wall's channel counts them for the week's top). */
+export async function onReactionCount(upd) {
+  const ctx = createCtx({});
+  let kv = null;
+  try {
+    kv = await loadKv();
+    await confess.onReactionCount(ctx, kv, upd);
+  } catch (err) {
+    console.error('message_reaction_count handler failed:', err);
+    ctx.error = describeError(err);
+  } finally {
+    await afterUpdate(ctx, kv);
+  }
+  return result(ctx);
+}
+
 export async function onChannelPost(post) {
   const ctx = createCtx({});
   try {

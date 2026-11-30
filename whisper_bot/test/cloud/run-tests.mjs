@@ -904,7 +904,7 @@ async function main() {
       ok(pressPm(T.sender, 'cf'), { view: 'cf_home', callback: true });
       ok(pressPm(T.sender, 'cw'), { view: 'cf_write', callback: true });
       const opts = ok(sendText(T.sender, 'zz cloud confession 09121234567'), { view: 'cf_options' });
-      expect(opts.data.join() === 'co:c,co:d,co:a,co:n,cs,cw,cf', `options ${JSON.stringify(opts.data)}`);
+      expect(opts.data.join() === 'co:c,co:d,co:a,co:n,ct:love,ct:uni,ct:family,ct:work,ct:friend,ct:heart,ct:fun,ct:ask,cs,cw,cf', `options ${JSON.stringify(opts.data)}`);
       expect(/hidden/.test(opts.text), 'the draft is kept out of the trace');
       ok(pressPm(T.sender, 'co:d'), { view: 'cf_options', callback: true });
       const sent = ok(pressPm(T.sender, 'cs'), { view: 'cf_sent', callback: true });

@@ -10,6 +10,7 @@ import { ensureAnonCode } from './anon.js';
 import { unlinkAuthor } from './cstore.js';
 import { forgetQboxUser } from './qstore.js';
 import { deleteFor as deleteIntros } from './intro.js';
+import { unlinkGboxAuthor } from './gstore.js';
 import { normalize } from './filter.js';
 import { num, t } from './i18n.js';
 import { clearState, setState, setUserField } from './store.js';
@@ -125,6 +126,7 @@ export async function deleteData(ctx, user) {
   await unlinkAuthor(user.id);
   await forgetQboxUser(user.id);
   await deleteIntros(user.id);
+  await unlinkGboxAuthor(user.id);
   for (const col of ['p_name', 'p_bio', 'p_photo', 'q_text']) await setUserField(user.id, col, null);
   await setUserField(user.id, 'q_mode', 0);
   Object.assign(user, {

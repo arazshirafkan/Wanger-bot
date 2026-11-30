@@ -816,7 +816,7 @@ const linkRe = new RegExp(`https://t\\.me/${BOT}\\?start=a_([0-9A-Za-z]{10})`);
 await scenario('anonymous section and personal link; a new link revokes the old; pause', async () => {
   const sec = await press(U.sara, 'an');
   assert.match(sec.text, /پیام ناشناس/);
-  assert.deepEqual(dataOf(sec.kb), ['al', 'ib:0:-:0', 'qd', 'cd', 'pf', 'fs', 'qb', 'as', 'm']);
+  assert.deepEqual(dataOf(sec.kb), ['al', 'ib:0:-:0', 'qd', 'cd', 'pf', 'fs', 'qb', 'gb', 'wr', 'as', 'm']);
   const link = await say(U.sara, '/link');
   const old = linkRe.exec(link.text)[1];
   assert.ok(buttons(link.kb).some((b) => b.url && b.url.startsWith('https://t.me/share/url?url=')));
@@ -1564,7 +1564,7 @@ await scenario('a wall post: written, the author opens or closes comments and an
   const opts = await say(U.mina, text);
   assert.match(opts.text, /پیش‌نمایش/);
   assert.match(opts.text, /شماره تلفن/, 'the author is warned');
-  assert.deepEqual(dataOf(opts.kb), ['co:c', 'co:d', 'co:a', 'co:n', 'cs', 'cw', 'cf']);
+  assert.deepEqual(dataOf(opts.kb), ['co:c', 'co:d', 'co:a', 'co:n', 'ct:love', 'ct:uni', 'ct:family', 'ct:work', 'ct:friend', 'ct:heart', 'ct:fun', 'ct:ask', 'cs', 'cw', 'cf']);
   assert.match(buttons(opts.kb)[0].text, /کامنت زیر پست: ✅ باز/);
   assert.match(buttons(opts.kb)[1].text, /پیام ناشناس به من: ❌ بسته/);
   assert.match(buttons(opts.kb)[2].text, /هر دو باز/);

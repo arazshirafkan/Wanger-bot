@@ -99,7 +99,8 @@ export async function showSection(ctx, user, kv) {
     [btn(T(ctx, 'a.btn_link'), 'al'), btn(`${T(ctx, 'a.btn_inbox')}${unread}`, 'ib:0:-:0')],
     [btn(T(ctx, 'a.btn_qotd'), 'qd'), btn(T(ctx, 'a.btn_card'), 'cd')],
     [btn(T(ctx, 'a.btn_profile'), 'pf'), btn(T(ctx, 'a.btn_filters'), 'fs')],
-    [btn(T(ctx, 'a.btn_qbox'), 'qb')],
+    [btn(T(ctx, 'a.btn_qbox'), 'qb'), btn(T(ctx, 'gb.btn_section'), 'gb')],
+    [btn(T(ctx, 'wr.btn_section'), 'wr')],
     [btn(T(ctx, 'a.btn_settings'), 'as'), btn(T(ctx, 'btn.home'), 'm')],
   ];
   return show(ctx, 'anon_section', lines.join('\n'), kb);
