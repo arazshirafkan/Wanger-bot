@@ -117,3 +117,58 @@ export async function pruneStats(t) {
   await db.run(sql`DELETE FROM meme_week WHERE week < ${tehranWeek(t) - KEEP_WEEKS}`);
   await db.run(sql`DELETE FROM user_week WHERE week < ${tehranWeek(t) - KEEP_WEEKS}`);
 }
+
+/* ---------- Phase 7: invites ---------- */
+
+/* A new user came through someone's invite link: sets ref_by once and counts it for the inviter.
+   Returns the inviter's new count, or null (already invited, self, unknown or banned inviter). */
+export async function recordInvite(uid, refBy) {
+  if (uid === refBy) return null;
+  const inviter = await db.get(sql`SELECT id FROM users WHERE id = ${refBy} AND banned = 0`);
+  if (!inviter) return null;
+  const r = await db.run(sql`UPDATE users SET ref_by = ${refBy} WHERE id = ${uid} AND ref_by IS NULL`);
+  if (!r.rowsAffected) return null;
+  const n = await db.run(sql`UPDATE users SET ref_n = ref_n + 1 WHERE id = ${refBy} RETURNING ref_n`);
+  return n.rows.length ? n.rows[0].ref_n : null;
+}
+
+/* The users who invited the most (partial index idx_users_ref), banned ones left out. */
+export const topInviters = (limit) => db.all(sql`
+  SELECT id, first_name, lb_hidden AS hidden, ref_n FROM users WHERE ref_n > 0 AND banned = 0 ORDER BY ref_n DESC, id LIMIT ${limit}`);
+
+/* A meme sent through inline mode (counts the free sends before forced join applies). */
+export async function addSend(uid) {
+  await db.run(sql`UPDATE users SET sends = sends + 1 WHERE id = ${uid}`);
+}
+
+/* ---------- Phase 7: meme requests ---------- */
+
+const REQ_COLS = sql`r.id AS id, r.user_id AS user_id, r.text AS text, r.status AS status, r.created_at AS created_at, r.meme_id AS meme_id, u.first_name AS first_name`;
+
+export async function addRequest(uid, text, t) {
+  const r = await db.run(sql`INSERT INTO requests (user_id, text, status, created_at) VALUES (${uid}, ${text}, 'open', ${t}) RETURNING id`);
+  return r.rows[0].id;
+}
+
+export const countOpenOf = async (uid, since) => (await db.get(sql`
+  SELECT count(*) AS n FROM requests WHERE user_id = ${uid} AND status = 'open' AND created_at >= ${since}`)).n;
+
+export const countOpen = async (since) => (await db.get(sql`SELECT count(*) AS n FROM requests WHERE status = 'open' AND created_at >= ${since}`)).n;
+
+/* Open requests newer than `since`, newest first. */
+export const openRequests = (since, limit, offset) => db.all(sql`
+  SELECT ${REQ_COLS} FROM requests r LEFT JOIN users u ON u.id = r.user_id
+  WHERE r.status = 'open' AND r.created_at >= ${since} ORDER BY r.id DESC LIMIT ${limit} OFFSET ${offset}`);
+
+export const getRequest = (id) => db.get(sql`SELECT ${REQ_COLS} FROM requests r LEFT JOIN users u ON u.id = r.user_id WHERE r.id = ${id}`);
+
+/* open → done (compare-and-set: one meme fulfils a request once). */
+export async function closeRequest(id, memeId, by, t) {
+  const r = await db.run(sql`UPDATE requests SET status = 'done', meme_id = ${memeId}, done_by = ${by}, done_at = ${t} WHERE id = ${id} AND status = 'open'`);
+  return r.rowsAffected > 0;
+}
+
+export async function deleteRequest(id) {
+  const r = await db.run(sql`UPDATE requests SET status = 'deleted' WHERE id = ${id} AND status = 'open'`);
+  return r.rowsAffected > 0;
+}

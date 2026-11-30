@@ -14,8 +14,10 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
 - **Phases**: the owner builds this bot phase by phase. Finish a phase, summarise it, and wait for
   the go-ahead before the next one. Phases 1 (core), 2 (moderation, admin panel), 3 (favourites,
   private collection, keyword editing, hashtags, type filter) and 4 (public channel feed, likes,
-  score ranking, profiles, weekly leaderboard, meme of the day), 5 (stats; moderator role) and 6
-  (AI with Gemini: keyword suggestions, OCR, "may be inappropriate" flag) are built and deployed.
+  score ranking, profiles, weekly leaderboard, meme of the day), 5 (stats; moderator role), 6
+  (AI with Gemini: keyword suggestions, OCR, "may be inappropriate" flag) and 7 (speech and
+  Finglish, AI for older memes, bulk upload, word forms and synonyms, requests, soft forced join,
+  invites, random and hot, /export, daily report) are built and deployed.
 - **One channel**: the bot posts only to `ENV.backupChannelId` / `ENV.motdChannelId` (both default
   to @WangerChaos, -1004475337598, in `scripts/gen-env.mjs`). It is public, so `backupMode` is
   `public`: only approved memes, as clean copies, never the uploader's name; removals delete the
@@ -73,20 +75,31 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
 - Callbacks outside the private chat (inline messages, channel posts) may only do `lk`; `ctx.chatId`
   is then the presser's private chat, so nothing is ever sent into a channel or group.
 - Work without a scheduler runs in `lib/jobs.js sideTasks` after messages, buttons and
-  chosen_inline_result (never inline queries): broadcast batches, the meme of the day, daily pruning.
+  chosen_inline_result (never inline queries): broadcast batches, the meme of the day, the owner's
+  daily report, daily pruning.
 - AI (`lib/ai.js`) is optional everywhere: no key, the switch off, a pause or any error means
   "no AI", and an upload must never fail or wait for it beyond the one call. It runs only in the
   upload flow (never inline). A late result may meet a saved meme or a newer upload: the pending
   state is replaced compare-and-set (`store.updatePendingData`), otherwise `store.attachAi`.
-  OCR words come from `normalize.ocrWords` and are kept when keywords are edited (`withOcr`).
+  Extra search words (OCR, speech, Finglish) come from `normalize.withExtra` and are kept when
+  keywords are edited. `ai.analyze` returns `{ ok, … }` or `{ ok: false, retry }`: only a
+  non-retry failure marks a meme as looked at (`memes.ai_at`).
+- Search (Phase 7): `store.search` matches each query word by its stem (`normalize.stem`) as a
+  prefix OR its synonyms, inside the same statement — a search stays one database call. Stats keep
+  the words as typed (unstemmed).
+- Forced join is soft (Phase 7): `join.freePass` lets a non-member go on while `users.sends` <
+  settings.joinfree (inline: `recent_uses` for people with no user row); uploading always needs the
+  join. Inline use never creates a user row (broadcasts go only to people who opened the bot).
+- Bulk mode (`users.state` bulk, owner and admins) and its replies (kv `bulk:<uid>:<msg id>`)
+  live in `lib/bulk.js`; requests remember "I have it" in kv `reqfor:<uid>`.
 - Stats (`lib/statsstore.js`): a search is counted once per typed query (settled on send, on a
   non-continuation, or on clearing), after the inline answer is sent — keep it after the answer.
 
 ## Tests
 
 `npm test` = `gen-env` → `test/static.mjs` (platform rules) → `test/unit.test.mjs` (normalisation,
-locales, query syntax, calendar) → `test/e2e.mjs` (47 scenarios: Phases 1–3 with the channel as an
-archive and moderation first off, then on; Phases 4–6 in public mode; Gemini is faked by the mock
+locales, query syntax, calendar) → `test/e2e.mjs` (58 scenarios: Phases 1–3 with the channel as an
+archive and moderation first off, then on; Phases 4–7 in public mode; Gemini is faked by the mock
 at `/gemini/`, file downloads at `/file/`: the real handlers against `test/sdk/`, a local
 SQLite stand-in for the SDK, and `test/mock-telegram.mjs`, a strict mock Bot API, with web and timer
 globals removed like the isolate).

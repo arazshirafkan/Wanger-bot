@@ -72,6 +72,12 @@ class Column {
     return this;
   }
 
+  // Marked for drop: like on the platform, invisible at runtime (the emulator never creates it).
+  deprecated(reason) {
+    this.mods.deprecated = String(reason || 'deprecated');
+    return this;
+  }
+
   references() {
     throw new Error('Foreign keys are not supported');
   }
@@ -128,7 +134,7 @@ function literal(v) {
 export function ddl(schema) {
   const out = [];
   for (const t of Object.values(schema).filter((x) => x && x.__table)) {
-    const cols = t.__columns.map((c) => {
+    const cols = t.__columns.filter((c) => !c.mods.deprecated).map((c) => {
       let s = `"${c.name}" ${c.type}`;
       if (c.mods.pk) s += ' PRIMARY KEY' + (c.mods.autoIncrement ? ' AUTOINCREMENT' : '');
       if (c.mods.notNull) s += ' NOT NULL';

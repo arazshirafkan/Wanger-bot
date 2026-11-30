@@ -13,7 +13,7 @@
  * No regex Unicode property escapes and no String.prototype.normalize: both need ICU, which the
  * platform's isolate may not have. Invisible characters are written as escapes on purpose.
  */
-import { AI_OCR_WORDS, KW_MAX_WORDS, QUERY_MAX_WORDS, WORD_MAX_LEN } from './config.js';
+import { AI_OCR_WORDS, AI_SPEECH_WORDS, KW_MAX_WORDS, QUERY_MAX_WORDS, WORD_MAX_LEN } from './config.js';
 
 const LETTERS = {
   '\u064A': '\u06CC',
@@ -114,10 +114,39 @@ export const ocrWords = (text) => (text ? indexWords(text).filter((w) => !w.star
 /* Keyword words plus OCR words, without duplicates. */
 export const withOcr = (words, ocr) => [...new Set([...words, ...ocrWords(ocr)])];
 
+/* Phase 7: keyword words plus everything the AI found — text in the image (ocr), words spoken
+   (speech) and Finglish spellings (alt, space-separated) — without duplicates. Takes a meme row
+   ({ ocr, speech, ai_alt }) or the pending upload's AI data ({ o, s, a }). */
+export function withExtra(words, src) {
+  if (!src) return words.slice();
+  const ocr = src.ocr !== undefined ? src.ocr : src.o;
+  const speech = src.speech !== undefined ? src.speech : src.s;
+  const alt = src.ai_alt !== undefined ? src.ai_alt : Array.isArray(src.a) ? src.a.join(' ') : src.a;
+  const spoken = speech ? indexWords(speech).filter((w) => !w.startsWith('#')).slice(0, AI_SPEECH_WORDS) : [];
+  const latin = alt ? indexWords(alt).filter((w) => !w.startsWith('#')) : [];
+  return [...new Set([...words, ...ocrWords(ocr), ...spoken, ...latin])];
+}
+
+/* Phase 7: a light stem for search — plural and comparative endings ("خنده\u200Cها", "خنده\u200Cهای",
+   "باحال\u200Cترین", "cats") come off, so the stem's prefix search finds every form. Only when at
+   least 3 letters stay, so short words ("تنها", "بهتر") are left alone. Words are normalised, ZWNJ
+   removed (as parseQuery returns them); #tags are never stemmed. */
+const STEM_FA = ['هایی', 'های', 'ها', 'ترین', 'تر'];
+export function stem(word) {
+  const w = String(word || '');
+  if (!w || w.startsWith('#')) return w;
+  const letters = Array.from(w);
+  for (const suf of STEM_FA) {
+    if (w.endsWith(suf) && letters.length - suf.length >= 3) return w.slice(0, w.length - suf.length);
+  }
+  if (/^[a-z]{3,}s$/.test(w) && !w.endsWith('ss')) return w.slice(0, -1);
+  return w;
+}
+
 /* Modifier words (Phase 3) from every locale's _words ({ fav: [...], photo: [...], animation: [...] }),
    normalised like a query, plus the star emoji for favourites: word -> 'fav' | <kind>. */
 export function aliasMap(locales) {
-  const map = { '⭐': 'fav' };
+  const map = { '⭐': 'fav', '🔥': 'hot', '🎲': 'random' };
   for (const loc of Object.values(locales)) {
     for (const [mod, list] of Object.entries(loc._words || {})) {
       for (const w of list) {
@@ -130,9 +159,10 @@ export function aliasMap(locales) {
 }
 
 /*
- * An inline query: { words, fav, kind }. Leading modifier words (see aliasMap) turn on the
- * favourites filter ("fav") and/or a type filter ("gif", "گیف"); #tags match tags only; every other
- * word is matched as a prefix of an indexed word (one letter = exact).
+ * An inline query: { words, fav, hot, random, kind }. Leading modifier words (see aliasMap) turn on
+ * the favourites filter ("fav"), this week's hot memes ("🔥", Phase 7), random memes ("🎲") and/or a
+ * type filter ("gif", "گیف"); #tags match tags only; every other word is matched as a prefix of an
+ * indexed word (one letter = exact).
  */
 export function parseQuery(text, aliases = {}) {
   const words = [];
@@ -140,16 +170,20 @@ export function parseQuery(text, aliases = {}) {
     const c = clip(w.split(ZWNJ).join(''));
     if (c && !words.includes(c)) words.push(c);
   }
-  let fav = false;
+  const flags = { fav: false, hot: false, random: false };
   let kind = null;
   while (words.length && aliases[words[0]]) {
     const mod = aliases[words[0]];
-    if (mod === 'fav' ? fav : kind) break;
-    if (mod === 'fav') fav = true;
-    else kind = mod;
+    if (mod in flags) {
+      if (flags[mod]) break;
+      flags[mod] = true;
+    } else {
+      if (kind) break;
+      kind = mod;
+    }
     words.shift();
   }
-  return { fav, kind, words: [...tags(text), ...words].slice(0, QUERY_MAX_WORDS) };
+  return { ...flags, kind, words: [...tags(text), ...words].slice(0, QUERY_MAX_WORDS) };
 }
 
 /* The search words of a query, without modifiers. */

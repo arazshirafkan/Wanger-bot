@@ -122,22 +122,64 @@ test('hashtags: extracted anywhere, normalised, parts joined with _; indexed fir
   assert.deepEqual(queryWords('#فوت گل'), ['#فوت', 'گل']);
 });
 
-test('query modifiers come from every locale\'s _words: fav and a type, in any order, once each', () => {
+test('query modifiers come from every locale\'s _words: fav, hot, random and a type, in any order, once each', () => {
   const A = aliasMap(LOCALES);
   for (const loc of Object.values(LOCALES)) {
     assert.ok(loc._words, `${loc._name}: _words`);
-    for (const k of Object.keys(loc._words)) assert.ok(k === 'fav' || KINDS.includes(k), `${loc._name}: _words.${k}`);
+    for (const k of Object.keys(loc._words)) assert.ok(['fav', 'hot', 'random'].includes(k) || KINDS.includes(k), `${loc._name}: _words.${k}`);
   }
-  assert.deepEqual(parseQuery('gif خنده', A), { fav: false, kind: 'animation', words: ['خنده'] });
-  assert.deepEqual(parseQuery('گیف', A), { fav: false, kind: 'animation', words: [] });
-  assert.deepEqual(parseQuery('fav', A), { fav: true, kind: null, words: [] });
-  assert.deepEqual(parseQuery(`علاقه${ZWNJ}مندی${ZWNJ}ها استیکر سلام`, A), { fav: true, kind: 'sticker', words: ['سلام'] });
-  assert.deepEqual(parseQuery('⭐️ ویدیو', A), { fav: true, kind: 'video', words: [] });
-  assert.deepEqual(parseQuery('fav fav', A), { fav: true, kind: null, words: [] }, 'repeated words count once');
-  assert.deepEqual(parseQuery('gif sticker', A), { fav: false, kind: 'animation', words: ['sticker'] }, 'one type: the second is a word');
-  assert.deepEqual(parseQuery('#فوتبال گیف', A), { fav: false, kind: 'animation', words: ['#فوتبال'] });
-  assert.deepEqual(parseQuery('خنده gif', A), { fav: false, kind: null, words: ['خنده', 'gif'] }, 'modifiers lead');
+  const Q = (o) => ({ fav: false, hot: false, random: false, kind: null, words: [], ...o });
+  assert.deepEqual(parseQuery('gif خنده', A), Q({ kind: 'animation', words: ['خنده'] }));
+  assert.deepEqual(parseQuery('گیف', A), Q({ kind: 'animation' }));
+  assert.deepEqual(parseQuery('fav', A), Q({ fav: true }));
+  assert.deepEqual(parseQuery(`علاقه${ZWNJ}مندی${ZWNJ}ها استیکر سلام`, A), Q({ fav: true, kind: 'sticker', words: ['سلام'] }));
+  assert.deepEqual(parseQuery('⭐️ ویدیو', A), Q({ fav: true, kind: 'video' }));
+  assert.deepEqual(parseQuery('fav fav', A), Q({ fav: true }), 'repeated words count once');
+  assert.deepEqual(parseQuery('gif sticker', A), Q({ kind: 'animation', words: ['sticker'] }), 'one type: the second is a word');
+  assert.deepEqual(parseQuery('#فوتبال گیف', A), Q({ kind: 'animation', words: ['#فوتبال'] }));
+  assert.deepEqual(parseQuery('خنده gif', A), Q({ words: ['خنده', 'gif'] }), 'modifiers lead');
   assert.deepEqual(parseQuery('عکس', A).kind, 'photo');
+  assert.deepEqual(parseQuery('🔥', A), Q({ hot: true }));
+  assert.deepEqual(parseQuery('داغ گیف', A), Q({ hot: true, kind: 'animation' }));
+  assert.deepEqual(parseQuery('🎲 sticker', A), Q({ random: true, kind: 'sticker' }));
+  assert.deepEqual(parseQuery('تصادفی', A), Q({ random: true }));
+  assert.deepEqual(parseQuery('trending lol', A), Q({ hot: true, words: ['lol'] }));
+});
+
+test('phase 7: stems for search (plural and comparative endings, only when 3 letters stay; English -s)', async () => {
+  const { stem } = await import('../tgcloud/lib/normalize.js');
+  const s = (q) => queryWords(q).map(stem);
+  assert.deepEqual(s(`خنده${ZWNJ}ها`), ['خنده']);
+  assert.deepEqual(s(`خنده${ZWNJ}های`), ['خنده']);
+  assert.deepEqual(s('خندههایی'), ['خنده']);
+  assert.deepEqual(s(`باحال${ZWNJ}ترین`), ['باحال']);
+  assert.deepEqual(s(`خفن${ZWNJ}تر`), ['خفن']);
+  assert.deepEqual(s('تنها بهتر دختر'), ['تنها', 'بهتر', 'دختر'], 'short words are left alone');
+  assert.deepEqual(s('cats memes boss bus'), ['cat', 'meme', 'boss', 'bus']);
+  assert.deepEqual(s('#فوتبالها'), ['#فوتبالها'], 'tags are never stemmed');
+});
+
+test('phase 7: extra search words from the AI (OCR, speech, Finglish), from a row or a pending upload', async () => {
+  const { withExtra } = await import('../tgcloud/lib/normalize.js');
+  assert.deepEqual(withExtra(['گربه'], { ocr: 'سلام دنیا', speech: 'بریم خونه', ai_alt: 'gorbe khande' }), ['گربه', 'سلام', 'دنیا', 'بریم', 'خونه', 'gorbe', 'khande']);
+  assert.deepEqual(withExtra(['گربه'], { o: 'گربه سیاه', s: '', a: ['siah'] }), ['گربه', 'سیاه', 'siah'], 'no duplicates');
+  assert.deepEqual(withExtra(['a'], null), ['a']);
+});
+
+test('phase 7: synonym groups are single normalised words, split by = , ، ; newlines', async () => {
+  const { parseGroup } = await import('../tgcloud/lib/synonyms.js');
+  assert.deepEqual(parseGroup('خنده = لبخند، قهقهه'), ['خنده', 'لبخند', 'قهقهه']);
+  assert.deepEqual(parseGroup(`LOL, haha\nRofl`), ['lol', 'haha', 'rofl']);
+  assert.deepEqual(parseGroup(`می${ZWNJ}خوام = میخوام`), ['میخوام'], 'ZWNJ removed like index words; duplicates once');
+  assert.equal(parseGroup('خنده دار = بامزه'), null, 'an item with two words is refused');
+});
+
+test('phase 7: UTF-8 bytes without TextEncoder (Persian, emoji, lone surrogates)', async () => {
+  const { utf8Bytes } = await import('../tgcloud/lib/util.js');
+  for (const s of ['abc', 'سلام دنیا', `می${ZWNJ}خوام 😂🔥`, '{"a":"ﷺ"}', '']) {
+    assert.deepEqual(Buffer.from(utf8Bytes(s)), Buffer.from(s, 'utf8'), s);
+  }
+  assert.deepEqual([...utf8Bytes('\ud83d')], [0xef, 0xbf, 0xbd], 'a lone surrogate becomes U+FFFD');
 });
 
 test('calendar: Jalali dates, Saturday-first weeks, Tehran hours, dates in each language', async () => {

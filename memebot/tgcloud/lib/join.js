@@ -73,6 +73,19 @@ export function lockKeyboard(lang, missing) {
   return rows;
 }
 
-export async function sendLock(ctx, missing) {
-  await send(ctx, 'join.lock', t(ctx.lang, 'join.lock'), lockKeyboard(ctx.lang, missing));
+/* key: join.lock (join first), join.lock_upload (Phase 7: uploading needs the join, searching was
+   free), join.lock_free (the free sends are used up). */
+export async function sendLock(ctx, missing, key = 'join.lock', vars = {}) {
+  await send(ctx, key, t(ctx.lang, key, vars), lockKeyboard(ctx.lang, missing));
+}
+
+/* Phase 7, soft forced join: may this user go on without the join check for now? Yes while they
+   have free sends left (settings.joinfree, users.sends) and are not uploading. */
+export const freePass = (user, role, settings, uploading) => !role && settings.joinActive && settings.joinfree > 0
+  && !uploading && (user.sends || 0) < settings.joinfree;
+
+/* Which lock message fits: uploading while sends were still free, or the free sends used up. */
+export function lockKey(user, settings, uploading) {
+  if (!settings.joinfree) return 'join.lock';
+  return uploading && (user.sends || 0) < settings.joinfree ? 'join.lock_upload' : 'join.lock_free';
 }

@@ -77,10 +77,29 @@ Platform limits, and what in the plan has to work differently: **[docs/PLATFORM.
 | Text in the image (OCR) | The text inside the meme is read, saved (`memes.ocr`), and its words are added to the search index (up to 20), so `@bot <a word written on the meme>` finds it even if the keywords don't mention it. Editing the keywords keeps those words. |
 | "May be inappropriate" flag | If the AI thinks a meme may be inappropriate (nudity, gore, hate symbols), the meme **always waits for approval**, even from a trusted user, and the queue card shows **⚠️ AI: may be inappropriate (reason)**. The card also shows the text read from the image. Staff uploads and private memes aren't held. The admin decides; the AI never rejects anything. |
 | If you answer before the AI | The meme is saved with your keywords; when the AI result arrives it is added to the saved meme (OCR words indexed). If it was flagged and had gone public, it goes back to the queue and its channel post is deleted. |
-| What is analysed | Photos (a size of at most 800 px), the thumbnail of GIFs, videos and animated stickers, static stickers as they are. Voice messages have no image, so no AI. One Gemini call per upload; nothing AI runs during inline search. |
-| Key and limits | The owner sets the key with **`/aikey <key>`** (the bot deletes that message at once and checks the key with Google first), `/aikey` shows whether one is set, `/aikey off` removes it. It is stored only in the bot's database, never in code. At most 500 calls a day; if Google answers "quota exceeded" (429), AI pauses for an hour. Without AI (no key, switched off, paused, or any error) uploads work exactly as before. |
+| What is analysed | Photos (a size of at most 800 px), the thumbnail of GIFs, videos and animated stickers, static stickers as they are (Phase 7: voice and short videos whole). One Gemini call per upload; nothing AI runs during inline search. |
+| Key and limits | The owner sets the key with **`/aikey <key>`** (the bot deletes that message at once and checks the key with Google first), `/aikey` shows whether one is set, `/aikey off` removes it. It is stored only in the bot's database, never in code. At most 500 calls a day; if Google answers "quota exceeded" (429), AI pauses (Phase 7: as long as Google asks for the per-minute limit, an hour for the daily one). Without AI (no key, switched off, paused, or any error) uploads work exactly as before. |
 | Switch and status | ⚙️ Settings → **🤖 AI** on/off, with today's calls or "paused". 📊 Stats shows AI calls today and in 30 days. |
 | Privacy | The image is sent to Google. On the free tier Google may use it to improve its products; `/help` tells users. |
+
+## Phase 7 — growth and polish
+
+| Feature | How |
+|---|---|
+| AI hears voice and video | Voice messages (≤ 2 MB) and short videos (≤ 4 MB, ≤ 90 s) are sent whole, so the AI transcribes what is said (`memes.speech`) and sees the video; the words spoken are searchable and shown under the keywords question as **🗣 I heard**. Bigger videos fall back to the thumbnail. |
+| Finglish | The AI adds Finglish spellings of the main keywords (`memes.ai_alt`, search only): `@bot khande` finds «خنده». |
+| Smarter quota pause | Google's per-minute limit pauses AI only for as long as Google asks (≤ 5 min); its daily quota pauses it for an hour. |
+| AI for older memes | Owner panel → **🤖 Analyse older memes**: each press analyses 2 memes the AI never saw (text in the image, speech, Finglish). Keywords stay as they are; a public meme the AI flags goes back to the queue. |
+| Bulk upload | Owner and admins: **/bulk** or panel → **📦 Bulk upload**. Send or forward memes one after another (albums too); each is saved at once with the AI's keywords, otherwise the caption (links and @usernames removed). With neither, the bot asks: reply with keywords. Replying to a "✅ #m…" message changes that meme's keywords. A meme the AI flags goes to the queue even for the owner. **/bulk** again (or ⏹) stops it and says how many were saved; it also stops by itself after 6 hours. |
+| Search: word forms | Plural and comparative endings (ها، های، هایی، تر، ترین, English -s) come off the query, so «خنده‌ها» and «باحال‌ترین» find «خنده» and «باحال». Short words (تنها، بهتر) are left alone. |
+| Synonyms | Panel → **🔁 Synonyms** (owner and admins): send `خنده = لبخند، قهقهه` and each word also finds memes of the others. ❌ removes a word from every group. Still one query per search. |
+| Meme requests | **🙋 Requests** in the menu or **/requests**: a list of memes people want. Anyone can add one (max 3 open, 80 characters, no links) or press **📤 I have it** and upload it; when it's saved the request closes and the requester is told (with a "try it" button). When an inline search finds nothing, its button offers to request it. The requester and staff can delete a request. Open ones are listed for 30 days. |
+| Soft forced join | ⚙️ Settings → **🎁 Before joining: N free memes** (default 10, steps of 5, 0 = join first as before). A non-member can search and send N memes and use the menu; uploading always needs the join. After that the usual lock appears. People who never opened the bot are counted too. |
+| Invites | **🔗 Invite friends** / **/invite**: your link `t.me/<bot>?start=r<your id>` with a share button. A new user who starts the bot through it counts once (old users, button-only users and self-invites don't); the inviter is told. Each invite adds 2 uploads a day (up to +20). /top → **🔗 Inviters** lists the top 10; your profile shows your count. |
+| 🎲 Random, 🔥 hot | **🎲 Random meme** (/random) sends a random public meme with ⭐, 👍, try it and **🎲 Another one**. Inline: `@bot 🎲` (or تصادفی / random) gives a fresh random run every time; `@bot 🔥` (or داغ / hot) gives this week's best by points (last week's while this week is empty). Both take a type: `@bot 🔥 گیف`. |
+| /export | Owner (or panel → **💾 Export backup**): a JSON file with every meme (file ids, keywords, AI text, counters, channel post ids), users, favourites, likes, staff, channels, synonyms, requests and the settings in effect. Never the Gemini key. |
+| Daily report | The owner gets yesterday's numbers (uploads, searches, sends, likes, new users, AI calls) and what waits (queue, reports, open requests, memes not analysed) with the first update after 09:00 Tehran. ⚙️ Settings → **📊 Daily report** turns it off. |
+| No-moderator hint | While nobody is staff, the owner's panel and daily report suggest adding a moderator. |
 
 All limits are in `tgcloud/lib/config.js`; the switches and thresholds are in ⚙️ Settings.
 
@@ -134,7 +153,7 @@ repository root would act on the to-do bot.
 **Locally (no token needed):**
 
 ```bash
-npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 47 end-to-end scenarios
+npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 58 end-to-end scenarios
 ```
 
 The end-to-end scenarios run the real handlers against a local stand-in for the SDK
@@ -210,6 +229,16 @@ trace still shows the results it built.
 4. Upload again and type your own keywords quickly, before the suggestions appear: the meme is saved with yours, and the text on it is still searchable a moment later.
 5. From an untrusted account, upload something the AI should flag; `/admin` → 📥 queue: the card shows ⚠️ and the reason.
 
+**Phase 7 checklist** (send `/start` once: the menu has 🎲 🔥 🙋 🔗 now):
+
+1. `/admin` → 🤖 Analyse older memes → ▶️ a few times: your 6 old memes get their speech and text indexed; search for a word said in one of them.
+2. `/bulk`, forward an album from a meme channel: each meme is saved with keywords; reply to one "✅" to change them; `/bulk` again.
+3. Inline: a word with «ها» at the end; `@bot 🔥`; `@bot 🎲`; something that doesn't exist → 🙋 request it.
+4. `/admin` → 🔁 Synonyms → add a group, then search for one of the words.
+5. `/invite` → send the link to a friend who never used the bot; you are told when they start it.
+6. `/export` → a JSON backup file arrives.
+7. ⚙️ Settings: 🎁 free memes before joining (0 = join first), 📊 daily report.
+
 ## Layout
 
 ```
@@ -218,7 +247,7 @@ memebot/
     schema.js                      users, memes, meme_words (search index), recent_uses, kv,
                                    reports, admins, channels, broadcasts, favorites,
                                    likes, meme_week, user_week, meme_day, motd,
-                                   stat_day, search_q, search_pending
+                                   stat_day, search_q, search_pending, synonyms, requests
     handlers/                      message, callback_query, inline_query, chosen_inline_result → lib/router.js
     lib/
       router.js                    order of checks + table of every callback_data
@@ -232,7 +261,11 @@ memebot/
       collection.js                favourites (⭐), likes (👍), /fav, /tags
       social.js  socialstore.js    profile, weekly leaderboard, public meme card; likes and counters
       motd.js  jobs.js             meme of the day; work done on the side of updates (no scheduler)
-      ai.js                        Gemini: image choice, key, quota, one call → keywords, OCR, flag
+      ai.js  backfill.js           Gemini: what to send, key, quota, one call → keywords, OCR, speech,
+                                   Finglish, flag; AI for older memes (owner)
+      bulk.js                      bulk upload mode (owner, admins)
+      requests.js  synonyms.js     meme requests; synonyms (admin panel)
+      export.js  digest.js         /export backup; the owner's daily report
       stats.js  statsstore.js      stats screens; daily counters and once-per-query search counting
       store.js  adminstore.js      every database query (Phase 1 / Phase 2)
       normalize.js                 Persian normalisation and search words
