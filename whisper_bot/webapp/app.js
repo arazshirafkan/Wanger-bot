@@ -1,8 +1,9 @@
 // The card maker Mini App. It asks the bot what to draw (endpoint cardData: only the user's own link,
 // question or received message, or a question to their channel's question box), draws the card on a
-// canvas in the user's own Telegram client — so Persian, Russian and English text are shaped by real
-// fonts — and sends the finished JPEG back (endpoint cardSend); the bot posts it to the user's chat,
-// ready for a Telegram or Instagram story — or, for a question box card (k=qb), to the channel.
+// canvas in the user's own Telegram client — so text in every language (Persian and Arabic, Chinese,
+// Cyrillic…) is shaped by real fonts, and a line without spaces, like Chinese, is broken where it fits —
+// and sends the finished JPEG back (endpoint cardSend); the bot posts it to the user's chat, ready for a
+// Telegram or Instagram story — or, for a question box card (k=qb), to the channel.
 (function () {
   'use strict';
 
@@ -293,5 +294,5 @@
     start(data);
   });
 
-  window.__card = { draw: draw, state: state }; // for the automated test
+  window.__card = { draw: draw, state: state, wrap: wrap, measure: function (x) { return ctx.measureText(x).width; } }; // for the automated test
 })();

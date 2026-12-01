@@ -1,5 +1,5 @@
 // Content filters for anonymous messages, applied by the recipient's settings: offensive words
-// (Persian, Finglish, English, Russian, Arabic, Turkish — on by default), links and @mentions, phone numbers (on by
+// (in all of the bot's languages, plus Finglish — on by default), links and @mentions, phone numbers (on by
 // default: pasting someone else's number is a way to harass), and the recipient's own blocked words. A filtered message isn't delivered; it waits in the recipient's "filtered" folder, so a
 // false positive is never lost, and the sender isn't told (that would teach abusers to evade).
 //
@@ -10,6 +10,9 @@
 // whole only, and none of the forms that are everyday words too ("kon", "koni" = do, "migam" = I say).
 // Arabic words are matched in their normalized (Persian-letter) form and never where the same letters
 // are an everyday Persian word («نیک» = good, «لوطی»). Turkish keeps ı apart from i («sık sık» = often).
+// The other Latin-script languages share one list, so a word that is everyday in any of them stays out
+// («suka» = "like" in Indonesian, «con» = "with" in Spanish, «bite» in English); Chinese has no spaces,
+// so its words are found anywhere in the text.
 import { toAsciiDigits } from './util.js';
 
 /** Lowercase, unified letters, no zero-width / diacritics: for search and word matching. */
@@ -86,6 +89,39 @@ const TR_STEMS = ['siktir', 'sikey', 'siker', 'sikis', 'sikik', 'orospu', 'yarra
 const TR_PAIRS = ['amınakoy', 'aminakoy', 'ananısik', 'ananisik', 'orospucocu']; // «amına koyayım», «ananı sikeyim»
 const foldTr = (w) => w.replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ç/g, 'c').replace(/ö/g, 'o').replace(/ü/g, 'u');
 
+// Spanish, Portuguese, French, German, Indonesian and Uzbek, accents folded («cabrón» → "cabron", ß → ss).
+// LAT_EXACT: only as written, because the folded form is an everyday word («coño» → "cono" = cone, «pédé» → "pede" = asks).
+const LAT_EXACT = new Set(['coño', 'pédé', 'pédés']);
+const LAT_WORDS = new Set([
+  'puta', 'putas', 'puto', 'putos', 'mierda', 'joder', 'jodete', 'pendejo', 'pendeja', 'pendejos', 'cabron', 'cabrona', 'cabrones',
+  'gilipollas', 'malparido', 'malparida', 'culero', 'culera', 'maricon', 'maricones', 'marica', 'verga', 'chinga', 'chingada',
+  'chingado', 'chingar', 'chingue', 'follar', // es
+  'caralho', 'caralhos', 'merda', 'foda', 'foder', 'fodase', 'fodido', 'fodida', 'viado', 'arrombado', 'arrombada', 'buceta',
+  'cuzao', 'vsf', 'pqp', 'krl', // pt
+  'putain', 'pute', 'putes', 'salope', 'salopes', 'salopard', 'connard', 'connarde', 'connasse', 'conne', 'encule', 'enculer',
+  'encules', 'enfoire', 'enfoires', 'merde', 'nique', 'niquer', 'niquez', 'ntm', 'batard', // fr
+  'scheisse', 'scheiss', 'hure', 'huren', 'fick', 'ficken', 'fickt', 'ficker', 'fickst', 'gefickt', 'fickdich', 'schwuchtel',
+  'spast', 'spasti', 'kanake', 'kanaken', 'neger', 'drecksau', 'wixer', 'wixxer', 'votze', // de
+  'bangsat', 'bajingan', 'kontol', 'memek', 'ngentot', 'entot', 'jancok', 'jancuk', 'goblok', 'tolol', 'pepek', 'jembut',
+  'lonte', 'perek', 'keparat', 'brengsek', // id
+  'jalab', 'jalap', 'qanjiq', 'qotoq', 'skay', 'sikay', 'dalbayob', 'dalbayop', 'gandon', 'pidaras', 'pidaraz', 'pidor', 'blyat',
+  'жалаб', 'қанжиқ', 'қотоқ', // uz (Latin and Cyrillic)
+  'nmsl', 'cnm', // zh, typed in Latin letters
+]);
+const LAT_STEMS = ['hijueput', 'hijoput', 'hijodeput', 'hijadeput', 'gilipoll', 'malparid', 'chingad', 'caralh', 'arrombad',
+  'filhodaput', 'filhadaput', 'encul', 'enfoir', 'connard', 'connass', 'scheiss', 'arschloch', 'hurensohn', 'wichser', 'fotze',
+  'schlampe', 'missgeburt', 'ngentot', 'kontol', 'dalbayob'];
+const LAT_FOLD = { á: 'a', à: 'a', â: 'a', ä: 'a', ã: 'a', å: 'a', é: 'e', è: 'e', ê: 'e', ë: 'e', í: 'i', ì: 'i', î: 'i', ï: 'i',
+  ó: 'o', ò: 'o', ô: 'o', ö: 'o', õ: 'o', ú: 'u', ù: 'u', û: 'u', ü: 'u', ç: 'c', ñ: 'n', ß: 'ss', œ: 'oe', 'ʻ': '', 'ʼ': '', "'": '' };
+const foldLat = (w) => w.replace(/[áàâäãåéèêëíìîïóòôöõúùûüçñßœʻʼ']/g, (c) => LAT_FOLD[c]);
+// Ukrainian, after the Russian roots: «ї», «і» and «й» spellings (a Latin "i" typed for «і» counts too).
+const UK_ROOTS = ['їба', 'йоба', 'йобн', 'підор', 'підар', 'курв', 'довбойоб', 'уйоб'];
+const UK_PREFIXES = ['', 'за', 'на', 'по', 'ви', 'від', 'у', 'до', 'роз', 'при', 'пере', 'недо', 'об', 'з', 'під'];
+// Chinese (Simplified and Traditional): found anywhere in the text. Only words with no everyday meaning.
+const ZH = ['操你', '肏', '屄', '傻逼', '傻b', '煞笔', '他妈的', '他媽的', '妈逼', '媽逼', '妈了个逼', '日你妈', '干你娘', '干你妈',
+  '幹你娘', '幹你媽', '婊子', '贱人', '賤人', '狗日的', '王八蛋', '鸡巴', '雞巴', '你妈死了', '草泥马'];
+const hasZh = (s) => ZH.some((x) => s.includes(x));
+
 function deleet(w) {
   return w.replace(/[013457@$!*]/g, (c) => LEET[c]);
 }
@@ -97,21 +133,26 @@ function toCyr(w) {
 function offensiveWord(w) {
   if (FA_WORDS.has(w)) return true;
   if (AR_WORDS.has(w) || AR_STEMS.some((s) => w.includes(s))) return true;
-  if (TR_EXACT.has(w)) return true;
+  if (TR_EXACT.has(w) || LAT_EXACT.has(w)) return true;
   const tr = deleet(foldTr(w));
   if (TR_WORDS.has(tr) || TR_STEMS.some((s) => tr.includes(s))) return true;
+  const lat = deleet(foldLat(w));
+  if (LAT_WORDS.has(lat) || LAT_STEMS.some((s) => lat.includes(s))) return true;
   const en = deleet(w);
   if (EN_WORDS.has(en) || EN_STEMS.some((s) => en.includes(s))) return true;
   if (FINGLISH_WORDS.has(en) || FINGLISH_STEMS.some((s) => en.includes(s))) return true;
   const ru = toCyr(en);
   if (!/[а-я]/.test(ru)) return false;
-  return RU_ROOTS.some((root) => RU_PREFIXES.some((p) => ru.startsWith(p + root)));
+  if (RU_ROOTS.some((root) => RU_PREFIXES.some((p) => ru.startsWith(p + root)))) return true;
+  const uk = ru.replace(/i/g, 'і');
+  return UK_ROOTS.some((root) => UK_PREFIXES.some((p) => uk.startsWith(p + root)));
 }
 
 const offensiveToken = (w) => variants(w).some(offensiveWord);
 
 /** True if the normalized text contains an offensive word in any of the languages. */
 export function isOffensive(norm) {
+  if (hasZh(norm)) return true;
   const toks = tokens(norm);
   if (toks.some(offensiveToken)) return true;
   for (let i = 0; i + 1 < toks.length; i += 1) {
@@ -120,9 +161,9 @@ export function isOffensive(norm) {
     if (AR_PAIRS.has(pair)) return true;
     if (variants(pair).some((v) => { const f = deleet(foldTr(v)); return TR_PAIRS.some((s) => f.includes(s)); })) return true;
   }
-  // "f u c k" / "к и р" spelled with spaces or dots between single letters
+  // "f u c k" / "к и р" / "傻 逼" spelled with spaces or dots between single letters
   const joined = toks.filter((w) => w.length === 1).join('');
-  return joined.length >= 3 && tokens(joined).some(offensiveToken);
+  return (joined.length >= 2 && hasZh(joined)) || (joined.length >= 3 && tokens(joined).some(offensiveToken));
 }
 
 const LINK = /(https?:\/\/|www\.|t\.me\/|telegram\.(me|dog)\/|tg:\/\/|\b[a-z0-9-]{2,}\.(com|ir|net|org|me|io|ru|app|link|xyz|info|site|online|top|shop|club)\b|(^|\s)@[a-z][a-z0-9_]{3,})/i;

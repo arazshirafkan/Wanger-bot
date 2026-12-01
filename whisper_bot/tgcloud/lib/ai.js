@@ -19,7 +19,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export const AI_CATEGORIES = ['harassment', 'threat', 'hate', 'sexual', 'doxxing', 'self_harm'];
 const SAFETY = ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT'];
 
-const SYSTEM = `You moderate an anonymous messaging bot on Telegram. Texts are in Persian (often Finglish: Persian written in Latin letters), English, Russian, Arabic or Turkish.
+const SYSTEM = `You moderate an anonymous messaging bot on Telegram. Texts are in Persian (often Finglish: Persian written in Latin letters), English, Russian, Arabic, Chinese, Uzbek, Spanish, Ukrainian, French, Indonesian, German, Portuguese or Turkish.
 Decide whether the MESSAGE is harmful to the person who receives it. Harmful means it clearly contains:
 - harassment: insults, bullying, humiliation, mocking someone's body, looks or family, sexual harassment;
 - threat: violence, exposing someone's secrets or photos, blackmail;

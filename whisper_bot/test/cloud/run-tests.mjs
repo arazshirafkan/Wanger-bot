@@ -20,6 +20,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import JSON5 from 'json5';
+import { LANGS } from '../../tgcloud/lib/config.js';
+import { t as tr } from '../../tgcloud/lib/i18n.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CLI = path.join(ROOT, 'node_modules/@tgcloud/cli/bin/tgcloud.js');
@@ -313,10 +315,10 @@ async function main() {
       return { detail: Object.keys(t).join(', ') };
     });
 
-    await scenario('1a. first /start → language picker (fa / en / ru); after picking, the two sections', () => {
+    await scenario('1a. first /start → language picker (all 13 languages); after picking, the two sections', () => {
       for (const id of MEMBERS) {
         const pick = ok(sendText(id, '/start'), { view: 'lang_picker' });
-        expect(pick.data.join() === 'L:fa,L:en,L:ru', `picker buttons ${JSON.stringify(pick.data)}`);
+        expect(pick.data.join() === 'L:fa,L:en,L:ru,L:ar,L:zh,L:uz,L:es,L:uk,L:fr,L:id,L:de,L:pt,L:tr', `picker buttons ${JSON.stringify(pick.data)}`);
       }
       const ch = devtools({ op: 'channels' });
       expect(ch.length >= 1, 'channels table is empty (seed failed)');
@@ -358,7 +360,7 @@ async function main() {
       return { detail: `whisper ${w.wid} → rid ${T.byId} (label ${row.rcpts[0].label}); ru: "${ru.message}"` };
     });
 
-    await scenario('1d. the command menu and descriptions are set in Persian, English and Russian (read back from Telegram)', () => {
+    await scenario('1d. the command menu and descriptions are set in all 13 languages (read back from Telegram)', () => {
       const texts = devtools({ op: 'bot_texts' });
       const want = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'];
       for (const t of texts) {
@@ -366,7 +368,13 @@ async function main() {
         expect(t.description && t.short, `${t.lang}: description "${t.description}" / short "${t.short}"`);
       }
       const by = (l) => texts.find((t) => t.lang === l);
-      expect(/نجوا/.test(by('fa').short) && /Whispers/.test(by('en').short) && /Шёпот/.test(by('ru').short), `short descriptions ${JSON.stringify(texts.map((t) => t.short))}`);
+      expect(texts.length === LANGS.length + 1, `${texts.length} read back`);
+      // Telegram answers a language without its own texts with the default (English) ones: each must be its own
+      for (const l of LANGS) {
+        expect(by(l).short === tr(l, 'bot.short'), `${l} short description "${by(l).short}"`);
+        expect(by(l).description === tr(l, 'bot.description'), `${l} description "${by(l).description.slice(0, 60)}…"`);
+      }
+      expect(/نجوا/.test(by('fa').short) && /Whispers/.test(by('en').short) && /Шёпот/.test(by('ru').short) && /[\u4e00-\u9fff]/.test(by('zh').short), `short descriptions ${JSON.stringify(texts.map((t) => t.short))}`);
       return { detail: texts.map((t) => `${t.lang}: ${t.commands.length} commands, "${t.short}"`).join(' | ') };
     });
 

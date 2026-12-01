@@ -23,18 +23,25 @@ export const homeBtn = (ctx) => btn(T(ctx, 'btn.home'), 'm');
 
 // ---------- language ----------
 
-export const langKeyboard = () => [
-  ['fa', 'en', 'ru'].map((l) => btn(LANG_NAMES[l], `L:${l}`)),
-  ['ar', 'tr'].map((l) => btn(LANG_NAMES[l], `L:${l}`)),
-];
+/** Every language, three to a row; the last rows hold two each rather than leave one alone (3·3·3·2·2). */
+export const langKeyboard = () => {
+  const b = LANGS.map((l) => btn(LANG_NAMES[l], `L:${l}`));
+  const rows = [];
+  let i = 0;
+  while (b.length - i > 4 || b.length - i === 3) {
+    rows.push(b.slice(i, i + 3));
+    i += 3;
+  }
+  for (; i < b.length; i += 2) rows.push(b.slice(i, i + 2));
+  return rows;
+};
 
 export async function showLangPicker(ctx) {
   return show(ctx, 'lang_picker', [
     '🌐 <b>زبان ربات را انتخاب کنید</b>',
     '🌐 <b>Choose the bot\'s language</b>',
     '🌐 <b>Выберите язык бота</b>',
-    '🌐 <b>اختر لغة البوت</b>',
-    '🌐 <b>Botun dilini seç</b>',
+    '🌐 اللغة · 语言 · Til · Idioma · Мова · Langue · Bahasa · Sprache · Dil',
   ].join('\n'), langKeyboard());
 }
 
@@ -146,9 +153,12 @@ export async function recheckJoin(ctx, user, kv, next) {
 
 // ---------- the bot's command menu and description, per language ----------
 
-const CMDS_VERSION = '3'; // 3: Arabic and Turkish
+const CMDS_VERSION = '4'; // 3: Arabic and Turkish · 4: thirteen languages
+// Languages whose bot texts one update sets (3 Bot API calls each); the rest wait for the next updates,
+// so no single update is slowed by the whole list.
+const TEXTS_PER_UPDATE = 5;
 
-/** Once per version: localized /commands and "what can this bot do" texts. Never throws. */
+/** Localized /commands and "what can this bot do" texts (ensureBotTexts). Never throws. */
 const COMMANDS = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'];
 
 /**
@@ -182,11 +192,20 @@ export async function syncChatCommands(ctx, user) {
   }
 }
 
+/**
+ * Once per version: the default (English) /commands, description and short description, then each
+ * language's. kv.cmds is "<version>" when all are set, "<version>:<next>" in between.
+ */
 export async function ensureBotTexts(ctx, kv) {
   if (kv.cmds === CMDS_VERSION) return;
-  await setKv('cmds', CMDS_VERSION);
-  kv.cmds = CMDS_VERSION;
-  for (const lang of [null, ...LANGS]) {
+  const all = [null, ...LANGS];
+  const [ver, at] = String(kv.cmds || '').split(':');
+  const from = ver === CMDS_VERSION ? Math.min(all.length, Number(at) || 0) : 0;
+  const to = Math.min(all.length, from + TEXTS_PER_UPDATE);
+  const mark = to >= all.length ? CMDS_VERSION : `${CMDS_VERSION}:${to}`;
+  await setKv('cmds', mark);
+  kv.cmds = mark;
+  for (const lang of all.slice(from, to)) {
     const l = lang || 'en';
     const commands = COMMANDS.map((c) => ({ command: c, description: t(l, `cmd.${c}`) }));
     const code = lang ? { language_code: lang } : {};

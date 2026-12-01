@@ -279,7 +279,7 @@ async function confirmView(ctx, b, note = '') {
   lines.push(b.btnText ? T(ctx, 'bc.button_line', { text: esc(b.btnText), url: esc(b.btnUrl) }) : T(ctx, 'bc.no_button'));
   const aud = (a) => btn(`${(b.lang || 'all') === a ? '✅ ' : ''}${a === 'all' ? T(ctx, 'bc.aud_all') : LANG_NAMES[a]}`, `a:bca:${b.id}:${a}`);
   const kb = [];
-  for (let i = 0; i < AUDIENCES.length; i += 2) kb.push(AUDIENCES.slice(i, i + 2).map(aud)); // all · fa / en · ru / ar · tr
+  for (let i = 0; i < AUDIENCES.length; i += 3) kb.push(AUDIENCES.slice(i, i + 3).map(aud)); // everyone and the 13 languages, three to a row
   kb.push(
     [b.btnText ? btn(T(ctx, 'bc.btn_remove_button'), `a:bcbx:${b.id}`) : btn(T(ctx, 'bc.btn_add_button'), `a:bcb:${b.id}`)],
     [btn(T(ctx, 'bc.btn_confirm'), `a:bcy:${b.id}`), btn(T(ctx, 'btn.cancel'), `a:bcn:${b.id}`)],

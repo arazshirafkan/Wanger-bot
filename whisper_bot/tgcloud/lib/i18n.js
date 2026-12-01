@@ -1,19 +1,43 @@
-// Five UI languages: Persian (fa), English (en), Russian (ru), Arabic (ar), Turkish (tr). Every user-visible string lives in
-// lib/i18n/<lang>.js under the same keys; t() fills {placeholders}. Callers escape user content
-// before passing it in (the strings are HTML). A missing key falls back to English, then Persian.
+// Thirteen UI languages (config.js LANGS): Persian (fa), English (en), Russian (ru), Arabic (ar), Chinese (zh,
+// Simplified), Uzbek (uz, Latin), Spanish (es), Ukrainian (uk), French (fr), Indonesian (id), German (de),
+// Portuguese (pt, Brazil) and Turkish (tr). Every user-visible string lives in lib/i18n/<lang>.js under the
+// same keys; t() fills {placeholders}. Callers escape user content before passing it in (the strings are
+// HTML). A missing key falls back to English, then Persian.
 import fa from './i18n/fa.js';
 import en from './i18n/en.js';
 import ru from './i18n/ru.js';
 import ar from './i18n/ar.js';
+import zh from './i18n/zh.js';
+import uz from './i18n/uz.js';
+import es from './i18n/es.js';
+import uk from './i18n/uk.js';
+import fr from './i18n/fr.js';
+import id from './i18n/id.js';
+import de from './i18n/de.js';
+import pt from './i18n/pt.js';
 import tr from './i18n/tr.js';
 import { LANGS } from './config.js';
 
-const DICT = { fa, en, ru, ar, tr };
+const DICT = { fa, en, ru, ar, zh, uz, es, uk, fr, id, de, pt, tr };
 
 export const isLang = (l) => LANGS.includes(l);
 
 /** Each language's own name, the same in every UI language (the picker, the broadcast audience). */
-export const LANG_NAMES = { fa: '🇮🇷 فارسی', en: '🇬🇧 English', ru: '🇷🇺 Русский', ar: '🇸🇦 العربية', tr: '🇹🇷 Türkçe' };
+export const LANG_NAMES = {
+  fa: '🇮🇷 فارسی',
+  en: '🇬🇧 English',
+  ru: '🇷🇺 Русский',
+  ar: '🇸🇦 العربية',
+  zh: '🇨🇳 中文',
+  uz: '🇺🇿 Oʻzbekcha',
+  es: '🇪🇸 Español',
+  uk: '🇺🇦 Українська',
+  fr: '🇫🇷 Français',
+  id: '🇮🇩 Indonesia',
+  de: '🇩🇪 Deutsch',
+  pt: '🇧🇷 Português',
+  tr: '🇹🇷 Türkçe',
+};
 
 export function t(lang, key, vars) {
   const d = DICT[lang] || DICT.en;
@@ -33,12 +57,12 @@ export function list(lang, key) {
 
 /** The language for a Telegram language_code, when the user hasn't chosen one yet. */
 export function detectLang(code) {
-  const c = String(code || '').toLowerCase().slice(0, 2);
-  if (c === 'fa') return 'fa';
-  if (c === 'ar') return 'ar';
-  if (c === 'tr' || c === 'az') return 'tr'; // Azerbaijani is closest to Turkish
-  if (['ru', 'uk', 'be', 'kk', 'ky', 'uz', 'tg', 'hy'].includes(c)) return 'ru';
-  if (c === 'en' || c) return 'en';
+  const c = String(code || '').toLowerCase().slice(0, 2); // "zh-hans", "pt-br" → zh, pt
+  if (isLang(c)) return c;
+  if (c === 'az') return 'tr'; // Azerbaijani is closest to Turkish
+  if (c === 'ms') return 'id'; // Malay, to Indonesian
+  if (['be', 'kk', 'ky', 'tg', 'hy'].includes(c)) return 'ru';
+  if (c) return 'en';
   return 'fa';
 }
 
@@ -76,7 +100,7 @@ const AR_UNITS = {
   m: ['دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة', 'دقيقة'],
 };
 
-/** Russian plural form: one (1, 21), few (2-4, 22-24), many (the rest). */
+/** Russian (and Ukrainian) plural form: one (1, 21), few (2-4, 22-24), many (the rest). */
 export function ruPlural(n, one, few, many) {
   const a = Math.abs(n) % 100;
   const b = a % 10;
@@ -86,14 +110,39 @@ export function ruPlural(n, one, few, many) {
   return many;
 }
 
-function unit(lang, n, key) {
-  if (lang === 'ru') {
-    const forms = { d: ['день', 'дня', 'дней'], h: ['час', 'часа', 'часов'], m: ['минута', 'минуты', 'минут'] }[key];
-    return `${n} ${ruPlural(n, ...forms)}`;
-  }
-  if (lang === 'en') return `${n} ${{ d: 'day', h: 'hour', m: 'minute' }[key]}${n === 1 ? '' : 's'}`;
+// Singular and plural nouns for the languages that only need those two (2+ and 0 take the plural; in
+// French 0 and 1 are singular). German has the dative plural after «vor» ("vor 5 Tagen").
+const TWO_FORMS = {
+  en: { d: ['day', 'days'], h: ['hour', 'hours'], m: ['minute', 'minutes'] },
+  es: { d: ['día', 'días'], h: ['hora', 'horas'], m: ['minuto', 'minutos'] },
+  pt: { d: ['dia', 'dias'], h: ['hora', 'horas'], m: ['minuto', 'minutos'] },
+  fr: { d: ['jour', 'jours'], h: ['heure', 'heures'], m: ['minute', 'minutes'] },
+  de: { d: ['Tag', 'Tage'], h: ['Stunde', 'Stunden'], m: ['Minute', 'Minuten'] },
+};
+const DE_DATIVE = { d: ['Tag', 'Tagen'], h: ['Stunde', 'Stunden'], m: ['Minute', 'Minuten'] };
+// No plural after a number.
+const ONE_FORM = {
+  tr: { d: 'gün', h: 'saat', m: 'dakika' },
+  uz: { d: 'kun', h: 'soat', m: 'daqiqa' },
+  id: { d: 'hari', h: 'jam', m: 'menit' },
+};
+// Russian and Ukrainian: nominative (a duration) and accusative ("… назад" / "… тому") forms.
+const SLAVIC = {
+  ru: { d: ['день', 'дня', 'дней'], h: ['час', 'часа', 'часов'], m: ['минута', 'минуты', 'минут'] },
+  uk: { d: ['день', 'дні', 'днів'], h: ['година', 'години', 'годин'], m: ['хвилина', 'хвилини', 'хвилин'] },
+};
+const SLAVIC_AGO = {
+  ru: { ...SLAVIC.ru, m: ['минуту', 'минуты', 'минут'] },
+  uk: { ...SLAVIC.uk, h: ['годину', 'години', 'годин'], m: ['хвилину', 'хвилини', 'хвилин'] },
+};
+
+function unit(lang, n, key, { since = false } = {}) {
+  if (SLAVIC[lang]) return `${n} ${ruPlural(n, ...(since ? SLAVIC_AGO : SLAVIC)[lang][key])}`;
+  if (lang === 'de' && since) return `${n} ${DE_DATIVE[key][n === 1 ? 0 : 1]}`;
+  if (TWO_FORMS[lang]) return `${n} ${TWO_FORMS[lang][key][n === 1 || (lang === 'fr' && n === 0) ? 0 : 1]}`;
+  if (ONE_FORM[lang]) return `${n} ${ONE_FORM[lang][key]}`;
+  if (lang === 'zh') return `${n}${{ d: '天', h: '小时', m: '分钟' }[key]}`; // 1小时30分钟
   if (lang === 'ar') return arCount(n, AR_UNITS[key]);
-  if (lang === 'tr') return `${n} ${{ d: 'gün', h: 'saat', m: 'dakika' }[key]}`;
   return `${num('fa', n)} ${{ d: 'روز', h: 'ساعت', m: 'دقیقه' }[key]}`;
 }
 
@@ -129,11 +178,7 @@ export function ago(lang, at, now = Math.floor(Date.now() / 1000)) {
     n = Math.floor(diff / 86400);
     k = 'd';
   }
-  if (lang === 'ru') {
-    const forms = { d: ['день', 'дня', 'дней'], h: ['час', 'часа', 'часов'], m: ['минуту', 'минуты', 'минут'] }[k];
-    return `${n} ${ruPlural(n, ...forms)} назад`;
-  }
-  return t(lang, 'time.ago', { t: unit(lang, n, k) });
+  return t(lang, 'time.ago', { t: unit(lang, n, k, { since: true }) });
 }
 
 /** "4.6" with one decimal, in the language's digits. */

@@ -9,6 +9,7 @@
 // and the confession-channel settings, pointed at the @telegram channel for one scenario).
 import { api, db } from 'sdk';
 import { sql } from 'sdk/db';
+import { LANGS } from '../lib/config.js';
 import { createCtx } from '../lib/tg.js';
 import { localDay } from '../lib/util.js';
 import { wakeSoon } from '../lib/wake.js';
@@ -68,7 +69,7 @@ export default async function (input) {
     case 'bot_texts': {
       // What the bot set on its first update (lib/menu.js ensureBotTexts), read back from Telegram.
       const out = [];
-      for (const lang of ['', 'fa', 'en', 'ru']) {
+      for (const lang of ['', ...LANGS]) {
         const p = lang ? { language_code: lang } : {};
         const commands = await api.getMyCommands(p);
         const { description } = await api.getMyDescription(p);

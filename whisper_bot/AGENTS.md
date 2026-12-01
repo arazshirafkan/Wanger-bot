@@ -155,8 +155,10 @@ The platform manages the bot's webhook for you, derived from your deployed
 
 ## This bot
 
-@Wanger_Shadowbot, in three languages (fa / en / ru: `lib/i18n.js`, dictionaries in `lib/i18n/*.js` with
-identical keys — `npm test` checks it). The first `/start` asks for the language; then three sections:
+@Wanger_Shadowbot, in thirteen languages (`LANGS` in `lib/config.js`: fa en ru ar zh uz es uk fr id de pt tr;
+`lib/i18n.js`, one dictionary per language in `lib/i18n/*.js` with identical keys — `npm test` checks keys,
+placeholders and Telegram's length limits in all of them). A new string goes into every dictionary. The
+first `/start` asks for the language (`/lang` changes it); then three sections:
 **whispers** (`@bot text @username` in any chat posts "🔒 یک نجوا برای @username"; only the recipients,
 up to 3, and the sender can read it), **anonymous messages** (a personal link `start=a_<code>`) and the
 **random chat** — and the **Anonymous Wall** (always on the menu; internally still "confessions": `lib/confess.js`,

@@ -198,6 +198,7 @@ async function onboard(u, lang = 'fa') {
   return s;
 }
 
+const ALL_LANGS = ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:zh', 'L:uz', 'L:es', 'L:uk', 'L:fr', 'L:id', 'L:de', 'L:pt', 'L:tr']; // the picker, in order
 const buttons = (kb) => (kb || []).flat();
 const dataOf = (kb) => buttons(kb).map((b) => b.callback_data).filter(Boolean);
 const chatCmds = (u) => (mock.state.chatCommands.get(u.id) || []).map((c) => c.command);
@@ -239,11 +240,14 @@ async function scenario(name, fn) {
 
 await scenario('first /start shows the language picker; each language leads to the two sections', async () => {
   const pick = await say(U.owner, '/start');
-  assert.match(pick.text, /زبان ربات را انتخاب کنید[\s\S]*Choose the bot's language[\s\S]*Выберите язык[\s\S]*اختر لغة البوت[\s\S]*Botun dilini seç/);
-  assert.deepEqual(dataOf(pick.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
-  assert.deepEqual(pick.kb.map((row) => row.length), [3, 2], 'two rows: fa en ru / ar tr');
+  assert.match(pick.text, /زبان ربات را انتخاب کنید[\s\S]*Choose the bot's language[\s\S]*Выберите язык[\s\S]*اللغة · 语言 · Til · Idioma · Мова · Langue · Bahasa · Sprache · Dil/);
+  assert.deepEqual(dataOf(pick.kb), ALL_LANGS);
+  assert.deepEqual(pick.kb.map((row) => row.length), [3, 3, 3, 2, 2], 'thirteen languages: three rows of three, then two of two');
+  assert.deepEqual(buttons(pick.kb).map((b) => b.text), ['🇮🇷 فارسی', '🇬🇧 English', '🇷🇺 Русский', '🇸🇦 العربية', '🇨🇳 中文', '🇺🇿 Oʻzbekcha',
+    '🇪🇸 Español', '🇺🇦 Українська', '🇫🇷 Français', '🇮🇩 Indonesia', '🇩🇪 Deutsch', '🇧🇷 Português', '🇹🇷 Türkçe']);
   assert.equal(count('SELECT count(*) AS n FROM channels'), 3, 'channels seeded on the first update');
-  for (const code of ['ru', 'ar', 'tr']) assert.ok(pick.calls.some((c) => c.method === 'setMyCommands' && c.params.language_code === code), `localized commands set (${code})`);
+  const firstTexts = pick.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope).map((c) => c.params.language_code || 'default');
+  assert.deepEqual(firstTexts, ['default', 'fa', 'en', 'ru', 'ar'], 'the first update sets the bot texts of five; the next updates the rest');
   const arCmds = pick.calls.find((c) => c.method === 'setMyCommands' && c.params.language_code === 'ar');
   assert.equal(arCmds.params.commands.find((c) => c.command === 'lang').description, 'تغيير اللغة');
   const fa = await press(U.owner, 'L:fa');
@@ -258,11 +262,13 @@ await scenario('first /start shows the language picker; each language leads to t
   const en = await press(U.ann, 'L:en');
   assert.match(en.text, /Random chat/);
   const again = await say(U.ann, '/lang');
-  assert.deepEqual(dataOf(again.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
+  assert.deepEqual(dataOf(again.kb), ALL_LANGS);
   for (const u of [U.ali, U.reza, U.sara, U.mina]) await onboard(u);
   const second = await say(U.ali, '/start');
   assert.match(second.text, /🎲 <b>چت تصادفی<\/b>/, 'no picker once chosen');
-  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope).length, 6, 'bot texts set once (default + 5 languages)');
+  const textCalls = mock.state.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope);
+  assert.deepEqual(textCalls.map((c) => c.params.language_code || 'default'), ['default', ...ALL_LANGS.map((d) => d.slice(2))], 'bot texts set once each (default + 13 languages)');
+  for (const m of ['setMyDescription', 'setMyShortDescription']) assert.equal(mock.state.calls.filter((c) => c.method === m).length, 14, m);
   // each chat gets its own command menu in the language chosen in the bot (not Telegram's); /admin for staff
   assert.deepEqual(chatCmds(U.owner), ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy', 'admin']);
   assert.match(cmdText(U.owner, 'whisper'), /[\u0600-\u06FF]/, 'Persian for the owner');
@@ -1265,7 +1271,8 @@ await scenario('broadcast by an admin, to one language, with a link button: only
   await press(U.mina, 'a:bc');
   const draft = await say(U.mina, 'Hello, English speakers!');
   const id = Number(dataOf(draft.kb)[0].split(':')[2]);
-  assert.deepEqual(dataOf(draft.kb), ['all', 'fa', 'en', 'ru', 'ar', 'tr'].map((a) => `a:bca:${id}:${a}`).concat([`a:bcb:${id}`, `a:bcy:${id}`, `a:bcn:${id}`]));
+  assert.deepEqual(dataOf(draft.kb), ['all', ...ALL_LANGS.map((d) => d.slice(2))].map((a) => `a:bca:${id}:${a}`).concat([`a:bcb:${id}`, `a:bcy:${id}`, `a:bcn:${id}`]));
+  assert.deepEqual(draft.kb.slice(0, 5).map((r) => r.length), [3, 3, 3, 3, 2], 'everyone and the 13 languages, three to a row');
   assert.match(draft.text, /مخاطب‌ها: 👥 همه\n🔗 دکمه: ندارد/);
   const en = rows("SELECT user_id FROM users WHERE blang = 'en' AND started = 1 AND active = 1 AND banned = 0").map((r) => r.user_id);
   assert.ok(en.length >= 1 && !en.includes(U.mina.id));
@@ -2288,6 +2295,9 @@ await scenario('the filter catches evasions and leaves innocent words alone', as
   // Arabic (written with Arabic letters, normalized to the Persian ones) and Turkish (with or without its marks)
   for (const w of ['كس امك', 'شرموطة', 'يا عاهرة', 'منيوك', 'ابن القحبة', 'SİKTİR', 'amına koyayım', 'amina koyim', 'orospu çocuğu', 'ananı sikeyim', 'piç', 'yavşak', 's1kt1r']) assert.ok(isOffensive(normalize(w)), `missed ${w}`);
   for (const w of ['هر کس امکان دارد', 'آدم نیک', 'لوطی بود', 'نیاکان ما', 'مرحبا كيف حالك', 'sık sık görüşelim', 'sıkıştım', 'sıkıcı bir gün', 'I got a pic', 'Amina is here', 'sikke']) assert.ok(!isOffensive(normalize(w)), `false positive ${w}`);
+  // the eight newer languages; Chinese has no spaces, so its words count anywhere
+  for (const w of ['hijo de puta', '¡Qué cabrón!', 'Vai se foder, caralho', 'filho da puta', 'Putain de merde', 'espèce de connard', 'Du Hurensohn', 'Scheiße!', 'fick dich', 'dasar bangsat', 'ngentot', 'jalab', 'qanjiq', 'курва', 'йобаний', 'пiдор', '傻逼', '你他妈的', '傻 逼', 'coño']) assert.ok(isOffensive(normalize(w)), `missed ${w}`);
+  for (const w of ['aku suka kamu', 'Voy con mi madre', 'I bite my nails', 'cono de helado', 'ele pede ajuda', 'technique', 'salopette', 'fickle friends', 'putaran', 'komputer', 'disputa', 'reputação', '操作系统', '我爱你妈妈', '牛逼', 'підручник', 'підрозділ', 'Guten Morgen', 'Assalomu alaykum']) assert.ok(!isOffensive(normalize(w)), `false positive ${w}`);
 });
 
 await scenario('groups ignored; a raw error never reaches a user; every press answered', async () => {
@@ -2908,10 +2918,10 @@ await scenario('Arabic and Turkish: picked or detected; Arabic digits and gramma
   assert.equal(ago('ar', now - 100 * 86400, now), 'منذ ١٠٠ يوم');
   assert.equal(dur('tr', 5400), '1 saat 30 dakika');
   assert.equal(ago('tr', now - 7200, now), '2 saat önce');
-  assert.deepEqual(['ar', 'ar-SA', 'tr', 'az', 'ru', 'fa', 'de'].map(detectLang), ['ar', 'ar', 'tr', 'tr', 'ru', 'fa', 'en']);
+  assert.deepEqual(['ar', 'ar-SA', 'tr', 'az', 'ru', 'fa', 'ja'].map(detectLang), ['ar', 'ar', 'tr', 'tr', 'ru', 'fa', 'en']);
   // Arabic, picked: the menu, the command list of this chat, the link screen with Arabic digits
   const pick = await say(omar, '/start');
-  assert.deepEqual(dataOf(pick.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
+  assert.deepEqual(dataOf(pick.kb), ALL_LANGS);
   const ar = await press(omar, 'L:ar');
   assert.equal(ar.answer.text, '✅ اللغة: العربية');
   assert.match(ar.text, /<b>الدردشة العشوائية<\/b>/);
@@ -2965,6 +2975,105 @@ await scenario('Arabic and Turkish: picked or detected; Arabic digits and gramma
   const end = await say(omar, '❌ إنهاء الدردشة');
   assert.match(textsTo(end.calls, omar.id), /✅ انتهت الدردشة[\s\S]*كيف كانت دردشتك الأخيرة/);
   assert.ok(!partnerOf(omar) && !partnerOf(layla), 'the Arabic control button ended the chat');
+});
+
+await scenario('eight more languages (zh uz es uk fr id de pt): picked or detected; their grammar of time; menus, anonymous messages, filters and the random chat in them', async () => {
+  const now = nowSec();
+  assert.equal(dur('de', 5400), '1 Stunde und 30 Minuten');
+  assert.equal(ago('de', now - 3 * 86400, now), 'vor 3 Tagen', 'German takes the dative after «vor»');
+  assert.equal(ago('de', now - 86400, now), 'vor 1 Tag');
+  assert.equal(ago('uk', now - 60, now), '1 хвилину тому', 'Ukrainian takes the accusative');
+  assert.equal(ago('uk', now - 3 * 3600, now), '3 години тому');
+  assert.equal(dur('uk', 5 * 86400), '5 днів');
+  assert.equal(dur('zh', 5400), '1小时30分钟');
+  assert.equal(ago('zh', now - 300, now), '5分钟前');
+  assert.equal(ago('es', now - 60, now), 'hace 1 minuto');
+  assert.equal(dur('es', 5400), '1 hora y 30 minutos');
+  assert.equal(ago('fr', now - 7200, now), 'il y a 2 heures');
+  assert.equal(dur('pt', 2 * 86400), '2 dias');
+  assert.equal(ago('id', now - 300, now), '5 menit yang lalu');
+  assert.equal(dur('uz', 5400), '1 soat 30 daqiqa');
+  assert.equal(num('de', 1234), '1234', 'ASCII digits outside Persian and Arabic');
+  assert.deepEqual(['zh-hans', 'zh-hant', 'uz', 'es-419', 'uk', 'fr-ca', 'id', 'ms', 'de', 'pt-br', 'be', 'ja'].map(detectLang),
+    ['zh', 'zh', 'uz', 'es', 'uk', 'fr', 'id', 'id', 'de', 'pt', 'ru', 'en']);
+  // each one picked from the picker, whatever the app's language: saved, the menu, and this chat's command menu in it
+  const WANT = {
+    zh: ['✅ 语言：中文', '🤫 悄悄话', '更改语言'],
+    uz: ['✅ Til: Oʻzbekcha', '🤫 Shivirlar', 'Tilni oʻzgartirish'],
+    es: ['✅ Idioma: Español', '🤫 Susurros', 'Cambiar idioma'],
+    uk: ['✅ Мова: українська', '🤫 Шепіт', 'Змінити мову'],
+    fr: ['✅ Langue : Français', '🤫 Chuchotements', 'Changer de langue'],
+    id: ['✅ Bahasa: Indonesia', '🤫 Bisikan', 'Ganti bahasa'],
+    de: ['✅ Sprache: Deutsch', '🤫 Flüstern', 'Sprache ändern'],
+    pt: ['✅ Idioma: Português', '🤫 Sussurros', 'Mudar idioma'],
+  };
+  const P = {};
+  let next = 710000030;
+  for (const [l, [saved, whisperBtn, langCmd]] of Object.entries(WANT)) {
+    const u = person(next++, `${l}_t`, 'en', `T${l}`);
+    join(u);
+    assert.deepEqual(dataOf((await say(u, '/start')).kb), ALL_LANGS);
+    const r = await press(u, `L:${l}`);
+    assert.equal(r.answer.text, saved);
+    assert.equal(buttons(r.kb)[0].text, whisperBtn, `main menu (${l})`);
+    assert.equal(userRow(u).lang, l);
+    assert.equal(cmdText(u, 'lang'), langCmd, `this chat's command menu (${l})`);
+    P[l] = u;
+  }
+  // the bot's own texts (command menu, description) for people who never opened the bot, per app language
+  for (const l of Object.keys(WANT)) {
+    const set = mock.state.calls.filter((c) => c.method === 'setMyShortDescription' && c.params.language_code === l);
+    assert.equal(set.length, 1, `short description set once (${l})`);
+  }
+  assert.match(mock.state.calls.find((c) => c.method === 'setMyShortDescription' && c.params.language_code === 'zh').params.short_description, /[\u4e00-\u9fff]/);
+  // never chose a language: the app's language decides, inline too
+  const olena = person(next++, 'olena_t', 'uk', 'Олена');
+  join(olena);
+  const q = await inline(olena, 'привіт @ali_t');
+  assert.match(q.results[0].title, /Шепіт для/);
+  // an anonymous message from a Spanish speaker to a Chinese one: each sees their own language; a Spanish
+  // insult is filtered by the receiver's default filter, a Chinese one too
+  const link = await say(P.zh, '/link');
+  const code = (link.text.match(/start=a_(\w{10})/) || [])[1];
+  assert.ok(code, link.text);
+  const open = await say(P.es, `/start a_${code}`);
+  assert.match(open.text, /Le estás enviando un mensaje anónimo a <b>/);
+  const bad = await say(P.es, '¡eres un pendejo!');
+  assert.equal(bad.r.filtered, 'offensive');
+  assert.match(bad.text, /Tu mensaje anónimo se envió/, 'the sender sees the usual confirmation');
+  assert.equal(sentTo(bad.calls, P.zh.id).length, 0, 'not delivered');
+  advance(5);
+  await say(P.es, `/start a_${code}`);
+  const good = await say(P.es, '¡Hola! ¿Qué tal?');
+  assert.match(textsTo(good.calls, P.zh.id), /新的匿名消息/, 'the owner reads it in Chinese');
+  advance(5);
+  await say(P.id, `/start a_${code}`);
+  const like = await say(P.id, 'aku suka kamu');
+  assert.ok(!like.r.filtered, '«suka» is "like" in Indonesian, not a swear word');
+  advance(5);
+  await say(P.id, `/start a_${code}`);
+  assert.equal((await say(P.id, '你这个傻逼')).r.filtered, 'offensive', 'a Chinese insult, found without spaces');
+  // random chat: a German queue of its own, German controls that work
+  const dora = person(next++, 'dora_t', 'de', 'Dora');
+  join(dora);
+  await onboard(dora, 'de');
+  await press(P.de, 'rc');
+  assert.match((await press(P.de, 'rc:go')).text, /Ich suche jemanden/);
+  const c = await press(dora, 'rc:go');
+  assert.equal(partnerOf(P.de), dora.id);
+  const toDe = sentTo(c.calls, P.de.id).find((m) => /Verbunden/.test(m.params.text));
+  assert.deepEqual(toDe.params.reply_markup.keyboard.flat().map((b) => b.text), ['⏭ Weiter', '❌ Chat beenden', '📇 Usernames tauschen', '🚩 Melden']);
+  advance(2);
+  const hi = await say(dora, 'Hallo! Wie geht es dir?');
+  assert.equal(sentTo(hi.calls, P.de.id)[0].params.text, 'Hallo! Wie geht es dir?');
+  advance(2);
+  const swear = await say(P.de, 'du Hurensohn');
+  assert.match(swear.text, /Nicht gesendet: sie enthält ein beleidigendes Wort/);
+  assert.equal(sentTo(swear.calls, dora.id).length, 0);
+  advance(2);
+  const end = await say(P.de, '❌ Chat beenden');
+  assert.match(textsTo(end.calls, P.de.id), /✅ Chat beendet[\s\S]*Wie war dein letzter Chat/);
+  assert.ok(!partnerOf(P.de) && !partnerOf(dora), 'the German control button ended the chat');
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {

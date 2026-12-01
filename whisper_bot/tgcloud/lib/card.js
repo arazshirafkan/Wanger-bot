@@ -1,6 +1,6 @@
 // "🖼 کارت": shareable image cards for Telegram and Instagram (story 9:16, post 4:5, square). The
 // card is drawn in the user's own Telegram client by the bot's Mini App (webapp/, hosted by the
-// platform next to the bot), where fonts for Persian, Arabic, Turkish, Russian and English are available; the Mini
+// platform next to the bot), where the client's fonts cover all of the bot's languages; the Mini
 // App then sends the finished JPEG back through the cardSend endpoint and the bot posts it to the
 // user's chat, ready to save to the gallery for Instagram or to share in Telegram.
 //

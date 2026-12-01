@@ -31,7 +31,14 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+// The card page's labels as the bot sends them (lib/card.js), for the languages below without a literal set.
+const I18N = (await import('../tgcloud/lib/i18n.js'));
+const dictLabels = (lang) => Object.fromEntries(['story', 'post', 'square', 'theme', 'send', 'sending', 'sent', 'failed', 'answer', 'title']
+  .map((k) => [k, I18N.t(lang, `cd.ui_${k}`)]));
 const labels = (lang) => ({
+  zh: dictLabels('zh'),
+  de: dictLabels('de'),
+  ar: dictLabels('ar'),
   fa: { story: 'استوری ۹:۱۶', post: 'پست ۴:۵', square: 'مربع', theme: 'رنگ', send: '📩 بفرست به چت', sending: '…', sent: '✅ فرستاده شد', failed: '❌', answer: 'جواب تو', title: 'ساخت کارت' },
   ru: { story: 'Сторис 9:16', post: 'Пост 4:5', square: 'Квадрат', theme: 'Цвет', send: '📩 Отправить в чат', sending: '…', sent: '✅ Отправлено', failed: '❌', answer: 'Ваш ответ', title: 'Создать карточку' },
   en: { story: 'Story 9:16', post: 'Post 4:5', square: 'Square', theme: 'Color', send: '📩 Send to chat', sending: '…', sent: '✅ Sent', failed: '❌', answer: 'Your answer', title: 'Make a card' },
@@ -45,6 +52,20 @@ const CASES = [
   {
     name: 'ru-msg-post', query: '?k=msg&id=AbCdEfGhIj&l=ru', size: 'post', answer: 'Спасибо! Это очень приятно 😊',
     data: { lang: 'ru', kind: 'msg', name: 'Кира', rating: '', brand: '@Wanger_Shadowbot', head: 'Анонимное сообщение 💬', text: 'Ты самый добрый человек, которого я знаю. Никогда не меняйся!', q: 'Что ты во мне ценишь?', foot: 'анонимное сообщение' },
+  },
+  {
+    // Chinese has no spaces between words: the long message must still break into lines that fit
+    name: 'zh-msg-story', query: '?k=msg&id=AbCdEfGhIj&l=zh', size: 'story', answer: '谢谢你！看到这条消息我真的很开心，今天一整天都在笑😊',
+    data: { lang: 'zh', kind: 'msg', name: '小明', rating: '', brand: '@Wanger_Shadowbot', head: '匿名消息 💬', text: '你是我认识的最善良的人，每次和你聊天都让我觉得这个世界还是很美好的，希望你永远不要改变，也希望你每天都能开开心心的！', q: '你最欣赏我哪一点？', foot: '匿名消息' },
+    wrapCheck: true,
+  },
+  {
+    name: 'de-link-post', query: '?k=link&l=de', size: 'post', answer: '',
+    data: { lang: 'de', kind: 'link', name: 'Lena', rating: '⭐️ Bewertung: 4.6 / 5 (23 Bewertungen)', brand: '@Wanger_Shadowbot', head: 'Schreib mir anonym 💬', text: 'Was wolltest du mich schon immer fragen?', link: 'https://t.me/Wanger_Shadowbot?start=a_AbCdEfGhIj', foot: 'Tippe auf den Link oder scanne den Code' },
+  },
+  {
+    name: 'ar-q-square', query: '?k=q&l=ar', size: 'square', answer: '',
+    data: { lang: 'ar', kind: 'q', name: 'ليلى', rating: '', brand: '@Wanger_Shadowbot', head: 'سؤال اليوم 🌟', text: 'كيف سيبدو يومك المثالي؟', link: 'https://t.me/Wanger_Shadowbot?start=a_AbCdEfGhIj', foot: 'اضغط على الرابط أو امسح الرمز' },
   },
   {
     name: 'en-q-square', query: '?k=q&l=en', size: 'square', answer: '',
@@ -72,6 +93,13 @@ for (const c of CASES) {
   if (c.answer) await page.fill('#answer', c.answer);
   await page.waitForTimeout(300);
   const dims = await page.evaluate(() => [document.getElementById('card').width, document.getElementById('card').height]);
+  // every line the card's wrap() makes fits the text column, even for a language without spaces
+  const wrapOk = !c.wrapCheck || await page.evaluate((text) => {
+    const width = 600;
+    const lines = window.__card.wrap(text, width);
+    const fits = lines.every((l) => l.length > 0 && window.__card.measure(l) <= width);
+    return lines.length > 1 && fits && lines.join('') === text ? true : JSON.stringify(lines);
+  }, c.data.text);
   await page.locator('#card').screenshot({ path: path.join(OUT, `card-${c.name}.png`) });
   await page.click('#send');
   await page.waitForFunction(() => window.__calls.some((x) => x.name === 'cardSend'));
@@ -86,6 +114,7 @@ for (const c of CASES) {
     [bytes && bytes.length > 30000 && bytes.length < 1500000, `size ${bytes && bytes.length}`],
     [sent.k === c.data.kind && (c.data.kind !== 'msg' || sent.id === 'AbCdEfGhIj'), `input ${JSON.stringify({ k: sent.k, id: sent.id })}`],
     [/✅/.test(status), `status "${status}"`],
+    [wrapOk === true, `wrapping: ${wrapOk}`],
   ];
   const bad = checks.filter(([ok]) => !ok).map(([, m]) => m);
   if (bad.length) failures += 1;

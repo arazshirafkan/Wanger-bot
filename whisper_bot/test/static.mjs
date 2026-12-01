@@ -88,6 +88,23 @@ for (const lang of LANGS.filter((l) => l !== 'fa')) {
   for (const k of b) if (!a.has(k)) fail(i18nFile, `${lang}.js has extra "${k}"`);
   for (const k of a) if (b.has(k) && holes(dicts.fa[k]) !== holes(dicts[lang][k])) fail(i18nFile, `"${k}": placeholders differ in ${lang} (${holes(dicts.fa[k])} vs ${holes(dicts[lang][k])})`);
 }
+// Telegram's length limits on texts the bot hands it (in UTF-16 units, the stricter count), in every language.
+const LIMITS = [[/^bot\.short$/, 120], [/^bot\.description$/, 512], [/^cmd\./, 256], [/^rc\.placeholder$/, 64], [/^sx\.p_/, 32], [/^sx\.d_/, 255]];
+for (const lang of LANGS) {
+  for (const [k, v] of Object.entries(dicts[lang])) {
+    for (const [re, max] of LIMITS) if (re.test(k) && (typeof v !== 'string' || !v.length || v.length > max)) fail(i18nFile, `${lang} "${k}" is ${typeof v === 'string' ? v.length : typeof v} long; Telegram allows 1-${max}`);
+  }
+}
+// The random chat's reply-keyboard labels are matched against what users send, in every language: one
+// label must never mean two different controls.
+const K = ['next', 'end', 'report', 'xid'];
+for (const a of K) {
+  for (const b of K.filter((x) => x !== a)) {
+    for (const la of LANGS) if (LANGS.some((lb) => dicts[la][`rc.k_${a}`] === dicts[lb][`rc.k_${b}`])) fail(i18nFile, `rc.k_${a} in ${la} is also another language's rc.k_${b}`);
+  }
+}
+const { LANG_NAMES } = await import(path.join(TG, 'lib/i18n.js'));
+for (const lang of LANGS) if (!LANG_NAMES[lang]) fail(path.join(TG, 'lib/i18n.js'), `no LANG_NAMES entry for ${lang}`);
 const DYNAMIC = {
   kind: ['text', 'photo', 'video', 'animation', 'voice', 'audio', 'document', 'sticker', 'video_note'],
   cat: ['q', 'c', 'o', 'f', 'h', 'g', 'd'],
