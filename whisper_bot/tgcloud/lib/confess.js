@@ -164,7 +164,7 @@ export async function submit(ctx, user, kv) {
 const yes = (lang, on) => t(lang, on ? 'cf.allowed' : 'cf.not_allowed');
 
 export function flagNames(ctx, flags) {
-  return flags.map((f) => T(ctx, `cf.flag_${f}`)).join(ctx.lang === 'fa' ? '، ' : ', ');
+  return flags.map((f) => T(ctx, `cf.flag_${f}`)).join(T(ctx, 'w.sep'));
 }
 
 /** The review card: the text, the author's choices, what the filters noticed — never who wrote it. */

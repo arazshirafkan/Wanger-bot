@@ -1,5 +1,5 @@
 // Content filters for anonymous messages, applied by the recipient's settings: offensive words
-// (Persian, Finglish, English, Russian — on by default), links and @mentions, phone numbers (on by
+// (Persian, Finglish, English, Russian, Arabic, Turkish — on by default), links and @mentions, phone numbers (on by
 // default: pasting someone else's number is a way to harass), and the recipient's own blocked words. A filtered message isn't delivered; it waits in the recipient's "filtered" folder, so a
 // false positive is never lost, and the sender isn't told (that would teach abusers to evade).
 //
@@ -8,6 +8,8 @@
 // look-alikes inside Cyrillic words. Short Persian roots are matched as whole words only, because
 // e.g. «کس» also means "person" («هیچ کس»). Finglish (Persian in Latin letters) likewise: short words
 // whole only, and none of the forms that are everyday words too ("kon", "koni" = do, "migam" = I say).
+// Arabic words are matched in their normalized (Persian-letter) form and never where the same letters
+// are an everyday Persian word («نیک» = good, «لوطی»). Turkish keeps ı apart from i («sık sık» = often).
 import { toAsciiDigits } from './util.js';
 
 /** Lowercase, unified letters, no zero-width / diacritics: for search and word matching. */
@@ -21,6 +23,7 @@ export function normalize(s) {
     .replace(/ؤ/g, 'و')
     .replace(/[ً-ٰٟـ]/g, '') // harakat, tatweel
     .replace(/[​-‏⁠﻿]/g, '') // zero-width joiners/non-joiners, marks
+    .replace(/\u0307/g, '') // the dot "İ" leaves behind once lowercased (i̇ → i)
     .replace(/ё/g, 'е')
     .replace(/\s+/g, ' ')
     .trim();
@@ -68,6 +71,21 @@ const RU_ROOTS = ['хуй', 'хуе', 'хуя', 'хуи', 'пизд', 'ебат'
   'сука', 'суки', 'сучк', 'мудак', 'мудил', 'пидор', 'пидар', 'пидр', 'шлюх', 'гандон', 'залуп', 'долбоеб', 'уеб'];
 const RU_PREFIXES = ['', 'за', 'на', 'по', 'вы', 'от', 'у', 'до', 'раз', 'рас', 'при', 'пере', 'недо', 'об', 'съ', 'под', 'ах', 'с'];
 
+// Arabic, normalized like everything else (ي→ی, ك→ک, ة→ه, أ→ا). Whole words, then a few roots.
+const AR_WORDS = new Set(['کسمک', 'کسختک', 'کسامک', 'شرموط', 'شرموطه', 'شرامیط', 'عاهره', 'منیوک', 'منیوکه', 'متناک', 'متناکه',
+  'زب', 'زبی', 'طیز', 'طیزک', 'خول', 'قحبه', 'قحاب', 'عرص', 'معرص', 'منیک', 'نیکک', 'انیکک']);
+const AR_STEMS = ['شرموط', 'منیوک', 'متناک', 'قحبه', 'کسمک', 'کسختک'];
+const AR_PAIRS = new Set(['کسامک', 'کساختک']); // «کس امک» written apart (exactly: «کس امکان» is Persian)
+// Turkish. Marks are folded (ş→s, ğ→g, ç→c, ö→o, ü→u) because people often type without them, but ı stays
+// ı; words that would collide with English once folded («göt» → "got", «piç» → "pic") count only as written.
+const TR_EXACT = new Set(['göt', 'götü', 'götün', 'piç', 'piçler', 'oç']);
+const TR_WORDS = new Set(['sik', 'sikik', 'siktir', 'sikerim', 'sikeyim', 'amk', 'amq', 'aq', 'amcık', 'amcik', 'orospu', 'orosbu',
+  'ibne', 'kahpe', 'gavat', 'kaltak', 'yavsak', 'serefsiz', 'yarak', 'yarrak', 'pezevenk', 'gotveren']);
+const TR_STEMS = ['siktir', 'sikey', 'siker', 'sikis', 'sikik', 'orospu', 'yarrak', 'pezevenk', 'amcık', 'amcik', 'amınakoy',
+  'aminakoy', 'gotveren'];
+const TR_PAIRS = ['amınakoy', 'aminakoy', 'ananısik', 'ananisik', 'orospucocu']; // «amına koyayım», «ananı sikeyim»
+const foldTr = (w) => w.replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ç/g, 'c').replace(/ö/g, 'o').replace(/ü/g, 'u');
+
 function deleet(w) {
   return w.replace(/[013457@$!*]/g, (c) => LEET[c]);
 }
@@ -78,6 +96,10 @@ function toCyr(w) {
 
 function offensiveWord(w) {
   if (FA_WORDS.has(w)) return true;
+  if (AR_WORDS.has(w) || AR_STEMS.some((s) => w.includes(s))) return true;
+  if (TR_EXACT.has(w)) return true;
+  const tr = deleet(foldTr(w));
+  if (TR_WORDS.has(tr) || TR_STEMS.some((s) => tr.includes(s))) return true;
   const en = deleet(w);
   if (EN_WORDS.has(en) || EN_STEMS.some((s) => en.includes(s))) return true;
   if (FINGLISH_WORDS.has(en) || FINGLISH_STEMS.some((s) => en.includes(s))) return true;
@@ -88,13 +110,15 @@ function offensiveWord(w) {
 
 const offensiveToken = (w) => variants(w).some(offensiveWord);
 
-/** True if the normalized text contains an offensive word in any of the three languages. */
+/** True if the normalized text contains an offensive word in any of the languages. */
 export function isOffensive(norm) {
   const toks = tokens(norm);
   if (toks.some(offensiveToken)) return true;
   for (let i = 0; i + 1 < toks.length; i += 1) {
     const pair = toks[i] + toks[i + 1];
     if (/^[a-z0-9*@$!]+$/.test(pair) && variants(pair).some((v) => FINGLISH_PAIRS.some((s) => deleet(v).includes(s)))) return true;
+    if (AR_PAIRS.has(pair)) return true;
+    if (variants(pair).some((v) => { const f = deleet(foldTr(v)); return TR_PAIRS.some((s) => f.includes(s)); })) return true;
   }
   // "f u c k" / "к и р" spelled with spaces or dots between single letters
   const joined = toks.filter((w) => w.length === 1).join('');

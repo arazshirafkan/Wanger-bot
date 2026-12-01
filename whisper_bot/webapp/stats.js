@@ -14,13 +14,13 @@
   var lang = new URLSearchParams(location.search).get('l') || 'fa';
 
   function fmt(n) {
-    try { return new Intl.NumberFormat(lang === 'fa' ? 'fa-IR' : lang).format(n); } catch (e) { return String(n); }
+    try { return new Intl.NumberFormat(lang === 'fa' ? 'fa-IR' : lang === 'ar' ? 'ar-u-nu-arab' : lang).format(n); } catch (e) { return String(n); }
   }
 
   function dayLabel(d, long) {
     var date = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(4, 6)) - 1, Number(d.slice(6, 8)), 12));
     try {
-      return new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-ca-persian' : lang,
+      return new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-ca-persian' : lang === 'ar' ? 'ar-u-nu-arab' : lang,
         long ? { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
     } catch (e) {
       return d.slice(4, 6) + '/' + d.slice(6, 8);
@@ -159,7 +159,7 @@
     L = d.labels;
     lang = d.lang;
     document.documentElement.lang = d.lang;
-    document.documentElement.dir = d.lang === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = (d.lang === 'fa' || d.lang === 'ar') ? 'rtl' : 'ltr';
     $('title').textContent = L.title;
     var range = $('range');
     range.textContent = '';

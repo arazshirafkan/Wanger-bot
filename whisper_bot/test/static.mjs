@@ -76,11 +76,12 @@ for (const file of files) {
 
 // ---------- i18n: same keys and placeholders in every language, and every key the code uses exists ----------
 const dicts = {};
-for (const lang of ['fa', 'en', 'ru']) dicts[lang] = (await import(path.join(TG, 'lib/i18n', `${lang}.js`))).default;
+const LANGS = (await import(path.join(TG, 'lib/config.js'))).LANGS;
+for (const lang of LANGS) dicts[lang] = (await import(path.join(TG, 'lib/i18n', `${lang}.js`))).default;
 const i18nFile = path.join(TG, 'lib/i18n');
 const keysOf = (d) => Object.keys(d).sort();
 const holes = (v) => (typeof v === 'string' ? [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',') : `list:${v.length}`);
-for (const lang of ['en', 'ru']) {
+for (const lang of LANGS.filter((l) => l !== 'fa')) {
   const a = new Set(keysOf(dicts.fa));
   const b = new Set(keysOf(dicts[lang]));
   for (const k of a) if (!b.has(k)) fail(i18nFile, `${lang}.js is missing "${k}"`);
@@ -132,4 +133,4 @@ if (failures) {
   process.exit(1);
 }
 if (process.env.SHOW_UNUSED) console.log(keysOf(dicts.fa).filter((k) => !used.has(k)).join('\n'));
-console.log(`✔ static checks: ${count} modules — syntax, imports, isolate globals, layout; i18n: ${keysOf(dicts.fa).length} keys × 3 languages, ${used.size} used`);
+console.log(`✔ static checks: ${count} modules — syntax, imports, isolate globals, layout; i18n: ${keysOf(dicts.fa).length} keys × ${LANGS.length} languages, ${used.size} used`);

@@ -28,7 +28,9 @@ export const HISTORY_PAGE = 10;
 export const DEFAULT_EXPIRY_CHOICES = [0, 30 * 60, 3600, 6 * 3600, 86400];
 
 // Languages of the bot's UI. NULL in users.lang = not chosen yet: detected from language_code.
-export const LANGS = ['fa', 'en', 'ru'];
+export const LANGS = ['fa', 'en', 'ru', 'ar', 'tr'];
+/** Right-to-left UI languages (the Mini App pages flip for these). */
+export const RTL_LANGS = ['fa', 'ar'];
 
 // Anonymous chat.
 export const ANON_CODE_LEN = 10;

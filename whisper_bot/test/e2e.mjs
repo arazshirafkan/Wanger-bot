@@ -47,6 +47,7 @@ const { default: onPreCheckoutHandler } = await import('../tgcloud/handlers/pre_
 const { default: ownerStatsEndpoint } = await import('../tgcloud/endpoints/ownerStats.js');
 const { default: voiceSendEndpoint } = await import('../tgcloud/endpoints/voiceSend.js');
 const { wakeSoon } = await import('../tgcloud/lib/wake.js');
+const { ago, detectLang, dur, num } = await import('../tgcloud/lib/i18n.js');
 const { createCtx } = await import('../tgcloud/lib/tg.js');
 
 const errors = [];
@@ -238,10 +239,13 @@ async function scenario(name, fn) {
 
 await scenario('first /start shows the language picker; each language leads to the two sections', async () => {
   const pick = await say(U.owner, '/start');
-  assert.match(pick.text, /زبان ربات را انتخاب کنید[\s\S]*Choose the bot's language[\s\S]*Выберите язык/);
-  assert.deepEqual(dataOf(pick.kb), ['L:fa', 'L:en', 'L:ru']);
+  assert.match(pick.text, /زبان ربات را انتخاب کنید[\s\S]*Choose the bot's language[\s\S]*Выберите язык[\s\S]*اختر لغة البوت[\s\S]*Botun dilini seç/);
+  assert.deepEqual(dataOf(pick.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
+  assert.deepEqual(pick.kb.map((row) => row.length), [3, 2], 'two rows: fa en ru / ar tr');
   assert.equal(count('SELECT count(*) AS n FROM channels'), 3, 'channels seeded on the first update');
-  assert.ok(pick.calls.some((c) => c.method === 'setMyCommands' && c.params.language_code === 'ru'), 'localized commands set');
+  for (const code of ['ru', 'ar', 'tr']) assert.ok(pick.calls.some((c) => c.method === 'setMyCommands' && c.params.language_code === code), `localized commands set (${code})`);
+  const arCmds = pick.calls.find((c) => c.method === 'setMyCommands' && c.params.language_code === 'ar');
+  assert.equal(arCmds.params.commands.find((c) => c.command === 'lang').description, 'تغيير اللغة');
   const fa = await press(U.owner, 'L:fa');
   assert.match(fa.text, /🎲 <b>چت تصادفی<\/b>/);
   assert.deepEqual(dataOf(fa.kb).slice(0, 2), ['ws', 'an']);
@@ -254,11 +258,11 @@ await scenario('first /start shows the language picker; each language leads to t
   const en = await press(U.ann, 'L:en');
   assert.match(en.text, /Random chat/);
   const again = await say(U.ann, '/lang');
-  assert.deepEqual(dataOf(again.kb), ['L:fa', 'L:en', 'L:ru']);
+  assert.deepEqual(dataOf(again.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
   for (const u of [U.ali, U.reza, U.sara, U.mina]) await onboard(u);
   const second = await say(U.ali, '/start');
   assert.match(second.text, /🎲 <b>چت تصادفی<\/b>/, 'no picker once chosen');
-  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope).length, 4, 'bot texts set once (default + 3 languages)');
+  assert.equal(mock.state.calls.filter((c) => c.method === 'setMyCommands' && !c.params.scope).length, 6, 'bot texts set once (default + 5 languages)');
   // each chat gets its own command menu in the language chosen in the bot (not Telegram's); /admin for staff
   assert.deepEqual(chatCmds(U.owner), ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy', 'admin']);
   assert.match(cmdText(U.owner, 'whisper'), /[\u0600-\u06FF]/, 'Persian for the owner');
@@ -1261,7 +1265,7 @@ await scenario('broadcast by an admin, to one language, with a link button: only
   await press(U.mina, 'a:bc');
   const draft = await say(U.mina, 'Hello, English speakers!');
   const id = Number(dataOf(draft.kb)[0].split(':')[2]);
-  assert.deepEqual(dataOf(draft.kb), ['all', 'fa', 'en', 'ru'].map((a) => `a:bca:${id}:${a}`).concat([`a:bcb:${id}`, `a:bcy:${id}`, `a:bcn:${id}`]));
+  assert.deepEqual(dataOf(draft.kb), ['all', 'fa', 'en', 'ru', 'ar', 'tr'].map((a) => `a:bca:${id}:${a}`).concat([`a:bcb:${id}`, `a:bcy:${id}`, `a:bcn:${id}`]));
   assert.match(draft.text, /مخاطب‌ها: 👥 همه\n🔗 دکمه: ندارد/);
   const en = rows("SELECT user_id FROM users WHERE blang = 'en' AND started = 1 AND active = 1 AND banned = 0").map((r) => r.user_id);
   assert.ok(en.length >= 1 && !en.includes(U.mina.id));
@@ -2281,6 +2285,9 @@ await scenario('lazy cleanup: drafts older than 24h in batches of 20; filtered m
 await scenario('the filter catches evasions and leaves innocent words alone', async () => {
   for (const w of ['کـــیر', 'مادر جنده', 'ک ی ر', 'fuuuck', 'f*ck', 'sh1t', 'ASSHOLE', 'Bitch!', 'xуй', 'похуй', 'пиздец', 'долбоёб']) assert.ok(isOffensive(normalize(w)), `missed ${w}`);
   for (const w of ['هیچ کس نیامد', 'کسی اینجا نیست', 'تخم مرغ', 'себе', 'мандарин', 'рубля', 'колебаться', 'Scunthorpe', 'cocktail party', 'I passed the class']) assert.ok(!isOffensive(normalize(w)), `false positive ${w}`);
+  // Arabic (written with Arabic letters, normalized to the Persian ones) and Turkish (with or without its marks)
+  for (const w of ['كس امك', 'شرموطة', 'يا عاهرة', 'منيوك', 'ابن القحبة', 'SİKTİR', 'amına koyayım', 'amina koyim', 'orospu çocuğu', 'ananı sikeyim', 'piç', 'yavşak', 's1kt1r']) assert.ok(isOffensive(normalize(w)), `missed ${w}`);
+  for (const w of ['هر کس امکان دارد', 'آدم نیک', 'لوطی بود', 'نیاکان ما', 'مرحبا كيف حالك', 'sık sık görüşelim', 'sıkıştım', 'sıkıcı bir gün', 'I got a pic', 'Amina is here', 'sikke']) assert.ok(!isOffensive(normalize(w)), `false positive ${w}`);
 });
 
 await scenario('groups ignored; a raw error never reaches a user; every press answered', async () => {
@@ -2882,6 +2889,82 @@ await scenario('disguised voice: only the changed recording arrives, through the
   const qcard = await say(vis, `/start a_${qcode}`);
   assert.ok(!qcard.calls.some((c) => JSON.stringify(c.params.reply_markup || '').includes('voice.html')), 'no 🎙 for a text-only link');
   await assert.rejects(() => voiceSendEndpoint({ c: qcode, audio: fakeOgg(300), duration: 2 }, ctxOf(vis)), /متن/);
+});
+
+await scenario('Arabic and Turkish: picked or detected; Arabic digits and grammar; menus, cards, random chat and filters in each', async () => {
+  const omar = person(710000020, 'omar_t', 'ar', 'عمر');
+  const layla = person(710000021, 'layla_t', 'ar', 'ليلى');
+  const ayse = person(710000022, 'ayse_t', 'tr', 'Ayşe');
+  const elvin = person(710000023, 'elvin_t', 'az', 'Elvin'); // an Azerbaijani app gets Turkish
+  for (const u of [omar, layla, ayse, elvin]) join(u);
+  // numbers and durations: Arabic-Indic digits, the dual and the counted plural; Turkish never pluralizes after a number
+  const now = nowSec();
+  assert.equal(num('ar', 12.5), '١٢٫٥');
+  assert.equal(dur('ar', 5400), 'ساعة واحدة و٣٠ دقيقة');
+  assert.equal(dur('ar', 2 * 86400), 'يومين');
+  assert.equal(dur('ar', 7 * 86400), '٧ أيام');
+  assert.equal(ago('ar', now - 300, now), 'منذ ٥ دقائق');
+  assert.equal(ago('ar', now - 11 * 60, now), 'منذ ١١ دقيقة');
+  assert.equal(ago('ar', now - 100 * 86400, now), 'منذ ١٠٠ يوم');
+  assert.equal(dur('tr', 5400), '1 saat 30 dakika');
+  assert.equal(ago('tr', now - 7200, now), '2 saat önce');
+  assert.deepEqual(['ar', 'ar-SA', 'tr', 'az', 'ru', 'fa', 'de'].map(detectLang), ['ar', 'ar', 'tr', 'tr', 'ru', 'fa', 'en']);
+  // Arabic, picked: the menu, the command list of this chat, the link screen with Arabic digits
+  const pick = await say(omar, '/start');
+  assert.deepEqual(dataOf(pick.kb), ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:tr']);
+  const ar = await press(omar, 'L:ar');
+  assert.equal(ar.answer.text, '✅ اللغة: العربية');
+  assert.match(ar.text, /<b>الدردشة العشوائية<\/b>/);
+  assert.equal(buttons(ar.kb)[0].text, '🤫 الهمسات');
+  assert.equal(userRow(omar).lang, 'ar');
+  assert.equal(cmdText(omar, 'lang'), 'تغيير اللغة', 'this chat\'s command menu is Arabic');
+  const link = await say(omar, '/link');
+  assert.match(link.text, /رابطك المجهول[\s\S]*الرسائل المجهولة المستلمة: ٠/);
+  const code = (link.text.match(/start=a_(\w{10})/) || [])[1];
+  assert.ok(code, link.text);
+  // the Mini App gets the language; the page itself turns right-to-left for it (test/webapp.mjs)
+  const card = await cardDataEndpoint({ k: 'link' }, { initData: { user: { id: omar.id } } });
+  assert.equal(card.lang, 'ar');
+  // Turkish, picked
+  await say(ayse, '/start');
+  const tr = await press(ayse, 'L:tr');
+  assert.match(tr.text, /<b>Rastgele sohbet<\/b>/);
+  assert.equal(cmdText(ayse, 'lang'), 'Dili değiştir');
+  // an anonymous message in Turkish: the sender's screens are Turkish, a Turkish swear word is filtered for the Arabic owner
+  const open = await say(ayse, `/start a_${code}`);
+  assert.match(open.text, /<b>عمر<\/b>|anonim mesaj gönderiyorsun/);
+  const bad = await say(ayse, 'siktir git');
+  assert.equal(bad.r.filtered, 'offensive');
+  assert.match(bad.text, /Anonim mesajın gönderildi/, 'the sender sees the usual confirmation');
+  assert.equal(sentTo(bad.calls, omar.id).length, 0, 'not delivered');
+  advance(5);
+  await say(ayse, `/start a_${code}`);
+  const good = await say(ayse, 'merhaba, nasılsın?');
+  const delivered = sentTo(good.calls, omar.id).map((c) => c.params.text || '').join('\n');
+  assert.match(delivered, /رسالة مجهولة جديدة/, 'the owner reads it in Arabic');
+  // never chose a language: the app's language decides, inline too
+  const q = await inline(elvin, 'salam @ali_t');
+  assert.match(q.results[0].title, /için fısıltı/);
+  // random chat: an Arabic queue of its own, Arabic controls that work
+  await onboard(layla, 'ar');
+  await press(omar, 'rc');
+  assert.match((await press(omar, 'rc:go')).text, /أبحث عن شخص/);
+  assert.ok(queued(omar));
+  const c = await press(layla, 'rc:go');
+  assert.equal(partnerOf(omar), layla.id);
+  const toOmar = sentTo(c.calls, omar.id).find((m) => /تم الاتصال/.test(m.params.text));
+  assert.deepEqual(toOmar.params.reply_markup.keyboard.flat().map((b) => b.text), ['⏭ التالي', '❌ إنهاء الدردشة', '📇 تبادل أسماء المستخدمين', '🚩 إبلاغ']);
+  advance(2);
+  const hello = await say(layla, 'مرحبا! كيف حالك؟');
+  assert.equal(sentTo(hello.calls, omar.id)[0].params.text, 'مرحبا! كيف حالك؟');
+  advance(2);
+  const swear = await say(omar, 'يا شرموطة');
+  assert.match(swear.text, /لم تُرسل: تحتوي على كلمة مسيئة/, 'an Arabic swear word, by the receiver\'s default filter');
+  assert.equal(sentTo(swear.calls, layla.id).length, 0);
+  advance(2);
+  const end = await say(omar, '❌ إنهاء الدردشة');
+  assert.match(textsTo(end.calls, omar.id), /✅ انتهت الدردشة[\s\S]*كيف كانت دردشتك الأخيرة/);
+  assert.ok(!partnerOf(omar) && !partnerOf(layla), 'the Arabic control button ended the chat');
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {

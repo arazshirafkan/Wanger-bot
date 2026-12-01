@@ -333,7 +333,7 @@
     L = r.labels;
     state.max = r.max || 60;
     document.documentElement.lang = r.lang;
-    document.documentElement.dir = r.lang === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = (r.lang === 'fa' || r.lang === 'ar') ? 'rtl' : 'ltr';
     $('title').textContent = L.title;
     $('intro').textContent = L.intro;
     $('again').textContent = L.again;

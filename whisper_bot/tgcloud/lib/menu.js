@@ -8,7 +8,7 @@ import { botInfo } from './bot.js';
 import { adFor } from './ads.js';
 import { inboxUrl } from './card.js';
 import { channelUrl, checkJoin } from './join.js';
-import { langOf, t } from './i18n.js';
+import { LANG_NAMES, langOf, t } from './i18n.js';
 import { getStaff } from './staff.js';
 import { setKv, setLang, setUserField } from './store.js';
 import {
@@ -23,11 +23,19 @@ export const homeBtn = (ctx) => btn(T(ctx, 'btn.home'), 'm');
 
 // ---------- language ----------
 
-export const langKeyboard = () => [[btn('🇮🇷 فارسی', 'L:fa'), btn('🇬🇧 English', 'L:en'), btn('🇷🇺 Русский', 'L:ru')]];
+export const langKeyboard = () => [
+  ['fa', 'en', 'ru'].map((l) => btn(LANG_NAMES[l], `L:${l}`)),
+  ['ar', 'tr'].map((l) => btn(LANG_NAMES[l], `L:${l}`)),
+];
 
 export async function showLangPicker(ctx) {
-  return show(ctx, 'lang_picker',
-    '🌐 <b>زبان ربات را انتخاب کنید</b>\n🌐 <b>Choose the bot\'s language</b>\n🌐 <b>Выберите язык бота</b>', langKeyboard());
+  return show(ctx, 'lang_picker', [
+    '🌐 <b>زبان ربات را انتخاب کنید</b>',
+    '🌐 <b>Choose the bot\'s language</b>',
+    '🌐 <b>Выберите язык бота</b>',
+    '🌐 <b>اختر لغة البوت</b>',
+    '🌐 <b>Botun dilini seç</b>',
+  ].join('\n'), langKeyboard());
 }
 
 /** "L:<lang>": saves the choice, then `next` (normally the main menu). */
@@ -138,7 +146,7 @@ export async function recheckJoin(ctx, user, kv, next) {
 
 // ---------- the bot's command menu and description, per language ----------
 
-const CMDS_VERSION = '2';
+const CMDS_VERSION = '3'; // 3: Arabic and Turkish
 
 /** Once per version: localized /commands and "what can this bot do" texts. Never throws. */
 const COMMANDS = ['start', 'whisper', 'anon', 'link', 'inbox', 'profile', 'lang', 'help', 'privacy'];

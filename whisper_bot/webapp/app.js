@@ -267,7 +267,7 @@
     state.data = data;
     var L = data.labels;
     document.documentElement.lang = data.lang;
-    document.documentElement.dir = data.lang === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = (data.lang === 'fa' || data.lang === 'ar') ? 'rtl' : 'ltr';
     $('title').textContent = L.title;
     $('send').textContent = L.send;
     $('send').disabled = false;
@@ -281,8 +281,8 @@
     }
     buttons();
     var ready = document.fonts && document.fonts.load ? Promise.all([
-      document.fonts.load("700 64px 'Vazirmatn'", 'سلام abc'),
-      document.fonts.load("400 34px 'Vazirmatn'", 'سلام abc'),
+      document.fonts.load("700 64px 'Vazirmatn'", 'سلام abc ğşİ'),
+      document.fonts.load("400 34px 'Vazirmatn'", 'سلام abc ğşİ'),
     ]) : Promise.resolve();
     ready.then(draw, draw);
   }

@@ -51,7 +51,7 @@
       state.data = r;
       L = r.labels;
       document.documentElement.lang = r.lang;
-      document.documentElement.dir = r.lang === 'fa' ? 'rtl' : 'ltr';
+      document.documentElement.dir = (r.lang === 'fa' || r.lang === 'ar') ? 'rtl' : 'ltr';
       state.items = state.items.concat(r.items);
       state.more = r.more;
       setStatus('status', '');

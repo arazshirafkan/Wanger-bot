@@ -1,14 +1,19 @@
-// Three UI languages: Persian (fa), English (en), Russian (ru). Every user-visible string lives in
+// Five UI languages: Persian (fa), English (en), Russian (ru), Arabic (ar), Turkish (tr). Every user-visible string lives in
 // lib/i18n/<lang>.js under the same keys; t() fills {placeholders}. Callers escape user content
 // before passing it in (the strings are HTML). A missing key falls back to English, then Persian.
 import fa from './i18n/fa.js';
 import en from './i18n/en.js';
 import ru from './i18n/ru.js';
+import ar from './i18n/ar.js';
+import tr from './i18n/tr.js';
 import { LANGS } from './config.js';
 
-const DICT = { fa, en, ru };
+const DICT = { fa, en, ru, ar, tr };
 
 export const isLang = (l) => LANGS.includes(l);
+
+/** Each language's own name, the same in every UI language (the picker, the broadcast audience). */
+export const LANG_NAMES = { fa: '🇮🇷 فارسی', en: '🇬🇧 English', ru: '🇷🇺 Русский', ar: '🇸🇦 العربية', tr: '🇹🇷 Türkçe' };
 
 export function t(lang, key, vars) {
   const d = DICT[lang] || DICT.en;
@@ -30,7 +35,9 @@ export function list(lang, key) {
 export function detectLang(code) {
   const c = String(code || '').toLowerCase().slice(0, 2);
   if (c === 'fa') return 'fa';
-  if (['ru', 'uk', 'be', 'kk', 'ky', 'uz', 'tg', 'hy', 'az'].includes(c)) return 'ru';
+  if (c === 'ar') return 'ar';
+  if (c === 'tr' || c === 'az') return 'tr'; // Azerbaijani is closest to Turkish
+  if (['ru', 'uk', 'be', 'kk', 'ky', 'uz', 'tg', 'hy'].includes(c)) return 'ru';
   if (c === 'en' || c) return 'en';
   return 'fa';
 }
@@ -43,13 +50,31 @@ export function langOf(user, from) {
   return detectLang(null);
 }
 
-const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const DIGITS = { fa: '۰۱۲۳۴۵۶۷۸۹', ar: '٠١٢٣٤٥٦٧٨٩' };
 
-/** A number in the language's digits (Persian digits for fa). */
+/** A number in the language's digits (Persian digits for fa, Arabic-Indic for ar). */
 export function num(lang, n) {
   const s = String(n);
-  return lang === 'fa' ? s.replace(/[0-9]/g, (d) => FA_DIGITS[Number(d)]).replace('.', '٫') : s;
+  const d = DIGITS[lang];
+  return d ? s.replace(/[0-9]/g, (x) => d[Number(x)]).replace('.', '٫') : s;
 }
+
+/**
+ * An Arabic counted noun: 1 and 2 have their own words (the dual in the form used after منذ / بعد /
+ * لمدة), 3-10 take the plural, 11-99 the accusative singular, and round hundreds the plain singular.
+ */
+function arCount(n, [one, two, few, many, hundred]) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const a = n % 100;
+  const noun = a >= 3 && a <= 10 ? few : a >= 11 ? many : hundred;
+  return `${num('ar', n)} ${noun}`;
+}
+const AR_UNITS = {
+  d: ['يوم واحد', 'يومين', 'أيام', 'يومًا', 'يوم'],
+  h: ['ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة', 'ساعة'],
+  m: ['دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة', 'دقيقة'],
+};
 
 /** Russian plural form: one (1, 21), few (2-4, 22-24), many (the rest). */
 export function ruPlural(n, one, few, many) {
@@ -67,6 +92,8 @@ function unit(lang, n, key) {
     return `${n} ${ruPlural(n, ...forms)}`;
   }
   if (lang === 'en') return `${n} ${{ d: 'day', h: 'hour', m: 'minute' }[key]}${n === 1 ? '' : 's'}`;
+  if (lang === 'ar') return arCount(n, AR_UNITS[key]);
+  if (lang === 'tr') return `${n} ${{ d: 'gün', h: 'saat', m: 'dakika' }[key]}`;
   return `${num('fa', n)} ${{ d: 'روز', h: 'ساعت', m: 'دقیقه' }[key]}`;
 }
 

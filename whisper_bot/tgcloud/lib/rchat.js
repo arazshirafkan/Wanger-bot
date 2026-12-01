@@ -18,7 +18,7 @@ import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import {
   RC_ICE_GAP_SEC, RC_IDLE_SEC, RC_KARMA_LOW, RC_KARMA_MAX, RC_KARMA_MIN, RC_LOW_GAP_SEC, RC_MAX_LEN, RC_MIN_GAP_SEC, RC_QUEUE_TTL_SEC,
-  RC_RATE_TTL_SEC, RC_TAGS, RC_TAGS_MAX,
+  LANGS, RC_RATE_TTL_SEC, RC_TAGS, RC_TAGS_MAX,
 } from './config.js';
 import { addStrike } from './astore.js';
 import {
@@ -37,7 +37,6 @@ import {
 import { esc, nowSec } from './util.js';
 
 const T = (ctx, k, v) => t(ctx.lang, k, v);
-const LANGS = ['fa', 'en', 'ru'];
 // Media kinds relayed only to someone who accepts them; the rest (stickers, GIFs, voice) always.
 const GATED = new Set(['photo', 'video', 'document', 'audio']);
 const RELAYED = ['sticker', 'animation', 'voice', 'video_note', 'photo', 'video', 'document', 'audio'];
