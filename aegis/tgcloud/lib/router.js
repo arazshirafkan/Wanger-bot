@@ -69,7 +69,7 @@
  * (banned again).
  */
 import { OWNER_ID } from './config.js';
-import { answer, createCtx, me, send, tryCall } from './core/tg.js';
+import { answer, createCtx, isOurWake, isTickPost, me, send, tryCall } from './core/tg.js';
 import { mentionOf, parseCommand, startPayload, syncCommands, syncDescriptions, syncOwnerCommands } from './core/commands.js';
 import * as dedupe from './core/dedupe.js';
 import * as errors from './core/errors.js';
@@ -353,15 +353,28 @@ export function onJoinRequest(req, pctx) {
 /* A channel's post, and its edits (ui/channel.js). */
 export function onChannelPost(message, pctx) {
   return run('channel_post', pctx, async (ctx) => {
-    if (!message || !message.chat || ctx.shutdown || ctx.suspended.has(message.chat.id)) return;
+    if (!message || !message.chat) return;
+    /* a post in the wake channel is a tick of the outside clock: the timed work runs after this update; the post goes */
+    if (await isTickPost(ctx, message)) {
+      ctx.wake = 'tick';
+      await tryCall(ctx, 'deleteMessage', { chat_id: message.chat.id, message_id: message.message_id }, 'tick');
+      return;
+    }
+    if (ctx.shutdown || ctx.suspended.has(message.chat.id)) return;
     ctx.chatId = message.chat.id;
     await channel.onPost(ctx, message);
   });
 }
 
-/* Poll results (polls Aegis sent), votes in polls that aren't anonymous, reactions on channel posts. */
+/* Poll results (polls Aegis sent), votes in polls that aren't anonymous, reactions on channel posts; and Aegis waking itself (core/tg.js wakeSoon). */
 export function onPoll(poll, pctx) {
-  return run('poll', pctx, async (ctx) => social.onPoll(ctx, poll));
+  return run('poll', pctx, async (ctx) => {
+    if (await isOurWake(ctx, poll)) {
+      ctx.wake = 'poll';
+      return;
+    }
+    await social.onPoll(ctx, poll);
+  });
 }
 
 /*
@@ -402,6 +415,7 @@ export function onReactionCount(upd, pctx) {
 export function onEditedChannelPost(message, pctx) {
   return run('edited_channel_post', pctx, async (ctx) => {
     if (!message || !message.chat || ctx.shutdown || ctx.suspended.has(message.chat.id)) return;
+    if (Number((await kv.all(ctx)).wake_chat) === message.chat.id) return;
     ctx.chatId = message.chat.id;
     await channel.onEditedPost(ctx, message);
   });

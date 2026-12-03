@@ -1,6 +1,8 @@
 /*
  * Work done on the side of ordinary updates, because the platform has no scheduler or timers:
- * - a running broadcast advances by a small chunk (BC_CHUNK messages, BC_CHUNK_BUDGET_MS), and its
+ * - a running broadcast advances by a small chunk (BC_CHUNK messages, BC_CHUNK_BUDGET_MS) — a full batch
+ *   (BC_BATCH) in a run of its own — and wakes the bot again while work is left (core/tg.js wakeSoon), so
+ *   it finishes by itself; its
  *   progress card is refreshed at most every BC_PROGRESS_EVERY_SEC (always when it finishes);
  *   a queued broadcast starts when nothing else is running;
  * - housekeeping at most once per GC_INTERVAL_SEC: old update ids, expired pending inputs, a few
@@ -16,14 +18,16 @@
  * has paused timed work (system setting g_jobs), neither broadcasts nor the once-a-minute sweeps run.
  * Never throws: failures are recorded (lib/core/errors.js) and the update's own result stands.
  */
-import { BC_CHUNK, BC_CHUNK_BUDGET_MS, BC_PROGRESS_EVERY_SEC, BETRAY_KEEP_SEC, GC_INTERVAL_SEC, LOCK_HITS_KEEP_SEC, UPDATE_KEEP_SEC } from './config.js';
+import { BC_BATCH, BC_BUDGET_MS, BC_CHUNK, BC_CHUNK_BUDGET_MS, BC_PROGRESS_EVERY_SEC, BETRAY_KEEP_SEC, GC_INTERVAL_SEC, LOCK_HITS_KEEP_SEC, UPDATE_KEEP_SEC } from './config.js';
 import * as dedupe from './core/dedupe.js';
 import * as errors from './core/errors.js';
 import * as kv from './core/kv.js';
 import * as state from './core/state.js';
+import { wakeSoon } from './core/tg.js';
 import { nowSec } from './core/util.js';
 import { adminActions } from './engines/betrayal.js';
 import { globals, seals } from './engines/system.js';
+import * as backup from './engines/backup.js';
 import * as bc from './engines/broadcast.js';
 import * as channels from './engines/channels.js';
 import * as chats from './engines/chats.js';
@@ -49,10 +53,18 @@ async function broadcastChunk(ctx) {
     cur = await bc.get(id);
   }
   if (cur.status !== 'running') return;
-  const r = await bc.runBatch(ctx, Number(cur.id), { limit: BC_CHUNK, budgetMs: BC_CHUNK_BUDGET_MS });
-  if (!r.ran) return;
+  /* a run of its own (Aegis woke itself, or the outside clock ticked) sends a full batch; an ordinary update a small chunk */
+  const own = !!ctx.wake;
+  const r = await bc.runBatch(ctx, Number(cur.id), { limit: own ? BC_BATCH : BC_CHUNK, budgetMs: own ? BC_BUDGET_MS : BC_CHUNK_BUDGET_MS });
+  if (!r.ran) {
+    /* too soon after the last batch (the gap between batches): wake again; a longer wait (Telegram's retry_after) is left to the next update or tick */
+    if (r.reason === 'wait' && r.row && Number(r.row.next_at_ms) - Date.now() <= 3000) await wakeSoon(ctx, 'broadcast');
+    return;
+  }
   if (r.finished || r.sourceGone) await afterBatch(ctx, r);
   else if (nowSec() - Number(r.row.progress_at) >= BC_PROGRESS_EVERY_SEC) await refreshPanel(ctx, r.row);
+  /* work left (and Telegram isn't asking to wait): the next batch runs in a moment, by itself */
+  if (!r.limited && !r.sourceGone && (!r.finished || (await bc.active()))) await wakeSoon(ctx, 'broadcast');
 }
 
 async function housekeeping(ctx) {
@@ -76,6 +88,12 @@ async function housekeeping(ctx) {
     fun: await funData.sweep(now),
     seals: (await seals.sealNow(ctx)).length,
   };
+}
+
+/* In a run of its own, the next step of copying a channel's older posts (the minute's sweep may have run already); it wakes the bot again while posts are left. */
+async function copyChain(ctx) {
+  if (!ctx.wake || ctx.shutdown) return;
+  for (const job of await backup.runnable(nowSec(), 1)) if ((await channel.backupStep(ctx, job)) === 'ok') await wakeSoon(ctx, 'backup');
 }
 
 /* Expired captchas and finished lockdowns of every chat, at most once a minute (no scheduler). */
@@ -111,6 +129,11 @@ export async function afterUpdate(ctx) {
     if (jobsOn) await securitySweep(ctx);
   } catch (err) {
     await errors.record(ctx, err, { source: 'jobs.security' });
+  }
+  try {
+    if (jobsOn) await copyChain(ctx);
+  } catch (err) {
+    await errors.record(ctx, err, { source: 'jobs.copy' });
   }
   try {
     await housekeeping(ctx);

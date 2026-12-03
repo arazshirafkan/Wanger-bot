@@ -6123,6 +6123,61 @@ await scenario('a private-chat button pressed without a private message (an inli
   assert.equal(r6.find((x) => x.method === 'answerCallbackQuery').params.text, undefined);
 });
 
+await scenario('⏱ the scheduler: a broadcast finishes by itself (Aegis wakes itself with a stopped poll, nobody presses anything); a post in the wake channel is a tick that runs the due work; the hourly cap', async () => {
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:w'));
+  await press(U.owner, 'sa:w', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /زمان‌بند[^]*پیوی خود شما[^]*آخرین بیدارباش: هیچ‌وقت[^]*cron-job\.org/);
+  /* a broadcast to every user, started and then left alone */
+  const b = await newBroadcast('u', 'c', 'Scheduler test');
+  await press(U.owner, `bc:go:${b.id}`, b.card);
+  let wakes = 0;
+  for (let i = 0; i < 40 && row('SELECT status FROM aegis_broadcasts WHERE id = ?', b.id).status === 'running'; i += 1) {
+    const pending = String(kvv('wake_poll') || '');
+    if (!pending.includes('@') || pending.startsWith('claim@')) {
+      tick(2);
+      await dm(U.ali, '/help'); /* nothing pending yet: an ordinary update moves it and asks for a wake */
+      continue;
+    }
+    /* what Telegram does after stopPoll: a `poll` update for the closed poll — a fresh run (a moment later) */
+    tick(i % 2 ? 2 : 0);
+    const r = await run(H.poll, { id: pending.split('@')[0], question: '⏱', options: [{ text: '·', voter_count: 0 }, { text: '··', voter_count: 0 }], total_voter_count: 0, is_closed: true, is_anonymous: true, type: 'regular', allows_multiple_answers: false });
+    assert.ok(r.some((x) => x.method === 'copyMessage') || r.some((x) => x.method === 'sendPoll'), 'a woken run sends a batch, or wakes again when it is too soon');
+    wakes += 1;
+  }
+  assert.equal(row('SELECT status FROM aegis_broadcasts WHERE id = ?', b.id).status, 'done', 'finished by itself');
+  assert.ok(wakes >= 1, String(wakes));
+  assert.ok(Number(kvv('wake_last')) > 0);
+  assert.equal(String(kvv('wake_poll') || ''), '', 'nothing pending once it is done');
+  /* the wake polls were stopped and deleted: none is left in the owner's chat */
+  assert.ok(![...mock.state.messages.values()].some((m) => m.chat === OWNER_ID && m.kind === 'poll' && m.text === '⏱'));
+  /* a stray closed poll that isn't ours runs nothing special */
+  const stray = await run(H.poll, { id: 'not-ours', question: 'x', options: [], total_voter_count: 0, is_closed: true, is_anonymous: true, type: 'regular', allows_multiple_answers: false });
+  assert.equal(stray.filter((x) => x.method === 'copyMessage').length, 0);
+  /* the outside clock: a private wake channel, then a post there is a tick */
+  const WK = -1009990;
+  mock.addChat({ id: WK, type: 'channel', title: 'Wake', botRights: { can_post_messages: true, can_delete_messages: true, can_edit_messages: true } });
+  await press(U.owner, 'sa:w:c', own);
+  const set = await dm(U.owner, null, { forward_origin: { type: 'channel', chat: { id: WK, type: 'channel', title: 'Wake' }, message_id: 1, date: 0 }, text: 'x' });
+  assert.match(sent(set).at(-1).params.text, /بیدارباش‌ها و تیک‌ها: ⁨?Wake/);
+  assert.equal(Number(kvv('wake_chat')), WK);
+  rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'sec_sweep_at'").run();
+  const pid = 1;
+  mock.channelPost(WK, pid, { text: 'tick', plain: 'tick' });
+  const tk = await run(H.channel_post, { message_id: pid, chat: { id: WK, type: 'channel', title: 'Wake' }, date: nowS(), text: 'tick' });
+  assert.ok(tk.some((x) => x.method === 'deleteMessage' && x.params.chat_id === WK && x.params.message_id === pid), 'the tick post is deleted');
+  assert.ok(Number(kvv('tick_last')) > 0);
+  assert.equal(Number(kvv('sec_sweep_at')), nowS(), 'the due work ran');
+  /* the hourly cap stops a runaway loop */
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('wake_rate', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(`${Math.floor(nowS() / 3600)}:600`);
+  await press(U.owner, 'sa:w:t', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /سقف این ساعت پر شده/);
+  await press(U.owner, 'sa:w:x', own);
+  assert.equal(kvv('wake_chat'), null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('wake_rate', 'wake_poll')").run();
+});
+
 await scenario('every language renders the main screens; no unexpected console errors', async () => {
   for (const [u, lang, re] of [[U.dan, 'en', /Hello \u2068Dan &lt;b&gt;\u2069!/], [U.li, 'zh', /你好/], [U.ivan, 'ru', /Здравствуйте/]]) {
     if (u === U.ivan) await member({ id: u.id, type: 'private' }, u, 'kicked', 'member');

@@ -32,7 +32,7 @@ import { COMMANDS_REV, syncStaffCommands } from '../core/commands.js';
 import { LATEST } from '../core/migrations.js';
 import * as kv from '../core/kv.js';
 import * as state from '../core/state.js';
-import { answer, btn, call, describeError, me, screen, send, tryCall } from '../core/tg.js';
+import { answer, btn, call, describeError, me, screen, send, setWakeChat, tryCall, wakeSoon, wakeStatus } from '../core/tg.js';
 import { csv, esc, fullName, iso, isoMinute, nowSec, parseJson, RLM, short, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
@@ -42,7 +42,7 @@ import { allChats, globalBackup, globals, seals, staff } from '../engines/system
 import * as users from '../engines/users.js';
 import { dur, isRtl, num, t } from '../i18n/index.js';
 
-export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat', 'sa_gemini']);
+export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat', 'sa_gemini', 'sa_wakechat']);
 const RESTORE_TTL = 30 * 60;
 
 /* The level each action needs: "<section>:<action>" first, then "<section>". */
@@ -53,7 +53,7 @@ const NEED = {
   v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
 };
 const needOf = (parts) => NEED[`${parts[1] || ''}:${parts[2] || ''}`] || NEED[parts[1] || ''] || 'owner';
-const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner' };
+const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner', sa_wakechat: 'owner' };
 
 const home = (lang) => [btn(t(lang, 'sa.btn_home'), 'sa')];
 const lvl = (lang, level) => t(lang, `sa.level_${level}`);
@@ -87,7 +87,7 @@ export async function homeScreen(ctx, user, level, place = null, notice = '') {
   if (level === 'owner') {
     rows.push([btn(t(lang, 'sa.btn_staff'), 'sa:s'), btn(t(lang, 'sa.btn_settings'), 'sa:g')]);
     rows.push([btn(t(lang, 'sa.btn_backups'), 'sa:b'), btn(t(lang, 'sa.btn_switch'), 'sy:st')]);
-    rows.push([btn(t(lang, 'sa.btn_ai'), 'sa:ai')]);
+    rows.push([btn(t(lang, 'sa.btn_ai'), 'sa:ai'), btn(t(lang, 'sa.btn_wake'), 'sa:w')]);
     rows.push([btn(t(lang, 'owner.title_short'), 'op')]);
   } else rows.push([btn(t(lang, 'owner.btn_main'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'sa-home');
@@ -715,6 +715,7 @@ export async function callback(ctx, user, parts, place) {
   if (section === 'b') return backupsCallback(ctx, user, parts, place);
   if (section === 'q') return queuesCallback(ctx, user, level, parts, place);
   if (section === 'ai') return aiCallback(ctx, user, parts, place);
+  if (section === 'w') return wakeCallback(ctx, user, parts, place);
   return homeScreen(ctx, user, level, place);
 }
 
@@ -730,6 +731,7 @@ export async function input(ctx, user, message, pending) {
   if (pending.kind === 'sa_restore') return restoreInput(ctx, user, message);
   if (pending.kind === 'sa_logchat') return logChatInput(ctx, user, message);
   if (pending.kind === 'sa_gemini') return aiKeyInput(ctx, user, message);
+  if (pending.kind === 'sa_wakechat') return wakeChatInput(ctx, user, message);
   if (pending.kind === 'sa_find') {
     const found = await allChats.find(message.text, ADMIN_PAGE);
     const lines = [t(lang, 'sa.search_title', { q: iso(String(message.text || ''), 32), n: found.length }), ''];
@@ -756,6 +758,73 @@ export async function input(ctx, user, message, pending) {
   }
   await state.clear(user.user_id);
   return homeScreen(ctx, user, level);
+}
+
+/* ---------- ⏱ the scheduler: Aegis waking itself, and the outside clock ---------- */
+
+async function wakeScreen(ctx, user, place, notice = '') {
+  const lang = user.lang;
+  const w = await wakeStatus(ctx);
+  const when = (at) => (at ? ago(lang, at) : t(lang, 'sa.wake_never'));
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'sa.wake_title'), '', t(lang, 'sa.wake_self'), '');
+  lines.push(w.chatId ? t(lang, 'sa.wake_chat_channel', { title: iso(w.chatTitle || String(w.chatId), 48) }) : t(lang, 'sa.wake_chat_owner'));
+  lines.push(t(lang, 'sa.wake_last', { when: when(w.lastWake), n: num(lang, w.thisHour), cap: num(lang, w.cap) }));
+  lines.push(t(lang, 'sa.wake_tick', { when: when(w.lastTick) }), t(lang, 'sa.wake_beat', { when: when(w.lastBeat) }), '');
+  const url = `https://api.telegram.org/bot&lt;${esc(t(lang, 'sa.wake_helper_token'))}&gt;/sendMessage?chat_id=${w.chatId || '&lt;…&gt;'}&amp;text=tick`;
+  lines.push(t(lang, 'sa.wake_clock', { url: `<code>${url}</code>` }));
+  const kb = [[btn(t(lang, 'sa.btn_wake_channel'), 'sa:w:c')]];
+  if (w.chatId) kb[0].push(btn(t(lang, 'sa.btn_wake_me'), 'sa:w:x'));
+  kb.push([btn(t(lang, 'sa.btn_wake_test'), 'sa:w:t'), btn(t(lang, 'common.refresh'), 'sa:w')]);
+  kb.push(home(lang));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-wake');
+}
+
+async function wakeCallback(ctx, user, parts, place) {
+  const lang = user.lang;
+  const a = parts[2];
+  if (a === 'c') {
+    await state.set(user.user_id, 'sa_wakechat');
+    return screen(ctx, user.user_id, place, t(lang, 'sa.wake_channel_prompt'), [[btn(t(lang, 'common.cancel'), 'sa:w')]], 'sa-wake-ask');
+  }
+  if (a === 'x') {
+    await setWakeChat(ctx, null, null);
+    await audit.log(user.user_id, 'system.wake_chat', { details: { to: 0 } });
+    return wakeScreen(ctx, user, place, t(lang, 'sa.wake_channel_cleared'));
+  }
+  if (a === 't') {
+    const ok = await wakeSoon(ctx, 'test');
+    return wakeScreen(ctx, user, place, t(lang, ok ? 'sa.wake_test_ok' : 'sa.wake_test_busy'));
+  }
+  return wakeScreen(ctx, user, place);
+}
+
+/* A private channel for the wakes and the outside clock's ticks: Aegis must be able to post and delete there. */
+async function wakeChatInput(ctx, user, message) {
+  const lang = user.lang;
+  const o = message.forward_origin;
+  let ref = null;
+  if (o && o.type === 'channel' && o.chat) ref = o.chat.id;
+  else {
+    const s = String(message.text || '').trim();
+    if (/^-100\d{6,16}$/.test(s)) ref = toInt(s);
+    else if (/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(s)) ref = s;
+  }
+  const retry = [[btn(t(lang, 'common.cancel'), 'sa:w')]];
+  if (ref === null) return send(ctx, user.user_id, t(lang, 'sa.wake_channel_bad'), retry, 'sa-wake-bad');
+  let chat;
+  try {
+    chat = await call(ctx, 'getChat', { chat_id: ref }, 'sa-wake-get');
+    const m = await call(ctx, 'getChatMember', { chat_id: chat.id, user_id: (await me(ctx)).id }, 'sa-wake-rights');
+    if (chat.type !== 'channel' || m.status !== 'administrator' || !m.can_post_messages || !m.can_delete_messages) throw new Error(t(lang, 'sa.wake_channel_rights'));
+  } catch (err) {
+    return send(ctx, user.user_id, t(lang, 'sa.wake_channel_failed', { error: esc(String((err && err.description) || (err && err.message) || err)) }), retry, 'sa-wake-fail');
+  }
+  await state.clear(user.user_id);
+  await setWakeChat(ctx, chat.id, chat.title || '');
+  await audit.log(user.user_id, 'system.wake_chat', { details: { to: chat.id } });
+  return wakeScreen(ctx, user, null, t(lang, 'sa.wake_channel_set', { title: iso(chat.title || String(chat.id), 48) }));
 }
 
 /* ---------- 🤖 Gemini (the owner's key for «از ربات بپرس») ---------- */

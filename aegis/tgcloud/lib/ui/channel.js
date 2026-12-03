@@ -27,7 +27,7 @@ import { sql } from 'sdk/db';
 import { APP_URL, BACKUP_BATCH, DM_WINDOW_SEC, JR_FLOOD_HOLD_SEC, QUEUE_MAX } from '../config.js';
 import * as audit from '../core/audit.js';
 import * as kv from '../core/kv.js';
-import { answer, btn, call, describeError, edit, isFlood, me, retryAfter, send, tryCall, urlBtn } from '../core/tg.js';
+import { answer, btn, call, describeError, edit, isFlood, me, retryAfter, send, tryCall, urlBtn, wakeSoon } from '../core/tg.js';
 import { canPublish, contentOf, editTo, hasCaption, parseButtons, publish, same, withFooter } from '../core/content.js';
 import { linksOf, scan } from '../core/msgscan.js';
 import { dangerousFile, fingerprint, makeCaptcha, nameSignals, scamHits, skeleton } from '../core/signals.js';
@@ -840,7 +840,8 @@ export async function sweep(ctx) {
     if (!(await posts.claim(item.id, 'scheduled', 'publishing'))) continue;
     await publishItem(ctx, chat, item, Number(item.decided_by) || Number(item.author_id));
   }
-  for (const job of await backup.runnable(now, 1)) await backupStep(ctx, job);
+  /* copying older posts: a step, and while posts are left the bot wakes itself for the next one */
+  for (const job of await backup.runnable(now, 1)) if ((await backupStep(ctx, job)) === 'ok') await wakeSoon(ctx, 'backup');
   for (const v of await channels.dmVotes.due(now, 5)) await resolveDmVote(ctx, v);
   if (await kv.claim('dm_votes_prune', now, 3600)) await channels.dmVotes.prune(now);
 }
