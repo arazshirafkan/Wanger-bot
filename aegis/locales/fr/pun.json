@@ -60,5 +60,6 @@
   "src_telegram": "dans Telegram",
   "export_caption": "⚖️ Sanctions de {title} : {n} lignes (heures UTC).",
   "src_lock": "verrou",
-  "src_security": "sécurité"
+  "src_security": "sécurité",
+  "notice_ended": "⏱ Terminé : le délai est écoulé et Telegram l’a levé."
 }

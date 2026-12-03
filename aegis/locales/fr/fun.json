@@ -701,5 +701,18 @@
   "notag_done": "🙈 {user}, « Qui est qui » ne vous mentionnera plus dans ce groupe. (/tagme pour revenir)",
   "notag_already": "🙈 {user}, vous êtes déjà en dehors de « Qui est qui » ici.",
   "tagme_done": "🤡 {user}, vous êtes de retour dans « Qui est qui ».",
-  "tagme_not": "🤡 {user}, vous n’étiez pas en dehors de « Qui est qui »."
+  "tagme_not": "🤡 {user}, vous n’étiez pas en dehors de « Qui est qui ».",
+  "n_bell": "Cloche des heures symboliques",
+  "d_bell": "Activée, Aegis publie ici le sens de 11:11 et 22:22 à ces heures-là (fuseau du chat). À l’heure tant que l’horloge du bot bat (⏱, réglée par le propriétaire du bot) ; une cloche qui arriverait en retard est sautée. /bell montre la prochaine.",
+  "usage_bell": "Utilisation : /bell",
+  "bell_status": "🔔 Prochaine cloche des heures symboliques ici : {time}.",
+  "bell_post": "🔔 <b>{time}</b> — une heure symbolique\n{meaning}",
+  "dr_btn": "🔔 Me le rappeler dans {n} jours",
+  "dr_set": "🔔 Je te rappellerai cette décision en privé dans {n} jours.",
+  "dr_need_start": "Démarre-moi d’abord en privé (ouvre mon chat et appuie sur Start), puis appuie à nouveau : je ne peux t’écrire que là.",
+  "dr_too_many": "Tu as déjà {n} rappels de décision en attente.",
+  "dr_due_title": "⚖️ <b>Rappel de décision</b>",
+  "dr_due": "Il y a {n} jours, tu hésitais : {a} ou {b}.",
+  "dr_due_lean": "Les questions penchaient pour : {win}.",
+  "dr_due_ask": "Qu’as-tu choisi — et comment te sens-tu maintenant ? 🙂"
 }

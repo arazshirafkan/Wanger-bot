@@ -12,9 +12,11 @@
  * (progress) · bc:nx:<id> (next batch) · bc:ps:<id> / bc:rs:<id> (pause / resume) · bc:x:<id>
  * (cancel?) · bc:xy:<id> (cancel!).
  * Pending inputs (aegis_states): bc_content { audience, mode }, bc_buttons { id }.
+ * Albums: each part joins one draft; the preview comes once the album is complete (closeAlbums, run by
+ * lib/jobs.js in the bot's self-wake runs), and it is sent as one album — without buttons.
  */
-import { BC_BATCH, BC_BUDGET_MS, BC_PROGRESS_EVERY_SEC, OWNER_ID } from '../config.js';
-import { answer, appBtn, appUrl, btn, edit, screen, send, tryCall } from '../core/tg.js';
+import { ALBUM_QUIET_MS, BC_BATCH, BC_BUDGET_MS, BC_PROGRESS_EVERY_SEC, OWNER_ID } from '../config.js';
+import { answer, appBtn, appUrl, btn, edit, screen, send, tryCall, wakeSoon } from '../core/tg.js';
 import * as state from '../core/state.js';
 import { toInt } from '../core/util.js';
 import * as bc from '../engines/broadcast.js';
@@ -42,6 +44,7 @@ export function contentType(m) {
 /* ---------- home and new-broadcast steps ---------- */
 
 export async function home(ctx, lang, place = null) {
+  await closeAlbums(ctx); /* an album whose self-wake didn't come (the wake chat refused it) */
   await state.clear(OWNER_ID);
   const cur = await bc.active();
   const q = await bc.queued();
@@ -94,9 +97,33 @@ async function askContent(ctx, lang, place, a, m) {
 
 /* ---------- inputs ---------- */
 
+/*
+ * An album's parts arrive one update each: every part joins the draft, and the bot wakes itself until
+ * no part came for ALBUM_QUIET_MS (closeAlbums); then the preview and the confirm card are shown once.
+ */
+async function albumInput(ctx, message, data) {
+  const id = await bc.albumPart({ audience: data.audience, mode: data.mode, fromChat: OWNER_ID, album: String(message.media_group_id), messageId: message.message_id,
+    createdBy: OWNER_ID, readyAtMs: Date.now() + ALBUM_QUIET_MS });
+  ctx.albumPart = !!id;
+  if (id) await wakeSoon(ctx, 'album');
+  return null;
+}
+
+/* After an update (lib/jobs.js): albums complete by now get their preview; while one is still coming in, the bot wakes again. */
+export async function closeAlbums(ctx) {
+  const done = await bc.closeAlbums(Date.now());
+  if (done.length) {
+    const lang = await ownerLang();
+    const st = await state.get(OWNER_ID);
+    if (st && st.kind === 'bc_content') await state.clear(OWNER_ID);
+    for (const row of done) await preview(ctx, lang, Number(row.id));
+  }
+  if (await bc.collecting()) await wakeSoon(ctx, 'album');
+}
+
 /* The owner sent the message to broadcast. */
 export async function contentInput(ctx, lang, message, data) {
-  if (message.media_group_id) return send(ctx, OWNER_ID, t(lang, 'bc.album_unsupported'), [[btn(t(lang, 'common.cancel'), 'ox')]], 'bc-album');
+  if (message.media_group_id) return albumInput(ctx, message, data);
   const type = contentType(message);
   if (!type) return send(ctx, OWNER_ID, t(lang, 'bc.unsupported'), [[btn(t(lang, 'common.cancel'), 'ox')]], 'bc-unsupported');
   const id = await bc.createDraft({ audience: data.audience, mode: data.mode, fromChat: OWNER_ID, messageId: message.message_id, contentType: type, createdBy: OWNER_ID });
@@ -131,18 +158,20 @@ export async function buttonsInput(ctx, lang, message, data) {
 
 function confirmCard(lang, row, n) {
   const rows = bc.buttonsOf(row);
+  const album = bc.albumIds(row);
   const lines = [
     t(lang, 'bc.confirm_title', { id: Number(row.id) }),
     '',
     t(lang, 'bc.confirm_audience', { audience: t(lang, `bc.aud_${row.audience}`), n }),
     t(lang, 'bc.confirm_mode', { mode: t(lang, `bc.mode_${row.mode}`) }),
-    t(lang, 'bc.confirm_type', { type: t(lang, `bc.ct_${row.content_type}`) }),
+    t(lang, 'bc.confirm_type', { type: album ? t(lang, 'bc.ct_album', { n: album.length }) : t(lang, `bc.ct_${row.content_type}`) }),
   ];
-  if (row.mode === 'copy') lines.push(t(lang, 'bc.confirm_buttons', { n: countButtons(rows) }));
+  if (album) lines.push(t(lang, 'bc.album_note'));
+  else if (row.mode === 'copy') lines.push(t(lang, 'bc.confirm_buttons', { n: countButtons(rows) }));
   else lines.push(t(lang, 'bc.confirm_forward_note'));
   lines.push('', t(lang, 'bc.confirm_question'));
   const kb = [[btn(t(lang, 'bc.btn_send'), `bc:go:${row.id}`)]];
-  if (row.mode === 'copy') {
+  if (row.mode === 'copy' && !album) {
     const edits = [btn(t(lang, rows ? 'bc.btn_edit_buttons' : 'bc.btn_add_buttons'), `bc:bt:${row.id}`)];
     if (rows) edits.push(btn(t(lang, 'bc.btn_remove_buttons'), `bc:rb:${row.id}`));
     kb.push(edits);
@@ -155,10 +184,17 @@ function confirmCard(lang, row, n) {
 export async function preview(ctx, lang, id) {
   const row = await bc.get(id);
   if (!row || row.status !== 'draft') return send(ctx, OWNER_ID, t(lang, 'bc.not_draft'), [back(lang, 'ob')], 'bc-not-draft');
-  const base = { chat_id: OWNER_ID, from_chat_id: Number(row.from_chat), message_id: Number(row.message_id) };
-  const rows = bc.buttonsOf(row);
-  if (row.mode === 'copy' && rows) base.reply_markup = { inline_keyboard: rows };
-  const copy = await tryCall(ctx, row.mode === 'forward' ? 'forwardMessage' : 'copyMessage', base, 'bc-preview');
+  const album = bc.albumIds(row);
+  let copy;
+  if (album) {
+    copy = await tryCall(ctx, row.mode === 'forward' ? 'forwardMessages' : 'copyMessages', { chat_id: OWNER_ID, from_chat_id: Number(row.from_chat), message_ids: album }, 'bc-preview');
+    if (Array.isArray(copy) && !copy.length) copy = null;
+  } else {
+    const base = { chat_id: OWNER_ID, from_chat_id: Number(row.from_chat), message_id: Number(row.message_id) };
+    const rows = bc.buttonsOf(row);
+    if (row.mode === 'copy' && rows) base.reply_markup = { inline_keyboard: rows };
+    copy = await tryCall(ctx, row.mode === 'forward' ? 'forwardMessage' : 'copyMessage', base, 'bc-preview');
+  }
   if (!copy) {
     await bc.cancel(id, OWNER_ID);
     return send(ctx, OWNER_ID, t(lang, 'bc.cant_copy'), [back(lang, 'ob')], 'bc-cant-copy');
@@ -265,7 +301,7 @@ export async function callback(ctx, lang, parts, place) {
       await state.clear(OWNER_ID);
       return preview(ctx, lang, id);
     case 'bt':
-      if (row.status !== 'draft' || row.mode !== 'copy') return showProgress(ctx, lang, place, id);
+      if (row.status !== 'draft' || row.mode !== 'copy' || bc.albumIds(row)) return showProgress(ctx, lang, place, id);
       await state.set(OWNER_ID, 'bc_buttons', { id });
       return screen(ctx, OWNER_ID, place, t(lang, 'bc.buttons_help'), [[btn(t(lang, 'common.cancel'), `bc:pv:${id}`)]], 'bc-buttons');
     case 'rb':

@@ -130,7 +130,7 @@
   "pl_closes": "⏳ Ferme dans {time}.",
   "btn_pl_stop": "⏹ Arrêter le sondage",
   "btn_pl_voters": "📄 Votants (CSV)",
-  "wk_note": "📬 <i>Le rapport hebdomadaire arrive en privé aux admins ayant l’accès Réglages qui ont démarré Aegis. Il n’y a pas de planificateur : il part avec le premier message du groupe après chaque période de 7 jours.</i>",
+  "wk_note": "📬 <i>Le rapport hebdomadaire arrive en privé aux admins ayant l’accès Réglages qui ont démarré Aegis, 7 jours après le précédent : avec le premier message du groupe ensuite, ou par l’horloge du bot si le groupe est calme.</i>",
   "wk_title": "📬 <b>Rapport hebdomadaire — {title}</b>",
   "wk_range": "{from} → {to}",
   "wk_messages": "💬 Messages : {n} {trend}",

@@ -10,6 +10,7 @@ import * as join from '../engines/join.js';
 import { seals } from '../engines/system.js';
 import * as audit from './audit.js';
 import * as kv from './kv.js';
+import { nowSec } from './util.js';
 
 export const MIGRATIONS = [
   {
@@ -41,6 +42,14 @@ export const MIGRATIONS = [
     name: 'per-chat throttles move from aegis_kv to the chat\'s own rows: the old kv keys are removed',
     async run() {
       await db.run(sql`DELETE FROM aegis_kv WHERE key GLOB 'flt_-[0-9]*' OR key GLOB 'gpanel_-[0-9]*' OR key GLOB 'ghelp_-[0-9]*'`);
+    },
+  },
+  {
+    v: 5,
+    name: 'the clock: chats with birthdays are looked at by the sweep; set-up chats start their weekly report\'s week',
+    async run() {
+      await db.run(sql`UPDATE aegis_chats SET fun_due = 1 WHERE fun_due = 0 AND chat_id IN (SELECT DISTINCT chat_id FROM aegis_birthdays)`);
+      await db.run(sql`UPDATE aegis_chats SET weekly_at = ${nowSec()} WHERE weekly_at = 0 AND registered = 1 AND active = 1`);
     },
   },
 ];

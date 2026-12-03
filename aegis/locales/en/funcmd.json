@@ -111,5 +111,6 @@
   "whois": "who is who",
   "ask": "bot do you know|hey bot",
   "notag": "dont tag me|don't tag me|do not tag me",
-  "tagme": "tag me"
+  "tagme": "tag me",
+  "bell": "symbolic bell"
 }

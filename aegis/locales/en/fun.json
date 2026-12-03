@@ -701,5 +701,18 @@
   "notag_done": "🙈 {user}, «Who's who» won't tag you in this group any more. (/tagme to come back)",
   "notag_already": "🙈 {user}, you're already out of «Who's who» here.",
   "tagme_done": "🤡 {user}, you're back in «Who's who».",
-  "tagme_not": "🤡 {user}, you weren't out of «Who's who»."
+  "tagme_not": "🤡 {user}, you weren't out of «Who's who».",
+  "n_bell": "Symbolic-hour bell",
+  "d_bell": "When it is on, Aegis posts the meaning of 11:11 and 22:22 here at those times (the chat’s time zone). On time while the bot’s clock ticks (⏱, set by the bot’s owner); a bell that would come late is skipped. /bell shows the next one.",
+  "usage_bell": "Use: /bell",
+  "bell_status": "🔔 The next symbolic-hour bell here: {time}.",
+  "bell_post": "🔔 <b>{time}</b> — a symbolic hour\n{meaning}",
+  "dr_btn": "🔔 Remind me in {n} days",
+  "dr_set": "🔔 I’ll remind you about this decision in private in {n} days.",
+  "dr_need_start": "Start me in private first (open my chat and press Start), then press again: I can only write to you there.",
+  "dr_too_many": "You already have {n} decision reminders waiting.",
+  "dr_due_title": "⚖️ <b>Decision reminder</b>",
+  "dr_due": "{n} days ago you were deciding: {a} or {b}.",
+  "dr_due_lean": "The questions leaned to: {win}.",
+  "dr_due_ask": "What did you choose — and how does it feel now? 🙂"
 }

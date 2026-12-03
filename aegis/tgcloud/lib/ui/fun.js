@@ -31,7 +31,7 @@ import * as errors from '../core/errors.js';
 import * as kv from '../core/kv.js';
 import { asciiDigits, dateOf, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
-import { esc, fullName, iso, normalizeWord, nowSec, short, toInt } from '../core/util.js';
+import { esc, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
@@ -55,7 +55,7 @@ const inline = (lang, key, vars) => t(lang, key, vars).replace(RLM, '');
 const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.replace(RLM, '').trim()).filter(Boolean);
 const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), ''));
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask']);
+const GROUP_ONLY = new Set(['love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
 const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal' };
 const MENUS = new Set(['fun', 'fal']);
@@ -634,6 +634,8 @@ async function run(ctx, x) {
       return askAi(ctx, x);
     case 'whois':
       return whoAnswer(ctx, chatId, s, lang, message, pre.q);
+    case 'bell':
+      return bellCommand(ctx, x);
     case 'clock':
     case 'mirror':
     case 'reversed':
@@ -1340,6 +1342,15 @@ async function likely(ctx, x) {
 
 /* The decision helper: eight questions answered with buttons; the answers so far travel in callback_data (fn:d:<a|b|e…>). */
 const DECIDE_WEIGHTS = [3, 3, 1, 1, 2, 2, 2, 2];
+/* The side the answers lean to: 'a', 'b' or '' (a tie). */
+function decideWinner(answers) {
+  let sa = 0;
+  let sb = 0;
+  [...answers].forEach((c, i) => { if (c === 'a') sa += DECIDE_WEIGHTS[i]; if (c === 'b') sb += DECIDE_WEIGHTS[i]; });
+  return sa === sb ? '' : (sa > sb ? 'a' : 'b');
+}
+const DR_MAX = 10; /* decision reminders waiting per member */
+
 function decideScreen(lang, a, b, user, answers) {
   const head = t(lang, 'fun.decide_intro', { a: iso(a, 40), b: iso(b, 40), user });
   const label = (o) => [...o].slice(0, 30).join('');
@@ -1362,7 +1373,62 @@ function decideScreen(lang, a, b, user, answers) {
     lines.push('', t(lang, 'fun.decide_devil', { win: iso(win, 40), lose: iso(lose, 40) }), t(lang, 'fun.decide_step', { win: iso(win, 40) }));
   }
   lines.push('', t(lang, 'fun.decide_note'));
-  return { text: lines.join('\n'), rows: [] };
+  /* the clock sends the reminder privately later (the decision journal) */
+  return { text: lines.join('\n'), rows: [[7, 30].map((n) => btn(inline(lang, 'fun.dr_btn', { n: num(lang, n) }), `fn:d:${answers}:r${n}`))] };
+}
+
+async function decideRemind(ctx, cq, msg, opts, answers, days, lang) {
+  const u = await users.get(cq.from.id);
+  if (!u || !Number(u.started) || Number(u.blocked)) return answer(ctx, inline(lang, 'fun.dr_need_start'), true);
+  const key = `dr:${cq.from.id}:${msg.chat.id}:${msg.message_id}`;
+  if (!(await fun.timers.get(key)) && (await fun.timers.countUser('decide', cq.from.id)) >= DR_MAX) return answer(ctx, inline(u.lang, 'fun.dr_too_many', { n: num(u.lang, DR_MAX) }), true);
+  await fun.timers.arm(key, 'decide', { chatId: msg.chat.id, userId: cq.from.id, dueAt: nowSec() + days * 86400, data: { a: opts[0], b: opts[1], w: decideWinner(answers), days } });
+  return answer(ctx, inline(u.lang, 'fun.dr_set', { n: num(u.lang, days) }), true);
+}
+
+/* The clock: a decision reminder is due — privately, in the member's language. */
+async function decideReminder(ctx, tm) {
+  const u = await users.get(Number(tm.user_id));
+  if (!u || !Number(u.started) || Number(u.blocked)) return;
+  const d = parseJson(tm.data, {}) || {};
+  const lang = u.lang;
+  const lines = [t(lang, 'fun.dr_due_title'), '', t(lang, 'fun.dr_due', { n: num(lang, Number(d.days) || 0), a: iso(String(d.a || ''), 40), b: iso(String(d.b || ''), 40) })];
+  if (d.w === 'a' || d.w === 'b') lines.push(t(lang, 'fun.dr_due_lean', { win: iso(String(d.w === 'a' ? d.a : d.b), 40) }));
+  lines.push('', t(lang, 'fun.dr_due_ask'));
+  await send(ctx, u.user_id, lines.join('\n'), null, 'fun-decide-reminder');
+}
+
+/* ---------- the symbolic-hour bell (11:11 and 22:22, on the clock) ---------- */
+
+const localHm = (at, tz) => {
+  const lm = (((Math.floor(at / 60) + tz) % 1440) + 1440) % 1440;
+  return [Math.floor(lm / 60), lm % 60];
+};
+
+async function bellCommand(ctx, x) {
+  const { chatId, s, lang, message } = x;
+  const tz = tzOf(s ? s.tz : 'auto', lang);
+  const at = fun.nextBell(nowSec(), tz);
+  await fun.timers.arm(`bell:${chatId}`, 'bell', { chatId, dueAt: at });
+  const [h, m] = localHm(at, tz);
+  return say(ctx, chatId, s, t(lang, 'fun.bell_status', { time: digitsIn(lang, `${N.pad2(h)}:${N.pad2(m)}`) }), null, 'fun-bell', reply(message));
+}
+
+/* The clock: a chat's bell is due. Rung only on time (a bell late by more than 3 minutes is skipped), then set for the next one. */
+async function ringBell(ctx, tm, now) {
+  const chat = await chats.get(Number(tm.chat_id));
+  if (!chat || !Number(chat.active) || !Number(chat.registered) || chat.type === 'channel') return;
+  const s = await settings.all(ctx, chat.chat_id);
+  if (!fun.conf(s, 'bell').on) return; /* switched off: /bell or the panel sets it again */
+  const lang = chat.lang;
+  const tz = tzOf(s ? s.tz : 'auto', lang);
+  const due = Number(tm.due_at);
+  if (flag(s, 'fun_on') && now - due <= 180) {
+    const [h, m] = localHm(due, tz);
+    const meaning = timeMeaning(lang, h, m);
+    await say(ctx, chat.chat_id, s, t(lang, 'fun.bell_post', { time: digitsIn(lang, `${N.pad2(h)}:${N.pad2(m)}`), meaning: meaning ? esc(meaning.text) : '' }), null, 'fun-bell-ring');
+  }
+  await fun.timers.arm(`bell:${chat.chat_id}`, 'bell', { chatId: chat.chat_id, dueAt: fun.nextBell(Math.max(now, due), tz) });
 }
 
 async function decideButton(ctx, cq, parts) {
@@ -1378,6 +1444,8 @@ async function decideButton(ctx, cq, parts) {
   const first = String(msg.text || '').split('\n')[0];
   const opts = [...first.matchAll(/\u2068([^\u2069]*)\u2069/g)].map((m) => m[1]);
   if (opts.length < 2) return answer(ctx, inline(mine, 'fun.decide_gone'), true);
+  const rem = /^r(7|30)$/.exec(String(parts[3] || ''));
+  if (rem) return decideRemind(ctx, cq, msg, opts, answers, Number(rem[1]), mine);
   const sc = decideScreen(lang, opts[0], opts[1], nameOf(cq.from), answers);
   await edit(ctx, { chat_id: msg.chat.id, message_id: msg.message_id }, sc.text, sc.rows, 'fun-decide');
   return answer(ctx);
@@ -2011,18 +2079,37 @@ async function birthday(ctx, x) {
   if (!d) return say(ctx, chatId, s, t(lang, `fun.bday_how_${cal}`), null, 'fun-bday', r);
   await users.remember(from);
   await fun.setBirthday(chatId, from.id, cal, d.month, d.day);
+  if (chatId < 0) await fun.armFunDue(chatId, nowSec()); /* the clock looks at once (and from then on every morning) */
   return say(ctx, chatId, s, t(lang, 'fun.bday_saved', { user: nameOf(from), date: dateText(lang, cal, d.month, d.day) }), null, 'fun-bday', r);
 }
 
-/* On the first message of each local day: today's birthdays are greeted once. */
-async function greetBirthdays(ctx, chat, s) {
-  if (!fun.conf(s, 'bday').on) return;
+/* The clock greets a quiet group's birthdays from this local hour (a message earlier in the day greets them at once). */
+const BDAY_HOUR = 8;
+
+/*
+ * Today's birthdays, greeted once per local day: on the day's first message, or from the clock's sweep
+ * (clock: true) after BDAY_HOUR when nobody writes. fun_due tells the clock when to look next.
+ */
+async function greetBirthdays(ctx, chat, s, { clock = false } = {}) {
+  const c = chat.chat_id;
+  if (!fun.conf(s, 'bday').on) {
+    if (clock) await fun.setFunDue(c, 0); /* looked at again with the first message once it's on */
+    return;
+  }
   const lang = chat.lang;
-  const day = dayOf(s, lang);
-  if (!(await fun.claimGreetDay(chat.chat_id, day))) return;
+  const now = nowSec();
+  const tz = tzOf(s ? s.tz : 'auto', lang);
+  const day = dayOf(s, lang, now);
+  const morning = (d) => d * 86400 + BDAY_HOUR * 3600 - tz * 60;
+  if (clock && now < morning(day)) return fun.setFunDue(c, morning(day));
+  if (!(await fun.claimGreetDay(c, day))) {
+    if (clock) await fun.setFunDue(c, morning(day + 1));
+    return;
+  }
+  await fun.setFunDue(c, (await fun.hasBirthdays(c)) ? morning(day + 1) : 0);
   const cal = calOf(s, lang);
-  const now = todayIn(cal, s, lang);
-  const ids = await fun.claimBirthdays(chat.chat_id, cal, now.m, now.d, now.y);
+  const today = todayIn(cal, s, lang);
+  const ids = await fun.claimBirthdays(c, cal, today.m, today.d, today.y);
   if (!ids.length) return;
   const names = [];
   for (const id of ids) names.push(iso(await users.displayName(id), 32));
@@ -2540,6 +2627,19 @@ export async function sweep(ctx) {
     await send(ctx, chatId, t(lang, 'fun.game_timeout', { answer: esc(answerText || '') }), null, 'fun-timeout',
       Number(g.msg_id) ? { reply_parameters: { message_id: Number(g.msg_id), allow_sending_without_reply: true } } : {});
   }
+  /* the clock's to-do list: symbolic-hour bells and decision reminders */
+  const now = nowSec();
+  for (const tm of await fun.timers.due(now, 5)) {
+    if (!(await fun.timers.take(tm))) continue;
+    if (tm.kind === 'bell') await ringBell(ctx, tm, now);
+    else if (tm.kind === 'decide') await decideReminder(ctx, tm);
+  }
+  /* birthdays in groups where nobody has written today */
+  for (const chat of await fun.dueFun(nowSec(), 3)) {
+    const s = await settings.all(ctx, chat.chat_id);
+    if (!Number(chat.registered) || chat.type === 'channel' || !flag(s, 'fun_on')) await fun.setFunDue(chat.chat_id, 0);
+    else await greetBirthdays(ctx, chat, s, { clock: true });
+  }
 }
 
 /* ========== panelFun: the 🎮 Fun section of a group's panel ========== */
@@ -2809,6 +2909,11 @@ export const panelFun = (() => {
         if (field === 'daily') cf.daily = cycle(fun.DAILIES, cf.daily);
         if (field === 'reward') cf.reward = cycle(fun.REWARDS, cf.reward);
         await settings.set(ctx, g.chat.chat_id, `fx_${code}`, fun.encodeConf(cf), user.user_id);
+        if (code === 'bell' && field === 'on') {
+          const c = g.chat.chat_id;
+          if (cf.on) await fun.timers.arm(`bell:${c}`, 'bell', { chatId: c, dueAt: fun.nextBell(nowSec(), tzOf(s ? s.tz : 'auto', g.chat.lang)) });
+          else await fun.timers.drop(`bell:${c}`);
+        }
       }
       return feature(ctx, user, g, code, place);
     }

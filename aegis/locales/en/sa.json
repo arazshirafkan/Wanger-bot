@@ -203,7 +203,7 @@
   "switch_off": "shut down",
   "health_seals": "🔏 Unsealed log entries: {unsealed} · database guard: {guard}",
   "health_queues": "⏱ Late timed items: {late}",
-  "health_note": "Checked {at} UTC. There is no scheduler on this platform: timed work runs on the side of updates, so it can be late while nobody uses the bot.",
+  "health_note": "Checked {at} UTC. Timed work runs once a minute on the side of updates; with the outside clock (⏱) or the heartbeat set up it runs on time even while nobody uses the bot, otherwise it can be late then.",
   "errors_title": "🧯 <b>Errors</b>",
   "errors_counts": "1 h: {h1} · 24 h: {h24} · 7 days: {d7}",
   "errors_top": "Most in 7 days: {list}",
@@ -304,5 +304,13 @@
   "wake_channel_rights": "Aegis isn't an admin of that channel with «Post messages» and «Delete messages».",
   "wake_channel_failed": "❌ Couldn't use that channel: {error}",
   "wake_channel_set": "✅ Wakes and ticks: {title}.",
-  "wake_channel_cleared": "✅ Wakes go to your private chat again; the outside clock's channel is cleared."
+  "wake_channel_cleared": "✅ Wakes go to your private chat again; the outside clock's channel is cleared.",
+  "autobk_head": "🗓 <b>Automatic weekly backup</b>",
+  "autobk_on": "🗓 <b>Automatic backup</b>: on — every week, the same files to your private chat (Telegram keeps them). Next: {next} UTC. Last: {last}.\nIt runs with the clock (⏱ in the panel): without the outside clock it goes out with the bot’s first activity after that time.",
+  "autobk_off": "🗓 <b>Automatic backup</b>: off.",
+  "autobk_never": "not yet",
+  "btn_autobk_on": "🗓 Turn automatic backup on",
+  "btn_autobk_off": "🗓 Turn automatic backup off",
+  "autobk_turned_on": "✅ Automatic weekly backup is on. The first one goes out in a week.",
+  "autobk_turned_off": "⏸ Automatic weekly backup is off."
 }

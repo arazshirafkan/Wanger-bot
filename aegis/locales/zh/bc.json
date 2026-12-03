@@ -20,8 +20,7 @@
   "mode_btn_forward": "↪️ 转发",
   "mode_copy": "复制",
   "mode_forward": "转发",
-  "send_prompt": "✍️ 请发送要群发给 <b>{audience}</b>（{mode}）的消息。\n\n文字、图片、视频、文件、GIF、音频或语音 —— 保留说明文字和格式。若要使用带链接按钮的帖子，请把它转发到这里：其链接按钮会被保留。\n不支持相册：请只发送一条消息。",
-  "album_unsupported": "⚠️ 相册无法作为一条消息群发。请发送单张图片、单个视频或文件。",
+  "send_prompt": "✍️ 请发送要群发给 <b>{audience}</b>（{mode}）的消息。\n\n文字、图片、视频、文件、GIF、音频或语音 —— 保留说明文字和格式。若要使用带链接按钮的帖子，请把它转发到这里：其链接按钮会被保留。\n相册（最多 10 张照片或视频）会整组发送，不带按钮。",
   "unsupported": "⚠️ 这类消息无法群发。请发送文字、图片、视频或文件。",
   "not_draft": "ℹ️ 这次群发已经发送或已放弃。",
   "buttons_help": "🔗 <b>链接按钮</b>\n\n每行一排按钮；同一排的按钮用 <code>|</code> 分隔；每个按钮写作 <code>文字 - 链接</code>：\n\n<code>我们的频道 - https://t.me/example\n规则 - https://t.me/example/5 | 网站 - https://example.com</code>\n\n最多 8 排，每排最多 4 个按钮。",
@@ -88,5 +87,7 @@
   "toast_not_running": "ℹ️ 这次群发当前没有在发送。",
   "toast_batch": "✅ 本批完成：{n} 条消息。",
   "report_done": "📣 <b>群发 #{id} 已完成</b>\n\n✅ 已发送：<b>{sent}</b>\n❌ 失败：<b>{failed}</b>\n⛔️ 屏蔽或移除了机器人：<b>{blocked}</b>（已标记为不活跃）\n👥 接收者：{total}\n⏱ 用时 {time}",
-  "report_cancelled": "⛔️ <b>群发 #{id} 已取消</b>\n\n✅ 已发送：<b>{sent}</b>\n❌ 失败：<b>{failed}</b>\n⛔️ 屏蔽或移除了机器人：<b>{blocked}</b>（已标记为不活跃）\n👥 接收者：{total}\n⏱ 运行了 {time}"
+  "report_cancelled": "⛔️ <b>群发 #{id} 已取消</b>\n\n✅ 已发送：<b>{sent}</b>\n❌ 失败：<b>{failed}</b>\n⛔️ 屏蔽或移除了机器人：<b>{blocked}</b>（已标记为不活跃）\n👥 接收者：{total}\n⏱ 运行了 {time}",
+  "ct_album": "相册（{n} 项）",
+  "album_note": "🖼 相册会按你发送的样子整组发出。Telegram 不允许在相册上加按钮。"
 }

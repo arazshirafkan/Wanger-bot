@@ -28,7 +28,7 @@ renames a feature from the instructions.
 | Where the "added" warning goes | Group: in the group and in the adder's private chat. Channel: only the adder's private chat (a channel post would reach every subscriber). |
 | «پیکربندی» in a group | Admins get a button to the private panel. (Changed later, at the owner's request:) ordinary members get a short answer that the panel is for admins, at most one every 20 s per chat so it can't be used to spam; «پنل» / panel works the same way, and «راهنما» / help or `/start` give the group help (at most one every 20 s per chat). «منو» / «شروع» as plain words are not taken as /start in a group (everyday words). Anonymous admins are asked to use the private chat. |
 | Group language | The language of the admin who added Aegis, changeable in the panel (Settings level). |
-| Persistent reminder | Admins appointed outside Aegis are always listed in the panel; in the group a reminder is posted right after such an admin appears (at most every 10 minutes) and then at most once a day while any remain, on the next group activity (there is no scheduler). Admins with Settings level can switch the group reminder off. |
+| Persistent reminder | Admins appointed outside Aegis are always listed in the panel; in the group a reminder is posted right after such an admin appears (at most every 10 minutes) and then once a day while any remain — with the group's activity, or from the clock in a quiet group. Admins with Settings level can switch the group reminder off. |
 | Former admins | Revoked the moment Telegram reports the change (chat_member) or at the next live re-check: cached rights and manual level are deleted and the revocation is logged. |
 | /shutdown | Asks for confirmation. While shut down Aegis answers only the owner, posts nothing, pauses broadcasts, and still records membership changes quietly. Button presses by others get a short "paused for maintenance" notice. |
 | /status | State (and for how long), version/phase/data version, reachable users, groups/channels/registered chats, broadcast state, errors in 24 h and the last one, the webhook's pending updates and last delivery error. |
@@ -219,7 +219,7 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 |---|---|
 | What is voted on | With «📮 Admins vote on publishing» on (off by default), every direct message to the channel that the filters (if on) let through and that Aegis can post — text, photo, video, GIF, file, audio, voice, video note, sticker — except admins' own messages and suggested posts. At most three open votes per sender, so a flood of messages doesn't flood the admins. |
 | Who votes, where | The channel's human admins who have started Aegis in private (a bot can't write first), at most 10: each gets a copy of the message and a vote message with ✅ / ❌. Only current admins of the channel can vote; an admin can change their vote until the end. If no admin can be reached, the log channel says so and nothing is published. |
-| The result | After 24 hours: published if ✅ > ❌; with no votes, a tie or more ❌, nothing happens (the message stays in the direct messages). There is no scheduler, so the result is applied on Aegis's first activity after the 24 hours (the timed work runs at most once a minute on any update). |
+| The result | After 24 hours: published if ✅ > ❌; with no votes, a tie or more ❌, nothing happens (the message stays in the direct messages). The result is applied by the clock's once-a-minute sweep: on time while the outside clock ticks, otherwise on Aegis's first activity after the 24 hours. |
 | How it is published | «Publish as»: a forward (the default — Telegram shows the sender as their privacy settings allow) or a copy posted as the channel. The channel's «silent» and «protected» publishing settings apply. If Telegram refuses (e.g. Aegis can't post), the admins and the log channel see why. |
 | Storage | Two new tables, `aegis_dm_votes` (one per message) and `aegis_dm_ballots` (one per admin and vote); finished votes are deleted after 30 days. |
 
@@ -291,3 +291,14 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Security tests | `test/security.mjs`: the authorization matrix (owner-only buttons; every team button at every level; a chat's panel and moderation for people who aren't its admins), 1200 fuzzed callback_data values, 500 fuzzed messages, escaping, and the Mini App endpoints' caller checks. `test/static.mjs` refuses SQL outside the `sql` tag and `sql.raw()` with anything but string constants. |
 | Load tests | `test/load.mjs` (local emulation): 150 members, 20 groups, ~5,300 updates. Budgets per update (about twice the worst seen): group/private message ≤ 12 Bot API calls and ≤ 140 queries; button ≤ 8 calls / 60 queries; join ≤ 6 / 60; p95 ≤ 80 queries. What Aegis sends: ≤ 20 messages a minute into one group and ≤ 30 a second overall, also during a raid. |
 | Module cap | Still 94 modules: `ui/system.js` was merged into the new `ui/admin.js`; the data side went into `engines/system.js` (sections `staff`, `globals`, `seals`, `allChats`, `globalBackup`) and SHA-256 into `core/files.js`. |
+
+## After the release — the clock
+
+| Topic | Assumption |
+|---|---|
+| Birthdays in a quiet group | Greeted from 08:00 in the chat's time zone (a message earlier in the day greets them at once). |
+| A bell that would be late | Skipped, not posted late: «11:11» at 11:40 means nothing. |
+| Automatic backups | Weekly, to the owner's private chat (Telegram keeps the files); on by default; the first one a week after it starts. |
+| The end of a timed punishment | Logged as «ended on time» and its notice rewritten without buttons; nobody is pinged in the group. |
+| Decision reminders | 7 or 30 days, privately; at most 10 waiting per member. |
+

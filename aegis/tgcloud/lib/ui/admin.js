@@ -26,7 +26,7 @@
  */
 import { db, InputFile } from 'sdk';
 import { sql } from 'sdk/db';
-import { ADMIN_PAGE, AI_DAILY_MAX, APP_URL, AUDIT_PAGE, EXPORT_MAX_ROWS, GLOBAL_BACKUP_CHATS, GLOBAL_BACKUP_MAX, LANGS, OWNER_ID, PHASE, RELEASED, STAFF_MAX, VERSION } from '../config.js';
+import { ADMIN_PAGE, AI_DAILY_MAX, APP_URL, AUDIT_PAGE, AUTO_BACKUP_EVERY_SEC, EXPORT_MAX_ROWS, GLOBAL_BACKUP_CHATS, GLOBAL_BACKUP_MAX, LANGS, OWNER_ID, PHASE, RELEASED, STAFF_MAX, VERSION } from '../config.js';
 import * as audit from '../core/audit.js';
 import { COMMANDS_REV, syncStaffCommands } from '../core/commands.js';
 import { LATEST } from '../core/migrations.js';
@@ -601,8 +601,56 @@ async function backupsScreen(ctx, user, place, notice = '') {
   const lines = [];
   if (notice) lines.push(notice, '');
   lines.push(t(lang, 'sa.backups_title'), '', t(lang, 'sa.backups_explain', { chats: total, parts, per: GLOBAL_BACKUP_CHATS }));
-  const kb = [[btn(t(lang, 'sa.btn_backup_globals'), 'sa:b:g'), btn(t(lang, 'sa.btn_backup_chats'), 'sa:b:c:0')], [btn(t(lang, 'sa.btn_restore'), 'sa:b:r')], home(lang)];
+  const s = await kv.all(ctx);
+  const autoOn = s.abk_on !== '0';
+  lines.push('', autoOn ? t(lang, 'sa.autobk_on', { next: isoMinute(Math.max(nowSec(), Number(s.abk_at || nowSec()) + AUTO_BACKUP_EVERY_SEC)), last: Number(s.abk_last) ? isoMinute(Number(s.abk_last)) : t(lang, 'sa.autobk_never') }) : t(lang, 'sa.autobk_off'));
+  const kb = [[btn(t(lang, 'sa.btn_backup_globals'), 'sa:b:g'), btn(t(lang, 'sa.btn_backup_chats'), 'sa:b:c:0')], [btn(t(lang, 'sa.btn_restore'), 'sa:b:r')]];
+  if (user.user_id === OWNER_ID) kb.push([btn(t(lang, autoOn ? 'sa.btn_autobk_off' : 'sa.btn_autobk_on'), 'sa:b:a')]);
+  kb.push(home(lang));
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-backups');
+}
+
+/*
+ * The automatic weekly backup (the clock, lib/jobs.js): every AUTO_BACKUP_EVERY_SEC the global settings
+ * and then every chat's configuration, GLOBAL_BACKUP_CHATS a file, go to the owner's private chat — the
+ * same files as the buttons, kept by Telegram. One file per run; the bot wakes itself for the next part.
+ * The first week starts when this first runs. The owner turns it off in /staff → Backups.
+ */
+export async function autoBackup(ctx) {
+  const s = await kv.all(ctx);
+  if (s.abk_on === '0') return;
+  const now = nowSec();
+  const offRaw = s.abk_off === null || s.abk_off === undefined ? '' : String(s.abk_off);
+  if (offRaw === '' && !Number(s.abk_at)) {
+    await kv.set(ctx, 'abk_at', now);
+    return;
+  }
+  if (offRaw === '' && now - Number(s.abk_at) < AUTO_BACKUP_EVERY_SEC) return;
+  const owner = await users.get(OWNER_ID);
+  if (!owner || !Number(owner.started) || Number(owner.blocked)) return;
+  const who = { user_id: OWNER_ID, lang: owner.lang };
+  const stamp = isoMinute(now).replace(/[ :]/g, '-');
+  if (offRaw === '') {
+    if (!(await kv.claim('abk_at', now, AUTO_BACKUP_EVERY_SEC))) return;
+    const data = await globalBackup.makeGlobals(ctx);
+    const caption = `${t(who.lang, 'sa.autobk_head')}\n${t(who.lang, 'sa.backup_globals_caption', { join: data.join.length, staff: data.staff.length })}`;
+    await sendJson(ctx, who, data, `aegis-global-${stamp}.json`, caption, null, 'sa-autobackup');
+    await kv.set(ctx, 'abk_off', '0');
+    await kv.set(ctx, 'abk_last', now);
+    await audit.log(0, 'system.backup', { details: { part: 'globals', auto: true } });
+    await wakeSoon(ctx, 'autobackup');
+    return;
+  }
+  const off = Math.max(0, toInt(offRaw) || 0);
+  if (!(await kv.swap(ctx, 'abk_off', offRaw, String(off + GLOBAL_BACKUP_CHATS)))) return;
+  const data = await globalBackup.makeChats(off, GLOBAL_BACKUP_CHATS);
+  if (data.chats.length) {
+    const caption = `${t(who.lang, 'sa.autobk_head')}\n${t(who.lang, 'sa.backup_chats_caption', { from: off + 1, to: off + data.chats.length, total: data.total })}`;
+    await sendJson(ctx, who, data, `aegis-chats-${off / GLOBAL_BACKUP_CHATS + 1}-${stamp}.json`, caption, null, 'sa-autobackup');
+    await audit.log(0, 'system.backup', { details: { part: 'chats', offset: off, chats: data.chats.length, auto: true } });
+  }
+  if (off + GLOBAL_BACKUP_CHATS >= data.total) await kv.set(ctx, 'abk_off', '');
+  else await wakeSoon(ctx, 'autobackup');
 }
 
 async function sendJson(ctx, user, data, name, caption, rows, view) {
@@ -642,6 +690,14 @@ async function backupsCallback(ctx, user, parts, place) {
     await audit.log(user.user_id, 'system.backup', { details: { part: 'chats', offset: off, chats: data.chats.length } });
     await answer(ctx, t(lang, ok ? 'sa.file_sent' : 'sa.file_failed'));
     return null;
+  }
+  if (action === 'a') {
+    if (user.user_id !== OWNER_ID) return backupsScreen(ctx, user, place);
+    const on = (await kv.all(ctx)).abk_on !== '0';
+    await kv.set(ctx, 'abk_on', on ? '0' : '1');
+    if (!on) await kv.set(ctx, 'abk_at', nowSec()); /* turned on again: the week starts now */
+    await audit.log(user.user_id, 'system.autobackup', { details: { on: !on } });
+    return backupsScreen(ctx, user, place, t(lang, on ? 'sa.autobk_turned_off' : 'sa.autobk_turned_on'));
   }
   if (action === 'r') {
     await state.set(user.user_id, 'sa_restore');

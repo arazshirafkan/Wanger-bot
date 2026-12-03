@@ -60,5 +60,6 @@
   "src_telegram": "Telegram 内",
   "export_caption": "⚖️ {title} 的处罚：{n} 行（时间为 UTC）。",
   "src_lock": "锁",
-  "src_security": "安全"
+  "src_security": "安全",
+  "notice_ended": "⏱ 已结束：时间到了，Telegram 已自动解除。"
 }

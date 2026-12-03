@@ -255,8 +255,27 @@ export async function removeLastWarning(ctx, chat, userId, actorId) {
   return undo(ctx, chat, Number(w.id), actorId);
 }
 
-export async function setNotice(id, messageId) {
-  await db.run(sql`UPDATE aegis_punishments SET notice_msg = ${messageId} WHERE id = ${id}`);
+export async function setNotice(id, messageId, chatId = 0) {
+  await db.run(sql`UPDATE aegis_punishments SET notice_msg = ${messageId}, notice_chat = ${chatId} WHERE id = ${id}`);
+}
+
+/* The clock (lib/jobs.js): timed punishments whose time is up but that are still marked active, the oldest first. */
+export async function dueEnds(now, limit) {
+  return db.all(sql`SELECT * FROM aegis_punishments WHERE status = 'active' AND until > 0 AND until <= ${now} ORDER BY until LIMIT ${limit}`);
+}
+
+/*
+ * Marks a timed punishment as over (Telegram lifted it by itself at `until`) and logs it to the chat's
+ * log channel. True for exactly one caller.
+ */
+export async function markEnded(ctx, chat, row) {
+  const r = await db.run(sql`UPDATE aegis_punishments SET status = 'expired' WHERE id = ${row.id} AND status = 'active' AND until > 0 AND until <= ${nowSec()}`);
+  if (!r.rowsAffected) return false;
+  if (chat) {
+    const actor = Number(row.actor_id);
+    await logIt(ctx, chat, row, await users.displayName(Number(row.user_id)), actor ? await users.displayName(actor) : null, 'logs.ended');
+  }
+  return true;
 }
 
 export async function recent(chatId, limit, offset) {

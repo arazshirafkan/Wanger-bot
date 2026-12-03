@@ -115,6 +115,7 @@ export const FEATURES = [
   { code: 'poem', cat: 'culture', emoji: '📜', cmds: ['poem'], def: '1,a,30,10,0', args: true },
   { code: 'travel', cat: 'culture', emoji: '✈️', cmds: ['travel'], def: '1,a,30,10,0', args: true },
   { code: 'clock', cat: 'hours', emoji: '🕰', cmds: ['clock', 'hour'], def: '1,a,10,20,0', args: true },
+  { code: 'bell', cat: 'hours', emoji: '🔔', cmds: ['bell'], def: '0,a,10,20,0' },
   { code: 'mirror', cat: 'hours', emoji: '🪞', cmds: ['mirror'], def: '1,a,10,20,0', args: true },
   { code: 'reversed', cat: 'hours', emoji: '🔁', cmds: ['reversed'], def: '1,a,10,20,0', args: true },
   { code: 'triple', cat: 'hours', emoji: '🔱', cmds: ['triple'], def: '1,a,10,20,0', args: true },
@@ -277,6 +278,62 @@ export async function upcoming(chatId, cal, month, day, limit = 10) {
 export async function claimGreetDay(chatId, day) {
   const r = await db.run(sql`UPDATE aegis_chats SET fun_day = ${day} WHERE chat_id = ${chatId} AND fun_day < ${day}`);
   return r.rowsAffected > 0;
+}
+
+/* ---------- the clock's to-do list (aegis_timers): symbolic-hour bells and decision reminders ---------- */
+
+export const timers = {
+  /* Sets (or moves) the timer `key`. */
+  async arm(key, kind, { chatId = 0, userId = 0, dueAt, data = null }) {
+    await db.run(sql`INSERT INTO aegis_timers (key, kind, chat_id, user_id, due_at, data, created_at)
+      VALUES (${key}, ${kind}, ${chatId}, ${userId}, ${dueAt}, ${data ? JSON.stringify(data) : null}, ${nowSec()})
+      ON CONFLICT(key) DO UPDATE SET due_at = excluded.due_at, data = excluded.data`);
+  },
+  async drop(key) {
+    await db.run(sql`DELETE FROM aegis_timers WHERE key = ${key}`);
+  },
+  get: (key) => db.get(sql`SELECT * FROM aegis_timers WHERE key = ${key}`),
+  due: (now, limit) => db.all(sql`SELECT * FROM aegis_timers WHERE due_at <= ${now} ORDER BY due_at LIMIT ${limit}`),
+  /* Takes a due timer off the list: true for exactly one caller. */
+  async take(row) {
+    const r = await db.run(sql`DELETE FROM aegis_timers WHERE id = ${row.id} AND due_at = ${row.due_at}`);
+    return r.rowsAffected > 0;
+  },
+  async countUser(kind, userId) {
+    return Number((await db.get(sql`SELECT count(*) AS n FROM aegis_timers WHERE kind = ${kind} AND user_id = ${userId}`)).n);
+  },
+  async sweep(chatId) {
+    await db.run(sql`DELETE FROM aegis_timers WHERE chat_id = ${chatId} AND kind = 'bell'`);
+  },
+};
+
+/* The bell's times (local hh:mm, minutes after midnight): 11:11 and 22:22. Gives the next one after `now` (unix seconds). */
+export const BELL_TIMES = [11 * 60 + 11, 22 * 60 + 22];
+export function nextBell(now, tz) {
+  const dayStart = Math.floor((now + tz * 60) / 86400) * 86400 - tz * 60;
+  for (let d = 0; d < 3; d += 1) for (const m of BELL_TIMES) {
+    const at = dayStart + d * 86400 + m * 60;
+    if (at > now) return at;
+  }
+  return 0;
+}
+
+/* When the clock should next look for the chat's birthdays (0: never — none saved, or the feature is off). */
+export async function setFunDue(chatId, at) {
+  await db.run(sql`UPDATE aegis_chats SET fun_due = ${at} WHERE chat_id = ${chatId}`);
+}
+
+/* A birthday was saved: the clock looks by `at` at the latest. */
+export async function armFunDue(chatId, at) {
+  await db.run(sql`UPDATE aegis_chats SET fun_due = ${at} WHERE chat_id = ${chatId} AND (fun_due = 0 OR fun_due > ${at})`);
+}
+
+export async function dueFun(now, limit) {
+  return db.all(sql`SELECT * FROM aegis_chats WHERE active = 1 AND fun_due > 0 AND fun_due <= ${now} ORDER BY fun_due LIMIT ${limit}`);
+}
+
+export async function hasBirthdays(chatId) {
+  return !!(await db.get(sql`SELECT 1 AS x FROM aegis_birthdays WHERE chat_id = ${chatId} LIMIT 1`));
 }
 
 /* ---------- media tools: jobs and sticker packs ---------- */

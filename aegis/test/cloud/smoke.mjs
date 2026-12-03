@@ -60,7 +60,9 @@ fs.copyFileSync(DEV_SRC, DEV_DST);
 try {
   const before = dev('read');
   const tables = before.tables.map((t) => t.name);
-  check('74 aegis_ tables exist', tables.length === 74, tables.join(', '));
+  /* every table schema.js declares, less the ones marked .deprecated() (dropped) */
+  const declared = fs.readFileSync(path.join(ROOT, 'tgcloud/schema.js'), 'utf8').split(/\n(?=export const )/).filter((b) => /table\('aegis_/.test(b) && !/\.deprecated\(/.test(b)).length;
+  check(`${declared} aegis_ tables exist`, tables.length === declared, tables.join(', '));
   check('indexes exist', before.indexes.length >= 111, `${before.indexes.length} idx_aegis_*`);
   for (const t of ['aegis_staff', 'aegis_audit_seals']) check(`Phase 10 table ${t}`, tables.includes(t));
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
@@ -136,7 +138,8 @@ try {
   check('/start runs on the platform without errors', !r1.error, r1.error || '');
   check('first contact shows the language picker', r1.trace.some((e) => e.view === 'language'));
   const kv = Object.fromEntries(dev('read').kv.map((r) => [r.key, r.value]));
-  check('data migrations applied', kv.data_version === '4', `data_version=${kv.data_version}`);
+  const latest = [...fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/migrations.js'), 'utf8').matchAll(/^\s+v: (\d+),$/gm)].map((m) => m[1]).pop();
+  check('data migrations applied', kv.data_version === latest, `data_version=${kv.data_version}, expected ${latest}`);
   const rev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
   check('command menus and default admin rights accepted by Telegram', kv.cmd_rev === rev, `cmd_rev=${kv.cmd_rev}, expected ${rev}`);
   const drev = /DESC_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
@@ -232,7 +235,8 @@ try {
   check('the guard bot\'s Mini App endpoint answers (no such request: closed)', g1.done === true && /Smoke channel/.test(g1.title), JSON.stringify(g1));
   check('blocking the bot is recorded', !r3.error && Number(dev('read').users.find((u) => Number(u.user_id) === B).blocked) === 1);
   const sa = tg(['handlers/callback_query', JSON5.stringify({ ...cq, id: 'smoke-sa', data: 'sa:s' })]);
-  check('the team panel gives a stranger nothing (only the silent answer)', !sa.error && sa.trace.every((e) => e.m === 'answerCallbackQuery'), JSON.stringify(sa.trace));
+  /* the clock's due work may ride on the same update (a weekly report to some chat's admins …): only what reaches the stranger counts */
+  check('the team panel gives a stranger nothing (only the silent answer)', !sa.error && sa.trace.every((e) => e.m === 'answerCallbackQuery' || (Number(e.chat) !== A && !/^sa-/.test(e.view || ''))), JSON.stringify(sa.trace));
   const st = tg(['handlers/message', JSON5.stringify(message(user(A, 'fa'), '/staff'))]);
   check('/staff from someone outside the team is just the main menu', !st.error && !st.trace.some((e) => e.view === 'sa-home'), JSON.stringify(st.trace.map((e) => e.view)));
 } finally {

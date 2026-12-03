@@ -23,5 +23,5 @@
   "paused_toast": "⏸ Aegis 正在维护，暂时停止服务。请稍后再试。",
   "webhook_managed": "🔗 Webhook：由 Telegram Serverless 管理（机器人自身无权读取；npx tgcloud webhook 可以查看）。",
   "beat": "💓 心跳：上次在 {ago} 前",
-  "beat_none": "💓 心跳：尚无——定时任务会在下一个更新时运行。要每 10 分钟运行一次，请在 GitHub 添加仓库密钥 AEGIS_BOT_TOKEN（workflow 已就绪）。"
+  "beat_none": "💓 心跳：尚无——定时任务会在下一个更新时或外部时钟的滴答（/staff 中的 ⏱）时运行。要每 10 分钟一次心跳，请在 GitHub 添加仓库密钥 AEGIS_BOT_TOKEN（workflow 已就绪）。"
 }

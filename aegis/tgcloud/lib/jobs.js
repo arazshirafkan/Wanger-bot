@@ -12,7 +12,9 @@
  *   self-destructing messages, the night lock and scheduled cleanup (ui/advanced.js), scheduled
  *   channel posts and a step of copying a channel's older posts to its backup chat (ui/channel.js),
  *   contests whose time is up and polls past their end (ui/social.js);
- * - after every update: Aegis's own group messages are noted for cleanup / self-destructing notices.
+ * - after every update: Aegis's own group messages are noted for cleanup / self-destructing notices;
+ * - once a week, the automatic global backup to the owner's private chat, a file per run (ui/admin.js autoBackup).
+ * The «once a minute» work happens on time in quiet hours too once the outside clock ticks (core/tg.js).
  * - Phase 10: every housekeeping run seals the audit rows written since the last seal (engines/system.js).
  * While the owner has shut Aegis down, broadcasts don't advance (housekeeping still runs). While the team
  * has paused timed work (system setting g_jobs), neither broadcasts nor the once-a-minute sweeps run.
@@ -38,10 +40,13 @@ import * as locks from './engines/locks.js';
 import * as msglog from './engines/msglog.js';
 import * as posts from './engines/posts.js';
 import { stats } from './engines/social.js';
-import { afterBatch, refreshPanel } from './ui/owner_bc.js';
+import { afterBatch, closeAlbums, refreshPanel } from './ui/owner_bc.js';
 import * as advanced from './ui/advanced.js';
 import * as channel from './ui/channel.js';
+import { autoBackup } from './ui/admin.js';
 import * as fun from './ui/fun.js';
+import * as group from './ui/group.js';
+import * as moderation from './ui/moderation.js';
 import * as security from './ui/security.js';
 import * as social from './ui/social.js';
 
@@ -96,15 +101,23 @@ async function copyChain(ctx) {
   for (const job of await backup.runnable(nowSec(), 1)) if ((await channel.backupStep(ctx, job)) === 'ok') await wakeSoon(ctx, 'backup');
 }
 
-/* Expired captchas and finished lockdowns of every chat, at most once a minute (no scheduler). */
+/*
+ * Everything due by the clock, at most once a minute: expired captchas and finished lockdowns, timed
+ * punishments that are over, night locks, cleanups and self-destructing messages, scheduled posts,
+ * contests, polls and weekly reports, games and birthdays, the outside-admin reminder. It runs on the
+ * side of any update — the outside clock's tick (core/tg.js isTickPost) makes that every minute even when
+ * nobody writes.
+ */
 async function securitySweep(ctx) {
   if (ctx.shutdown) return;
   if (!(await kv.claim('sec_sweep_at', nowSec(), 60))) return;
   await security.sweep(ctx, null);
+  await moderation.endSweep(ctx);
   await advanced.sweep(ctx);
   await channel.sweep(ctx);
   await social.sweep(ctx);
   await fun.sweep(ctx);
+  await group.reminderSweep(ctx);
 }
 
 export async function afterUpdate(ctx) {
@@ -121,6 +134,12 @@ export async function afterUpdate(ctx) {
     await errors.record(ctx, err, { source: 'jobs.broadcast' });
   }
   try {
+    /* an album the owner is sending for a broadcast: its preview once every part is in */
+    if (ctx.wake || ctx.albumPart) await closeAlbums(ctx);
+  } catch (err) {
+    await errors.record(ctx, err, { source: 'jobs.album' });
+  }
+  try {
     await advanced.afterUpdate(ctx);
   } catch (err) {
     await errors.record(ctx, err, { source: 'jobs.msglog' });
@@ -134,6 +153,11 @@ export async function afterUpdate(ctx) {
     if (jobsOn) await copyChain(ctx);
   } catch (err) {
     await errors.record(ctx, err, { source: 'jobs.copy' });
+  }
+  try {
+    if (jobsOn && !ctx.shutdown) await autoBackup(ctx);
+  } catch (err) {
+    await errors.record(ctx, err, { source: 'jobs.autobackup' });
   }
   try {
     await housekeeping(ctx);

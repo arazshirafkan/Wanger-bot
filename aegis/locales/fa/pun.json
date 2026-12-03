@@ -60,5 +60,6 @@
   "src_telegram": "در خود تلگرام",
   "export_caption": "⚖️ مجازات‌های {title}: {n} ردیف (زمان‌ها به UTC).",
   "src_lock": "قفل",
-  "src_security": "امنیت"
+  "src_security": "امنیت",
+  "notice_ended": "⏱ تمام شد: زمانش رسید و تلگرام آن را برداشت."
 }

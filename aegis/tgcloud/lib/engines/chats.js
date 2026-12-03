@@ -39,6 +39,22 @@ export async function moveWeekly(chatId, from, to) {
   return r.rowsAffected > 0;
 }
 
+/* The clock's sweeps (lib/jobs.js): chats whose weekly report is due (weekly_at a week old), the oldest first. */
+export async function dueWeekly(before, limit) {
+  return db.all(sql`SELECT * FROM aegis_chats WHERE active = 1 AND weekly_at > 0 AND weekly_at <= ${before} ORDER BY weekly_at LIMIT ${limit}`);
+}
+
+/* … and chats whose reminder about outside admins is due (last looked at before `before`). */
+export async function dueReminders(before, limit) {
+  return db.all(sql`SELECT * FROM aegis_chats WHERE reminder = 1 AND active = 1 AND reminded_at <= ${before} ORDER BY reminded_at LIMIT ${limit}`);
+}
+
+/* Moves reminded_at from `from` to `to`; true for exactly one caller. */
+export async function moveReminded(chatId, from, to) {
+  const r = await db.run(sql`UPDATE aegis_chats SET reminded_at = ${to} WHERE chat_id = ${chatId} AND reminded_at = ${from}`);
+  return r.rowsAffected > 0;
+}
+
 /* Registered chats whose admin list was last read before `before`, the oldest first. */
 export async function staleAdmins(before, limit) {
   return (await db.all(sql`SELECT chat_id FROM aegis_chats WHERE active = 1 AND registered = 1 AND admins_at < ${before} ORDER BY admins_at LIMIT ${limit}`)).map((r) => Number(r.chat_id));
@@ -129,7 +145,8 @@ export async function setBotRights(chatId, chatType, member) {
 
 /* True the first time a chat is registered (and again after the bot was removed and re-added). */
 export async function markRegistered(chatId) {
-  const r = await db.run(sql`UPDATE aegis_chats SET registered = 1, registered_at = ${nowSec()} WHERE chat_id = ${chatId} AND registered = 0`);
+  const r = await db.run(sql`UPDATE aegis_chats SET registered = 1, registered_at = ${nowSec()}, weekly_at = CASE WHEN weekly_at = 0 THEN ${nowSec()} ELSE weekly_at END
+    WHERE chat_id = ${chatId} AND registered = 0`);
   return r.rowsAffected > 0;
 }
 

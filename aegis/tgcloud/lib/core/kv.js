@@ -9,6 +9,9 @@
  *   cmd_rev        revision of the command menus set with setMyCommands (cmd_try_<rev>: last attempt;
  *                  owner_cmd_rev: the owner's own menu)
  *   beat_at        the last heartbeat (endpoints/bcLive.js «beat», from an outside scheduler)
+ *   abk_on, abk_at, abk_off   the automatic weekly backup: '0' when off; when the last one started; the
+ *                  next part of the chats while one is being sent ('' when idle) — ui/admin.js autoBackup
+ *   wake_*, tick_last   the self-wake and the outside clock (core/tg.js)
  *   desc_rev       revision of the bot's descriptions (setMyDescription / setMyShortDescription; desc_try_<rev>: last attempt)
  *   shutdown       '1' while the owner has shut Aegis down (/shutdown); shutdown_at, shutdown_by,
  *                  activated_at
@@ -44,6 +47,13 @@ export async function incr(ctx, key) {
   const v = r.rows[0].value;
   if (ctx && ctx.kv) ctx.kv[key] = v;
   return Number(v);
+}
+
+/* Compare-and-set: moves `key` from `from` to `to`; true for exactly one caller. */
+export async function swap(ctx, key, from, to) {
+  const r = await db.run(sql`UPDATE aegis_kv SET value = ${String(to)} WHERE key = ${key} AND value = ${String(from)}`);
+  if (r.rowsAffected && ctx && ctx.kv) ctx.kv[key] = String(to);
+  return r.rowsAffected > 0;
 }
 
 /*

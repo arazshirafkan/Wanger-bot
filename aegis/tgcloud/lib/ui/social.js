@@ -46,9 +46,9 @@ const WEEK = 7 * 86400;
 const dayLabel = (day) => isoMinute(day * 86400).slice(0, 10);
 
 /*
- * There is no scheduler: the report goes out with the first message in the group after each 7 days
- * (the chat row is loaded anyway, so checking costs nothing). The first week starts the first time
- * this runs. It goes privately to the admins with Settings access who started Aegis (at most
+ * The report goes out with the first message in the group after each 7 days (the chat row is loaded
+ * anyway, so checking costs nothing), or from the clock's sweep (sweep below) in a quiet group. The
+ * first week starts when the chat is set up, or the first time this runs. It goes privately to the admins with Settings access who started Aegis (at most
  * NOTIFY_ADMINS_MAX), each in their language.
  */
 async function weekly(ctx, chat, now) {
@@ -348,6 +348,12 @@ export async function sweep(ctx) {
     else await endContest(ctx, chat, row, 0);
   }
   for (const p of await polls.due(now)) await polls.close(Number(p.id));
+  /* weekly reports of chats where nobody wrote since the week ended (otherwise the first message sends it) */
+  for (const chat of await chats.dueWeekly(now - WEEK, 2)) {
+    const off = !Number(chat.registered) || chat.type === 'channel' || !flag(await settings.all(ctx, chat.chat_id), 'weekly_on');
+    if (off) await chats.moveWeekly(chat.chat_id, Number(chat.weekly_at), 0); /* starts again with the first message once it's on */
+    else await weekly(ctx, chat, now);
+  }
 }
 
 /* ========== qa (was ui/qa.js) ========== */

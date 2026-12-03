@@ -13,7 +13,11 @@
  *   - 429: stops, waits retry_after (that recipient is retried); 403: a user who blocked the bot is
  *     marked blocked (inactive), a chat that removed the bot is marked inactive — counted "blocked";
  *     a group that became a supergroup is retried at its new id; anything else counts "failed";
- *   - if the source message is gone (the owner deleted it), the broadcast is paused, not burned.
+ *   - if the source message is gone (the owner deleted it), the broadcast is paused, not burned;
+ *   - an album goes as one group with copyMessages / forwardMessages (no buttons: Telegram allows none
+ *     on albums); its parts reach the bot one update each, so the draft is 'collecting' until no part
+ *     came for ALBUM_QUIET_MS (the bot wakes itself to look — ui/owner_bc.js closeAlbums). A batch then
+ *     counts every part of the album against its limit.
  * Only one broadcast is running or paused at a time; others wait as "queued" and start in order.
  * Status changes are conditional writes, so "finished" and "cancelled" each happen exactly once.
  */
@@ -29,13 +33,53 @@ import * as users from './users.js';
 export const AUDIENCES = ['users', 'groups', 'channels'];
 export const MODES = ['copy', 'forward'];
 const START_CURSOR = -9007199254740991;
-const SOURCE_GONE = /message to (copy|forward) not found|MESSAGE_ID_INVALID|message not found/i;
+const SOURCE_GONE = /messages? to (copy|forward) not found|MESSAGE_ID_INVALID|MESSAGE_IDS_EMPTY|messages? not found|no messages to (copy|forward)/i;
+const ALBUM_MAX = 10;
 
 export async function get(id) {
   return db.get(sql`SELECT * FROM aegis_broadcasts WHERE id = ${id}`);
 }
 
 export const buttonsOf = (row) => parseJson(row && row.buttons, null);
+
+/* An album's message ids (in order), or null for a single message. */
+export const albumIds = (row) => {
+  const ids = parseJson(row && row.msg_ids, null);
+  return Array.isArray(ids) && ids.length ? ids.map(Number) : null;
+};
+
+/*
+ * A part of an album the owner sent for a broadcast. The first part creates the draft (status
+ * 'collecting'); every part adds its id and moves the moment the album counts as complete. Gives the
+ * draft's id, or 0 when that album was already closed (a late part) or is full.
+ */
+export async function albumPart({ audience, mode, fromChat, album, messageId, createdBy, readyAtMs }) {
+  await db.run(sql`INSERT INTO aegis_broadcasts (audience, mode, from_chat, message_id, content_type, status, album, msg_ids, next_at_ms, created_by, created_at)
+    VALUES (${audience}, ${mode}, ${fromChat}, ${messageId}, 'album', 'collecting', ${album}, '[]', ${readyAtMs}, ${createdBy}, ${nowSec()})
+    ON CONFLICT(album) DO NOTHING`);
+  const r = await db.run(sql`UPDATE aegis_broadcasts SET msg_ids = json_insert(msg_ids, '$[#]', ${messageId}), message_id = min(message_id, ${messageId}),
+    next_at_ms = ${readyAtMs} WHERE album = ${album} AND status = 'collecting' AND json_array_length(msg_ids) < ${ALBUM_MAX} RETURNING id`);
+  return r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
+}
+
+/* Is an album still coming in? */
+export async function collecting() {
+  return db.get(sql`SELECT id FROM aegis_broadcasts WHERE status = 'collecting' ORDER BY id LIMIT 1`);
+}
+
+/* Albums complete by `nowMs` become drafts (ids sorted, as Telegram wants them); gives those rows. */
+export async function closeAlbums(nowMs) {
+  const out = [];
+  for (const r of await db.all(sql`SELECT * FROM aegis_broadcasts WHERE status = 'collecting' AND next_at_ms <= ${nowMs} ORDER BY id LIMIT 3`)) {
+    const ids = [...new Set(parseJson(r.msg_ids, []).map(Number))].sort((a, b) => a - b).slice(0, ALBUM_MAX);
+    const u = await db.run(sql`UPDATE aegis_broadcasts SET status = 'draft', msg_ids = ${JSON.stringify(ids)}, message_id = ${ids[0] || Number(r.message_id)}, next_at_ms = 0
+      WHERE id = ${r.id} AND status = 'collecting'`);
+    if (!u.rowsAffected) continue;
+    await audit.log(Number(r.created_by), 'bc.create', { target: Number(r.id), details: { audience: r.audience, mode: r.mode, contentType: 'album', parts: ids.length } });
+    out.push(await get(Number(r.id)));
+  }
+  return out;
+}
 
 /* The running or paused broadcast, if any. */
 export async function active() {
@@ -137,6 +181,12 @@ async function recipients(row, limit) {
 }
 
 async function deliver(ctx, row, chatId, markupRows) {
+  const ids = albumIds(row);
+  if (ids) {
+    const out = await call(ctx, row.mode === 'forward' ? 'forwardMessages' : 'copyMessages', { chat_id: chatId, from_chat_id: Number(row.from_chat), message_ids: ids }, 'broadcast');
+    if (Array.isArray(out) && !out.length) throw Object.assign(new Error('no messages to copy'), { code: 400, description: 'Bad Request: no messages to copy' });
+    return out;
+  }
   const base = { chat_id: chatId, from_chat_id: Number(row.from_chat), message_id: Number(row.message_id) };
   if (row.mode === 'forward') return call(ctx, 'forwardMessage', base, 'broadcast');
   if (markupRows) base.reply_markup = { inline_keyboard: markupRows };
@@ -161,6 +211,8 @@ export async function runBatch(ctx, id, { limit, budgetMs }) {
   }
   const row = await get(id);
   const markupRows = buttonsOf(row);
+  const parts = (albumIds(row) || [0]).length;
+  limit = Math.max(1, Math.floor(limit / parts)); /* an album's every part counts against Telegram's limits */
   const list = await recipients(row, limit);
   let attempted = 0;
   let limited = false;

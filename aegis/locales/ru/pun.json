@@ -60,5 +60,6 @@
   "src_telegram": "в Telegram",
   "export_caption": "⚖️ Наказания в {title}: {n} строк (время в UTC).",
   "src_lock": "блокировка",
-  "src_security": "безопасность"
+  "src_security": "безопасность",
+  "notice_ended": "⏱ Закончилось: время вышло, и Telegram снял ограничение."
 }

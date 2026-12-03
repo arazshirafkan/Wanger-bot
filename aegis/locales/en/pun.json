@@ -60,5 +60,6 @@
   "src_telegram": "in Telegram",
   "export_caption": "⚖️ Punishments of {title}: {n} rows (times in UTC).",
   "src_lock": "lock",
-  "src_security": "security"
+  "src_security": "security",
+  "notice_ended": "⏱ Over: the time ran out and Telegram lifted it."
 }

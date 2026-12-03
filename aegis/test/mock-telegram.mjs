@@ -511,6 +511,19 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       const id = store(p.chat_id, { text: src.text, plain: src.plain, kind: src.kind, markup: markupOf(p), copyOf: k(p.from_chat_id, p.message_id) });
       return ok({ message_id: id });
     },
+    forwardMessages: (p) => {
+      const bad = reachable(p.chat_id);
+      if (bad) return bad;
+      if (!Array.isArray(p.message_ids) || !p.message_ids.length || p.message_ids.length > 100) return err(400, 'Bad Request: message_ids must be 1-100 ids');
+      for (let i = 1; i < p.message_ids.length; i += 1) if (p.message_ids[i] <= p.message_ids[i - 1]) return err(400, 'Bad Request: message identifiers must be in increasing order');
+      const out = [];
+      for (const id of p.message_ids) {
+        const src = state.messages.get(k(p.from_chat_id, id));
+        if (!src) continue;
+        out.push({ message_id: store(p.chat_id, { text: src.text, plain: src.plain, kind: src.kind, markup: null, forwardOf: k(p.from_chat_id, id) }) });
+      }
+      return ok(out);
+    },
     forwardMessage: (p) => {
       const bad = reachable(p.chat_id) || flood(p);
       if (bad) return bad;

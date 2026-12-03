@@ -81,10 +81,15 @@ export const chats = table('aegis_chats', {
   funN: integer('fun_n').notNull().default(0), /* … and how many there were in it (the chat's rate limit) */
   funDay: integer('fun_day').notNull().default(0), /* the local day birthdays were last greeted */
   weeklyAt: integer('weekly_at').notNull().default(0), /* when the admins' weekly report was last sent (0: not yet; the first week starts then) */
+  funDue: integer('fun_due').notNull().default(0), /* when the clock should next look for today's birthdays (0: no birthdays saved, or the feature is off) */
 }, (t) => ({
   activeType: index('idx_aegis_chats_active_type').on(t.active, t.type, t.chatId),
   countAt: index('idx_aegis_chats_count_at').on(t.active, t.countAt),
   byMembers: index('idx_aegis_chats_members').on(t.active, t.memberCount), /* Phase 10: the Super Admin chat list */
+  /* the clock's sweeps (lib/jobs.js): weekly reports, birthdays and reminders due in quiet chats */
+  weeklyDue: index('idx_aegis_chats_weekly').on(t.active, t.weeklyAt),
+  funDue: index('idx_aegis_chats_fun_due').on(t.active, t.funDue),
+  reminded: index('idx_aegis_chats_reminded').on(t.reminder, t.active, t.remindedAt),
 }));
 
 /*
@@ -289,8 +294,11 @@ export const broadcasts = table('aegis_broadcasts', {
   createdAt: integer('created_at').notNull().default(0),
   startedAt: integer('started_at').notNull().default(0),
   finishedAt: integer('finished_at').notNull().default(0),
+  album: text('album'), /* an album's media_group_id: its parts arrive one update each (status 'collecting' until none came for ALBUM_QUIET_MS) */
+  msgIds: text('msg_ids'), /* an album: JSON list of its message ids, in order (sent with copyMessages / forwardMessages) */
 }, (t) => ({
   byStatus: index('idx_aegis_broadcasts_status').on(t.status, t.id),
+  byAlbum: uniqueIndex('idx_aegis_broadcasts_album').on(t.album),
 }));
 
 /*
@@ -364,9 +372,12 @@ export const punishments = table('aegis_punishments', {
   undoneBy: integer('undone_by').notNull().default(0),
   undoneAt: integer('undone_at').notNull().default(0),
   noticeMsg: integer('notice_msg').notNull().default(0),
+  noticeChat: integer('notice_chat').notNull().default(0), /* where notice_msg is: the group, or the private chat of the admin who gave it (0: unknown, older rows) */
   meta: text('meta'),
 }, (t) => ({
   byUser: index('idx_aegis_punishments_user').on(t.chatId, t.userId, t.kind, t.status),
+  /* timed punishments that are over, for the clock (lib/jobs.js) */
+  byUntil: index('idx_aegis_punishments_until').on(t.status, t.until),
   byChat: index('idx_aegis_punishments_chat').on(t.chatId, t.createdAt),
   /* the shared blacklist: a newcomer's bans in other groups */
   byUserAll: index('idx_aegis_punishments_user_all').on(t.userId, t.createdAt),
@@ -1116,6 +1127,25 @@ export const funGames = table('aegis_fun_games', {
   due: index('idx_aegis_fun_games_due').on(t.endsAt).where(sql`status = 'running'`),
   byAt: index('idx_aegis_fun_games_at').on(t.at),
   byAnswer: index('idx_aegis_fun_games_answer').on(t.kind, t.answer), /* a trivia poll by its poll id */
+}));
+
+/*
+ * The clock's to-do list (lib/jobs.js sweeps it once a minute): bell — a chat's next symbolic hour (key
+ * bell:<chat>); decide — a member's decision reminder, sent privately (key dr:<user>:<chat>:<message>).
+ */
+export const timers = table('aegis_timers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  key: text('key').notNull(),
+  kind: text('kind').notNull(),
+  chatId: integer('chat_id').notNull().default(0),
+  userId: integer('user_id').notNull().default(0),
+  dueAt: integer('due_at').notNull(),
+  data: text('data'),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  byKey: uniqueIndex('idx_aegis_timers_key').on(t.key),
+  due: index('idx_aegis_timers_due').on(t.dueAt),
+  byUser: index('idx_aegis_timers_user').on(t.kind, t.userId),
 }));
 
 /* Members' birthdays in a chat, in the chat's calendar (g = Gregorian, j = Jalali). */

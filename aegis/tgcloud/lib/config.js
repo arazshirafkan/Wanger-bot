@@ -29,6 +29,7 @@ export const MEMBER_COUNT_REFRESH = 15; /* at most this many getChatMemberCount 
 export const BC_BATCH = 25; /* messages per batch (button press, Mini App tick) */
 export const BC_CHUNK = 5; /* messages sent on the side of an ordinary update */
 export const BC_GAP_MS = 1000; /* at least this long between batches */
+export const ALBUM_QUIET_MS = 2000; /* an album sent for a broadcast is complete when no new part came for this long */
 export const BC_BUDGET_MS = 5000; /* a batch stops early after this long */
 export const BC_CHUNK_BUDGET_MS = 1500;
 export const BC_LOCK_MS = 30000; /* outlives a crashed batch only */
@@ -134,6 +135,7 @@ export const SEALS_PER_RUN = 3; /* seals made per housekeeping run or button pre
 export const VERIFY_SEALS = 40; /* seals re-checked per button press */
 export const LATE_SEC = 5 * 60; /* a timed item this far past its time counts as late (health) */
 export const GLOBAL_BACKUP_CHATS = 25; /* chats per part of the global configuration backup */
+export const AUTO_BACKUP_EVERY_SEC = 7 * 86400; /* the automatic global backup to the owner's private chat */
 export const GLOBAL_BACKUP_MAX = 1024 * 1024; /* a global backup file to restore */
 export const RESTORE_STEP = 8; /* chats restored per button press */
 

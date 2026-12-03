@@ -203,7 +203,7 @@
   "switch_off": "已关闭",
   "health_seals": "🔏 未封印的日志记录：{unsealed} · 数据库防护：{guard}",
   "health_queues": "⏱ 延迟的定时事项：{late}",
-  "health_note": "检查时间 {at} UTC。此平台没有调度器：定时任务随更新一起运行，因此无人使用机器人时可能会延迟。",
+  "health_note": "检查时间 {at} UTC。定时任务每分钟随更新运行一次；设置了外部时钟（⏱）或心跳后，即使无人使用机器人也会准时运行，否则此时可能会延迟。",
   "errors_title": "🧯 <b>错误</b>",
   "errors_counts": "1 小时：{h1} · 24 小时：{h24} · 7 天：{d7}",
   "errors_top": "7 天内最多：{list}",
@@ -304,5 +304,13 @@
   "wake_channel_rights": "Aegis 不是该频道拥有「发布消息」和「删除消息」权限的管理员。",
   "wake_channel_failed": "❌ 无法使用该频道：{error}",
   "wake_channel_set": "✅ 唤醒和计时：{title}。",
-  "wake_channel_cleared": "✅ 唤醒重新发往你的私聊；外部时钟的频道已清除。"
+  "wake_channel_cleared": "✅ 唤醒重新发往你的私聊；外部时钟的频道已清除。",
+  "autobk_head": "🗓 <b>每周自动备份</b>",
+  "autobk_on": "🗓 <b>自动备份</b>：开启 — 每周把同样的文件发到你的私聊（由 Telegram 保存）。下次：{next} UTC。上次：{last}。\n它跟随机器人的时钟（面板中的 ⏱）：没有外部时钟时，会在该时间之后机器人的第一次活动时发送。",
+  "autobk_off": "🗓 <b>自动备份</b>：关闭。",
+  "autobk_never": "尚无",
+  "btn_autobk_on": "🗓 开启自动备份",
+  "btn_autobk_off": "🗓 关闭自动备份",
+  "autobk_turned_on": "✅ 每周自动备份已开启。第一次将在一周后发送。",
+  "autobk_turned_off": "⏸ 每周自动备份已关闭。"
 }

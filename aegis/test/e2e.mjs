@@ -24,6 +24,8 @@ const RLM = '\u200F';
 const mock = createMockTelegram({ botId: BOT_ID });
 process.env.TG_MOCK_URL = `http://127.0.0.1:${await mock.listen()}`;
 setupDatabase(schema);
+/* the automatic weekly backup stays off until its own scenario (it would send files to the owner in the middle of others) */
+rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('abk_on', '0')").run();
 
 // The three default forced-join channels: the bot is admin in two; @wangerBots is not (yet).
 mock.addChat({ id: -1001, type: 'channel', username: 'HIDE_i_SEEK', title: 'Hide i Seek' });
@@ -433,8 +435,6 @@ await scenario('broadcast to users, copy mode: audience → mode → photo → e
   assert.match(mock.get(OWNER_ID, bcPanel).plain, /کپی — به\u200Cعنوان پیام خود Aegis/);
   await press(U.owner, 'ob:m:u:c', bcPanel);
   assert.match(mock.get(OWNER_ID, bcPanel).plain, /پیامی را که باید برای کاربران ربات \(کپی\)/);
-  const album = await dm(U.owner, null, { photo: [{ file_id: 'p0' }], media_group_id: 'g1' });
-  assert.match(sent(album)[0].params.text, /آلبوم/);
   const p = await dm(U.owner, null, { photo: [{ file_id: 'p1' }], caption: 'Hello all' });
   photoMsg = msgId - 1;
   const preview = sent(p, 'copyMessage');
@@ -2471,7 +2471,8 @@ await scenario('📋 copy settings from another group: only the person\'s groups
 
 await scenario('📬 the weekly report: the first message starts the week; after 7 days the next message sends it privately to admins with Settings access; once; off in the panel', async () => {
   rawDatabase().prepare('UPDATE aegis_chats SET weekly_at = 0 WHERE chat_id = ?').run(DELTA);
-  const reportsTo = (calls) => sent(calls).filter((x) => /📬 <b>Weekly report/.test(x.params.text || ''));
+  /* Delta's (the clock sends other quiet groups' reports on the side of the same updates) */
+  const reportsTo = (calls) => sent(calls).filter((x) => /📬 <b>Weekly report — \u2068Delta/.test(x.params.text || ''));
   assert.equal(reportsTo(await dmsg(P5.ivy, 'hello there')).length, 0, 'the first week starts, nothing sent');
   const start = row('SELECT weekly_at FROM aegis_chats WHERE chat_id = ?', DELTA).weekly_at;
   assert.ok(start > 0);
@@ -2493,7 +2494,7 @@ await scenario('📬 the weekly report: the first message starts the week; after
   /* off from the statistics screen */
   await olga(D('st'));
   assert.match(labelsOf(Q.olga, olgaPanel).join(' | '), /Weekly report to admins: (✅ )?(ON|On|on)/);
-  assert.match(olgaScreen().plain, /There is no scheduler, so it is sent with the first message/);
+  assert.match(olgaScreen().plain, /with the group’s first message after that, or from the bot’s clock in a quiet group/);
   await olga(D('st:s:weekly_on'));
   assert.match(labelsOf(Q.olga, olgaPanel).join(' | '), /Weekly report to admins: (⚪\uFE0F? )?(OFF|Off|off)/);
   tick(8 * 86400);
@@ -4510,7 +4511,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 100 of 102/);
+  assert.match(olgaScreen().plain, /On: 100 of 103/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 14);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -4523,7 +4524,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 99 of 102/);
+  assert.match(olgaScreen().plain, /On: 99 of 103/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5248,7 +5249,9 @@ await scenario('🌌 more readings and tools — weekly horoscope, message of th
   }
   const res = mock.get(IOTA, dm1).text;
   assert.match(res, /⚖️ <b>Suggestion: ⁨move⁩<\/b>\n⁨stay⁩: 3 · ⁨move⁩: 11 \(out of 16\)\n🔮 The regret question leaned to ⁨move⁩\.\n\n😈 <b>The case against it:<\/b> before you choose ⁨move⁩, ask yourself what would make ⁨stay⁩ the right choice/);
-  assert.deepEqual(dataOf(mock.get(IOTA, dm1)), [], 'no buttons at the end');
+  assert.deepEqual(dataOf(mock.get(IOTA, dm1)), ['fn:d:abbbbbbe:r7', 'fn:d:abbbbbbe:r30'], 'at the end: only the reminder buttons');
+  const notStarted = await gpress(P9.nia, IOTA, 'fn:d:abbbbbbe:r7', dm1);
+  assert.ok(notStarted.alert && /Start me in private first/.test(notStarted.toast), 'a reminder needs the private chat');
   /* who is more likely: the two of you, by reply */
   const lk = sent(await imsg(P9.ivy, '/likely', iReply(P9.jay)), 'sendPoll')[0];
   assert.match(lk.params.question, /^Who is more likely to .+\?$/);
@@ -5732,7 +5735,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۴/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۷۵/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -6176,6 +6179,227 @@ await scenario('⏱ the scheduler: a broadcast finishes by itself (Aegis wakes i
   await press(U.owner, 'sa:w:x', own);
   assert.equal(kvv('wake_chat'), null);
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('wake_rate', 'wake_poll')").run();
+});
+
+await scenario('⏱ the clock reaches quiet chats: a timed mute ends on time (its notice says so, without buttons), the weekly report, today\'s birthdays from 8:00, the daily outside-admin reminder; the automatic weekly backup, a file per run', async () => {
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const chatRow = (id) => row('SELECT * FROM aegis_chats WHERE chat_id = ?', id);
+  /* nobody writes in these groups: a post elsewhere (or the outside clock's tick) runs the minute's sweep */
+  const sweep = async () => {
+    rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'sec_sweep_at'").run();
+    return dm(U.ali, '/help');
+  };
+  rawDatabase().prepare("UPDATE aegis_punishments SET status = 'expired' WHERE status = 'active' AND until > 0").run();
+  rawDatabase().prepare('UPDATE aegis_chats SET weekly_at = ?, reminded_at = ?, fun_due = 0').run(nowS(), nowS());
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 1 WHERE chat_id = ?').run(IOTA); /* Aegis is back in Iota (the team made it leave) */
+  /* a timed mute */
+  tick(61);
+  const m = await imsg(Q.olga, '/mute 10m quiet please', iReply(P9.lux));
+  const nt = toChat(m, IOTA).find((c) => /Mute/.test(c.params.text || ''));
+  assert.ok(nt, JSON.stringify(inIota(m)));
+  const p = row("SELECT * FROM aegis_punishments WHERE chat_id = ? AND user_id = ? AND kind = 'mute' ORDER BY id DESC LIMIT 1", IOTA, P9.lux.id);
+  assert.deepEqual([Number(p.notice_chat), Number(p.notice_msg)], [IOTA, midOf(nt)]);
+  assert.ok(nt.params.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === `pu:${p.id}`));
+  tick(5 * 60);
+  await sweep();
+  assert.equal(row('SELECT status FROM aegis_punishments WHERE id = ?', p.id).status, 'active', 'not before its time');
+  tick(6 * 60);
+  const s1 = await sweep();
+  assert.equal(row('SELECT status FROM aegis_punishments WHERE id = ?', p.id).status, 'expired');
+  const ed = s1.find((x) => x.method === 'editMessageText' && x.params.chat_id === IOTA && x.params.message_id === Number(p.notice_msg));
+  assert.ok(ed, `the notice is rewritten: ${JSON.stringify(s1.map((x) => [x.method, x.params.chat_id, x.params.message_id, String(x.params.text || '').slice(0, 60)]))}`);
+  assert.match(ed.params.text, /🔇[^]*Mute[^]*quiet please[^]*⏱ Over: the time ran out and Telegram lifted it\./);
+  assert.deepEqual(ed.params.reply_markup.inline_keyboard, [], 'no undo or appeal button any more');
+  assert.equal(toChat(await sweep(), IOTA).length, 0, 'once');
+  /* the weekly report of a quiet group */
+  rawDatabase().prepare('UPDATE aegis_chats SET weekly_at = ? WHERE chat_id = ?').run(nowS() - 7 * 86400 - 60, DELTA);
+  const s2 = await sweep();
+  const reports = sent(s2).filter((x) => /📬 <b>Weekly report — ⁨Delta⁩/.test(x.params.text || ''));
+  assert.deepEqual(reports.map((x) => x.params.chat_id), [Q.olga.id]);
+  assert.equal(chatRow(DELTA).weekly_at, nowS());
+  /* switched off: the clock lets go of it (it starts again with the first message once it's on) */
+  iSet('weekly_on', '0');
+  rawDatabase().prepare('UPDATE aegis_chats SET weekly_at = ? WHERE chat_id = ?').run(nowS() - 8 * 86400, IOTA);
+  assert.equal(sent(await sweep()).filter((x) => /Weekly report — ⁨Iota/.test(x.params.text || '')).length, 0);
+  assert.equal(chatRow(IOTA).weekly_at, 0);
+  iSet('weekly_on', '1');
+  /* a birthday tomorrow: greeted by the clock at 8:00 local time, nobody writing */
+  iSet('tz', '0');
+  const tomorrow = new Date((nowS() + 86400) * 1000);
+  const md = `${String(tomorrow.getUTCMonth() + 1).padStart(2, '0')}-${String(tomorrow.getUTCDate()).padStart(2, '0')}`;
+  tick(11);
+  assert.match(inIota(await imsg(P9.kit, `/birthday ${md}`))[0], /🎂 Saved: ⁨Kit⁩/);
+  assert.ok(Number(chatRow(IOTA).fun_due) > 0, 'the clock will look');
+  const day = Math.floor(nowS() / 86400) + 1;
+  tick(day * 86400 + 6 * 3600 - nowS());
+  assert.ok(!inIota(await sweep()).some((x) => /Happy birthday/.test(x || '')), 'not at 6:00');
+  assert.equal(Number(chatRow(IOTA).fun_due), day * 86400 + 8 * 3600);
+  tick(2 * 3600 + 30);
+  assert.ok(inIota(await sweep()).includes(`🎂🎉 Happy birthday, ${n('Kit')}!`), 'at 8:00');
+  assert.equal(Number(chatRow(IOTA).fun_due), (day + 1) * 86400 + 8 * 3600, 'next morning');
+  assert.ok(!inIota(await sweep()).some((x) => /Happy birthday/.test(x || '')), 'once');
+  assert.ok(!inIota(await imsg(P9.nia, 'morning all')).some((x) => /Happy birthday/.test(x || '')), 'and not again with a message');
+  iSet('tz', 'auto');
+  /* the daily reminder about outside admins, in a group where nobody writes */
+  rawDatabase().prepare('UPDATE aegis_chats SET reminded_at = ?').run(nowS());
+  rawDatabase().prepare('UPDATE aegis_chats SET reminded_at = ? WHERE chat_id = ?').run(nowS() - 25 * 3600, ALPHA);
+  const s4 = await sweep();
+  assert.match((toChat(s4, ALPHA)[0] || { params: {} }).params.text || '', /Admins not appointed through Aegis \(\d\)/);
+  assert.equal(chatRow(ALPHA).reminded_at, nowS());
+  assert.equal(toChat(await sweep(), ALPHA).length, 0, 'once a day');
+  /* a chat with nothing to say there (a channel) is looked at again in about a day */
+  const CH = Number(row("SELECT chat_id FROM aegis_chats WHERE type = 'channel' AND active = 1 AND registered = 1 LIMIT 1").chat_id);
+  rawDatabase().prepare('UPDATE aegis_chats SET reminder = 1, reminded_at = ? WHERE chat_id = ?').run(nowS() - 25 * 3600, CH);
+  assert.equal(toChat(await sweep(), CH).length, 0, 'nothing is posted in a channel');
+  const again = Number(chatRow(CH).reminded_at);
+  assert.ok(again > nowS() - 3600 && again < nowS(), String(again - nowS()));
+  /* the automatic weekly backup: the week starts with the first run; then the global file and one file of chats per run, the bot waking itself in between */
+  rawDatabase().prepare("UPDATE aegis_kv SET value = '1' WHERE key = 'abk_on'").run();
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('abk_at', 'abk_off', 'wake_poll', 'wake_rate')").run();
+  await dm(U.ali, '/help');
+  assert.equal(Number(kvv('abk_at')), nowS(), 'the week starts');
+  tick(7 * 86400 + 1);
+  const docs = [];
+  const first = await dm(U.ali, '/help');
+  docs.push(...first.filter((x) => x.method === 'sendDocument' && x.params.chat_id === OWNER_ID));
+  assert.equal(docs.length, 1, 'the global file first');
+  assert.match(docs[0].params.caption, /پشتیبان خودکار هفتگی/);
+  for (let i = 0; i < 12 && kvv('abk_off') !== ''; i += 1) {
+    const pending = String(kvv('wake_poll') || '');
+    assert.ok(pending.includes('@') && !pending.startsWith('claim@'), `a wake is on its way: ${pending}`);
+    const r = await run(H.poll, { id: pending.split('@')[0], question: '⏱', options: [{ text: '·', voter_count: 0 }, { text: '··', voter_count: 0 }], total_voter_count: 0, is_closed: true, is_anonymous: true, type: 'regular', allows_multiple_answers: false });
+    docs.push(...r.filter((x) => x.method === 'sendDocument' && x.params.chat_id === OWNER_ID));
+  }
+  assert.equal(kvv('abk_off'), '', 'done');
+  const active = row('SELECT count(*) AS n FROM aegis_chats WHERE active = 1').n;
+  assert.equal(docs.length, 1 + Math.ceil(active / 25), `${docs.length} files for ${active} chats`);
+  assert.ok(docs.slice(1).every((d) => /aegis-chats-\d+-/.test(d.params.document.name || d.params.document.filename || JSON.stringify(d.params.document))));
+  const quiet = await dm(U.ali, '/help');
+  assert.equal(quiet.filter((x) => x.method === 'sendDocument').length, 0, 'once a week');
+  /* the owner turns it off in /staff → Backups */
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  await press(U.owner, 'sa:b', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /پشتیبان خودکار: روشن[^]*بعدی: \d{4}-/);
+  await press(U.owner, 'sa:b:a', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /پشتیبان خودکار هفتگی خاموش شد/);
+  assert.equal(kvv('abk_on'), '0');
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 0 WHERE chat_id = ?').run(IOTA);
+});
+
+await scenario('🖼 an album broadcast: its parts arrive one update each; once none came for 2 s (the bot wakes itself to look) one preview and one confirm card; sent to every group as one album with copyMessages, without buttons', async () => {
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const wakeRun = () => {
+    const pending = String(kvv('wake_poll') || '');
+    assert.ok(pending.includes('@') && !pending.startsWith('claim@'), `a wake is on its way: ${pending}`);
+    return run(H.poll, { id: pending.split('@')[0], question: '⏱', options: [{ text: '·', voter_count: 0 }, { text: '··', voter_count: 0 }], total_voter_count: 0, is_closed: true, is_anonymous: true, type: 'regular', allows_multiple_answers: false });
+  };
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('wake_poll', 'wake_rate', 'wake_chat')").run();
+  assert.equal(row("SELECT count(*) AS n FROM aegis_broadcasts WHERE status IN ('running', 'paused', 'queued')").n, 0);
+  const own = midOf(sent(await dm(U.owner, '/panel'))[0]);
+  for (const d of ['ob', 'ob:n', 'ob:a:g', 'ob:m:g:c']) await press(U.owner, d, own);
+  assert.match(mock.get(OWNER_ID, own).plain, /آلبوم \(تا ۱۰ عکس یا ویدیو\) یکجا و بدون دکمه/);
+  const parts = [];
+  for (let i = 0; i < 3; i += 1) {
+    parts.push(msgId);
+    const r = await dm(U.owner, null, { photo: [{ file_id: `al${i}` }], media_group_id: 'alb-1', ...(i === 0 ? { caption: 'Album test' } : {}) });
+    assert.equal(sent(r).length, 0, 'nothing shown while the parts come in');
+  }
+  const d = row("SELECT * FROM aegis_broadcasts WHERE album = 'alb-1'");
+  assert.equal(d.status, 'collecting');
+  assert.deepEqual(JSON.parse(d.msg_ids).sort((a, b) => a - b), parts);
+  assert.equal(Number(d.message_id), parts[0]);
+  /* the wake comes back at once: too soon after the last part, so it wakes again */
+  const w1 = await wakeRun();
+  assert.equal(sent(w1).length + sent(w1, 'copyMessages').length, 0);
+  tick(3);
+  const w2 = await wakeRun();
+  const pv = sent(w2, 'copyMessages');
+  assert.equal(pv.length, 1);
+  assert.deepEqual([pv[0].params.chat_id, pv[0].params.message_ids], [OWNER_ID, parts], 'the preview: the album as it will go');
+  const card = sent(w2).find((x) => /آلبوم \(۳ مورد\)/.test(x.params.text));
+  assert.ok(card, JSON.stringify(sent(w2).map((x) => x.params.text)));
+  assert.match(card.params.text, /تلگرام روی آلبوم دکمه نمی‌گذارد/);
+  assert.deepEqual(card.params.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), [`bc:go:${d.id}`, `bc:no:${d.id}`], 'no buttons to add');
+  assert.equal(row('SELECT status FROM aegis_broadcasts WHERE id = ?', d.id).status, 'draft');
+  assert.equal(String(kvv('wake_poll') || ''), '', 'nothing left to wait for');
+  /* a part that comes after the album closed starts nothing */
+  const before = row('SELECT count(*) AS n FROM aegis_broadcasts').n;
+  const late = await dm(U.owner, null, { photo: [{ file_id: 'al9' }], media_group_id: 'alb-1' });
+  assert.equal(sent(late, 'copyMessages').length, 0);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_broadcasts').n, before);
+  assert.deepEqual(JSON.parse(row('SELECT msg_ids FROM aegis_broadcasts WHERE id = ?', d.id).msg_ids), parts);
+  /* send: one album to every group, a batch counting each part */
+  const go = await press(U.owner, `bc:go:${d.id}`, midOf(card));
+  assert.ok(sent(go.calls, 'copyMessages').length >= 1);
+  for (let i = 0; i < 30 && row('SELECT status FROM aegis_broadcasts WHERE id = ?', d.id).status === 'running'; i += 1) {
+    tick(2);
+    await press(U.owner, `bc:nx:${d.id}`, midOf(card));
+  }
+  const done = row('SELECT * FROM aegis_broadcasts WHERE id = ?', d.id);
+  assert.equal(done.status, 'done');
+  const copies = mock.state.calls.filter((c) => c.method === 'copyMessages' && c.params.from_chat_id === OWNER_ID && c.params.chat_id !== OWNER_ID && JSON.stringify(c.params.message_ids) === JSON.stringify(parts));
+  const okTo = copies.filter((c) => c.result.ok).map((c) => c.params.chat_id);
+  assert.equal(new Set(okTo).size, okTo.length, 'one album per group');
+  assert.equal(Number(done.sent), okTo.length);
+  assert.ok(okTo.length >= 2, String(okTo.length));
+  assert.ok(okTo.every((id) => id < 0));
+  assert.ok(!copies.some((c) => c.params.reply_markup), 'no buttons on albums');
+});
+
+await scenario('🔔 the symbolic-hour bell at 11:11 and 22:22 (rung on time only), ⚖️ a decision reminder sent privately 7 days later — both by the clock', async () => {
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 1 WHERE chat_id = ?').run(IOTA);
+  const sweep = async () => {
+    rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'sec_sweep_at'").run();
+    return dm(U.ali, '/help');
+  };
+  const bellAt = () => (row('SELECT due_at FROM aegis_timers WHERE key = ?', `bell:${IOTA}`) || {}).due_at;
+  iSet('tz', '0');
+  iSet('fx_bell', '1,a,10,20,0');
+  const day = Math.floor(nowS() / 86400) + 1;
+  tick(day * 86400 + 10 * 3600 - nowS());
+  assert.equal(inIota(await imsg(P9.kit, '/bell'))[0], '🔔 The next symbolic-hour bell here: 11:11.');
+  assert.equal(bellAt(), day * 86400 + (11 * 60 + 11) * 60);
+  tick(71 * 60 + 20);
+  const ring = inIota(await sweep());
+  assert.ok(ring.some((x) => /^🔔 <b>11:11<\/b> — a symbolic hour\n\S/.test(x || '')), JSON.stringify(ring));
+  assert.equal(bellAt(), day * 86400 + (22 * 60 + 22) * 60, 'then 22:22');
+  /* the clock didn't tick at 22:22: a bell that would come 18 minutes late is skipped */
+  tick((22 * 60 + 40) * 60 - (11 * 3600 + 11 * 60 + 20));
+  assert.ok(!inIota(await sweep()).some((x) => /🔔/.test(x || '')), 'skipped');
+  assert.equal(bellAt(), (day + 1) * 86400 + (11 * 60 + 11) * 60);
+  /* switched off: nothing more, and the timer is gone */
+  iSet('fx_bell', '0,a,10,20,0');
+  tick((day + 1) * 86400 + (11 * 60 + 11) * 60 + 10 - nowS());
+  assert.ok(!inIota(await sweep()).some((x) => /🔔/.test(x || '')));
+  assert.equal(bellAt(), undefined);
+  iSet('tz', 'auto');
+  /* the decision reminder: two buttons under the result; the clock writes privately on the day */
+  tick(60);
+  const dq = toChat(await imsg(P9.ivy, '/decide tea | coffee'), IOTA)[0];
+  const mid = midOf(dq);
+  let ans = '';
+  for (const c of 'aaaaaaaa') {
+    ans += c;
+    await gpress(P9.ivy, IOTA, `fn:d:${ans}`, mid);
+  }
+  assert.deepEqual(dataOf(mock.get(IOTA, mid)), [`fn:d:${ans}:r7`, `fn:d:${ans}:r30`]);
+  const other = await gpress(P9.kit, IOTA, `fn:d:${ans}:r7`, mid);
+  assert.ok(other.alert && /Only the one who asked/.test(other.toast));
+  const set = await gpress(P9.ivy, IOTA, `fn:d:${ans}:r7`, mid);
+  assert.ok(set.alert);
+  assert.match(set.toast, /in private in 7 days/);
+  const tm = row("SELECT * FROM aegis_timers WHERE kind = 'decide' AND user_id = ?", P9.ivy.id);
+  assert.equal(tm.due_at, nowS() + 7 * 86400);
+  await gpress(P9.ivy, IOTA, `fn:d:${ans}:r7`, mid);
+  assert.equal(row("SELECT count(*) AS n FROM aegis_timers WHERE kind = 'decide' AND user_id = ?", P9.ivy.id).n, 1, 'pressed twice: one reminder');
+  tick(6 * 86400);
+  assert.ok(!sent(await sweep()).some((x) => x.params.chat_id === P9.ivy.id), 'not before its day');
+  tick(86400 + 60);
+  const pm = sent(await sweep()).find((x) => x.params.chat_id === P9.ivy.id);
+  assert.ok(pm, 'sent privately');
+  assert.match(pm.params.text, /⚖️ <b>Decision reminder<\/b>\n\n7 days ago you were deciding: ⁨tea⁩ or ⁨coffee⁩\.\nThe questions leaned to: ⁨tea⁩\.\n\nWhat did you choose/);
+  assert.equal(row("SELECT count(*) AS n FROM aegis_timers WHERE kind = 'decide'").n, 0, 'once');
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 0 WHERE chat_id = ?').run(IOTA);
 });
 
 await scenario('every language renders the main screens; no unexpected console errors', async () => {

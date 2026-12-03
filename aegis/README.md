@@ -51,8 +51,8 @@ Features that can't be built for free on this platform, or only partly, are list
   from ❓ Help with the add-to-group / add-to-channel links in its `#fragment`.
 - **📬 Weekly report** (📊 Statistics → on by default): messages and the trend, members who wrote, joins and
   leaves, the busiest day, automatic and admin punishments, members' reports — privately to the admins with
-  Settings access who started Aegis. No scheduler: it goes out with the first message in the group after
-  each 7 days (`aegis_chats.weekly_at`; the first week starts at the first message).
+  Settings access who started Aegis, 7 days after the last one (`aegis_chats.weekly_at`; the first week starts
+  when the chat is set up): with the group's first message after that, or from the clock in a quiet group.
 - **✨ Inline mode** (`handlers/inline_query.js`): `@bot text` in any chat offers the text in up to 40
   styles (tap one to send it) plus a Hafez reading, a Khayyam quatrain and a famous poem; with no text, a
   hint and the three readings. Off while Aegis is shut down or fun is off globally. **Needs one step in
@@ -85,6 +85,26 @@ Features that can't be built for free on this platform, or only partly, are list
 - **My chats in two parts**: 👑 where you're the owner, and 🛡 where you're an admin — with your Aegis level
   (from the rights the owner gave you in Telegram, or a level the owner set) and what each level allows; 🔄
   re-checks admin lists Aegis hasn't read for 10 minutes. Someone who owns nothing lands on the admin part.
+- **⏱ The clock** (the whisper_bot way; `core/tg.js`, `lib/jobs.js`). The platform has no scheduler, so:
+  **self-wake** — to go on with work it started, Aegis sends a silent poll to the wake chat and stops it at
+  once; Telegram then sends a `poll` update, which is a fresh run (at most 600 an hour, one pending at a
+  time). **The outside clock** — /staff → ⏱: the owner picks a private channel where Aegis is admin; a free
+  cron-job.org job calls a helper bot's `sendMessage` every minute to post «tick» there; Aegis deletes the post
+  and runs everything due (the same job can tick whisper_bot). The GitHub heartbeat stays an alternative.
+  Without the outside clock, timed work runs on the bot's next update. On the clock now:
+  - broadcasts finish by themselves (a full batch per run), copy jobs of a channel's older posts too;
+  - **albums** can be broadcast: the parts are collected until none came for 2 s, one preview, sent as one
+    album (`copyMessages` / `forwardMessages`; Telegram allows no buttons on albums);
+  - **timed punishments end on time**: marked ended, logged, and their notice rewritten («Over», no undo or
+    appeal buttons; `aegis_punishments.notice_chat` records where the notice is);
+  - in quiet groups: the **weekly report**, **birthdays** (from 8:00 local time; `aegis_chats.fun_due`), the
+    daily **reminder about outside admins**; captchas, raid mode, night locks, cleanups, self-destructing
+    messages, scheduled posts, contests and games end within a minute;
+  - **💾 automatic weekly backup** to the owner's private chat (the same files as /staff → Backups, one per
+    run; on by default, off there);
+  - **🔔 Symbolic-hour bell** (fun, off by default): the meaning of 11:11 and 22:22 at those times; a bell
+    that would be late is skipped. **⚖️ Decision reminder**: «Remind me in 7 / 30 days» under the /decide
+    result, sent privately on the day. Both live in `aegis_timers`, the clock's to-do list.
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.
@@ -419,9 +439,9 @@ Aegis shows the ones it has seen or made: create, rename, close / reopen, delete
 **read-only for members** (Aegis deletes their messages there), and General: close / reopen,
 hide / show.
 
-**No scheduler**: the night lock, scheduled cleanup and self-destructing messages happen on the
-first update Aegis receives after their time (any group or private message), checked at most once a
-minute — in a completely silent bot they wait for the next update.
+**Timing**: the night lock, scheduled cleanup and self-destructing messages are checked once a minute —
+on time while the outside clock ticks (⏱, see «After the release»), otherwise on the first update Aegis
+receives after their time.
 
 ## What Phase 5 does
 
@@ -643,9 +663,9 @@ Plain words work too: «وضعیت», «خاموش», «فعال‌سازی».
   pauses itself if the original message is deleted. **Pause / resume / cancel** (with confirmation),
   a live progress card, and a final report: **sent / failed / blocked**.
 
-> **No scheduler exists on Telegram Serverless**, so a running broadcast moves forward when the owner
-> presses «▶️ Send next batch», while the owner keeps the **📡 Live sending** Mini App page open
-> (≈ 25 messages/second), and a few messages on the side of every other update the bot receives.
+> **No scheduler exists on Telegram Serverless**: a running broadcast wakes Aegis itself between batches
+> (the clock — see «After the release»), so it finishes with nobody pressing anything. «▶️ Send next
+> batch», the **📡 Live sending** Mini App page and other updates still move it too.
 
 ## Setup
 
@@ -682,14 +702,14 @@ npm run test:cloud            # smoke test on the real platform with fake users 
 
 ## Database and migrations
 
-74 tables, all prefixed `aegis_` (core: `users`, `chats`, `chat_admins`, `access`, `promotions`,
+75 tables, all prefixed `aegis_` (core: `users`, `chats`, `chat_admins`, `access`, `promotions`,
 `join_channels`, `kv`, `states`, `updates`, `audit`, `errors`, `broadcasts`; then each phase's own,
 e.g. Phase 6: `msg_log`, `schedules`, `reports`, `member_flags`, `topics`, `anon_cmds`; Phase 7:
 `join_requests`, `invite_links`, `channel_stats`, `posts`, `post_versions`, `post_queue`, `crises`,
 `backup_jobs`, `dm_chats`; Phase 8: `member_stats`, `stats_day`, `stats_hour`, `badges`, `badge_defs`,
 `contests`, `contest_entries`, `polls`, `poll_votes`, `questions`, `qa_blocks`, `appeals`, `reviews`; Phase 9:
 `fun_use`, `fun_games`, `birthdays`, `fun_daily`, `media_jobs`, `sticker_packs`; Phase 10: `staff`,
-`audit_seals`; after the release: `dreams`, the private dream journal; `dm_votes` and `dm_ballots`, the admins' vote on direct messages; `notes` and `filters`, a group's saved notes and auto-replies; `press_log`, every button press of the last 3 days with what the person saw — for diagnosis) — see `tgcloud/schema.js`.
+`audit_seals`; after the release: `dreams`, the private dream journal; `dm_votes` and `dm_ballots`, the admins' vote on direct messages; `notes` and `filters`, a group's saved notes and auto-replies; `press_log`, every button press of the last 3 days with what the person saw — for diagnosis; `timers`, the clock's to-do list — symbolic-hour bells and decision reminders) — see `tgcloud/schema.js`.
 `aegis_cas` (a cache for the CAS list) is marked `.deprecated()`: the CAS API now needs a key, so the check was removed.
 
 - **Schema** changes: edit `tgcloud/schema.js`, then `npm run deploy` (`tgcloud migrate --safe`

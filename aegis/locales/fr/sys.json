@@ -23,5 +23,5 @@
   "paused_toast": "⏸ Aegis est en pause pour maintenance. Réessayez plus tard.",
   "webhook_managed": "🔗 Webhook : géré par Telegram Serverless (le bot lui-même ne peut pas le lire ; npx tgcloud webhook l’affiche).",
   "beat": "💓 Pulsation : la dernière il y a {ago}",
-  "beat_none": "💓 Pulsation : aucune encore — le travail planifié se fait à la prochaine mise à jour. Pour qu’il tourne toutes les 10 minutes, ajoutez le secret de dépôt AEGIS_BOT_TOKEN sur GitHub (le workflow est en place)."
+  "beat_none": "💓 Pulsation : aucune encore — le travail planifié se fait à la prochaine mise à jour, ou au tic de l’horloge externe (⏱ dans /staff). Pour une pulsation toutes les 10 minutes, ajoutez le secret de dépôt AEGIS_BOT_TOKEN sur GitHub (le workflow est en place)."
 }

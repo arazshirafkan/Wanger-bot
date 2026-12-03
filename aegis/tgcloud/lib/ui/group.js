@@ -10,8 +10,9 @@
  * - The bot's rights changed: a short notice (what's missing now, or all fine).
  * - «پیکربندی» / config in a group (admins only): a button to that group's private panel.
  * - Reminder about admins not appointed through Aegis: right after such an admin appears (at most
- *   every REMINDER_EVENT_GAP_SEC), and on group activity at most every REMINDER_INTERVAL_SEC while
- *   any remain (switchable in the panel). The panel always shows them.
+ *   every REMINDER_EVENT_GAP_SEC), and then once every REMINDER_INTERVAL_SEC while any remain — with
+ *   the group's activity or from the clock's sweep (reminderSweep) — switchable in the panel. The
+ *   panel always shows them.
  * While the bot is shut down (ctx.quiet) everything is recorded but nothing is sent.
  */
 import { ADMIN_CACHE_SEC, REMINDER_EVENT_GAP_SEC, REMINDER_INTERVAL_SEC } from '../config.js';
@@ -321,7 +322,11 @@ export async function reminder(ctx, chat, { event = false } = {}) {
   const gap = event ? REMINDER_EVENT_GAP_SEC : REMINDER_INTERVAL_SEC;
   if (Number(chat.reminded_at) > nowSec() - gap) return false;
   const rows = await nonAegisRows(ctx, chat);
-  if (!rows.length) return false;
+  if (!rows.length) {
+    /* nothing to remind about: looked at again in about a day (a new outside admin still gets a reminder at once) */
+    if (!event) await chats.moveReminded(chat.chat_id, Number(chat.reminded_at), nowSec() - REMINDER_EVENT_GAP_SEC);
+    return false;
+  }
   if (!(await chats.claimReminder(chat.chat_id, nowSec(), gap))) return false;
   const lang = chat.lang;
   const text = [t(lang, 'group.non_aegis_title', { n: rows.length }), ...notViaAegisLines(lang, rows), '', t(lang, 'group.reminder_body')].join('\n');
@@ -347,6 +352,16 @@ export async function onMemberChange(ctx, upd) {
     await audit.log(actorId, 'admin.outside', { chatId: chat.chat_id, target: after.user.id, details: { from: before.status, to: after.status } });
   }
   if (isAdmin && after.status === 'administrator' && !after.can_be_edited) await reminder(ctx, chat, { event: true });
+}
+
+/* The clock (lib/jobs.js): the daily reminder also reaches groups where nobody writes. */
+export async function reminderSweep(ctx, limit = 2) {
+  const now = nowSec();
+  for (const chat of await chats.dueReminders(now - REMINDER_INTERVAL_SEC, limit)) {
+    if (await reminder(ctx, chat)) continue;
+    /* a channel, a chat not set up yet, or nothing to say: looked at again in about a day */
+    await chats.moveReminded(chat.chat_id, Number(chat.reminded_at), now - REMINDER_EVENT_GAP_SEC);
+  }
 }
 
 /* Any message in a registered group: the occasional reminder rides on it. */

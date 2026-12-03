@@ -23,5 +23,5 @@
   "paused_toast": "⏸ Aegis is paused for maintenance. Please try again later.",
   "webhook_managed": "🔗 Webhook: managed by Telegram Serverless (the bot itself may not read it; npx tgcloud webhook shows it).",
   "beat": "💓 Heartbeat: last {ago} ago",
-  "beat_none": "💓 Heartbeat: none yet — timed work runs with the next update. To run it every 10 minutes, add the repository secret AEGIS_BOT_TOKEN on GitHub (the workflow is in place)."
+  "beat_none": "💓 Heartbeat: none yet — timed work runs with the next update, or with the outside clock’s tick (⏱ in /staff). For a beat every 10 minutes, add the repository secret AEGIS_BOT_TOKEN on GitHub (the workflow is in place)."
 }

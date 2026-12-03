@@ -15,9 +15,9 @@
  * Notices (settings notify) go to the group with an undo button; with notices off they go to the
  * person's private chat.
  */
-import { answer, btn, describeError, me, send, tryCall } from '../core/tg.js';
+import { answer, btn, describeError, edit, me, send, tryCall } from '../core/tg.js';
 import { parseArgs, parseModCommand } from '../core/commands.js';
-import { fullName, iso, parseJson, toInt } from '../core/util.js';
+import { fullName, iso, nowSec, parseJson, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as betrayal from '../engines/betrayal.js';
 import * as chats from '../engines/chats.js';
@@ -109,6 +109,32 @@ function noticeButtons(lang, res, appeal = null) {
   const rows = row.length ? [row] : [];
   if (appeal) rows.push([appeal]);
   return rows.length ? rows : null;
+}
+
+/*
+ * The clock (lib/jobs.js): timed punishments whose time is up. Telegram lifts them by itself at their
+ * end; Aegis marks them over, logs it, and rewrites their notice (where it is known) without the
+ * undo and appeal buttons, saying that it ended.
+ */
+export async function endSweep(ctx, limit = 5) {
+  for (const row of await punish.dueEnds(nowSec(), limit)) {
+    const chat = await chats.get(Number(row.chat_id));
+    const live = chat && Number(chat.active) ? chat : null;
+    if (!(await punish.markEnded(ctx, live, row))) continue;
+    const where = Number(row.notice_chat);
+    if (!live || !where || !Number(row.notice_msg)) continue;
+    const targetName = await users.displayName(Number(row.user_id));
+    const actorName = Number(row.actor_id) ? await users.displayName(Number(row.actor_id)) : null;
+    let lang = live.lang;
+    const lines = [];
+    if (where > 0) {
+      const u = await users.get(where);
+      if (u && u.lang) lang = u.lang;
+      lines.push(t(lang, 'pun.private_head', { title: iso(live.title || String(live.chat_id), 40) }));
+    }
+    lines.push(...noticeLines(lang, { row }, targetName, actorName), '', t(lang, 'pun.notice_ended'));
+    await edit(ctx, { chat_id: where, message_id: Number(row.notice_msg) }, lines.join('\n'), null, 'notice-ended');
+  }
 }
 
 /* Posts a punishment notice: to the group, or (notices off) to the person who gave the command. */
@@ -256,7 +282,7 @@ export async function handle(ctx, message) {
   }
   const sent = await notice(ctx, chat, res, name, from.id, message);
   await qa.reviewRequest(ctx, chat, res, from.id);
-  if (sent && sent.message_id) await punish.setNotice(res.id, sent.message_id);
+  if (sent && sent.message_id) await punish.setNotice(res.id, sent.message_id, sent.chat ? sent.chat.id : 0);
   if (cmd === 'ban' || cmd === 'kick') await betrayal.after(ctx, chat, from.id, uid, 'ban');
   return true;
 }

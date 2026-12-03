@@ -130,7 +130,7 @@
   "pl_closes": "⏳ Closes in {time}.",
   "btn_pl_stop": "⏹ Stop the poll",
   "btn_pl_voters": "📄 Voters (CSV)",
-  "wk_note": "📬 <i>The weekly report goes privately to the admins with Settings access who have started Aegis. There is no scheduler, so it is sent with the first message in the group after each 7 days.</i>",
+  "wk_note": "📬 <i>The weekly report goes privately to the admins with Settings access who have started Aegis, 7 days after the last one: with the group’s first message after that, or from the bot’s clock in a quiet group.</i>",
   "wk_title": "📬 <b>Weekly report — {title}</b>",
   "wk_range": "{from} → {to}",
   "wk_messages": "💬 Messages: {n} {trend}",

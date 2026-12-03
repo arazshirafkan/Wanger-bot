@@ -203,7 +203,7 @@
   "switch_off": "arrêté",
   "health_seals": "🔏 Entrées non scellées : {unsealed} · protection de la base : {guard}",
   "health_queues": "⏱ Éléments planifiés en retard : {late}",
-  "health_note": "Vérifié le {at} UTC. Cette plateforme n’a pas de planificateur : les tâches planifiées tournent à côté des mises à jour, elles peuvent donc prendre du retard quand personne n’utilise le bot.",
+  "health_note": "Vérifié le {at} UTC. Les tâches planifiées tournent une fois par minute à côté des mises à jour ; avec l’horloge externe (⏱) ou la pulsation, elles sont à l’heure même quand personne n’utilise le bot, sinon elles peuvent alors prendre du retard.",
   "errors_title": "🧯 <b>Erreurs</b>",
   "errors_counts": "1 h : {h1} · 24 h : {h24} · 7 jours : {d7}",
   "errors_top": "Les plus fréquentes sur 7 jours : {list}",
@@ -304,5 +304,13 @@
   "wake_channel_rights": "Aegis n’est pas admin de ce canal avec « Publier des messages » et « Supprimer des messages ».",
   "wake_channel_failed": "❌ Impossible d’utiliser ce canal : {error}",
   "wake_channel_set": "✅ Réveils et tics : {title}.",
-  "wake_channel_cleared": "✅ Les réveils vont de nouveau dans votre discussion privée ; le canal de l’horloge externe est retiré."
+  "wake_channel_cleared": "✅ Les réveils vont de nouveau dans votre discussion privée ; le canal de l’horloge externe est retiré.",
+  "autobk_head": "🗓 <b>Sauvegarde hebdomadaire automatique</b>",
+  "autobk_on": "🗓 <b>Sauvegarde automatique</b> : activée — chaque semaine, les mêmes fichiers dans votre chat privé (Telegram les garde). Prochaine : {next} UTC. Dernière : {last}.\nElle suit l’horloge du bot (⏱ dans le panneau) : sans horloge externe, elle part avec la première activité du bot après cette heure.",
+  "autobk_off": "🗓 <b>Sauvegarde automatique</b> : désactivée.",
+  "autobk_never": "pas encore",
+  "btn_autobk_on": "🗓 Activer la sauvegarde automatique",
+  "btn_autobk_off": "🗓 Désactiver la sauvegarde automatique",
+  "autobk_turned_on": "✅ Sauvegarde hebdomadaire automatique activée. La première part dans une semaine.",
+  "autobk_turned_off": "⏸ Sauvegarde hebdomadaire automatique désactivée."
 }

@@ -20,8 +20,7 @@
   "mode_btn_forward": "↪️ Transfert",
   "mode_copy": "copie",
   "mode_forward": "transfert",
-  "send_prompt": "✍️ Envoyez le message à diffuser à <b>{audience}</b> ({mode}).\n\nTexte, photo, vidéo, fichier, GIF, audio ou message vocal — avec sa légende et sa mise en forme. Pour réutiliser une publication avec des boutons-liens, transférez-la ici : ses boutons-liens sont conservés.\nLes albums ne sont pas pris en charge : envoyez un seul message.",
-  "album_unsupported": "⚠️ Un album ne peut pas être diffusé en un seul message. Envoyez une seule photo, vidéo ou un seul fichier.",
+  "send_prompt": "✍️ Envoyez le message à diffuser à <b>{audience}</b> ({mode}).\n\nTexte, photo, vidéo, fichier, GIF, audio ou message vocal — avec sa légende et sa mise en forme. Pour réutiliser une publication avec des boutons-liens, transférez-la ici : ses boutons-liens sont conservés.\nUn album (jusqu’à 10 photos ou vidéos) part en un seul groupe, sans boutons.",
   "unsupported": "⚠️ Ce type de message ne peut pas être diffusé. Envoyez du texte, une photo, une vidéo ou un fichier.",
   "not_draft": "ℹ️ Cette diffusion a déjà été envoyée ou abandonnée.",
   "buttons_help": "🔗 <b>Boutons-liens</b>\n\nUne ligne par rangée ; séparez les boutons d’une rangée par <code>|</code> ; chaque bouton s’écrit <code>Texte - lien</code> :\n\n<code>Notre canal - https://t.me/example\nRègles - https://t.me/example/5 | Site - https://example.com</code>\n\n8 rangées et 4 boutons par rangée au maximum.",
@@ -88,5 +87,7 @@
   "toast_not_running": "ℹ️ Cette diffusion n’est pas en cours d’envoi.",
   "toast_batch": "✅ Lot envoyé : {n} messages.",
   "report_done": "📣 <b>Diffusion n°{id} terminée</b>\n\n✅ Envoyés : <b>{sent}</b>\n❌ Échecs : <b>{failed}</b>\n⛔️ Ont bloqué / retiré le bot : <b>{blocked}</b> (marqués inactifs)\n👥 Destinataires : {total}\n⏱ Durée : {time}",
-  "report_cancelled": "⛔️ <b>Diffusion n°{id} annulée</b>\n\n✅ Envoyés : <b>{sent}</b>\n❌ Échecs : <b>{failed}</b>\n⛔️ Ont bloqué / retiré le bot : <b>{blocked}</b> (marqués inactifs)\n👥 Destinataires : {total}\n⏱ A duré {time}"
+  "report_cancelled": "⛔️ <b>Diffusion n°{id} annulée</b>\n\n✅ Envoyés : <b>{sent}</b>\n❌ Échecs : <b>{failed}</b>\n⛔️ Ont bloqué / retiré le bot : <b>{blocked}</b> (marqués inactifs)\n👥 Destinataires : {total}\n⏱ A duré {time}",
+  "ct_album": "album ({n} éléments)",
+  "album_note": "🖼 Un album part en un seul groupe, tel que vous l’avez envoyé. Telegram n’autorise pas de boutons sur les albums."
 }

@@ -20,8 +20,7 @@
   "mode_btn_forward": "↪️ Forward",
   "mode_copy": "copy",
   "mode_forward": "forward",
-  "send_prompt": "✍️ Send the message to broadcast to <b>{audience}</b> ({mode}).\n\nText, photo, video, file, GIF, audio or voice — with its caption and formatting. To reuse a post with link buttons, forward it here: its URL buttons are kept.\nAlbums aren't supported: send one message.",
-  "album_unsupported": "⚠️ Albums can't be broadcast as one message. Send a single photo, video or file.",
+  "send_prompt": "✍️ Send the message to broadcast to <b>{audience}</b> ({mode}).\n\nText, photo, video, file, GIF, audio or voice — with its caption and formatting. To reuse a post with link buttons, forward it here: its URL buttons are kept.\nAn album (up to 10 photos or videos) goes as one group, without buttons.",
   "unsupported": "⚠️ This kind of message can't be broadcast. Send text, a photo, a video or a file.",
   "not_draft": "ℹ️ This broadcast was already sent or discarded.",
   "buttons_help": "🔗 <b>Link buttons</b>\n\nSend one line per row; separate buttons in a row with <code>|</code>; each button is <code>Text - link</code>:\n\n<code>Our channel - https://t.me/example\nRules - https://t.me/example/5 | Site - https://example.com</code>\n\nAt most 8 rows and 4 buttons per row.",
@@ -88,5 +87,7 @@
   "toast_not_running": "ℹ️ This broadcast isn't sending.",
   "toast_batch": "✅ Batch done: {n} messages.",
   "report_done": "📣 <b>Broadcast #{id} finished</b>\n\n✅ Sent: <b>{sent}</b>\n❌ Failed: <b>{failed}</b>\n⛔️ Blocked / removed the bot: <b>{blocked}</b> (marked inactive)\n👥 Recipients: {total}\n⏱ Took {time}",
-  "report_cancelled": "⛔️ <b>Broadcast #{id} cancelled</b>\n\n✅ Sent: <b>{sent}</b>\n❌ Failed: <b>{failed}</b>\n⛔️ Blocked / removed the bot: <b>{blocked}</b> (marked inactive)\n👥 Recipients: {total}\n⏱ Ran for {time}"
+  "report_cancelled": "⛔️ <b>Broadcast #{id} cancelled</b>\n\n✅ Sent: <b>{sent}</b>\n❌ Failed: <b>{failed}</b>\n⛔️ Blocked / removed the bot: <b>{blocked}</b> (marked inactive)\n👥 Recipients: {total}\n⏱ Ran for {time}",
+  "ct_album": "album ({n} items)",
+  "album_note": "🖼 An album goes as one group, exactly as you sent it. Telegram allows no buttons on albums."
 }
