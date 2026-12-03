@@ -107,5 +107,9 @@
   "case": "affaire criminelle",
   "whoami": "qui suis-je",
   "treasure": "chasse au trésor",
-  "codebreak": "chasse au code|casse le code"
+  "codebreak": "chasse au code|casse le code",
+  "whois": "qui est qui",
+  "ask": "bot tu sais|bot sais-tu",
+  "notag": "ne me mentionne pas",
+  "tagme": "mentionne-moi"
 }

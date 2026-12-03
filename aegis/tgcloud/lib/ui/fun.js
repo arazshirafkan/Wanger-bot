@@ -25,11 +25,13 @@
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
-import { LIST_MAX_ENTRIES } from '../config.js';
+import { AI_DAILY_MAX, AI_QUESTION_MAX, LIST_MAX_ENTRIES } from '../config.js';
 import * as audit from '../core/audit.js';
+import * as errors from '../core/errors.js';
+import * as kv from '../core/kv.js';
 import { asciiDigits, dateOf, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
-import { esc, fullName, iso, normalizeWord, nowSec, toInt } from '../core/util.js';
+import { esc, fullName, iso, normalizeWord, nowSec, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
@@ -53,12 +55,14 @@ const inline = (lang, key, vars) => t(lang, key, vars).replace(RLM, '');
 const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.replace(RLM, '').trim()).filter(Boolean);
 const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), ''));
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story']);
+const GROUP_ONLY = new Set(['love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
 const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal' };
 const MENUS = new Set(['fun', 'fal']);
 /* not features: an admin marks or unmarks a fun special member (a reply, an id or @username) */
 const MANAGE = new Set(['special', 'unspecial']);
+/* not features either: a member leaves or rejoins those «مسخره بازی» may tag (/notag, /tagme) */
+const SELF = new Set(['notag', 'tagme']);
 const ECHO_MAX = 4000;
 const FONT_MAX = 40;
 const LRI = (x) => `\u2068${x}\u2069`;
@@ -78,7 +82,7 @@ export function parseCommand(text) {
   const m = /^\/([A-Za-z_]{2,20})(?:@([A-Za-z0-9_]+))?$/.exec(tokens[0]);
   if (m) {
     const name = m[1].toLowerCase();
-    const code = MENUS.has(name) || MANAGE.has(name) ? name : fun.SLASH[name];
+    const code = MENUS.has(name) || MANAGE.has(name) || SELF.has(name) ? name : fun.SLASH[name];
     if (!code || (s.length > 300 && code !== 'echo')) return null;
     return { code, sub: name, args: tokens.slice(1), slash: true, mention: m[2] ? m[2].toLowerCase() : null, words: 1 };
   }
@@ -168,6 +172,10 @@ export async function command(ctx, message, privUser = null, press = null) {
   }
   if (MANAGE.has(parsed.code)) {
     await special(ctx, message, chat, s, lang, parsed);
+    return true;
+  }
+  if (SELF.has(parsed.code)) {
+    await selfTag(ctx, message, chat, s, lang, parsed);
     return true;
   }
   const notice = async (text, view) => {
@@ -323,6 +331,14 @@ function prepare(parsed, message, lang, s) {
     case 'echo': {
       const r = restOf(message.text, parsed.words || 1);
       return r.text ? { text: r.text, start: r.start } : { bad: true };
+    }
+    case 'ask': {
+      const q = restOf(message.text, parsed.words || 1).text.trim();
+      return q && [...q].length <= AI_QUESTION_MAX ? { text: q } : { bad: true };
+    }
+    case 'whois': {
+      const q = fun.whoGame.parse(restOf(message.text, parsed.words || 1).text);
+      return q ? { q } : { bad: true };
     }
     case 'font': {
       const src = text || (message.reply_to_message && (message.reply_to_message.text || message.reply_to_message.caption)) || '';
@@ -614,6 +630,10 @@ async function run(ctx, x) {
       return font(ctx, x);
     case 'echo':
       return echo(ctx, x);
+    case 'ask':
+      return askAi(ctx, x);
+    case 'whois':
+      return whoAnswer(ctx, chatId, s, lang, message, pre.q);
     case 'clock':
     case 'mirror':
     case 'reversed':
@@ -2156,6 +2176,7 @@ export async function onMessage(ctx, chat, message) {
   await greetBirthdays(ctx, chat, s);
   const text = String(message.text || '').trim();
   if (!text || text.length > 300) return;
+  if (await whoQuestion(ctx, chat, s, message, text)) return;
   const games = await fun.running(chat.chat_id);
   if (!games.length) return;
   const lang = chat.lang;
@@ -2523,6 +2544,114 @@ export async function sweep(ctx) {
 
 /* ========== panelFun: the 🎮 Fun section of a group's panel ========== */
 
+/* ---------- «مسخره بازی» (the who game) and «از ربات بپرس» (Gemini) ---------- */
+
+const mention = (r) => `<a href="tg://user?id=${Number(r.user_id)}">${esc(short(r.first_name || (r.username ? `@${r.username}` : String(r.user_id)), 24))}</a>`;
+
+/* `n` different members who wrote here in the last 7 days and haven't opted out; others than the asker when there are enough. */
+async function pickPeople(chatId, askerId, n) {
+  const out = new Set((await lists.all(chatId, 'nwh', LIST_MAX_ENTRIES)).map((r) => String(r.ekey)));
+  const pool = (await stats.recentWriters(chatId, nowSec() - 7 * 86400, 80)).filter((r) => !out.has(String(r.user_id)));
+  const others = pool.filter((r) => Number(r.user_id) !== askerId);
+  const from = others.length >= n ? others : pool;
+  for (let i = from.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [from[i], from[j]] = [from[j], from[i]];
+  }
+  return from.slice(0, n);
+}
+
+/* The answer to a «who» question: the question's words with members in place of «کی». Gives the message, or null when there aren't enough members. */
+async function whoAnswer(ctx, chatId, s, lang, message, q) {
+  const people = await pickPeople(chatId, message.from.id, q.people);
+  if (people.length < q.people) return null;
+  const html = q.parts.map((p) => (typeof p === 'string' ? esc(p) : mention(people[p.slot]))).join('');
+  return say(ctx, chatId, s, rtl(lang, `🤡 ${html}`), null, 'fun-whois', reply(message));
+}
+
+/*
+ * A plain question in a group with «مسخره بازی» on: «کی این کار کرد؟» → «‹a member› این کار کرد». Its own
+ * switches apply (who may, cooldown, daily limit) but nothing is said when they stop it: it's a pattern,
+ * not a command. Gives true when it answered (or was stopped by a limit).
+ */
+async function whoQuestion(ctx, chat, s, message, text) {
+  const q = fun.whoGame.parse(text);
+  if (!q || parseCommand(text)) return false;
+  const c = fun.conf(s, 'whois');
+  if (!c.on) return false;
+  const chatId = chat.chat_id;
+  const from = message.from;
+  const admin = await isAdmin(chatId, from.id);
+  if (!admin) {
+    const mode = fun.catMode(s, 'social');
+    if (c.who === 'd' || mode === 'd' || (mode === 's' && !(await fun.isSpecial(chatId, from.id)))) return false;
+  }
+  const free = admin && flag(s, 'fun_free');
+  if (!free && !(await fun.claimRate(chatId, Number(s.fun_rate)))) return true;
+  if ((await fun.claimUse(chatId, from.id, 'whois', c, dayOf(s, chat.lang), { free })) !== 'ok') return true;
+  await users.remember(from);
+  await whoAnswer(ctx, chatId, s, chat.lang, message, q);
+  return true;
+}
+
+/* /notag («تگم نکن») and /tagme («تگم کن»): a member leaves or rejoins the people «مسخره بازی» may tag in this group. */
+async function selfTag(ctx, message, chat, s, lang, parsed) {
+  const from = message.from;
+  const chatId = chat.chat_id;
+  const say2 = (key) => say(ctx, chatId, s, t(lang, key, { user: nameOf(from) }), null, `fun-${parsed.code}`, reply(message));
+  if (parsed.code === 'notag') {
+    if (await lists.has(chatId, 'nwh', String(from.id))) return say2('fun.notag_already');
+    await lists.upsert(chatId, 'nwh', { ekey: String(from.id), value: fullName(from) || String(from.id), userId: from.id }, from.id);
+    return say2('fun.notag_done');
+  }
+  if (await lists.remove(chatId, 'nwh', String(from.id), from.id)) return say2('fun.tagme_done');
+  /* «تگم کن» is also everyday chat: as a plain word it answers only when it changed something */
+  return parsed.slash ? say2('fun.tagme_not') : null;
+}
+
+/* Gemini's answer as Telegram HTML: escaped, **bold** and # headings bold, list marks as •; at most 3500 characters. */
+export function aiHtml(text) {
+  const s = String(text || '').slice(0, 3500);
+  return s.split('\n').map((line) => {
+    let l = esc(line);
+    const h = /^\s*#{1,6}\s+(.+)$/.exec(l);
+    if (h) return `<b>${h[1].replace(/\*\*/g, '')}</b>`;
+    l = l.replace(/^(\s*)[*-]\s+/, '$1• ');
+    l = l.replace(/\*\*([^*]{1,300}?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]{0,300}?)\*(?!\*)/g, '$1$2');
+    return l;
+  }).join('\n');
+}
+
+const AI_SYSTEM = 'You are Aegis, a helpful assistant answering a question in a Telegram group. Answer accurately and briefly (at most about 150 words), '
+  + 'in the same language as the question. Use plain sentences; short lists are fine; no tables. If you are not sure, say so.';
+
+/* «ربات میدونی …» / /know: the question goes to Gemini with the bot owner's key; the answer comes back as a reply. */
+async function askAi(ctx, x) {
+  const { message, chatId, s, lang, pre } = x;
+  const r = reply(message);
+  const k = await kv.all(ctx);
+  if (!k.gemini_key || !k.gemini_model) return say(ctx, chatId, s, t(lang, 'fun.ai_not_connected'), null, 'fun-ask-off', r);
+  const day = Math.floor(nowSec() / 86400);
+  if (Number(k.ai_day) !== day) {
+    await kv.set(ctx, 'ai_day', day);
+    await kv.set(ctx, 'ai_n', 0);
+  }
+  if ((await kv.incr(ctx, 'ai_n')) > AI_DAILY_MAX) return say(ctx, chatId, s, t(lang, 'fun.ai_err_daily'), null, 'fun-ask-daily', r);
+  await tryCall(ctx, 'sendChatAction', { chat_id: chatId, action: 'typing', ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}) }, 'fun-ask-typing');
+  const res = await fun.ai.ask(k.gemini_key, k.gemini_model, pre.text, { system: AI_SYSTEM });
+  if (res.error) {
+    if (res.error === 'key') await errors.record(ctx, new Error(`Gemini refused the key: ${res.message}`), { source: 'fun.ask', chatId, userId: message.from.id });
+    const key = ['key', 'quota', 'blocked'].includes(res.error) ? res.error : 'other';
+    return say(ctx, chatId, s, t(lang, `fun.ai_err_${key}`), null, `fun-ask-${key}`, r);
+  }
+  const lines = [t(lang, 'fun.ai_head', { user: nameOf(message.from) }), aiHtml(res.text)];
+  if (res.sources.length) {
+    const links = res.sources.map((x2, i) => `<a href="${esc(x2.uri)}">${esc(x2.title || String(i + 1))}</a>`).join(' · ');
+    lines.push('', t(lang, 'fun.ai_sources', { list: links }));
+  }
+  return say(ctx, chatId, s, lines.join('\n'), null, 'fun-ask', r);
+}
+
 /* ---------- inline mode: @bot in any chat ---------- */
 
 const INLINE_PAGES = ['uni', 'fa', 'combo', 'mix', 'look', 'frame'];
@@ -2636,6 +2765,11 @@ export const panelFun = (() => {
     const lines = [`${f.emoji} <b>${t(lang, `fun.n_${code}`)}</b>`, t(lang, `fun.d_${code}`), '', t(lang, 'fun.commands', { list: f.cmds.map((x) => `/${x}`).join(' ') }),
       limitsText(lang, cf)];
     if (f.game || f.cat === 'dice') lines.push(t(lang, 'fun.reward_line', { n: cf.reward ? num(lang, cf.reward) : t(lang, 'common.off') }));
+    if (code === 'ask') {
+      const k = await kv.all(ctx);
+      lines.push('', t(lang, k.gemini_key && k.gemini_model ? 'fun.ai_panel_on' : 'fun.ai_panel_off'), t(lang, 'fun.ai_panel_owner'));
+    }
+    if (code === 'whois') lines.push('', t(lang, 'fun.whois_panel_note', { n: num(lang, (await lists.all(c, 'nwh', LIST_MAX_ENTRIES)).length) }));
     const p = `g:${c}:fn:f:${code}`;
     const kb = [[btn(t(lang, 'fun.btn_on', { v: onOff(lang, cf.on) }), `${p}:o`), btn(t(lang, 'fun.btn_who', { v: t(lang, `fun.who_${cf.who}`) }), `${p}:w`)],
       [btn(t(lang, 'fun.btn_cd', { v: cf.cd ? dur(lang, cf.cd) : t(lang, 'common.off') }), `${p}:c`),
@@ -2664,7 +2798,8 @@ export const panelFun = (() => {
       const code = parts[4];
       const field = FIELDS[parts[5]];
       if (field) {
-        if (!(await needLevel(ctx, user, g, admins.L.settings))) return null;
+        /* «از ربات بپرس» spends the bot owner's AI quota: only the group's owner switches or tunes it */
+        if (!(await needLevel(ctx, user, g, code === 'ask' ? admins.L.creator : admins.L.settings))) return null;
         const s = await settings.all(ctx, g.chat.chat_id);
         const cf = fun.conf(s, code);
         const cycle = (list0, v) => list0[(list0.indexOf(v) + 1) % list0.length];

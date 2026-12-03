@@ -26,7 +26,7 @@
  */
 import { db, InputFile } from 'sdk';
 import { sql } from 'sdk/db';
-import { ADMIN_PAGE, APP_URL, AUDIT_PAGE, EXPORT_MAX_ROWS, GLOBAL_BACKUP_CHATS, GLOBAL_BACKUP_MAX, LANGS, OWNER_ID, PHASE, RELEASED, STAFF_MAX, VERSION } from '../config.js';
+import { ADMIN_PAGE, AI_DAILY_MAX, APP_URL, AUDIT_PAGE, EXPORT_MAX_ROWS, GLOBAL_BACKUP_CHATS, GLOBAL_BACKUP_MAX, LANGS, OWNER_ID, PHASE, RELEASED, STAFF_MAX, VERSION } from '../config.js';
 import * as audit from '../core/audit.js';
 import { COMMANDS_REV, syncStaffCommands } from '../core/commands.js';
 import { LATEST } from '../core/migrations.js';
@@ -36,12 +36,13 @@ import { answer, btn, call, describeError, me, screen, send, tryCall } from '../
 import { csv, esc, fullName, iso, isoMinute, nowSec, parseJson, RLM, short, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
+import * as fun from '../engines/fun.js';
 import * as system from '../engines/system.js';
 import { allChats, globalBackup, globals, seals, staff } from '../engines/system.js';
 import * as users from '../engines/users.js';
-import { dur, isRtl, t } from '../i18n/index.js';
+import { dur, isRtl, num, t } from '../i18n/index.js';
 
-export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat']);
+export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat', 'sa_gemini']);
 const RESTORE_TTL = 30 * 60;
 
 /* The level each action needs: "<section>:<action>" first, then "<section>". */
@@ -52,7 +53,7 @@ const NEED = {
   v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
 };
 const needOf = (parts) => NEED[`${parts[1] || ''}:${parts[2] || ''}`] || NEED[parts[1] || ''] || 'owner';
-const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner' };
+const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner' };
 
 const home = (lang) => [btn(t(lang, 'sa.btn_home'), 'sa')];
 const lvl = (lang, level) => t(lang, `sa.level_${level}`);
@@ -86,6 +87,7 @@ export async function homeScreen(ctx, user, level, place = null, notice = '') {
   if (level === 'owner') {
     rows.push([btn(t(lang, 'sa.btn_staff'), 'sa:s'), btn(t(lang, 'sa.btn_settings'), 'sa:g')]);
     rows.push([btn(t(lang, 'sa.btn_backups'), 'sa:b'), btn(t(lang, 'sa.btn_switch'), 'sy:st')]);
+    rows.push([btn(t(lang, 'sa.btn_ai'), 'sa:ai')]);
     rows.push([btn(t(lang, 'owner.title_short'), 'op')]);
   } else rows.push([btn(t(lang, 'owner.btn_main'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'sa-home');
@@ -712,6 +714,7 @@ export async function callback(ctx, user, parts, place) {
   }
   if (section === 'b') return backupsCallback(ctx, user, parts, place);
   if (section === 'q') return queuesCallback(ctx, user, level, parts, place);
+  if (section === 'ai') return aiCallback(ctx, user, parts, place);
   return homeScreen(ctx, user, level, place);
 }
 
@@ -726,6 +729,7 @@ export async function input(ctx, user, message, pending) {
   if (pending.kind === 'sa_staff') return staffInput(ctx, user, message);
   if (pending.kind === 'sa_restore') return restoreInput(ctx, user, message);
   if (pending.kind === 'sa_logchat') return logChatInput(ctx, user, message);
+  if (pending.kind === 'sa_gemini') return aiKeyInput(ctx, user, message);
   if (pending.kind === 'sa_find') {
     const found = await allChats.find(message.text, ADMIN_PAGE);
     const lines = [t(lang, 'sa.search_title', { q: iso(String(message.text || ''), 32), n: found.length }), ''];
@@ -752,6 +756,76 @@ export async function input(ctx, user, message, pending) {
   }
   await state.clear(user.user_id);
   return homeScreen(ctx, user, level);
+}
+
+/* ---------- 🤖 Gemini (the owner's key for «از ربات بپرس») ---------- */
+
+const maskKey = (k) => (k ? `${String(k).slice(0, 4)}…${String(k).slice(-4)}` : '');
+
+async function aiScreen(ctx, user, place, notice = '') {
+  const lang = user.lang;
+  const s = await kv.all(ctx);
+  const on = !!(s.gemini_key && s.gemini_model);
+  const today = Number(s.ai_day) === Math.floor(nowSec() / 86400) ? Number(s.ai_n || 0) : 0;
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'sa.ai_title'), '');
+  if (on) {
+    lines.push(t(lang, 'sa.ai_on', { model: esc(String(s.gemini_model).replace(/^models\//, '')), key: `<code>${esc(maskKey(s.gemini_key))}</code>`, ago: ago(lang, s.gemini_at) }));
+    lines.push(t(lang, 'sa.ai_today', { n: num(lang, Math.min(today, AI_DAILY_MAX)), max: num(lang, AI_DAILY_MAX) }));
+  } else lines.push(t(lang, 'sa.ai_off'));
+  lines.push('', t(lang, 'sa.ai_note'));
+  const kb = [[btn(t(lang, on ? 'sa.btn_ai_replace' : 'sa.btn_ai_set'), 'sa:ai:k')]];
+  if (on) kb.push([btn(t(lang, 'sa.btn_ai_test'), 'sa:ai:t'), btn(t(lang, 'sa.btn_ai_remove'), 'sa:ai:x')]);
+  kb.push(home(lang));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-ai');
+}
+
+async function aiCallback(ctx, user, parts, place) {
+  const lang = user.lang;
+  const a = parts[2];
+  if (a === 'k') {
+    await state.set(user.user_id, 'sa_gemini');
+    return screen(ctx, user.user_id, place, t(lang, 'sa.ai_prompt'), [[btn(t(lang, 'common.cancel'), 'sa:ai')]], 'sa-ai-ask');
+  }
+  if (a === 't') {
+    const s = await kv.all(ctx);
+    if (!s.gemini_key || !s.gemini_model) return aiScreen(ctx, user, place);
+    const r = await fun.ai.ask(s.gemini_key, s.gemini_model, 'Say hello in one short sentence, in Persian.', { search: false, max: 60 });
+    return aiScreen(ctx, user, place, r.error ? t(lang, `sa.ai_err_${AI_ERRORS.has(r.error) ? r.error : 'other'}`, { message: esc(r.message) })
+      : t(lang, 'sa.ai_test_ok', { text: esc(r.text.slice(0, 300)) }));
+  }
+  if (a === 'x') {
+    if (parts[3] !== 'y') {
+      return screen(ctx, user.user_id, place, t(lang, 'sa.ai_remove_q'), [[btn(t(lang, 'sa.btn_ai_remove'), 'sa:ai:x:y'), btn(t(lang, 'common.cancel'), 'sa:ai')]], 'sa-ai-remove?');
+    }
+    await kv.set(ctx, 'gemini_key', null);
+    await kv.set(ctx, 'gemini_model', null);
+    await audit.log(user.user_id, 'system.ai_removed', {});
+    return aiScreen(ctx, user, place, t(lang, 'sa.ai_removed'));
+  }
+  return aiScreen(ctx, user, place);
+}
+
+const AI_ERRORS = new Set(['key', 'quota', 'net', 'model', 'format', 'blocked']);
+
+/* The key, sent as a message: its message is deleted at once (the key stays out of the chat), then it is checked and saved. */
+async function aiKeyInput(ctx, user, message) {
+  const lang = user.lang;
+  const key = String(message.text || '').trim();
+  await tryCall(ctx, 'deleteMessage', { chat_id: user.user_id, message_id: message.message_id }, 'sa-ai-key-delete');
+  const retry = [[btn(t(lang, 'sa.btn_ai_set'), 'sa:ai:k'), btn(t(lang, 'common.cancel'), 'sa:ai')]];
+  const r = await fun.ai.connect(key);
+  if (r.error) {
+    await state.clear(user.user_id);
+    return send(ctx, user.user_id, t(lang, `sa.ai_err_${AI_ERRORS.has(r.error) ? r.error : 'other'}`, { message: esc(r.message) }), retry, 'sa-ai-bad');
+  }
+  await state.clear(user.user_id);
+  await kv.set(ctx, 'gemini_key', key);
+  await kv.set(ctx, 'gemini_model', r.model);
+  await kv.set(ctx, 'gemini_at', nowSec());
+  await audit.log(user.user_id, 'system.ai_key', { details: { model: r.model } });
+  return aiScreen(ctx, user, null, t(lang, 'sa.ai_saved'));
 }
 
 /* ---------- the global switch (owner only; was ui/system.js) ---------- */

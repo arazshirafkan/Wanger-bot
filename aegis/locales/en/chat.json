@@ -126,5 +126,15 @@
   "btn_fun": "🎮 Fun",
   "btn_media": "🖼 Media tools",
   "btn_notes": "📝 Notes and filters",
-  "btn_wizard": "🧙 Setup wizard"
+  "btn_wizard": "🧙 Setup wizard",
+  "adm_title": "🛡 <b>Where you're an admin</b>",
+  "adm_intro": "Groups and channels where you're an admin (not the owner), with your level in Aegis. The level comes from the rights the owner gave you in Telegram — or a level the owner set for you in Aegis:",
+  "adm_empty": "None yet. If the owner made you an admin recently, press 🔄 Re-check.",
+  "adm_levels": "👁 <b>View</b> — see the settings, lists and change log\n⚙️ <b>Settings</b> — also change settings, locks, security, lists and fun\n🛠 <b>Full</b> — everything, also appointing admins through Aegis and restoring backups\n<i>In the group itself, commands like ban or mute follow your Telegram rights (e.g. «Ban users»).</i>",
+  "own_intro": "👑 Where you're the owner:",
+  "own_empty_admin": "You don't own a group or channel with Aegis, but you're an admin in some: open 🛡 below.",
+  "btn_admin_chats": "🛡 Where I'm an admin · {n}",
+  "btn_own_chats": "👑 Where I'm the owner · {n}",
+  "btn_recheck_admin": "🔄 Re-check",
+  "rechecked_admin": "🔄 Re-checked {n} chats."
 }

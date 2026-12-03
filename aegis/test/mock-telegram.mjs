@@ -682,6 +682,11 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       c.requests.delete(Number(p.user_id));
       return ok(true);
     },
+    sendChatAction: (p) => {
+      if (!['typing', 'upload_photo', 'record_video', 'upload_video', 'record_voice', 'upload_voice', 'upload_document', 'choose_sticker', 'find_location', 'record_video_note', 'upload_video_note'].includes(p.action)) return err(400, 'Bad Request: wrong parameter action in request');
+      if (Number(p.chat_id) < 0 && !chat(p.chat_id)) return err(400, 'Bad Request: chat not found');
+      return ok(true);
+    },
     deleteMessage: (p) => {
       const msg = state.messages.get(k(p.chat_id, p.message_id));
       if (!msg) return err(400, 'Bad Request: message to delete not found');

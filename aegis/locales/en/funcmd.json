@@ -107,5 +107,9 @@
   "case": "crime case",
   "whoami": "who am i",
   "treasure": "treasure hunt",
-  "codebreak": "code hunt|codebreaker"
+  "codebreak": "code hunt|codebreaker",
+  "whois": "who is who",
+  "ask": "bot do you know|hey bot",
+  "notag": "dont tag me|don't tag me|do not tag me",
+  "tagme": "tag me"
 }

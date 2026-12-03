@@ -126,5 +126,15 @@
   "btn_fun": "🎮 Divertissement",
   "btn_media": "🖼 Outils médias",
   "btn_notes": "📝 Notes et filtres",
-  "btn_wizard": "🧙 Assistant de configuration"
+  "btn_wizard": "🧙 Assistant de configuration",
+  "adm_title": "🛡 <b>Là où vous êtes admin</b>",
+  "adm_intro": "Les groupes et canaux où vous êtes admin (pas propriétaire), avec votre niveau dans Aegis. Le niveau vient des droits que le propriétaire vous a donnés dans Telegram — ou d’un niveau qu’il vous a fixé dans Aegis :",
+  "adm_empty": "Aucun pour l’instant. Si le propriétaire vous a nommé admin récemment, appuyez sur « 🔄 Revérifier ».",
+  "adm_levels": "👁 <b>Lecture</b> — voir les réglages, les listes et le journal des modifications\n⚙️ <b>Réglages</b> — aussi modifier les réglages, verrous, sécurité, listes et activités\n🛠 <b>Complet</b> — tout, y compris nommer des admins via Aegis et restaurer des sauvegardes\n<i>Dans le groupe lui-même, les commandes comme bannir ou rendre muet suivent vos droits Telegram (p. ex. « Bannir des utilisateurs »).</i>",
+  "own_intro": "👑 Là où vous êtes propriétaire :",
+  "own_empty_admin": "Vous n’êtes propriétaire d’aucun groupe ou canal avec Aegis, mais vous êtes admin dans certains : ouvrez 🛡 ci-dessous.",
+  "btn_admin_chats": "🛡 Là où je suis admin · {n}",
+  "btn_own_chats": "👑 Là où je suis propriétaire · {n}",
+  "btn_recheck_admin": "🔄 Revérifier",
+  "rechecked_admin": "🔄 {n} discussions revérifiées."
 }

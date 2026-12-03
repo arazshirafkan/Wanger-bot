@@ -106,5 +106,7 @@
   "fail_full": "• {name} : la liste est pleine.",
   "note_only": "ℹ️ Une note pour les admins : aucun verrou ni contrôle n’utilise cette liste.",
   "n_fun": "Membres spéciaux (divertissement)",
-  "d_fun": "Peuvent utiliser les groupes de divertissement réservés aux « membres spéciaux » (panneau → Divertissement → chaque groupe). Ajout aussi en répondant à un membre avec /special."
+  "d_fun": "Peuvent utiliser les groupes de divertissement réservés aux « membres spéciaux » (panneau → Divertissement → chaque groupe). Ajout aussi en répondant à un membre avec /special.",
+  "n_nwh": "Ne pas me mentionner (Qui est qui)",
+  "d_nwh": "Les membres qui ne veulent pas être mentionnés par « Qui est qui ». Un membre s’ajoute avec /notag (« ne me mentionne pas ») et se retire avec /tagme ; les admins peuvent ajouter ou retirer n’importe qui ici."
 }

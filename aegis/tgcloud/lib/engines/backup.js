@@ -17,7 +17,7 @@ import * as settings from './settings.js';
 
 export const VERSION = 1;
 const CONFIG_LISTS = lists.LISTS.filter((l) => l.effect === 'none' || l.effect === 'mod').map((l) => l.code);
-const SKIP_SETTINGS = new Set(['log_chat', 'ev_chat', 'ch_mirror', 'title_locked', 'ch_title_locked']); /* tied to other chats or the moment */
+const SKIP_SETTINGS = new Set(['log_chat', 'ev_chat', 'ch_mirror', 'title_locked', 'ch_title_locked', 'fx_ask']); /* tied to other chats or the moment; «از ربات بپرس» is the group owner's own decision */
 
 export async function make(chat) {
   const c = chat.chat_id;

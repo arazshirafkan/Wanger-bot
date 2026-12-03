@@ -106,5 +106,7 @@
   "fail_full": "• {name}: the list is full.",
   "note_only": "ℹ️ A note for the admins: no lock or check acts on this list.",
   "n_fun": "Fun special members",
-  "d_fun": "May use the fun groups set to «special members» (panel → Fun → each group). Also added by replying to a member with /special."
+  "d_fun": "May use the fun groups set to «special members» (panel → Fun → each group). Also added by replying to a member with /special.",
+  "n_nwh": "Don't tag me (Who's who)",
+  "d_nwh": "Members who don't want «Who's who» to tag them. A member joins with /notag («don't tag me») and leaves with /tagme; admins can add or remove anyone here."
 }

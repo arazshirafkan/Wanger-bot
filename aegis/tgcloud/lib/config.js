@@ -151,3 +151,8 @@ export const ERROR_NOTIFY_INTERVAL_SEC = 30 * 60; /* the owner hears about failu
  * When empty it is derived from the bot's id (appUrl in lib/core/tg.js).
  */
 export const APP_URL = 'https://app8940801714.tgcloud.ai/';
+
+/* «از ربات بپرس» (Gemini): questions the whole bot may ask in a UTC day (the owner's free-tier key is shared by every group), and the longest question. */
+export const AI_DAILY_MAX = 300;
+export const AI_QUESTION_MAX = 500;
+

@@ -254,6 +254,16 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   at most 5 minutes old; it signs as the owner because only the owner endpoint may run timed work.
 - **Per-chat throttles** live in the chat's own `aegis_chat_settings` rows (keys starting with «_»), never in
   the bot-wide `aegis_kv`.
+- **«مسخره‌بازی»** (the owner's request): off by default in every group; members who wrote in the last 7 days,
+  others than the asker when there are enough; members can opt out (a list admins can see) — it repeats what
+  people type about other members, so the opt-out and the admins' switch are the safeguards; it answers only
+  plain questions with «کی»/who and a question mark, never commands; limits are silent (a pattern, not a command).
+- **«از ربات بپرس»** (the owner's request): off by default; only the group's creator may change it (it spends the
+  bot owner's shared quota); it isn't copied between groups or restored from backups; groups only; Gemini 2.5
+  Flash when the key offers it (else the best «flash» text model), with Google Search and no «thinking» for
+  quick answers, falling back to a plain request; 300 questions a day for the whole bot, 500 characters each.
+- **My chats** (the owner's request): two parts, owner and admin; levels and what they allow are explained there;
+  enforcement is unchanged (every screen re-checks the level live; group commands follow Telegram rights).
 - **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with
   `inline_message_id` and no `message`, and were dropped silently): such a press is handled like one in the
   private chat, with the same checks, and its screen is sent to the person's private chat as a new message

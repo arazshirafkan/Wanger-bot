@@ -163,6 +163,8 @@ try {
     check('the heartbeat runs the timed work on the platform; old init data is refused', hb.ok === true && typeof hb.calls === 'number' && /STALE|Stale/.test(JSON.stringify(stale)),
       `${JSON.stringify(hb).slice(0, 200)} ${JSON.stringify(stale).slice(0, 200)}`);
   }
+  const h11 = dev('h11');
+  check('«مسخره بازی» parses in the isolate; Gemini is reachable from the platform (a made-up key is refused as a key)', JSON.stringify(h11.who) === '[2,1]' && h11.ai === 'key', JSON.stringify(h11));
   const h46 = dev('h46');
   check('per-chat throttles, the weekly report\'s counts and clock on the real database; no per-chat keys left in aegis_kv (data migration 4)',
     JSON.stringify(h46.claims) === '[true,false]' && typeof h46.counts.auto === 'number' && typeof h46.reports === 'number' && h46.moved === false && h46.stray === 0 && h46.kinds === 'object' && h46.writers === true, JSON.stringify(h46));

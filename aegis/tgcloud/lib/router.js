@@ -112,7 +112,7 @@ import * as social from './ui/social.js';
 import * as start from './ui/start.js';
 
 const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy']);
-const PANEL_HEADS = new Set(['cl', 'g']);
+const PANEL_HEADS = new Set(['cl', 'ca', 'g']);
 const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons']);
 export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp']);
 const DASH_HEADS = new Set(['db', 'xp']);

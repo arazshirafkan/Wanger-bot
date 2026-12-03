@@ -71,6 +71,20 @@ Features that can't be built for free on this platform, or only partly, are list
   last beat. **It starts once the repository secret `AEGIS_BOT_TOKEN` (the token from @BotFather) exists**
   (Settings → Secrets and variables → Actions); until then each run skips quietly. Free: the repository is
   public. GitHub may start scheduled runs a few minutes late.
+- **🤡 «مسخره‌بازی» (Who's who)** — fun → 💬 Social, off by default, per group: a question with «کی» / who that
+  ends in «؟» is answered by tagging random members who wrote here this week, in place of «کی» («کی این کار
+  کرد؟» → «‹name› این کار کرد»; «کی عاشق کیه؟» → two people). Its usual switches apply (who, cooldown, daily
+  limit). Members opt out with «تگم نکن» (/notag) and come back with «تگم کن» (/tagme) — the «Don't tag me» list.
+- **🤖 «از ربات بپرس» (Ask the bot)** — fun → Text, off by default: «ربات میدونی …» (or /know …) sends the
+  question to Google's Gemini (with Google Search for fresh facts) and replies with the answer and its sources.
+  **Only the group's owner** can switch or tune it. It works once the bot's owner connects a key: management panel
+  (/staff) → 🤖 Gemini → 🔑 Send a key — the message with the key is deleted at once, the key is checked and the
+  model picked automatically; 🧪 Test and 🗑 Disconnect. At most 300 questions a day for the whole bot (the free
+  tier is shared), 500 characters a question; a refused key is reported to the owner. The key never leaves the
+  bot's database (not in backups, copies or screens beyond its first and last 4 characters).
+- **My chats in two parts**: 👑 where you're the owner, and 🛡 where you're an admin — with your Aegis level
+  (from the rights the owner gave you in Telegram, or a level the owner set) and what each level allows; 🔄
+  re-checks admin lists Aegis hasn't read for 10 minutes. Someone who owns nothing lands on the admin part.
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.

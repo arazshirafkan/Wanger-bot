@@ -36,6 +36,7 @@ export const LISTS = [
   { code: 'stk', kind: 'sticker', effect: 'none', icon: '🎭' },
   { code: 'nam', kind: 'pattern', effect: 'none', icon: '🏷' },
   { code: 'fun', kind: 'user', effect: 'none', icon: '🎟' },
+  { code: 'nwh', kind: 'user', effect: 'none', icon: '🙈' }, /* members who don't want to be tagged by «مسخره بازی» */
 ];
 const BY_CODE = new Map(LISTS.map((l) => [l.code, l]));
 export const get = (code) => BY_CODE.get(code) || null;

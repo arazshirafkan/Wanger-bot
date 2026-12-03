@@ -39,6 +39,11 @@ export async function moveWeekly(chatId, from, to) {
   return r.rowsAffected > 0;
 }
 
+/* Registered chats whose admin list was last read before `before`, the oldest first. */
+export async function staleAdmins(before, limit) {
+  return (await db.all(sql`SELECT chat_id FROM aegis_chats WHERE active = 1 AND registered = 1 AND admins_at < ${before} ORDER BY admins_at LIMIT ${limit}`)).map((r) => Number(r.chat_id));
+}
+
 export async function get(chatId) {
   return db.get(sql`SELECT * FROM aegis_chats WHERE chat_id = ${chatId}`);
 }

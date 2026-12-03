@@ -259,6 +259,13 @@ export default async function (input) {
     const kv = await db.all(sql`SELECT key, value FROM aegis_kv WHERE key LIKE 'desc%'`);
     return { out, kv };
   }
+  if (action === 'h11') {
+    /* «مسخره بازی» parsing in the isolate, and Gemini reachable from the platform (a made-up key must be refused as a key, not fail on the network) */
+    const q = fun.whoGame.parse('کی عاشق کیه؟');
+    const en = fun.whoGame.parse('Who did this?');
+    const ai = await fun.ai.connect(`AIza${'x'.repeat(35)}`);
+    return { who: [q && q.people, en && en.people], ai: ai.error || 'connected' };
+  }
   if (action === 'h46') {
     /* the per-chat claim, the weekly report's counts and clock, and no per-chat keys left in aegis_kv */
     const now = Math.floor(Date.now() / 1000);

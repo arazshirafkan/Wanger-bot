@@ -1134,6 +1134,25 @@ await scenario('phase 2 — picking the member: bad input, unknown @username, hi
   assert.deepEqual(alpha.admins.get(P.gina.id).rights, { can_manage_chat: true, can_delete_messages: true, can_promote_members: true });
 });
 
+await scenario('🛡 my chats in two parts: 👑 where I\'m the owner and 🛡 where I\'m an admin (with my level and what it allows); an admin who owns nothing lands on the admin part; 🔄 re-check', async () => {
+  /* Carol owns Alpha: the owner part, and a button to the (empty) admin part */
+  const cc = midOf(sent(await dm(P.carol, '/config'))[0]);
+  const own = screenOf(P.carol, cc);
+  assert.match(own.plain, /👑 Where you're the owner:/);
+  assert.ok(kb(own).some((b) => b.callback_data === `g:${ALPHA}` && /Owner/.test(b.text)));
+  assert.ok(kb(own).some((b) => b.callback_data === 'ca:0' && /Where I'm an admin · 0/.test(b.text)));
+  await press(P.carol, 'ca:0', cc);
+  assert.match(screenOf(P.carol, cc).plain, /Where you're an admin[^]*None yet[^]*👁 View — see the settings[^]*🛠 Full — everything/);
+  const re = await press(P.carol, 'ca:r', cc);
+  assert.match(re.toast, /Re-checked \d+ chats/);
+  /* Frank is a Full admin of Alpha and owns nothing: /config opens the admin part, with his level */
+  const fm = midOf(sent(await dm(P.frank, '/config'))[0]);
+  const adm = screenOf(P.frank, fm);
+  assert.match(adm.plain, /🛡 Where you're an admin[^]*from the rights the owner gave you/);
+  assert.ok(kb(adm).some((b) => b.callback_data === `g:${ALPHA}` && /Full/.test(b.text)));
+  assert.ok(kb(adm).some((b) => b.callback_data === 'cl:0' && /Where I'm the owner · 0/.test(b.text)));
+});
+
 await scenario('phase 2 — anti-escalation: locked rights are kept, equal/higher admins and the owner are out of reach, outside admins can\'t be edited', async () => {
   const fc = await dm(P.frank, '/config');
   frankPanel = midOf(sent(fc)[0]);
@@ -1531,7 +1550,7 @@ await scenario('phase 3 — the panel: 19 lists; add, search, details, note, edi
   await olga(`g:${BETA}`);
   assert.deepEqual(dataOf(olgaScreen()).slice(0, 21), [B('K'), B('S'), B('L'), B('P'), B('W'), B('B'), B('F'), B('U'), B('V'), B('T'), B('nt'), B('wz'), B('st'), B('pt'), B('ct'), B('pl'), B('qa'), B('ap'), B('fn'), B('md'), B('O')]);
   await olga(B('L'));
-  assert.equal(dataOf(olgaScreen()).filter((d) => /:L:[a-z]{3}$/.test(d)).length, 19);
+  assert.equal(dataOf(olgaScreen()).filter((d) => /:L:[a-z]{3}$/.test(d)).length, 20);
   assert.match(olgaScreen().plain, /Each list belongs to this chat only/);
   assert.ok(labelsOf(Q.olga, olgaPanel).includes('⭐ VIP · 1'));
   await olga(B('L:bwd'));
@@ -2529,6 +2548,135 @@ await scenario('📣 /tagall: an admin mentions the members who wrote this week 
   tick(31 * 60);
   const again = toChat(await dmsg(Q.olga, 'tag all'), DELTA);
   assert.ok(again.some((x) => /calls the/.test(x.params.text)), 'the word form, after 30 minutes');
+});
+
+await scenario('🤡 «مسخره‌بازی»: off by default; on, «کی …؟» tags a member who wrote this week, two «کی» tag two; /notag keeps a member out; plain chat is left alone', async () => {
+  const F = (x) => `g:${DELTA}:fn:${x}`;
+  const tagged = (calls) => toChat(calls, DELTA).filter((x) => /^\S*🤡 /.test(x.params.text || ''));
+  const idsOf = (m) => [...m.params.text.matchAll(/tg:\/\/user\?id=(\d+)/g)].map((x) => Number(x[1]));
+  for (const u of [P5.ivy, P5.joe, P5.kim]) await dmsg(u, `hello from ${u.first_name}`);
+  assert.equal(tagged(await dmsg(P5.joe, 'کی این کار کرد؟')).length, 0, 'off by default');
+  await olga(F('f:whois'));
+  assert.match(olgaScreen().plain, /Who's who \(joke\)[^]*Members who asked not to be tagged: 0/);
+  await olga(F('f:whois:o'));
+  tick(11);
+  const [a1] = tagged(await dmsg(P5.joe, 'کی این کار کرد؟'));
+  assert.match(a1.params.text, /🤡 <a href="tg:\/\/user\?id=\d+">[^<]+<\/a> این کار کرد$/);
+  assert.equal(idsOf(a1).length, 1);
+  assert.notEqual(idsOf(a1)[0], P5.joe.id, 'someone other than the asker');
+  assert.equal(parseHtml(a1.params.text).error, undefined);
+  tick(11);
+  const [a2] = tagged(await dmsg(P5.kim, 'کی عاشق کیه؟'));
+  assert.match(a2.params.text, /<\/a> عاشق <a href="tg:\/\/user\?id=\d+">[^<]+<\/a>‌ه$/);
+  assert.equal(new Set(idsOf(a2)).size, 2, 'two different members');
+  tick(11);
+  const [a3] = tagged(await dmsg(P5.ivy, 'Who did this?'));
+  assert.match(a3.params.text, /<\/a> did this$/);
+  tick(11);
+  assert.equal(tagged(await dmsg(P5.ivy, 'کی میای')).length + tagged(await dmsg(P5.kim, 'چه خبر؟')).length, 0, 'no question mark, or no «who»: nothing');
+  /* /notag and «تگم نکن» keep members out; «تگم کن» brings them back */
+  assert.match(toChat(await dmsg(P5.ivy, '/notag'), DELTA)[0].params.text, /won't tag you in this group/);
+  assert.match(toChat(await dmsg(P5.kim, 'تگم نکن'), DELTA)[0].params.text, /won't tag you/);
+  assert.ok(row("SELECT id FROM aegis_list_entries WHERE chat_id = ? AND list = 'nwh' AND ekey = ?", DELTA, String(P5.ivy.id)));
+  for (let i = 0; i < 4; i += 1) {
+    tick(11);
+    const [m] = tagged(await dmsg(P5.joe, 'کی این کار کرد؟'));
+    if (m) assert.ok(!idsOf(m).includes(P5.ivy.id) && !idsOf(m).includes(P5.kim.id), 'never the members who opted out');
+  }
+  assert.equal(toChat(await dmsg(P5.joe, 'تگم کن'), DELTA).length, 0, '«تگم کن» from someone who never left: just a message');
+  assert.match(toChat(await dmsg(P5.ivy, 'تگم کن'), DELTA)[0].params.text, /back in «Who's who»/);
+  await olga(F('f:whois'));
+  assert.match(olgaScreen().plain, /Members who asked not to be tagged: 1/);
+  /* off again: nothing */
+  await olga(F('f:whois:o'));
+  tick(11);
+  assert.equal(tagged(await dmsg(P5.joe, 'کی این کار کرد؟')).length, 0);
+  rawDatabase().prepare("DELETE FROM aegis_list_entries WHERE chat_id = ? AND list = 'nwh'").run(DELTA);
+});
+
+await scenario('🤖 «از ربات بپرس»: only the group\'s owner switches it; without a key it says so; the owner connects Gemini from the management panel (the key\'s message is deleted); answers with sources; limits and errors', async () => {
+  const F = (x) => `g:${DELTA}:fn:${x}`;
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const Q1 = 'ربات میدونی رونالدو چندتا گل زده';
+  assert.equal(toChat(await dmsg(P5.joe, Q1), DELTA).length, 0, 'off by default: no answer');
+  /* an admin who isn't the owner can't switch it */
+  const abePanel = midOf(sent(await dm(Q.abe, '/config'))[0]);
+  const abeTry = await press(Q.abe, F('f:ask:o'), abePanel);
+  assert.ok(abeTry.alert && /Owner/i.test(abeTry.toast), abeTry.toast);
+  assert.equal(row("SELECT value FROM aegis_chat_settings WHERE chat_id = ? AND key = 'fx_ask'", DELTA), undefined);
+  await olga(F('f:ask'));
+  assert.match(olgaScreen().plain, /Gemini isn't connected yet[^]*Only the group's owner can change/);
+  await olga(F('f:ask:o'));
+  tick(31);
+  assert.match(toChat(await dmsg(P5.joe, Q1), DELTA)[0].params.text, /hasn't connected Gemini yet/);
+  /* the bot's owner connects a key: the panel's glass button, then the key as a message */
+  const KEY = 'AIzaSyTESTKEY-0123456789abcdefghijklmn';
+  const net = [];
+  let mode = 'ok';
+  stubFetch(async (url, opts) => {
+    net.push([String(url), opts]);
+    const u = String(url);
+    if (u.includes('/models?')) {
+      return { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+        { name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent', 'countTokens'] }, { name: 'models/gemini-2.5-flash-preview-tts', supportedGenerationMethods: ['generateContent'] }] }) };
+    }
+    if (!u.includes(':generateContent')) return { ok: false, status: 404, json: async () => ({}) };
+    const q = JSON.parse(opts.body).contents[0].parts[0].text;
+    if (/single word/.test(q)) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }) };
+    if (mode === 'quota') return { ok: false, status: 429, json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded' } }) };
+    if (mode === 'key') return { ok: false, status: 400, json: async () => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.', details: [{ reason: 'API_KEY_INVALID' }] } }) };
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'کریستیانو رونالدو بیش از **۹۰۰** گل رسمی زده است.\n* در باشگاه‌ها\n* در تیم ملی پرتغال' }] }, finishReason: 'STOP',
+      groundingMetadata: { groundingChunks: [{ web: { uri: 'https://example.org/ronaldo', title: 'example.org' } }] } }] }) };
+  });
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:ai'), 'a glass button in the management panel');
+  await press(U.owner, 'sa:ai', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /Gemini — برای «از ربات بپرس»[^]*وصل نیست[^]*aistudio\.google\.com/);
+  await press(U.owner, 'sa:ai:k', own);
+  const sentKey = await dm(U.owner, KEY);
+  assert.ok(sentKey.some((x) => x.method === 'deleteMessage' && x.params.chat_id === OWNER_ID), 'the message with the key is deleted');
+  assert.match(sent(sentKey).at(-1).params.text, /✅ وصل شد/);
+  assert.ok(!sent(sentKey).some((x) => (x.params.text || '').includes(KEY)), 'the key is never shown in full');
+  assert.deepEqual([kvv('gemini_key'), kvv('gemini_model')], [KEY, 'models/gemini-2.5-flash'], 'a text model, not embedding or speech');
+  assert.ok(net.every(([u, o]) => o.headers['x-goog-api-key'] === KEY && !u.includes(KEY)), 'the key travels in a header, never in the URL');
+  /* a question: the answer as a reply, Markdown turned into Telegram HTML, the sources linked */
+  tick(31);
+  const ans = toChat(await dmsg(P5.joe, Q1), DELTA).find((x) => /Answer for/.test(x.params.text || ''));
+  assert.ok(ans, 'answered');
+  assert.match(ans.params.text, /<b>۹۰۰<\/b>[^]*\n• در باشگاه‌ها\n• در تیم ملی پرتغال/);
+  assert.match(ans.params.text, /🔎 Sources: <a href="https:\/\/example\.org\/ronaldo">example\.org<\/a>/);
+  assert.equal(parseHtml(ans.params.text).error, undefined);
+  const body = JSON.parse(net.filter(([u]) => u.includes(':generateContent')).at(-1)[1].body);
+  assert.equal(body.contents[0].parts[0].text, 'رونالدو چندتا گل زده', 'only the question goes out');
+  assert.deepEqual(body.tools, [{ google_search: {} }]);
+  assert.match(body.system_instruction.parts[0].text, /same language as the question/);
+  /* the member's cooldown; then the errors */
+  assert.match(toChat(await dmsg(P5.joe, 'ربات میدونی پایتخت فرانسه کجاست'), DELTA)[0].params.text, /Wait|wait/);
+  mode = 'quota';
+  tick(31);
+  assert.match(toChat(await dmsg(P5.joe, Q1), DELTA)[0].params.text, /free limit is used up/);
+  mode = 'key';
+  tick(31);
+  /* a refused key is recorded as an error, so the bot's owner hears about it */
+  const kid = msgId++;
+  mock.userMessage(DELTA, kid, { text: Q1, plain: Q1, from: P5.joe });
+  const kr = await run(H.message, { message_id: kid, from: P5.joe, chat: deltaChat, date: 0, text: Q1 }, { expectError: true });
+  assert.match(kr.result.error, /Gemini refused the key/);
+  assert.match(toChat(kr, DELTA)[0].params.text, /didn't accept the bot's key/);
+  assert.ok(row("SELECT id FROM aegis_errors WHERE source = 'fun.ask' ORDER BY id DESC LIMIT 1"), 'recorded for the owner');
+  for (let i = errors.length - 1; i >= 0; i -= 1) if (/fun\.ask/.test(errors[i])) errors.splice(i, 1);
+  assert.ok(Number(kvv('ai_n')) >= 3, 'counted against the bot-wide daily limit');
+  /* the owner switches it off: silence again */
+  await olga(F('f:ask:o'));
+  tick(31);
+  assert.equal(toChat(await dmsg(P5.joe, Q1), DELTA).length, 0);
+  /* the bot's owner disconnects */
+  await press(U.owner, 'sa:ai:x', own);
+  await press(U.owner, 'sa:ai:x:y', own);
+  assert.equal(kvv('gemini_key'), null);
+  stubFetch(null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gemini_key', 'gemini_model', 'gemini_at', 'ai_day', 'ai_n')").run();
+  rawDatabase().prepare("DELETE FROM aegis_errors WHERE source = 'fun.ask'").run();
 });
 
 await scenario('phase 5 — join requests: the captcha in private decides the request (approve or decline)', async () => {
@@ -4362,7 +4510,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 100 of 100/);
+  assert.match(olgaScreen().plain, /On: 100 of 102/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 14);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -4375,7 +4523,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 99 of 100/);
+  assert.match(olgaScreen().plain, /On: 99 of 102/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });

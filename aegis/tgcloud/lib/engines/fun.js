@@ -45,6 +45,7 @@ export const FEATURES = [
   { code: 'dateidea', cat: 'social', emoji: '💑', cmds: ['dateidea'], def: '1,a,30,10,0' },
   { code: 'likely', cat: 'social', emoji: '🤔', cmds: ['likely'], def: '1,a,60,10,0' },
   { code: 'lie', cat: 'social', emoji: '🤥', cmds: ['lie'], def: '1,a,60,5,0', args: true },
+  { code: 'whois', cat: 'social', emoji: '🤡', cmds: ['whois'], def: '0,a,10,30,0', args: true },
   { code: 'motd', cat: 'daily', emoji: '👑', cmds: ['motd'], def: '1,a,60,5,0' },
   { code: 'bday', cat: 'daily', emoji: '🎂', cmds: ['birthday', 'birthdays'], def: '1,a,10,10,0', args: true },
   { code: 'daily', cat: 'daily', emoji: '🎁', cmds: ['daily'], def: '1,a,0,0,0' },
@@ -84,6 +85,7 @@ export const FEATURES = [
   { code: 'anbia', cat: 'fal', emoji: '🌟', cmds: ['prophets'], def: '1,a,60,5,0' },
   { code: 'font', cat: 'text', emoji: '🔠', cmds: ['font', 'fonts'], def: '1,a,10,20,0', args: true },
   { code: 'echo', cat: 'text', emoji: '🗣', cmds: ['echo', 'say'], def: '1,d,10,20,0', args: true },
+  { code: 'ask', cat: 'text', emoji: '🤖', cmds: ['know'], def: '0,a,30,10,0', args: true },
   { code: 'ptest', cat: 'mind', emoji: '🧠', cmds: ['ptest', 'test'], def: '1,a,30,10,0', args: true },
   { code: 'spirit', cat: 'mind', emoji: '🪬', cmds: ['spirit'], def: '1,a,30,10,0', args: true },
   { code: 'match', cat: 'mind', emoji: '💞', cmds: ['match'], def: '1,a,60,10,0' },
@@ -1380,3 +1382,138 @@ export const puzzles = (() => {
   return { ALPHABET, methods, cipher, letters, mask, solved, FILMS, RIDDLES, COUNTRIES, flagOf, ANIMALS, NAMES, genie, ESCAPE, MEMO, sequence,
     CASES, PEOPLE, PLACES, mapUrl, PARALLEL, FIELD, DIGS, away, HEAT, secret, score };
 })();
+
+/* ---------- «مسخره\u200Cبازی» (the who game): «کی این کار کرد؟» → «‹a member› این کار کرد» ---------- */
+
+export const whoGame = (() => {
+  const END = /[?؟？][?؟？!！]*[\s\u200E\u200F]*$/;
+  /* who-words (lower case, Persian ي/ك folded, ZWNJ removed) → [people, what follows the name] */
+  const WORDS = new Map([
+    ['کی', [1, '']], ['کیه', [1, '\u200Cه']], ['کیو', [1, ' رو']], ['کیا', [2, '']],
+    ['who', [1, '']], ['whom', [1, '']], ["who's", [1, ' is']], ['whos', [1, ' is']], ['whose', [1, "'s"]],
+    ['кто', [1, '']], ['кого', [1, '']], ['кому', [1, '']], ['кем', [1, '']], ['ком', [1, '']],
+    ['qui', [1, '']],
+  ]);
+  const MAX_PEOPLE = 4;
+  const fold = (w) => w.toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200C/g, '').replace(/’/g, "'");
+  /*
+   * A question that asks «who»: the answer's parts — text, or { slot } for a member — and how many
+   * members it needs; null for anything else (no question mark, a command, no who-word, too long).
+   * «کی عاشق کیه؟» → two members: ‹1› عاشق ‹2›ه. «کیا» is two people joined with «و». Chinese 谁 anywhere.
+   */
+  function parse(text) {
+    const s = String(text || '').trim();
+    if (!s || s.length > 200 || s[0] === '/' || !END.test(s)) return null;
+    const body = s.replace(END, '').trim();
+    const parts = [];
+    let slots = 0;
+    for (const tok of body.split(/(\s+)/)) {
+      if (!tok) continue;
+      if (/^\s+$/.test(tok)) {
+        parts.push(tok);
+        continue;
+      }
+      const m = /^(.*?)([.,!:;،؛«»"()…]*)$/su.exec(tok);
+      const word = m[1];
+      const punct = m[2];
+      const w = word ? WORDS.get(fold(word)) : null;
+      if (w) {
+        if (w[0] === 2) parts.push({ slot: slots++ }, ' و ', { slot: slots++ });
+        else {
+          parts.push({ slot: slots++ });
+          if (w[1]) parts.push(w[1]);
+        }
+      } else if (word.includes('谁')) {
+        word.split('谁').forEach((bit, i, all) => {
+          if (bit) parts.push(bit);
+          if (i < all.length - 1) parts.push({ slot: slots++ });
+        });
+      } else {
+        parts.push(word);
+      }
+      if (punct) parts.push(punct);
+    }
+    if (!slots || slots > MAX_PEOPLE) return null;
+    return { parts, people: slots };
+  }
+  return { parse, MAX_PEOPLE };
+})();
+
+/* ---------- «از ربات بپرس»: Gemini (Google AI Studio; the key is the bot owner's, free tier) ---------- */
+
+export const ai = (() => {
+  const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
+  /* the first of these the key can use; else any other text model with «flash» in its name */
+  const PREFER = ['models/gemini-2.5-flash', 'models/gemini-flash-latest', 'models/gemini-2.0-flash', 'models/gemini-2.5-flash-lite', 'models/gemini-flash-lite-latest'];
+  const usable = (m) => !!m && /^models\/gemini/.test(m.name || '') && (m.supportedGenerationMethods || []).includes('generateContent')
+    && !/(embedding|tts|image|vision|live|audio|native|exp|preview|thinking|learnlm|robotics|computer)/i.test(m.name);
+  const looksLikeKey = (k) => /^[A-Za-z0-9_-]{30,80}$/.test(String(k || ''));
+
+  async function call(key, path, body = null) {
+    let res;
+    try {
+      res = await fetch(BASE + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}) });
+    } catch (e) {
+      return { status: 0, ok: false, data: { error: { message: String((e && e.message) || e).slice(0, 200) } } };
+    }
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    return { status: res.status, ok: res.ok, data };
+  }
+  /* key: refused or not allowed · quota: the free tier's limit for now · net: no answer · other */
+  function kindOf(r) {
+    const e = JSON.stringify((r.data && r.data.error) || {});
+    if (r.status === 0) return 'net';
+    if (r.status === 429 || /RESOURCE_EXHAUSTED/.test(e)) return 'quota';
+    if (r.status === 401 || r.status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED|API_KEY/.test(e)) return 'key';
+    return 'other';
+  }
+  const messageOf = (r) => String((r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`).slice(0, 300);
+
+  /*
+   * An answer: { text, sources: [{ title, uri }] } or { error: key | quota | blocked | net | other, message }.
+   * First with Google Search (fresh facts) and quick answers (no «thinking» on 2.5 Flash); if the key or the
+   * model doesn't offer that, once more plainly.
+   */
+  async function ask(key, model, question, { system = '', search = true, max = 1024 } = {}) {
+    const body = (lean) => ({
+      ...(system ? { system_instruction: { parts: [{ text: system }] } } : {}),
+      contents: [{ role: 'user', parts: [{ text: String(question) }] }],
+      ...(search && !lean ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { maxOutputTokens: max, temperature: 0.4, ...(!lean && /2\.5-flash/.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+    });
+    let r = await call(key, `${model}:generateContent`, body(false));
+    if (!r.ok && kindOf(r) !== 'key' && kindOf(r) !== 'net' && (r.status === 400 || (search && r.status === 429))) r = await call(key, `${model}:generateContent`, body(true));
+    if (!r.ok) return { error: kindOf(r), message: messageOf(r) };
+    const d = r.data || {};
+    if (d.promptFeedback && d.promptFeedback.blockReason) return { error: 'blocked', message: String(d.promptFeedback.blockReason) };
+    const cand = (d.candidates || [])[0];
+    const text = cand && cand.content ? (cand.content.parts || []).map((p) => (p && typeof p.text === 'string' && !p.thought ? p.text : '')).join('').trim() : '';
+    if (!text) return { error: cand && /SAFETY|BLOCK|PROHIBITED|SPII|RECITATION/.test(String(cand.finishReason)) ? 'blocked' : 'other', message: String((cand && cand.finishReason) || 'empty') };
+    const chunks = (cand.groundingMetadata && cand.groundingMetadata.groundingChunks) || [];
+    const sources = chunks.map((c) => c && c.web).filter((w) => w && /^https:\/\//.test(String(w.uri || ''))).slice(0, 3)
+      .map((w) => ({ title: String(w.title || '').slice(0, 60), uri: String(w.uri) }));
+    return { text, sources };
+  }
+
+  /* Checks a key and picks the model: { model } or { error, message }. */
+  async function connect(key) {
+    if (!looksLikeKey(key)) return { error: 'format', message: 'not a key' };
+    const r = await call(key, 'models?pageSize=200');
+    if (!r.ok) return { error: kindOf(r), message: messageOf(r) };
+    const names = ((r.data && r.data.models) || []).filter(usable).map((m) => m.name);
+    const model = PREFER.find((p) => names.includes(p)) || names.find((n) => /flash/.test(n) && !/lite/.test(n)) || names.find((n) => /flash/.test(n)) || names[0];
+    if (!model) return { error: 'model', message: 'no usable model' };
+    const test = await ask(key, model, 'Reply with the single word: ok', { search: false, max: 16 });
+    if (test.error && test.error !== 'blocked') return test;
+    return { model };
+  }
+
+  return { ask, connect, looksLikeKey, PREFER };
+})();
+

@@ -66,28 +66,56 @@ const PRESET = {
   channel: ['can_post_messages', 'can_edit_messages', 'can_delete_messages', 'can_invite_users'],
 };
 
-/* ---------- my chats ---------- */
+/* ---------- my chats: 👑 where the person is the owner (cl) · 🛡 where they're an admin (ca) ---------- */
 
-export async function chatsList(ctx, user, page = 0, place = null) {
+/*
+ * cl:<page> — the chats the person owns; ca:<page> — where they're an admin, with their Aegis level
+ * (from the rights the owner gave them in Telegram, or a level the owner set) and what each level
+ * allows; ca:r re-reads the admin lists Aegis hasn't checked for 10 minutes (an admin promoted while
+ * Aegis missed the update shows up then). Every screen of a chat checks the level again, live.
+ */
+export async function chatsList(ctx, user, page = 0, place = null, section = 'own', notice = '') {
   const lang = user.lang;
-  const list = await admins.chatsOf(user.user_id);
+  const all = await admins.chatsOf(user.user_id);
+  const own = all.filter((c) => c.level >= L.creator);
+  const adm = all.filter((c) => c.level < L.creator);
+  /* someone who owns nothing but is an admin somewhere goes straight to the admin section */
+  if (section === 'own' && !own.length && adm.length) section = 'adm';
+  const list = section === 'adm' ? adm : own;
+  const head = section === 'adm' ? 'ca' : 'cl';
   const pages = Math.max(1, Math.ceil(list.length / CHATS_PAGE));
   const p = Math.min(Math.max(0, page), pages - 1);
-  const text = [t(lang, 'chat.list_title'), '', t(lang, list.length ? 'chat.list_intro' : 'chat.list_empty')].join('\n');
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  if (section === 'adm') {
+    lines.push(t(lang, 'chat.adm_title'), '', t(lang, adm.length ? 'chat.adm_intro' : 'chat.adm_empty'), '', t(lang, 'chat.adm_levels'));
+  } else {
+    lines.push(t(lang, 'chat.list_title'), '', t(lang, own.length ? 'chat.own_intro' : (adm.length ? 'chat.own_empty_admin' : 'chat.list_empty')));
+  }
   const rows = list.slice(p * CHATS_PAGE, (p + 1) * CHATS_PAGE)
     .map((c) => [btn(`${typeIcon(c.type)} ${short(c.title || c.chatId, 36)} · ${levelName(lang, c.level)}`, `g:${c.chatId}`)]);
   if (pages > 1) {
     const nav = [];
-    if (p > 0) nav.push(btn('◀️', `cl:${p - 1}`));
-    nav.push(btn(`${p + 1}/${pages}`, `cl:${p}`));
-    if (p < pages - 1) nav.push(btn('▶️', `cl:${p + 1}`));
+    if (p > 0) nav.push(btn('◀️', `${head}:${p - 1}`));
+    nav.push(btn(`${p + 1}/${pages}`, `${head}:${p}`));
+    if (p < pages - 1) nav.push(btn('▶️', `${head}:${p + 1}`));
     rows.push(nav);
   }
+  if (section === 'adm') rows.push([btn(t(lang, 'chat.btn_recheck_admin'), 'ca:r'), btn(t(lang, 'chat.btn_own_chats', { n: num(lang, own.length) }), 'cl:0')]);
+  else rows.push([btn(t(lang, 'chat.btn_admin_chats', { n: num(lang, adm.length) }), 'ca:0')]);
   const bot = (await me(ctx)).username;
-  if (list.some((c) => c.type === 'channel')) rows.push([btn(t(lang, 'chat.btn_dashboard'), 'db')]);
+  if (all.some((c) => c.type === 'channel')) rows.push([btn(t(lang, 'chat.btn_dashboard'), 'db')]);
   rows.push([urlBtn(t(lang, 'start.btn_add_group'), addToGroupUrl(bot)), urlBtn(t(lang, 'start.btn_add_channel'), addToChannelUrl(bot))]);
   rows.push(back(lang, 'mm'));
-  return screen(ctx, user.user_id, place, text, rows, 'my-chats');
+  return screen(ctx, user.user_id, place, lines.join('\n'), rows, section === 'adm' ? 'my-chats-admin' : 'my-chats');
+}
+
+/* ca:r — the admin lists Aegis hasn't read for 10 minutes, at most 25 chats a press (oldest first). */
+async function recheckAdmins(ctx, user, place) {
+  const ids = await chats.staleAdmins(nowSec() - 600, 25);
+  for (const id of ids) await admins.refresh(ctx, id);
+  await answer(ctx, t(user.lang, 'chat.rechecked_admin', { n: num(user.lang, ids.length) }));
+  return chatsList(ctx, user, 0, place, 'adm');
 }
 
 /* ---------- root, permissions, re-check ---------- */
@@ -617,6 +645,7 @@ export async function open(ctx, user, chatId, place = null) {
 
 export async function callback(ctx, user, parts, place) {
   if (parts[0] === 'cl') return chatsList(ctx, user, toInt(parts[1]) || 0, place);
+  if (parts[0] === 'ca') return parts[1] === 'r' ? recheckAdmins(ctx, user, place) : chatsList(ctx, user, toInt(parts[1]) || 0, place, 'adm');
   const chatId = toInt(parts[1]);
   const section = parts[2];
   const g = await guard(ctx, user, chatId, L.view, place);
