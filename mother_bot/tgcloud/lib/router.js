@@ -15,7 +15,9 @@
 //   team:  a… (lib/admin.js adminCallback1, lib/admin2.js adminCallback2)
 import { OWNER_ID } from './config.js';
 import { adminCallback1, adminText1, panelHome } from './admin.js';
-import { adminCallback2, adminText2, aiKeyCommand, userIdFrom } from './admin2.js';
+import {
+  adminCallback2, adminText2, aiKeyCommand, offerChatRole, setChatRole, userIdFrom,
+} from './admin2.js';
 import { answerQuestion } from './assistant.js';
 import { recordView } from './activity.js';
 import { ensureSeeded, getBot } from './catalog.js';
@@ -42,6 +44,7 @@ import {
 } from './tg.js';
 import { esc, fa, formatDate, truncate } from './util.js';
 import { isOurWake } from './wake.js';
+import { noteError, noteShape, noteUpdate } from './diag.js';
 
 let seededChecked = false;
 async function seedOnce() {
@@ -185,6 +188,17 @@ async function onCommand(ctx, user, msg, cmd, arg, isNew) {
       if (!isOwner(user.user_id)) return false;
       await setupBot(ctx);
       return true;
+    case 'sethub':
+    case 'setlog': {
+      if (!isOwner(user.user_id)) return false;
+      const ref = /^-?\d{5,16}$/.test(arg) ? Number(arg) : /^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(arg) ? arg : null;
+      if (!ref) {
+        await send(ctx, 'sethub_usage', `آیدی عددی کانال (‎-100…) را بعد از دستور بنویس، مثلاً <code>/${cmd} -1001234567890</code>.\nراه ساده‌تر: یک پست از آن کانال را همین‌جا فوروارد کن.`);
+        return true;
+      }
+      await setChatRole(ctx, cmd === 'sethub' ? 'hub' : 'log', ref);
+      return true;
+    }
     default:
       return false;
   }
@@ -250,9 +264,15 @@ async function onStep(ctx, user, st, msg) {
 
 // ---------- message ----------
 
-export async function onMessage(msg) {
+export async function onMessage(msg, hctx) {
+  const started = Date.now();
+  await noteShape('diag_msg_shape', msg);
+  if (hctx) await noteShape('diag_msg_ctx', hctx);
   const ctx = createCtx({ userId: msg.from && msg.from.id, chatId: msg.chat && msg.chat.id });
-  if (!msg.from || msg.from.is_bot || !msg.chat) return result(ctx, { ignored: 'no sender' });
+  if (!msg.from || msg.from.is_bot || !msg.chat) {
+    await noteUpdate('message', 'ignored: no sender or chat', ctx, started);
+    return result(ctx, { ignored: 'no sender' });
+  }
   const cmdMatch = /^\/([A-Za-z0-9_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(String(msg.text || '').trim());
   if (msg.chat.type !== 'private') {
     if (cmdMatch && cmdMatch[1].toLowerCase() === 'setlog' && Number(msg.from.id) === OWNER_ID) {
@@ -292,6 +312,12 @@ export async function onMessage(msg) {
       await afterUpdate(ctx);
       return result(ctx);
     }
+    const fwd = msg.forward_origin;
+    if (isOwner(user.user_id) && fwd && fwd.type === 'channel' && fwd.chat) {
+      await offerChatRole(ctx, fwd.chat, '📨 یک پست از این کانال فوروارد کردی:');
+      await afterUpdate(ctx);
+      return result(ctx);
+    }
     const text = String(msg.text || msg.caption || '').trim();
     if (!text) {
       await send(ctx, 'hint', '💬 سؤالت را به‌صورت متن بنویس، یا از منو استفاده کن.', [[btn('🏠 منوی اصلی', 'm')]]);
@@ -302,9 +328,11 @@ export async function onMessage(msg) {
     }
   } catch (err) {
     console.error('message failed:', err);
+    await noteError('message', err);
     await send(ctx, 'error', '⚠️ مشکلی پیش آمد؛ دوباره امتحان کن.');
   }
   await afterUpdate(ctx);
+  await noteUpdate('message', cmdMatch ? `/${cmdMatch[1]}` : msg.forward_origin ? `forward:${msg.forward_origin.type}` : msg.text ? 'text' : 'media', ctx, started);
   return result(ctx, ctx.answerEngine ? { engine: ctx.answerEngine } : {});
 }
 
@@ -480,9 +508,17 @@ async function userCallback(ctx, user, data, st) {
   }
 }
 
-export async function onCallback(q) {
+export async function onCallback(q, hctx) {
+  const started = Date.now();
+  await noteShape('diag_cb_shape', q);
+  if (hctx) await noteShape('diag_cb_ctx', hctx);
+  const msg = q && q.message;
   const ctx = createCtx({
-    userId: q.from && q.from.id, chatId: q.message && q.message.chat && q.message.chat.id, messageId: q.message && q.message.message_id, callbackId: q.id,
+    userId: q.from && q.from.id,
+    // a private chat's id is the user's id: the fallback when the message has no chat
+    chatId: msg && msg.chat && msg.chat.id ? msg.chat.id : q.from && q.from.id,
+    messageId: msg && msg.message_id ? msg.message_id : null,
+    callbackId: q.id,
   });
   const data = String(q.data || '');
   try {
@@ -503,10 +539,12 @@ export async function onCallback(q) {
     if (!handled) await answer(ctx, team ? 'این دکمه دیگر کار نمی‌کند.' : '');
   } catch (err) {
     console.error(`callback ${data} failed:`, err);
+    await noteError(`callback ${data}`, err);
     await answer(ctx, '⚠️ مشکلی پیش آمد.', { alert: false });
   }
   await answer(ctx);
   await afterUpdate(ctx);
+  await noteUpdate('callback', data, ctx, started);
   return result(ctx);
 }
 
@@ -519,7 +557,9 @@ export async function onChannelPost(post) {
     hub = await onHubPost(ctx, post);
   } catch (err) {
     console.error('hub post failed:', err);
+    await noteError('channel_post', err);
   }
+  await noteUpdate('channel_post', `${post && post.chat ? post.chat.id : ''} ${hub.hub ? `${hub.bot}:${hub.kind}` : 'not hub'}`, ctx, Date.now());
   if (hub.hub) await afterUpdate(ctx);
   return result(ctx, { hub });
 }
@@ -532,12 +572,17 @@ export async function onPoll(poll) {
 }
 
 export async function onMyChatMember(upd) {
+  const started = Date.now();
   const ctx = createCtx();
+  const status = upd && upd.new_chat_member && upd.new_chat_member.status;
   if (upd && upd.chat && upd.chat.type === 'private' && upd.from) {
-    const status = upd.new_chat_member && upd.new_chat_member.status;
     if (status === 'kicked') await markBlocked(upd.from.id);
     else if (status === 'member') await touchUser(upd.from, { started: true });
+  } else if (upd && upd.chat && upd.from && Number(upd.from.id) === OWNER_ID && ['administrator', 'member'].includes(status)) {
+    const known = [await kvGet('hub_chat'), await kvGet('log_chat')].map(Number);
+    if (!known.includes(Number(upd.chat.id))) await offerChatRole(ctx, upd.chat, status === 'administrator' ? '🛡 من را در این چت ادمین کردی:' : '👋 من را به این چت اضافه کردی:');
   }
+  await noteUpdate('my_chat_member', `${upd && upd.chat ? `${upd.chat.type} ${upd.chat.id}` : ''} ${status || ''}`, ctx, started);
   return result(ctx);
 }
 

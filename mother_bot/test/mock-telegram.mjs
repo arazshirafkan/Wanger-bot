@@ -225,7 +225,7 @@ export function createMockTelegram({ botId, botUsername = 'mother_test_bot' }) {
     getChatMember: (p) => {
       const k = key(p.chat_id);
       if (!state.chats.has(k)) return err(400, 'Bad Request: chat not found');
-      if (Number(p.user_id) === botId) return ok({ status: state.botAdmin.has(k) ? 'administrator' : 'left', user: { id: botId } });
+      if (Number(p.user_id) === botId) return ok(state.botAdmin.has(k) ? { status: 'administrator', can_post_messages: true, can_delete_messages: true, user: { id: botId } } : { status: 'left', user: { id: botId } });
       if (!state.botAdmin.has(k)) return err(400, 'Bad Request: member list is inaccessible');
       // the wording the real platform uses for someone who was never in the channel
       if (state.unknownUsers.has(Number(p.user_id))) return err(400, 'Bad Request: member not found');

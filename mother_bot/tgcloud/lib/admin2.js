@@ -771,6 +771,8 @@ export async function adminCallback2(ctx, user, data, st) {
         '۳. هر ربات فرزند را هم ادمین کن (ارسال پیام).',
         '۴. یک پست از آن کانال این‌جا فوروارد کن (یا آیدی -100… را بفرست).',
         '',
+        'راه دیگر: هر وقت ربات مادر را در کانالی ادمین کنی، خودش می‌پرسد آن کانال هاب است یا لاگ. لینک دعوت (t.me/+…) به کار نمی‌آید؛ تلگرام از روی آن آیدی نمی‌دهد.',
+        '',
         'هر کس بتواند در هاب پست بگذارد می‌تواند از طرف ربات‌ها حرف بزند؛ پس فقط خودت و ربات‌ها ادمین باشید.',
       ].join('\n'), [[btn('✖️ انصراف', 'ax')]]);
       return true;
@@ -780,6 +782,13 @@ export async function adminCallback2(ctx, user, data, st) {
       return true;
     case 'axt':
       await teamView(ctx);
+      return true;
+    case 'axhs':
+    case 'axls':
+      if (/^-?\d{5,16}$/.test(a || '')) {
+        await answer(ctx, '⏳');
+        if (await setChatRole(ctx, cmd === 'axhs' ? 'hub' : 'log', Number(a))) await clearState(user.user_id);
+      }
       return true;
     case 'axta':
       await setState(user.user_id, 'adm_team');
@@ -893,25 +902,7 @@ export async function adminText2(ctx, user, st, msg) {
       }
       const ref = chatRefFrom(msg);
       if (!ref) return send(ctx, 'adm_chat_bad', '⚠️ یک پست از کانال فوروارد کن یا آیدی -100… را بفرست.');
-      let chat;
-      let me;
-      try {
-        chat = await call(ctx, 'getChat', { chat_id: ref }, 'hub_getchat');
-        me = await call(ctx, 'getChatMember', { chat_id: chat.id, user_id: await myId(ctx) }, 'hub_me');
-      } catch (err) {
-        return send(ctx, 'adm_chat_bad', `⚠️ به این کانال دسترسی ندارم (${esc(describeError(err))}). اول ربات مادر را ادمین کن.`);
-      }
-      if (!['administrator', 'creator'].includes(me.status)) return send(ctx, 'adm_chat_bad', '⚠️ ربات مادر در این کانال ادمین نیست.');
-      await setKv(isLog ? 'log_chat' : 'hub_chat', chat.id);
-      if (!isLog) await setKv('hub_title', truncate(chat.title || '', 64));
-      await clearState(user.user_id);
-      if (!isLog) {
-        await send(ctx, 'adm_hub_ok', `✅ کانال هاب: ${esc(chat.title || '')}\n\nحالا هر ربات فرزند را در این کانال ادمین کن و فایل <code>client/mother-client.js</code> را با <code>HUB_CHAT = ${chat.id}</code> در آن قرار بده (راهنما: mother_bot/client/README.md). برای هر ربات «🔄 همگام‌سازی هاب» را بزن.`, [[btn('⬅️ تنظیمات', 'ax')]]);
-        await pushAllConfigs(ctx);
-      } else {
-        await send(ctx, 'adm_log_ok', `✅ چت لاگ: ${esc(chat.title || '')}`, [[btn('⬅️ تنظیمات', 'ax')]]);
-        await send(ctx, 'log_hello', '📋 از این به بعد پیام‌های تیم ربات مادر این‌جا می‌آید.', null, chat.id);
-      }
+      if (await setChatRole(ctx, isLog ? 'log' : 'hub', ref)) await clearState(user.user_id);
       return true;
     }
     case 'adm_team': {
@@ -929,6 +920,49 @@ export async function adminText2(ctx, user, st, msg) {
     default:
       return false;
   }
+}
+
+/**
+ * Makes a channel/group the hub or the team's log chat after checking the mother is an admin there.
+ * `ref`: a chat id or @username. Tells the owner the outcome; returns true when it was saved.
+ */
+export async function setChatRole(ctx, role, ref) {
+  const isLog = role === 'log';
+  let chat;
+  let me;
+  try {
+    chat = await call(ctx, 'getChat', { chat_id: ref }, 'hub_getchat');
+    me = await call(ctx, 'getChatMember', { chat_id: chat.id, user_id: await myId(ctx) }, 'hub_me');
+  } catch (err) {
+    await send(ctx, 'adm_chat_bad', `⚠️ به این کانال دسترسی ندارم (${esc(describeError(err))}). اول ربات مادر را ادمین کن.`);
+    return false;
+  }
+  if (!['administrator', 'creator'].includes(me.status)) {
+    await send(ctx, 'adm_chat_bad', '⚠️ ربات مادر در این کانال ادمین نیست.');
+    return false;
+  }
+  if (!isLog && me.status === 'administrator' && chat.type === 'channel' && (!me.can_post_messages || !me.can_delete_messages)) {
+    await send(ctx, 'adm_chat_bad', '⚠️ ربات مادر در این کانال ادمین است ولی اجازه‌ی «ارسال پیام» و «حذف پیام» را با هم ندارد؛ هر دو را بده و دوباره امتحان کن.');
+    return false;
+  }
+  await setKv(isLog ? 'log_chat' : 'hub_chat', chat.id);
+  if (!isLog) await setKv('hub_title', truncate(chat.title || '', 64));
+  if (!isLog) {
+    await send(ctx, 'adm_hub_ok', `✅ کانال هاب: ${esc(chat.title || '')}\nآیدی: <code>${chat.id}</code>\n\nحالا هر ربات فرزند را در این کانال ادمین کن (اجازه‌ی ارسال پیام) و فایل <code>client/mother-client.js</code> را با <code>HUB_CHAT = ${chat.id}</code> در آن قرار بده (راهنما: mother_bot/client/README.md). بعد برای هر ربات «🔄 همگام‌سازی هاب» را بزن.`, [[btn('⚙️ تنظیمات', 'ax')]]);
+    await pushAllConfigs(ctx);
+  } else {
+    await send(ctx, 'adm_log_ok', `✅ چت لاگ: ${esc(chat.title || '')}`, [[btn('⚙️ تنظیمات', 'ax')]]);
+    await send(ctx, 'log_hello', '📋 از این به بعد پیام‌های تیم ربات مادر این‌جا می‌آید.', null, chat.id);
+  }
+  return true;
+}
+
+/** The owner forwarded a channel post, or added the mother to a chat: offer to use it as hub or log. */
+export async function offerChatRole(ctx, chat, why) {
+  if (!chat || !chat.id) return null;
+  const title = esc(truncate(chat.title || String(chat.id), 60));
+  const kb = [[btn('📡 این کانال هاب است', `axhs:${chat.id}`), btn('📋 این چت لاگ تیم است', `axls:${chat.id}`)], [btn('✖️ هیچ‌کدام', 'a')]];
+  return send(ctx, 'chat_offer', `${why}\n«${title}» (<code>${chat.id}</code>)\n\nاز این چت برای چه استفاده کنم؟`, kb, OWNER_ID);
 }
 
 /** /aikey KEY | off (owner): the message is deleted at once. */

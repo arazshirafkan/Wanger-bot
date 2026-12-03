@@ -43,15 +43,15 @@ export const SEED_BOTS = [
   },
   {
     key: 'xdl',
-    name: 'دانلودر X (توییتر)',
-    username: '',
+    name: 'Wanger X downloader',
+    username: 'Wanger_xbot',
     emoji: '🐦',
     category: 'download',
     sort: 20,
     langs: 'فارسی',
     short: 'ویدیو، عکس و گیف پست‌های X (توییتر) را می‌فرستد',
     description: 'لینک یک پست X را بفرستید تا ویدیو (با انتخاب کیفیت)، عکس‌ها و گیف‌هایش را دریافت کنید.',
-    keywords: 'توییتر توئیتر twitter x tweet توییت دانلودر دانلود ویدیو گیف',
+    keywords: 'توییتر توئیتر twitter x tweet توییت دانلودر دانلود ویدیو گیف xbot',
     features: [
       { t: 'دانلود پست X', h: 'لینک پست (x.com یا twitter.com) را برای ربات بفرستید؛ ویدیو، عکس و گیف‌ها ارسال می‌شوند.', k: 'لینک توییت دانلود' },
       { t: 'انتخاب کیفیت', h: 'برای ویدیوهایی که چند کیفیت دارند، ربات دکمه‌های کیفیت را نشان می‌دهد.', k: 'کیفیت' },
@@ -140,7 +140,7 @@ export const SEED_BOTS = [
   {
     key: 'aegis',
     name: 'Aegis',
-    username: '',
+    username: 'Wanger_Aegisbot',
     emoji: '🛡',
     category: 'group',
     sort: 60,
@@ -162,17 +162,17 @@ export const SEED_BOTS = [
   },
   {
     key: 'meme',
-    name: 'ربات میم',
-    username: '',
+    name: 'Wanger Chaos (میم)',
+    username: 'Wanger_Chaosbot',
     emoji: '😂',
     category: 'fun',
     sort: 70,
     langs: 'فارسی، English',
     short: 'میم آپلود کنید و در هر چتی با حالت اینلاین جستجو و ارسال کنید',
     description: 'میم‌ها (عکس، گیف، ویدیو، استیکر، ویس) را با کلمه‌ی کلیدی آپلود کنید؛ هر کسی در هر چتی با نوشتن نام ربات و یک کلمه پیدایشان می‌کند.',
-    keywords: 'میم meme گیف استیکر خنده جوک طنز',
+    keywords: 'میم meme گیف استیکر خنده جوک طنز chaos کیاس',
     features: [
-      { t: 'جستجوی میم', h: 'در هر چتی بنویسید @نام_ربات و یک کلمه؛ میم را از نتایج بفرستید.', k: 'جستجو اینلاین' },
+      { t: 'جستجوی میم', h: 'در هر چتی بنویسید @Wanger_Chaosbot و یک کلمه؛ میم را از نتایج بفرستید.', k: 'جستجو اینلاین' },
       { t: 'آپلود میم', h: 'میم را در پی‌وی ربات بفرستید و کلمه‌های کلیدی‌اش را بنویسید؛ بعد از تأیید ادمین عمومی می‌شود.', k: 'آپلود ارسال' },
       { t: 'میم‌های من و علاقه‌مندی‌ها', h: '/my میم‌های خودتان، /fav علاقه‌مندی‌ها، /top جدول هفته.', k: 'my fav top' },
     ],
@@ -198,8 +198,8 @@ export const SEED_BOTS = [
   },
   {
     key: 'todo',
-    name: 'ربات کارها (تودو)',
-    username: '',
+    name: 'Wanger Todolist',
+    username: 'Wanger_todolistbot',
     emoji: '✅',
     category: 'tools',
     sort: 90,
@@ -237,3 +237,20 @@ export const SEED_BOTS = [
     fixes: [],
   },
 ];
+
+// Bots the owner listed on 2026-12-03 whose features aren't in this repository yet: listed hidden until the
+// team writes their description and guide (/admin → 🤖 → the bot → ✏️), then shown with «👁 نمایش».
+export const SEED_V2_NEW = [
+  { key: 'movie', name: 'Wanger Movie', username: 'Wanger_moviebot', emoji: '🎬', category: 'fun', sort: 110, keywords: 'فیلم سریال movie film' },
+  { key: 'converter', name: 'Wanger Converter', username: 'Wanger_Converterbot', emoji: '🔄', category: 'tools', sort: 120, keywords: 'تبدیل فرمت converter' },
+  { key: 'motion', name: 'Wanger Motion', username: 'Wanger_Motionbot', emoji: '🎞', category: 'tools', sort: 130, keywords: 'motion' },
+];
+
+// Usernames the owner gave for bots seeded without one (applied only where the username is still empty).
+export const SEED_V2_USERNAMES = {
+  xdl: 'Wanger_xbot', aegis: 'Wanger_Aegisbot', meme: 'Wanger_Chaosbot', todo: 'Wanger_todolistbot',
+};
+// Names that change with it, only if the team hasn't renamed the bot.
+export const SEED_V2_RENAMES = {
+  xdl: ['دانلودر X (توییتر)', 'Wanger X downloader'], meme: ['ربات میم', 'Wanger Chaos (میم)'], todo: ['ربات کارها (تودو)', 'Wanger Todolist'],
+};

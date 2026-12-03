@@ -1,9 +1,9 @@
 // A private message (or a command in a group): lib/router.js onMessage.
 import { onMessage } from '../lib/router.js';
 
-export default async function (message) {
+export default async function (message, ctx) {
   try {
-    return await onMessage(message);
+    return await onMessage(message, ctx);
   } catch (err) {
     console.error('message handler failed:', err);
     return { error: true };

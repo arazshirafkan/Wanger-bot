@@ -193,6 +193,7 @@ async function deliverWakes(max = 300) {
 // ---------- child Bot APIs and Gemini, answered by fetchHooks ----------
 
 const CHILD_TOKEN = '7200000001:AAH-media-token-0123456789abcdefghijkl';
+const SERVERLESS_TOKEN = '7200000003:AAH-serverless-token-0123456789abcdefgh';
 const childApi = {
   webhook: { url: 'https://example.tgcloud.ai/hook', pending_update_count: 0 },
   blocked: new Set(),
@@ -203,8 +204,12 @@ fetchHooks.route = async (url, opts) => {
   const m = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url);
   if (m) {
     const [, token, method] = m;
-    if (token !== CHILD_TOKEN) return { status: 401, json: { ok: false, error_code: 401, description: 'Unauthorized' } };
     const p = opts.parsed || {};
+    if (token === SERVERLESS_TOKEN) {
+      if (method === 'getMe') return { json: { ok: true, result: { id: 7200000003, is_bot: true, first_name: 'Todo', username: 'Wanger_todolistbot' } } };
+      if (method === 'getWebhookInfo') return { json: { ok: false, error_code: 403, description: 'Forbidden: Method getWebhookInfo is restricted' } };
+    }
+    if (token !== CHILD_TOKEN) return { status: 401, json: { ok: false, error_code: 401, description: 'Unauthorized' } };
     if (method === 'getMe') return { json: { ok: true, result: { id: 7200000001, is_bot: true, first_name: 'Media', username: 'Wanger_mediabot' } } };
     if (method === 'getWebhookInfo') return { json: { ok: true, result: childApi.webhook } };
     if (method === 'getChatMember') return { json: { ok: true, result: { status: Number(p.chat_id) === HUB.id ? 'administrator' : 'left' } } };
@@ -253,9 +258,10 @@ await scenario('first /start: the catalog is seeded once and the main menu offer
   const s = await say(U.ali, '/start');
   assert.match(s.text, /ربات مادر Wanger/);
   assert.deepEqual(dataOf(s.kb), ['b', 'ask', 'r', 'st', 'n', 'c', 'p', 'ua']);
-  assert.equal(count('SELECT count(*) AS n FROM bots'), 10);
+  assert.equal(count('SELECT count(*) AS n FROM bots'), 13);
+  assert.equal(count('SELECT count(*) AS n FROM bots WHERE hidden = 1'), 3, 'bots without a description yet are hidden');
   await say(U.sara, '/start');
-  assert.equal(count('SELECT count(*) AS n FROM bots'), 10, 'seeded once');
+  assert.equal(count('SELECT count(*) AS n FROM bots'), 13, 'seeded once');
   const o = await say(U.owner, '/start');
   assert.ok(dataOf(o.kb).includes('a'), 'the owner sees the panel button');
 });
@@ -265,7 +271,7 @@ await scenario('quick access: categories, newest, a bot page with its link, guid
   assert.match(home.text, /ربات‌های Wanger/);
   assert.ok(dataOf(home.kb).includes('bc:download'));
   const dl = await press(U.ali, 'bc:download');
-  assert.match(dl.text, /Wanger Media[\s\S]*دانلودر X/);
+  assert.match(dl.text, /Wanger Media[\s\S]*Wanger X downloader/);
   const card = await press(U.ali, 'b:media');
   assert.match(card.text, /Wanger Media[\s\S]*@Wanger_mediabot[\s\S]*🟢 فعال/);
   assert.deepEqual(urlsOf(card.kb), ['https://t.me/Wanger_mediabot?start=wanger']);
@@ -292,7 +298,7 @@ await scenario('assistant (keywords): the right bot and feature for a need, a na
   const game = await say(U.ali, 'میخوام با دوستام حکم بازی کنم');
   assert.match(game.text, /شب بازی/);
   const tw = await say(U.ali, 'دانلود ویدیو توییتر');
-  assert.match(tw.text, /دانلودر X|Wanger Media/);
+  assert.match(tw.text, /Wanger X downloader|Wanger Media/);
   const newest = await say(U.ali, 'آخرین ربات‌ها کدوم‌ان؟');
   assert.match(newest.text, /تازه‌ترین ربات‌های Wanger/);
   const group = await say(U.ali, 'یه ربات برای مدیریت گروه و ضد لینک');
@@ -332,15 +338,31 @@ await scenario('the owner sets the hub channel and the log chat by forwarding a 
   assert.equal(Number(row("SELECT value FROM kv WHERE key = 'hub_chat'").value), HUB.id);
   // every bot got its config on the hub
   const cfgs = mock.state.sentTo.filter((m) => m.chat_id === HUB.id && m.text.includes('"k":"cfg"'));
-  assert.equal(cfgs.length, 10);
+  assert.equal(cfgs.length, 13);
   await hubDeliver();
-  // the log chat: a channel the mother isn't admin of is refused, then the real one
+  // the log chat: a forwarded post with no step → the mother offers a role; a channel it isn't admin of is refused
+  const offer = await say(U.owner, undefined, { forward_origin: { type: 'channel', chat: { id: LOG.id, type: 'channel', title: 'Wanger Team Log' }, message_id: 1, date: nowSec() } });
+  assert.match(offer.text, /از این چت برای چه استفاده کنم/);
+  assert.ok(dataOf(offer.kb).includes(`axls:${LOG.id}`));
+  const yes = await press(U.owner, `axls:${LOG.id}`);
+  assert.match(yes.all, /چت لاگ: Wanger Team Log/);
+  assert.ok(mock.state.sentTo.some((m) => m.chat_id === LOG.id && /پیام‌های تیم/.test(m.text)));
   await press(U.owner, 'axl');
   const no = await say(U.owner, '@not_admin_chan');
   assert.match(no.text, /ادمین نیست/);
-  const yes = await say(U.owner, undefined, { forward_origin: { type: 'channel', chat: { id: LOG.id, type: 'channel' }, message_id: 1, date: nowSec() } });
-  assert.match(yes.all, /چت لاگ: Wanger Team Log/);
-  assert.ok(mock.state.sentTo.some((m) => m.chat_id === LOG.id && /پیام‌های تیم/.test(m.text)));
+  await press(U.owner, 'a');
+  // /sethub with an id, and the hint without one
+  assert.match((await say(U.owner, '/sethub')).text, /آیدی عددی کانال/);
+  assert.match((await say(U.owner, `/sethub ${HUB.id}`)).all, /کانال هاب: Wanger Hub/);
+  // making the mother an admin somewhere asks the owner what the chat is for (not for known chats)
+  since();
+  track(await onMyChatMember({ chat: { id: -100777, type: 'channel', title: 'Another' }, from: U.owner, date: nowSec(), old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } }, {}));
+  assert.match(textsTo(since(), OWNER), /من را در این چت ادمین کردی[\s\S]*Another/);
+  track(await onMyChatMember({ chat: { id: HUB.id, type: 'channel', title: 'Wanger Hub' }, from: U.owner, date: nowSec(), old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } }, {}));
+  assert.equal(textsTo(since(), OWNER), '');
+  track(await onMyChatMember({ chat: { id: -100778, type: 'channel', title: 'X' }, from: U.ali, date: nowSec(), old_chat_member: { status: 'left' }, new_chat_member: { status: 'administrator' } }, {}));
+  assert.equal(textsTo(since(), OWNER), '', 'only the owner adding the bot counts');
+  await hubDeliver();
 });
 
 await scenario('a child bot connects: hello → full sync → config applied and acknowledged', async () => {
@@ -754,6 +776,17 @@ await scenario('token: checked, the message deleted, never shown again; health f
   assert.match((await press(U.owner, 'ah:media')).text, /سلامت Wanger Media[\s\S]*صف: ۰/);
 });
 
+await scenario('a serverless child (getWebhookInfo restricted): token checked with getMe, alive by its hub reports', async () => {
+  await press(U.owner, 'abt:todo');
+  const saved = await say(U.owner, SERVERLESS_TOKEN);
+  assert.match(saved.all, /توکن @Wanger_todolistbot ذخیره شد[\s\S]*⚪️ توکن سالم · هنوز گزارشی از هاب نرسیده/);
+  assert.equal(row("SELECT health FROM bots WHERE key = 'todo'").health, 'unknown');
+  await childPost('todo', 'hb', { v: '1.0.0' });
+  const h = await press(U.owner, 'ah:todo');
+  assert.match(h.text, /الان: 🟢 توکن سالم · آخرین گزارش هاب همین الان/);
+  assert.ok(!/وبهوک:/.test(h.text));
+});
+
 await scenario('silence alert: a scheduled bot that stops reporting is flagged', async () => {
   await press(U.owner, 'abf:news:silence');
   await say(U.owner, '90');
@@ -763,7 +796,7 @@ await scenario('silence alert: a scheduled bot that stops reporting is flagged',
   assert.match(textsTo(calls, LOG.id), /Wanger News مشکل دارد[\s\S]*هیچ گزارشی/);
   await childPost('news', 'hb', { v: '0.6.0' });
   advance(601);
-  await say(U.ali, '/help');
+  await press(U.owner, 'ahx'); // every bot now (two per update otherwise)
   assert.equal(row("SELECT health FROM bots WHERE key = 'news'").health, 'ok');
 });
 
@@ -880,7 +913,7 @@ await scenario('central forced join: channels reach the children; the admin chec
   const bad = await say(U.owner, 'نه');
   assert.match(bad.text, /یوزرنیم کانال/);
   const ok = await say(U.owner, '@HIDE_i_SEEK');
-  assert.match(ok.all, /اضافه شد. \(به ۱۰ ربات خبر داده شد\)/);
+  assert.match(ok.all, /اضافه شد. \(به ۱۳ ربات خبر داده شد\)/);
   await hubDeliver();
   const join = await child.requiredChannels();
   assert.equal(join.length, 1);
@@ -986,6 +1019,23 @@ await scenario('blocking the mother marks the user; groups only take the owner\'
   const g = track(await onMessage({ message_id: 1, from: U.ali, chat: { id: LOG.id, type: 'supergroup' }, date: nowSec(), text: '/setlog' }, {}));
   assert.equal(g.ignored, 'group');
   assert.equal(Number(row("SELECT value FROM kv WHERE key = 'log_chat'").value), LOG.id, 'only the owner can move it');
+});
+
+await scenario('seed v2 upgrades an older catalog without touching the team\'s edits', async () => {
+  const db = rawDatabase();
+  const { ensureSeeded } = await import('../tgcloud/lib/catalog.js');
+  db.exec("DELETE FROM kv WHERE key = 'seed_v'");
+  db.exec("UPDATE bots SET username = NULL, name = 'دانلودر X (توییتر)' WHERE key = 'xdl'");
+  db.exec("UPDATE bots SET username = NULL, name = 'Aegis (ویرایش تیم)' WHERE key = 'aegis'");
+  db.exec("UPDATE bots SET username = 'Custom_memebot', name = 'میم ما' WHERE key = 'meme'");
+  db.exec("DELETE FROM bots WHERE key = 'motion'");
+  assert.equal(await ensureSeeded(), true);
+  assert.equal(row("SELECT username, name FROM bots WHERE key = 'xdl'").username, 'Wanger_xbot');
+  assert.equal(row("SELECT name FROM bots WHERE key = 'xdl'").name, 'Wanger X downloader');
+  assert.deepEqual({ ...row("SELECT username, name FROM bots WHERE key = 'aegis'") }, { username: 'Wanger_Aegisbot', name: 'Aegis (ویرایش تیم)' });
+  assert.deepEqual({ ...row("SELECT username, name FROM bots WHERE key = 'meme'") }, { username: 'Custom_memebot', name: 'میم ما' });
+  assert.equal(row("SELECT hidden FROM bots WHERE key = 'motion'").hidden, 1);
+  assert.equal(await ensureSeeded(), false, 'once');
 });
 
 await scenario('unit: search, normalization and durations', async () => {

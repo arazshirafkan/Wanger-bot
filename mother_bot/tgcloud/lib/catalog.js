@@ -4,7 +4,9 @@
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import { MAX_BOTS } from './config.js';
-import { SEED_BOTS } from './seed.js';
+import {
+  SEED_BOTS, SEED_V2_NEW, SEED_V2_RENAMES, SEED_V2_USERNAMES,
+} from './seed.js';
 import { kvGet, setKv } from './store.js';
 import { esc, normalize, nowSec, parseJson } from './util.js';
 
@@ -34,18 +36,46 @@ export function hydrate(row) {
   };
 }
 
-/** Writes the seed into an empty catalog, once (kv seeded). */
-export async function ensureSeeded() {
-  if (await kvGet('seeded')) return false;
-  const now = nowSec();
-  for (const b of SEED_BOTS) {
+const SEED_VERSION = 2;
+
+async function insertNewBots(now) {
+  for (const b of SEED_V2_NEW) {
     await db.run(sql`
-      INSERT INTO bots (key, name, username, emoji, category, short, description, features, faq, fixes, keywords, langs, sort, added_at)
-      VALUES (${b.key}, ${b.name}, ${b.username || null}, ${b.emoji}, ${b.category}, ${b.short}, ${b.description},
-        ${JSON.stringify(b.features)}, ${JSON.stringify(b.faq)}, ${JSON.stringify(b.fixes)}, ${b.keywords}, ${b.langs}, ${b.sort}, ${now - b.sort})
+      INSERT INTO bots (key, name, username, emoji, category, short, sort, added_at, hidden, features, faq, fixes, keywords)
+      VALUES (${b.key}, ${b.name}, ${b.username}, ${b.emoji}, ${b.category}, ${null}, ${b.sort}, ${now}, 1, '[]', '[]', '[]', ${b.keywords})
       ON CONFLICT(key) DO NOTHING`);
   }
-  await setKv('seeded', now);
+}
+
+/**
+ * Writes the seed into an empty catalog once, then applies later seed versions (kv seed_v): v2 fills
+ * the usernames the owner gave where still empty and adds the newly listed bots (hidden). Everything is
+ * idempotent (ON CONFLICT DO NOTHING, WHERE … still empty), so two parallel first updates are harmless.
+ */
+export async function ensureSeeded() {
+  const have = Number(await kvGet('seed_v')) || ((await kvGet('seeded')) ? 1 : 0);
+  if (have >= SEED_VERSION) return false;
+  const now = nowSec();
+  if (have < 1) {
+    for (const b of SEED_BOTS) {
+      await db.run(sql`
+        INSERT INTO bots (key, name, username, emoji, category, short, description, features, faq, fixes, keywords, langs, sort, added_at)
+        VALUES (${b.key}, ${b.name}, ${b.username || null}, ${b.emoji}, ${b.category}, ${b.short}, ${b.description},
+          ${JSON.stringify(b.features)}, ${JSON.stringify(b.faq)}, ${JSON.stringify(b.fixes)}, ${b.keywords}, ${b.langs}, ${b.sort}, ${now - b.sort})
+        ON CONFLICT(key) DO NOTHING`);
+    }
+    await setKv('seeded', now);
+  } else {
+    for (const [key, username] of Object.entries(SEED_V2_USERNAMES)) {
+      await db.run(sql`UPDATE bots SET username = ${username} WHERE key = ${key} AND (username IS NULL OR username = '')`);
+    }
+    for (const [key, [from, to]] of Object.entries(SEED_V2_RENAMES)) {
+      await db.run(sql`UPDATE bots SET name = ${to} WHERE key = ${key} AND name = ${from}`);
+    }
+    await db.run(sql`UPDATE bots SET features = replace(features, '@نام_ربات', '@Wanger_Chaosbot') WHERE key = 'meme'`);
+  }
+  await insertNewBots(now);
+  await setKv('seed_v', SEED_VERSION);
   return true;
 }
 

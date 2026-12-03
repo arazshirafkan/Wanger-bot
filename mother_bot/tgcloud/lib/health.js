@@ -2,7 +2,8 @@
 //   1. errors the child reports through the hub (k: "err"), folded by signature (errors table) and
 //      posted to the team's log chat at most once per ERROR_ALERT_EVERY_SEC per signature;
 //   2. the child's webhook, read with its token (getWebhookInfo): pending updates and the last delivery
-//      error Telegram saw — the bot being down shows up here first;
+//      error Telegram saw. Telegram Serverless refuses getWebhookInfo for its bots (403 "restricted"), so
+//      for them the token is checked with getMe and the hub reports (last_event_at) say they are alive;
 //   3. silence: a bot that should report regularly (silence_min > 0, e.g. the news bot's scheduled runs)
 //      and hasn't for that long.
 // A bot that turns 'bad' gets an incident (source 'health') and the team an alert; when it is 'ok'
@@ -97,10 +98,29 @@ export async function inspect(bot, ctx = null) {
       if (err.code === 401 || err.code === 404) {
         state = 'bad';
         notes.push('توکن رد شد (عوض شده یا ربات حذف شده)');
+      } else if (/restricted/i.test(err.description || '')) {
+        // Telegram Serverless bots: the platform manages the webhook and refuses getWebhookInfo (403
+        // "Method getWebhookInfo is restricted"). The token is still checked with getMe, and the bot's own
+        // hub reports say whether it is alive.
+        webhook = null;
+        try {
+          await childCall(bot, 'getMe', {}, ctx, 'health');
+          state = Number(bot.last_event_at) > now - 3600 ? 'ok' : 'unknown';
+          notes.push(Number(bot.last_event_at) ? `توکن سالم · آخرین گزارش هاب ${ago(bot.last_event_at, now)}` : 'توکن سالم · هنوز گزارشی از هاب نرسیده');
+        } catch (e2) {
+          if (e2.code === 401 || e2.code === 404) {
+            state = 'bad';
+            notes.push('توکن رد شد (عوض شده یا ربات حذف شده)');
+          } else {
+            notes.push(`بررسی توکن نشد (${truncate(e2.description || 'network', 60)})`);
+          }
+        }
       } else {
         notes.push(`بررسی وبهوک نشد (${truncate(err.description || 'network', 60)})`);
       }
     }
+  } else if (Number(bot.last_event_at) > now - 3600) {
+    state = 'ok';
   }
   if (Number(bot.silence_min) > 0 && Number(bot.last_event_at) > 0) {
     const silent = now - Number(bot.last_event_at);
