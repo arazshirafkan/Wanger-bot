@@ -105,6 +105,15 @@ Features that can't be built for free on this platform, or only partly, are list
   - **🔔 Symbolic-hour bell** (fun, off by default): the meaning of 11:11 and 22:22 at those times; a bell
     that would be late is skipped. **⚖️ Decision reminder**: «Remind me in 7 / 30 days» under the /decide
     result, sent privately on the day. Both live in `aegis_timers`, the clock's to-do list.
+- **🛰 Mother bot** (/staff → 🛰, owner only; `engines/system.js` `mother`): link Aegis to your own bot with
+  an HTTPS address and a shared secret (16–256 characters; its message is deleted at once and it's never shown
+  again). Aegis then POSTs short JSON reports signed exactly like wanger-news (ADR-058): `{bot: "aegis", version,
+  kind, sent_at, payload}` with `X-Wanger-Timestamp`, `X-Wanger-Event` and `X-Wanger-Signature: sha256=<HMAC-SHA256
+  of "<timestamp>.<body>">`. Kinds: `ping` (on linking and 🧪), `daily` (users, chats, errors, late jobs — once a
+  day), `chat` (Aegis added to / removed from / refused by a chat: id and type), `broadcast` (a finished
+  broadcast's numbers), `error` (source and code, at most one per 5 minutes). Counts and ids only, never names,
+  message text or secrets. Reports go out after the update's own work, at most 3 per update; a failure is
+  remembered and shown on the screen, never in the way. One way only: the mother bot can't command Aegis.
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.

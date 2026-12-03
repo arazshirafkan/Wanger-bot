@@ -175,6 +175,7 @@ try {
   /* after /start: the data migrations (3: the audit log's triggers) run on the first update after a deploy */
   const p10 = dev('p10');
   check('SHA-256 in the isolate (a test vector; 1 MB within the CPU budget)', p10.sha.join() === 'ba7816bf8f01cfea,cdc76e5c9914fb92,true', JSON.stringify(p10.sha));
+  check('HMAC-SHA256 and ISO dates in the isolate (the mother bot\'s signed reports; RFC 4231 case 2)', p10.hmac.join() === '5bdcc146bf60754e,2023-11-14T22:13:20.000Z', JSON.stringify(p10.hmac));
   check('the audit log is append-only in the real database: four triggers, an UPDATE refused', p10.guard[0] === 'aegis_audit_no_delete,aegis_audit_no_update,aegis_audit_seals_no_delete,aegis_audit_seals_no_update'
     && p10.guard[1] === true, JSON.stringify(p10.guard));
   check('the audit log sealed and every seal verified on the real data', p10.seals.join() === 'true,0,true,true', JSON.stringify(p10.seals));

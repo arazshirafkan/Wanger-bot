@@ -33,6 +33,13 @@ export function short(s, max = 32) {
 export const FSI = '\u2068';
 export const PDI = '\u2069';
 export const RLM = '\u200F';
+
+/* A report for the mother bot (engines/system.js mother): kept on ctx and sent after the update's own work. */
+export function noteMother(ctx, kind, payload) {
+  if (!ctx) return;
+  if (!ctx.mother) ctx.mother = [];
+  if (ctx.mother.length < 10) ctx.mother.push([kind, payload]);
+}
 export const iso = (s, max = 32) => `${FSI}${esc(short(s, max))}${PDI}`;
 
 export function fullName(u) {

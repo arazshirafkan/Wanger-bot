@@ -17,6 +17,7 @@ import { utf8Bytes, utf8Text } from '../tgcloud/lib/core/util.js';
 import { decodeImage, encodeJpeg, qr } from '../tgcloud/lib/core/image.js';
 import { culture, puzzles } from '../tgcloud/lib/engines/fun.js';
 import fs from 'node:fs';
+import { createHmac } from 'node:crypto';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url).pathname; /* before the globals the isolate lacks are removed */
 const BOT_ID = 7200000001;
@@ -6400,6 +6401,128 @@ await scenario('🔔 the symbolic-hour bell at 11:11 and 22:22 (rung on time onl
   assert.match(pm.params.text, /⚖️ <b>Decision reminder<\/b>\n\n7 days ago you were deciding: ⁨tea⁩ or ⁨coffee⁩\.\nThe questions leaned to: ⁨tea⁩\.\n\nWhat did you choose/);
   assert.equal(row("SELECT count(*) AS n FROM aegis_timers WHERE kind = 'decide'").n, 0, 'once');
   rawDatabase().prepare('UPDATE aegis_chats SET active = 0 WHERE chat_id = ?').run(IOTA);
+});
+
+const noteMotherFor = (ctx, i) => { if (!ctx.mother) ctx.mother = []; ctx.mother.push(['chat', { event: 'added', chat_id: -1 - i, type: 'group' }]); };
+await scenario('🛰 the mother bot: linked from /staff, every report signed like wanger-news (HMAC-SHA256 of «ts.body»), counts and ids only, one way', async () => {
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const URL_ = 'https://mother.example.org/aegis/report';
+  const SECRET = 'm0ther-Secret_0123456789abcdef';
+  const net = [];
+  let reply = 200;
+  stubFetch(async (url, opts) => {
+    net.push({ url: String(url), opts });
+    return { ok: reply >= 200 && reply < 300, status: reply, json: async () => ({}), text: async () => '' };
+  });
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:m'), 'a glass button in the management panel');
+  await press(U.owner, 'sa:m', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /ربات مادر[^]*وصل نیست[^]*X-Wanger-Signature[^]*یک‌طرفه/);
+  /* nobody else gets in */
+  const strangerTry = await press(U.dan, 'sa:m:u', own);
+  assert.equal(row("SELECT kind FROM aegis_states WHERE user_id = ?", U.dan.id), undefined, strangerTry.toast);
+  await press(U.owner, 'sa:m:u', own);
+  assert.match(sent(await dm(U.owner, 'http://mother.example.org/x')).at(-1).params.text, /https:\/\//, 'plain http is refused');
+  assert.match(sent(await dm(U.owner, URL_)).at(-1).params.text, /mother\.example\.org[^]*۱۶ تا ۲۵۶/);
+  const short_ = await dm(U.owner, 'too-short');
+  assert.ok(short_.some((x) => x.method === 'deleteMessage'), 'even a bad secret is deleted');
+  assert.match(sent(short_).at(-1).params.text, /۱۶ تا ۲۵۶/);
+  assert.equal(net.length, 0, 'nothing sent before the link is complete');
+  const linked = await dm(U.owner, SECRET);
+  assert.ok(linked.some((x) => x.method === 'deleteMessage' && x.params.chat_id === OWNER_ID), 'the secret message is deleted');
+  assert.match(sent(linked).at(-1).params.text, /✅ وصل شد/);
+  assert.ok(!mock.state.calls.some((c) => JSON.stringify(c.params || {}).includes(SECRET)), 'the secret is never shown');
+  assert.deepEqual(net.map((x) => x.opts.headers['X-Wanger-Event']), ['ping', 'daily'], 'the ping, then the first daily report on the same update');
+  for (const { url, opts } of net) {
+    assert.equal(url, URL_);
+    assert.equal(opts.method, 'POST');
+    const h = opts.headers;
+    assert.equal(h['Content-Type'], 'application/json');
+    assert.equal(h['User-Agent'], `aegis/${VERSION}`);
+    assert.equal(h['X-Wanger-Timestamp'], String(nowS()));
+    const want = 'sha256=' + createHmac('sha256', SECRET).update(`${h['X-Wanger-Timestamp']}.${opts.body}`).digest('hex');
+    assert.equal(h['X-Wanger-Signature'], want, 'the receiver can verify it');
+    const doc = JSON.parse(opts.body);
+    assert.deepEqual(Object.keys(doc), ['bot', 'version', 'kind', 'sent_at', 'payload']);
+    assert.equal(doc.bot, 'aegis');
+    assert.equal(doc.version, VERSION);
+    assert.equal(doc.kind, h['X-Wanger-Event']);
+    assert.equal(doc.sent_at, new Date(nowS() * 1000).toISOString());
+  }
+  const daily = JSON.parse(net[1].opts.body).payload;
+  for (const k of ['users', 'groups', 'channels', 'registered', 'errors_24h', 'new_users_24h', 'active_users_24h', 'late_jobs']) assert.equal(typeof daily[k], 'number', k);
+  assert.equal(daily.shutdown, false);
+  assert.ok(!/"(title|first_name|text|message|username)"/.test(net[1].opts.body), 'counts only');
+  assert.equal(kvv('mother_secret'), SECRET);
+  assert.equal(kvv('mother_n'), '2');
+  /* the daily report once a day */
+  net.length = 0;
+  tick(3600);
+  await dm(U.owner, '/staff');
+  assert.equal(net.length, 0, 'not again within the day');
+  tick(86400);
+  await dm(U.dan, '/help');
+  assert.deepEqual(net.map((x) => x.opts.headers['X-Wanger-Event']), ['daily'], 'any update carries it, once a day');
+  /* Aegis added to a chat and removed: the chat's id and type, never its title */
+  net.length = 0;
+  const MU = -1009990;
+  const mu = mock.addChat({ id: MU, type: 'supergroup', title: 'Mu secret title', count: 9, botAdmin: false });
+  mu.admins.set(P.carol.id, { status: 'creator', user: P.carol });
+  await botChange({ id: MU, type: 'supergroup', title: 'Mu secret title' }, P.carol, 'left', 'member');
+  await botChange({ id: MU, type: 'supergroup', title: 'Mu secret title' }, P.carol, 'member', 'left');
+  assert.deepEqual(net.map((x) => JSON.parse(x.opts.body).payload), [{ event: 'added', chat_id: MU, type: 'supergroup' }, { event: 'removed', chat_id: MU, type: 'supergroup' }]);
+  assert.ok(!net.some((x) => x.opts.body.includes('Mu secret')));
+  /* an error: where and which code, never the message; one per 5 minutes */
+  net.length = 0;
+  const { record } = await import('../tgcloud/lib/core/errors.js');
+  const { mother } = await import('../tgcloud/lib/engines/system.js');
+  const ctxA = {};
+  await record(ctxA, new TypeError('private detail 1'), { source: 'e2e.mother', notify: false });
+  await record(ctxA, new TypeError('private detail 2'), { source: 'e2e.mother', notify: false });
+  assert.equal(await mother.flush(ctxA, { daily: false }), 1, 'two errors in one update: one report');
+  assert.deepEqual(JSON.parse(net[0].opts.body).payload, { source: 'e2e.mother', code: 'TypeError', update_id: 0 });
+  assert.ok(!net[0].opts.body.includes('private detail'));
+  const ctxB = {};
+  await record(ctxB, new Error('x'), { source: 'e2e.mother', notify: false });
+  assert.equal(await mother.flush(ctxB, { daily: false }), 0, 'not again within 5 minutes');
+  tick(301);
+  const ctxC = {};
+  await record(ctxC, new Error('x'), { source: 'e2e.mother', notify: false });
+  assert.equal(await mother.flush(ctxC, { daily: false }), 1);
+  rawDatabase().prepare("DELETE FROM aegis_errors WHERE source = 'e2e.mother'").run();
+  for (let i = errors.length - 1; i >= 0; i -= 1) if (/e2e\.mother/.test(errors[i])) errors.splice(i, 1);
+  /* the mother bot refuses: remembered and shown, never in the way */
+  reply = 401;
+  net.length = 0;
+  await press(U.owner, 'sa:m:t', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /❌ پینگ پذیرفته نشد: HTTP 401[^]*آخرین خطا: HTTP 401/);
+  const ctxD = {};
+  for (let i = 0; i < 5; i += 1) noteMotherFor(ctxD, i);
+  assert.equal(await mother.flush(ctxD, { daily: false }), 0);
+  assert.equal(net.length, 2, 'the ping, then one try of the five notes: none after the first failure');
+  /* the network is down: the same, never an exception */
+  stubFetch(async () => { throw new TypeError('fetch failed'); });
+  await press(U.owner, 'sa:m:t', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /unreachable \(TypeError\)/);
+  reply = 200;
+  stubFetch(async (url, opts) => {
+    net.push({ url: String(url), opts });
+    return { ok: true, status: 200, json: async () => ({}) };
+  });
+  await press(U.owner, 'sa:m:t', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /✅ ربات مادر پینگ امضاشده را پذیرفت[^]*🟢 وصل است/);
+  assert.doesNotMatch(mock.get(OWNER_ID, own).plain, /آخرین خطا/, 'an older failure is no longer shown');
+  /* unlinked: forgotten, and nothing more goes out */
+  await press(U.owner, 'sa:m:x', own);
+  await press(U.owner, 'sa:m:x:y', own);
+  assert.deepEqual([kvv('mother_url'), kvv('mother_secret')], [null, null]);
+  net.length = 0;
+  tick(86400 * 2);
+  await dm(U.dan, '/help');
+  assert.equal(net.length, 0);
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'system.mother_set'") && row("SELECT id FROM aegis_audit WHERE action = 'system.mother_removed'"));
+  stubFetch(null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'mother_%'").run();
 });
 
 await scenario('every language renders the main screens; no unexpected console errors', async () => {

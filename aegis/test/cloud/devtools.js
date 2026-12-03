@@ -40,7 +40,7 @@ import { parseWhen } from '../lib/ui/panel_posts.js';
 import * as join from '../lib/engines/join.js';
 import * as fun from '../lib/engines/fun.js';
 import * as img from '../lib/core/image.js';
-import { checkPdf, deflate, inflate, sha256 } from '../lib/core/files.js';
+import { checkPdf, deflate, hmacSha256, inflate, sha256 } from '../lib/core/files.js';
 import * as system from '../lib/engines/system.js';
 import { allChats, globalBackup, seals, staff } from '../lib/engines/system.js';
 import { stickerPng } from '../lib/ui/media.js';
@@ -87,6 +87,7 @@ export default async function (input) {
     const back = globalBackup.check(JSON.stringify(g));
     return {
       sha: [sha256(bytesOf('abc')).slice(0, 16), big.slice(0, 16), shaMs < 2000],
+      hmac: [hmacSha256(bytesOf('Jefe'), bytesOf('what do ya want for nothing?')).slice(0, 16), new Date(1700000000000).toISOString()],
       guard: [triggers.join(','), refused],
       seals: [made.length >= 0, check.bad.length, sum.unsealed <= 2, sum.guard],
       staff: [level, gone],

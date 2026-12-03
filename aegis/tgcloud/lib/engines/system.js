@@ -18,15 +18,16 @@
  * - health and queues: what the health and queue screens show.
  * - chats: the global chat list, details, refresh, leave.
  * - globalBackup: the bot-wide configuration file and its validated restore.
+ * - mother: signed reports to the owner's mother bot (the wanger-news protocol).
  */
-import { db } from 'sdk';
+import { db, fetch } from 'sdk';
 import { sql } from 'sdk/db';
 import {
-  GLOBAL_BACKUP_MAX, LATE_SEC, MAX_JOIN_CHANNELS, OWNER_ID, PHASE, RESTORE_STEP, SEAL_MAX_ROWS, SEALS_PER_RUN, STAFF_MAX, SUSPEND_MAX,
+  GLOBAL_BACKUP_MAX, LATE_SEC, MAX_JOIN_CHANNELS, MOTHER_ERROR_EVERY_SEC, MOTHER_PER_UPDATE, OWNER_ID, PHASE, RESTORE_STEP, SEAL_MAX_ROWS, SEALS_PER_RUN, STAFF_MAX, SUSPEND_MAX,
   UPDATE_RETRY_SEC, VERIFY_SEALS, VERSION,
 } from '../config.js';
 import * as audit from '../core/audit.js';
-import { sha256 } from '../core/files.js';
+import { hmacSha256, sha256 } from '../core/files.js';
 import * as kv from '../core/kv.js';
 import { call, describeError, isApiError, me, tryCall } from '../core/tg.js';
 import { nowSec, parseJson, toInt, utf8Bytes } from '../core/util.js';
@@ -563,4 +564,124 @@ export const globalBackup = (() => {
   }
 
   return { makeGlobals, makeChats, check, applyGlobals, applyChats };
+})();
+
+/* ---------- 🛰 the mother bot: signed reports over HTTPS (the wanger-news protocol, its ADR-058) ----------
+ * One POST of one JSON document per report — {bot: 'aegis', version, kind, sent_at, payload} — with
+ * X-Wanger-Timestamp (Unix seconds), X-Wanger-Event (the kind) and X-Wanger-Signature: sha256=<hex>, the
+ * HMAC-SHA256 of "<timestamp>.<body>" under the shared secret; the receiver checks it and refuses old
+ * timestamps. Kinds: ping (the owner's test), daily (counts, once a day), error (where and which code, at
+ * most one per MOTHER_ERROR_EVERY_SEC), chat (Aegis added to / removed from a chat: id and type),
+ * broadcast (a finished broadcast's counts). Payloads are counts and ids — never secrets, names or text.
+ * Reports go out after the update's own work (jobs.afterUpdate → flush), and a failure is only remembered
+ * (mother_err), so the link can never break what Aegis does. One way only: the mother bot cannot send
+ * commands (docs/NOT_BUILT.md). aegis_kv: mother_url, mother_secret, mother_ok_at, mother_n (reports
+ * accepted), mother_err and mother_err_at (the last failure, cleared by the next success), mother_day_at (the daily claim),
+ * mother_errev_at (the error claim).
+ */
+export const mother = (() => {
+  const okUrl = (u) => typeof u === 'string' && u.length <= 300 && /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?::\d{1,5})?(?:[/?#][^\s<>"]*)?$/.test(u);
+  const okSecret = (s) => typeof s === 'string' && s.length >= 16 && s.length <= 256 && /^[\x21-\x7e]+$/.test(s);
+  const sign = (secret, ts, body) => `sha256=${hmacSha256(utf8Bytes(secret), utf8Bytes(`${ts}.${body}`))}`;
+
+  async function config(ctx) {
+    const s = await kv.all(ctx);
+    return {
+      on: !!(s.mother_url && s.mother_secret), url: s.mother_url || '', secret: s.mother_secret || '',
+      okAt: toInt(s.mother_ok_at) || 0, sent: toInt(s.mother_n) || 0, err: s.mother_err || '', errAt: toInt(s.mother_err_at) || 0,
+    };
+  }
+
+  /* One signed POST: null when the mother bot answered 2xx, else why not ('HTTP 401', 'unreachable (TypeError)'). */
+  async function post(url, secret, kind, payload) {
+    const at = nowSec();
+    const body = JSON.stringify({ bot: 'aegis', version: VERSION, kind, sent_at: new Date(at * 1000).toISOString(), payload });
+    const ts = String(at);
+    try {
+      const res = await fetch(url, {
+        method: 'POST', body,
+        headers: { 'Content-Type': 'application/json', 'User-Agent': `aegis/${VERSION}`, 'X-Wanger-Timestamp': ts, 'X-Wanger-Signature': sign(secret, ts, body), 'X-Wanger-Event': kind },
+      });
+      return res.ok ? null : `HTTP ${res.status}`;
+    } catch (err) {
+      return `unreachable (${String((err && err.name) || 'Error').slice(0, 40)})`;
+    }
+  }
+
+  async function remember(ctx, problem) {
+    if (problem) {
+      await kv.set(ctx, 'mother_err', problem.slice(0, 120));
+      await kv.set(ctx, 'mother_err_at', nowSec());
+    } else {
+      await kv.set(ctx, 'mother_ok_at', nowSec());
+      await kv.incr(ctx, 'mother_n');
+      if ((await kv.all(ctx)).mother_err) await kv.set(ctx, 'mother_err', null); /* the failure shown is always the latest outcome */
+    }
+  }
+
+  /* The owner's panel: store the link and send a signed ping right away (its answer is shown). */
+  async function connect(ctx, url, secret) {
+    await kv.set(ctx, 'mother_url', url);
+    await kv.set(ctx, 'mother_secret', secret);
+    for (const k of ['mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at']) await kv.set(ctx, k, null);
+    return ping(ctx);
+  }
+
+  async function ping(ctx) {
+    const c = await config(ctx);
+    if (!c.on) return 'off';
+    const problem = await post(c.url, c.secret, 'ping', { hello: 'aegis' });
+    await remember(ctx, problem);
+    return problem;
+  }
+
+  async function disconnect(ctx) {
+    for (const k of ['mother_url', 'mother_secret', 'mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at']) await kv.set(ctx, k, null);
+  }
+
+  async function dailyPayload(ctx) {
+    const s = await status(ctx);
+    const now = nowSec();
+    return {
+      users: s.users, groups: s.groups, channels: s.channels, registered: s.registered, shutdown: s.shutdown, errors_24h: s.errors24h,
+      new_users_24h: await count(sql`SELECT count(*) AS n FROM aegis_users WHERE started = 1 AND started_at >= ${now - 86400}`),
+      active_users_24h: await count(sql`SELECT count(*) AS n FROM aegis_users WHERE started = 1 AND last_seen >= ${now - 86400}`),
+      late_jobs: lateTotal(await queues(now)),
+    };
+  }
+
+  /*
+   * After every update (jobs.afterUpdate): what the update noted on ctx.mother (core/util.js noteMother) and,
+   * once a day, the daily counts — at most MOTHER_PER_UPDATE reports, and none after the first that fails.
+   */
+  async function flush(ctx, { daily = true } = {}) {
+    const noted = (ctx && ctx.mother) || [];
+    if (ctx) ctx.mother = [];
+    const c = await config(ctx);
+    if (!c.on) return 0;
+    const now = nowSec();
+    const out = [];
+    if (daily && (await kv.claim('mother_day_at', now, 86400))) out.push(['daily', await dailyPayload(ctx)]);
+    let errorTaken = false;
+    for (const [kind, payload] of noted) {
+      if (kind === 'error') {
+        if (errorTaken || !(await kv.claim('mother_errev_at', now, MOTHER_ERROR_EVERY_SEC))) continue;
+        errorTaken = true;
+      }
+      out.push([kind, payload]);
+    }
+    let sent = 0;
+    for (const [kind, payload] of out.slice(0, MOTHER_PER_UPDATE)) {
+      const problem = await post(c.url, c.secret, kind, payload);
+      await remember(ctx, problem);
+      if (problem) {
+        if (kind === 'daily') await kv.set(ctx, 'mother_day_at', now - 86400 + 3600); /* the daily report: again in an hour */
+        break;
+      }
+      sent += 1;
+    }
+    return sent;
+  }
+
+  return { okUrl, okSecret, sign, config, post, connect, ping, disconnect, flush };
 })();

@@ -18,7 +18,7 @@
 import { ADMIN_CACHE_SEC, REMINDER_EVENT_GAP_SEC, REMINDER_INTERVAL_SEC } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, edit, markup, me, send, tryCall, urlBtn } from '../core/tg.js';
-import { fullName, iso, nowSec, parseJson, toInt } from '../core/util.js';
+import { fullName, iso, noteMother, nowSec, parseJson, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
 import * as guards from '../engines/guards.js';
@@ -126,7 +126,12 @@ export async function onBotMembership(ctx, upd, lang) {
   const before = await chats.get(upd.chat.id);
   const r = await chats.onBotMembership(ctx, upd, lang);
   const chatId = upd.chat.id;
-  if (r.active && !r.wasActive && (await refuseNewChat(ctx, upd, lang))) return;
+  const where = { chat_id: chatId, type: upd.chat.type };
+  if (r.active && !r.wasActive && (await refuseNewChat(ctx, upd, lang))) {
+    noteMother(ctx, 'chat', { event: 'refused', ...where });
+    return;
+  }
+  if (r.active !== r.wasActive) noteMother(ctx, 'chat', { event: r.active ? 'added' : 'removed', ...where });
   if (!r.active) {
     if (r.wasActive) await channel.botAlert(ctx, before, [], true);
     await chats.unregister(chatId);

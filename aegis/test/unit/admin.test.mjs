@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { test } from 'node:test';
-import { sha256 } from '../../tgcloud/lib/core/files.js';
+import { createHmac } from 'node:crypto';
+import { hmacSha256, sha256 } from '../../tgcloud/lib/core/files.js';
 import { utf8Bytes } from '../../tgcloud/lib/core/util.js';
 import { globalBackup, globals, seals, staff } from '../../tgcloud/lib/engines/system.js';
 
@@ -69,4 +70,23 @@ test('access levels: viewer < support < manager < owner; unknown levels and acti
   assert.deepEqual([...globals.suspendedSet({ g_suspended: 'garbage' })], []);
   assert.equal(globals.on({}, 'g_fun'), true);
   assert.equal(globals.on({ g_fun: '0' }, 'g_fun'), false);
+});
+
+test('HMAC-SHA256 (the mother bot\'s signatures) matches Node\'s crypto and RFC 4231', async () => {
+  const { mother } = await import('../../tgcloud/lib/engines/system.js');
+  const hex = (h) => Uint8Array.from(h.match(/../g).map((b) => parseInt(b, 16)));
+  /* RFC 4231 test cases 1, 2 and 6 (a key longer than the block) */
+  assert.equal(hmacSha256(hex('0b'.repeat(20)), utf8Bytes('Hi There')), 'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7');
+  assert.equal(hmacSha256(utf8Bytes('Jefe'), utf8Bytes('what do ya want for nothing?')), '5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
+  assert.equal(hmacSha256(hex('aa'.repeat(131)), utf8Bytes('Test Using Larger Than Block-Size Key - Hash Key First')),
+    '60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54');
+  for (const [k, m] of [['', ''], ['k'.repeat(64), 'x'], ['k'.repeat(65), 'y'], ['سکرت', '1700000000.{"payload":"سلام 😀"}']]) {
+    assert.equal(hmacSha256(utf8Bytes(k), utf8Bytes(m)), createHmac('sha256', k).update(m).digest('hex'), `${k.length}/${m}`);
+  }
+  assert.equal(mother.sign('s3cret', '1700000000', '{"a":1}'), `sha256=${createHmac('sha256', 's3cret').update('1700000000.{"a":1}').digest('hex')}`);
+  for (const ok of ['https://example.com/hook', 'https://a.b.example.org:8443/x?y=1']) assert.ok(mother.okUrl(ok), ok);
+  for (const bad of ['http://example.com/hook', 'https://localhost/x', 'https://1.2.3.4/x', 'ftp://example.com', 'https://example.com/a b', `https://example.com/${'x'.repeat(300)}`]) {
+    assert.ok(!mother.okUrl(bad), bad);
+  }
+  assert.ok(mother.okSecret('0123456789abcdef') && !mother.okSecret('short') && !mother.okSecret('has a space in it!!') && !mother.okSecret('x'.repeat(257)));
 });

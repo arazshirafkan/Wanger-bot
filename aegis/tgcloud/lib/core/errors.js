@@ -1,7 +1,8 @@
 /*
  * Structured error logging. record() writes one aegis_errors row and one JSON line to the console
  * (visible in `npx tgcloud run` and the platform logs), and tells the owner in private at most once
- * per ERROR_NOTIFY_INTERVAL_SEC (unless g_err_notify is '0' — system settings). It never throws.
+ * per ERROR_NOTIFY_INTERVAL_SEC (unless g_err_notify is '0' — system settings); the mother bot, when linked,
+ * hears where and which code (engines/system.js mother). It never throws.
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
@@ -10,7 +11,7 @@ import { get as getUser } from '../engines/users.js';
 import { t } from '../i18n/index.js';
 import { all as kvAll, claim } from './kv.js';
 import { describeError, isApiError, send } from './tg.js';
-import { esc, nowSec, short } from './util.js';
+import { esc, noteMother, nowSec, short } from './util.js';
 
 export async function record(ctx, err, { source = 'unknown', updateId = 0, chatId = 0, userId = 0, notify = true } = {}) {
   const at = nowSec();
@@ -18,6 +19,7 @@ export async function record(ctx, err, { source = 'unknown', updateId = 0, chatI
   const message = short(describeError(err), 500);
   const stack = String((err && err.stack) || '').slice(0, 2000);
   if (ctx) ctx.error = `${source}: ${message}`;
+  noteMother(ctx, 'error', { source: String(source).slice(0, 60), code, update_id: Number(updateId) || 0 }); /* where and which code — never the message */
   console.error(JSON.stringify({ level: 'error', at, source, updateId, chatId, userId, code, message }));
   try {
     await db.run(sql`INSERT INTO aegis_errors (at, source, update_id, chat_id, user_id, code, message, stack)

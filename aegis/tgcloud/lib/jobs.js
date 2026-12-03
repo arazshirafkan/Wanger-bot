@@ -14,6 +14,7 @@
  *   contests whose time is up and polls past their end (ui/social.js);
  * - after every update: Aegis's own group messages are noted for cleanup / self-destructing notices;
  * - once a week, the automatic global backup to the owner's private chat, a file per run (ui/admin.js autoBackup).
+ * - last, when the owner linked a mother bot: the reports the update noted and once a day the counts (engines/system.js mother).
  * The «once a minute» work happens on time in quiet hours too once the outside clock ticks (core/tg.js).
  * - Phase 10: every housekeeping run seals the audit rows written since the last seal (engines/system.js).
  * While the owner has shut Aegis down, broadcasts don't advance (housekeeping still runs). While the team
@@ -28,7 +29,7 @@ import * as state from './core/state.js';
 import { wakeSoon } from './core/tg.js';
 import { nowSec } from './core/util.js';
 import { adminActions } from './engines/betrayal.js';
-import { globals, seals } from './engines/system.js';
+import { globals, mother, seals } from './engines/system.js';
 import * as backup from './engines/backup.js';
 import * as bc from './engines/broadcast.js';
 import * as channels from './engines/channels.js';
@@ -163,5 +164,11 @@ export async function afterUpdate(ctx) {
     await housekeeping(ctx);
   } catch (err) {
     await errors.record(ctx, err, { source: 'jobs.housekeeping' });
+  }
+  try {
+    /* last: the reports this update noted for the mother bot, and once a day its counts */
+    await mother.flush(ctx, { daily: jobsOn });
+  } catch (err) {
+    await errors.record(ctx, err, { source: 'jobs.mother', notify: false });
   }
 }

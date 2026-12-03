@@ -18,7 +18,7 @@
 import { ALBUM_QUIET_MS, BC_BATCH, BC_BUDGET_MS, BC_PROGRESS_EVERY_SEC, OWNER_ID } from '../config.js';
 import { answer, appBtn, appUrl, btn, edit, screen, send, tryCall, wakeSoon } from '../core/tg.js';
 import * as state from '../core/state.js';
-import { toInt } from '../core/util.js';
+import { noteMother, toInt } from '../core/util.js';
 import * as bc from '../engines/broadcast.js';
 import { countButtons, parseButtons } from '../core/content.js';
 import * as users from '../engines/users.js';
@@ -264,6 +264,8 @@ export async function afterBatch(ctx, result, lang = null) {
   await refreshPanel(ctx, result.row, lang);
   if (result.finished) {
     await report(ctx, result.row, lang);
+    const p = bc.progress(result.row);
+    noteMother(ctx, 'broadcast', { id: p.id, status: p.status, total: p.total, sent: p.sent, failed: p.failed, blocked: p.blocked, seconds: p.took });
     const next = await bc.active();
     if (next) await refreshPanel(ctx, next, lang);
   } else if (result.sourceGone) {

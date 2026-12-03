@@ -302,3 +302,13 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | The end of a timed punishment | Logged as «ended on time» and its notice rewritten without buttons; nobody is pinged in the group. |
 | Decision reminders | 7 or 30 days, privately; at most 10 waiting per member. |
 
+
+## After the release — the mother bot
+
+| Topic | Assumption |
+|---|---|
+| Protocol | The one wanger-news already speaks to the owner's mother bot (its `adapters/mother.py`, ADR-058), so one receiver serves both: same document shape, headers and signature; `bot` is `"aegis"`. `sent_at` ends in `Z` (wanger-news writes `+00:00`); both are ISO 8601 UTC. |
+| What is sent | Counts and ids only. Errors: the source and the error's code (e.g. `TypeError`, `400`), never its message — a Bot API message can quote user text. Chats: id and type, never the title. |
+| Daily report | Once every 24 hours on whichever update comes first (the first one right after linking); if the mother bot doesn't accept it, it is tried again an hour later. Not sent while the team has paused timed work. |
+| The secret | 16–256 printable ASCII characters without spaces; kept in `aegis_kv` like the Gemini key; not in backups or on any screen. |
+| Addresses | `https://` with a domain name only (no IP addresses, no localhost, no plain HTTP). |

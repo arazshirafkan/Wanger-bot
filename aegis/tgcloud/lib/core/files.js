@@ -718,3 +718,25 @@ export function sha256(bytes) {
   for (let i = 0; i < 8; i += 1) out += h[i].toString(16).padStart(8, '0');
   return out;
 }
+
+const hexBytes = (hex) => {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+};
+
+/* HMAC-SHA256 (RFC 2104) of bytes under a key (both Uint8Array) as 64 hex digits — the mother bot's signatures. */
+export function hmacSha256(key, msg) {
+  const k = key.length > 64 ? hexBytes(sha256(key)) : key;
+  const pad = new Uint8Array(64);
+  pad.set(k);
+  const inner = new Uint8Array(64 + msg.length);
+  const outer = new Uint8Array(96);
+  for (let i = 0; i < 64; i += 1) {
+    inner[i] = pad[i] ^ 0x36;
+    outer[i] = pad[i] ^ 0x5c;
+  }
+  inner.set(msg, 64);
+  outer.set(hexBytes(sha256(inner)), 64);
+  return sha256(outer);
+}

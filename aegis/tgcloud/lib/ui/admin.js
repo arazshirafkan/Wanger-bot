@@ -38,11 +38,11 @@ import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
 import * as system from '../engines/system.js';
-import { allChats, globalBackup, globals, seals, staff } from '../engines/system.js';
+import { allChats, globalBackup, globals, mother, seals, staff } from '../engines/system.js';
 import * as users from '../engines/users.js';
 import { dur, isRtl, num, t } from '../i18n/index.js';
 
-export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat', 'sa_gemini', 'sa_wakechat']);
+export const INPUTS = new Set(['sa_find', 'sa_say', 'sa_staff', 'sa_restore', 'sa_logchat', 'sa_gemini', 'sa_wakechat', 'sa_mother_url', 'sa_mother_secret']);
 const RESTORE_TTL = 30 * 60;
 
 /* The level each action needs: "<section>:<action>" first, then "<section>". */
@@ -53,7 +53,7 @@ const NEED = {
   v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
 };
 const needOf = (parts) => NEED[`${parts[1] || ''}:${parts[2] || ''}`] || NEED[parts[1] || ''] || 'owner';
-const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner', sa_wakechat: 'owner' };
+const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner', sa_wakechat: 'owner', sa_mother_url: 'owner', sa_mother_secret: 'owner' };
 
 const home = (lang) => [btn(t(lang, 'sa.btn_home'), 'sa')];
 const lvl = (lang, level) => t(lang, `sa.level_${level}`);
@@ -88,6 +88,7 @@ export async function homeScreen(ctx, user, level, place = null, notice = '') {
     rows.push([btn(t(lang, 'sa.btn_staff'), 'sa:s'), btn(t(lang, 'sa.btn_settings'), 'sa:g')]);
     rows.push([btn(t(lang, 'sa.btn_backups'), 'sa:b'), btn(t(lang, 'sa.btn_switch'), 'sy:st')]);
     rows.push([btn(t(lang, 'sa.btn_ai'), 'sa:ai'), btn(t(lang, 'sa.btn_wake'), 'sa:w')]);
+    rows.push([btn(t(lang, 'sa.btn_mother'), 'sa:m')]);
     rows.push([btn(t(lang, 'owner.title_short'), 'op')]);
   } else rows.push([btn(t(lang, 'owner.btn_main'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'sa-home');
@@ -772,6 +773,7 @@ export async function callback(ctx, user, parts, place) {
   if (section === 'q') return queuesCallback(ctx, user, level, parts, place);
   if (section === 'ai') return aiCallback(ctx, user, parts, place);
   if (section === 'w') return wakeCallback(ctx, user, parts, place);
+  if (section === 'm') return motherCallback(ctx, user, parts, place);
   return homeScreen(ctx, user, level, place);
 }
 
@@ -788,6 +790,8 @@ export async function input(ctx, user, message, pending) {
   if (pending.kind === 'sa_logchat') return logChatInput(ctx, user, message);
   if (pending.kind === 'sa_gemini') return aiKeyInput(ctx, user, message);
   if (pending.kind === 'sa_wakechat') return wakeChatInput(ctx, user, message);
+  if (pending.kind === 'sa_mother_url') return motherUrlInput(ctx, user, message);
+  if (pending.kind === 'sa_mother_secret') return motherSecretInput(ctx, user, message, pending);
   if (pending.kind === 'sa_find') {
     const found = await allChats.find(message.text, ADMIN_PAGE);
     const lines = [t(lang, 'sa.search_title', { q: iso(String(message.text || ''), 32), n: found.length }), ''];
@@ -881,6 +885,77 @@ async function wakeChatInput(ctx, user, message) {
   await setWakeChat(ctx, chat.id, chat.title || '');
   await audit.log(user.user_id, 'system.wake_chat', { details: { to: chat.id } });
   return wakeScreen(ctx, user, null, t(lang, 'sa.wake_channel_set', { title: iso(chat.title || String(chat.id), 48) }));
+}
+
+/* ---------- 🛰 the mother bot: signed reports to the owner's own bot (engines/system.js mother) ---------- */
+
+const hostOf = (u) => String(u || '').replace(/^https:\/\//, '').split(/[/?#]/)[0];
+
+async function motherScreen(ctx, user, place, notice = '') {
+  const lang = user.lang;
+  const c = await mother.config(ctx);
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'sa.mother_title'), '');
+  if (c.on) {
+    lines.push(t(lang, 'sa.mother_on', { host: `<code>${esc(hostOf(c.url))}</code>` }));
+    lines.push(t(lang, 'sa.mother_ok', { when: c.okAt ? ago(lang, c.okAt) : t(lang, 'sa.wake_never'), n: num(lang, c.sent) }));
+    if (c.err) lines.push(t(lang, 'sa.mother_err', { error: esc(c.err), when: ago(lang, c.errAt) }));
+  } else lines.push(t(lang, 'sa.mother_off'));
+  lines.push('', t(lang, 'sa.mother_note'));
+  const kb = [[btn(t(lang, c.on ? 'sa.btn_mother_replace' : 'sa.btn_mother_set'), 'sa:m:u')]];
+  if (c.on) kb.push([btn(t(lang, 'sa.btn_mother_test'), 'sa:m:t'), btn(t(lang, 'sa.btn_mother_remove'), 'sa:m:x')]);
+  kb.push(home(lang));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-mother');
+}
+
+async function motherCallback(ctx, user, parts, place) {
+  const lang = user.lang;
+  const a = parts[2];
+  if (a === 'u') {
+    await state.set(user.user_id, 'sa_mother_url');
+    return screen(ctx, user.user_id, place, t(lang, 'sa.mother_url_prompt'), [[btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-url');
+  }
+  if (a === 't') {
+    const problem = await mother.ping(ctx);
+    if (problem === 'off') return motherScreen(ctx, user, place);
+    return motherScreen(ctx, user, place, problem ? t(lang, 'sa.mother_ping_bad', { error: esc(problem) }) : t(lang, 'sa.mother_ping_ok'));
+  }
+  if (a === 'x') {
+    if (parts[3] !== 'y') {
+      return screen(ctx, user.user_id, place, t(lang, 'sa.mother_remove_q'), [[btn(t(lang, 'sa.btn_mother_remove'), 'sa:m:x:y'), btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-remove?');
+    }
+    await mother.disconnect(ctx);
+    await audit.log(user.user_id, 'system.mother_removed', {});
+    return motherScreen(ctx, user, place, t(lang, 'sa.mother_removed'));
+  }
+  return motherScreen(ctx, user, place);
+}
+
+async function motherUrlInput(ctx, user, message) {
+  const lang = user.lang;
+  const url = String(message.text || '').trim();
+  const cancel = [[btn(t(lang, 'common.cancel'), 'sa:m')]];
+  if (!mother.okUrl(url)) return send(ctx, user.user_id, t(lang, 'sa.mother_url_bad'), cancel, 'sa-mother-url-bad');
+  await state.set(user.user_id, 'sa_mother_secret', { url });
+  return send(ctx, user.user_id, t(lang, 'sa.mother_secret_prompt', { host: `<code>${esc(hostOf(url))}</code>` }), cancel, 'sa-mother-secret');
+}
+
+/* The shared secret: its message is deleted at once, and it is never shown again (only stored in aegis_kv). */
+async function motherSecretInput(ctx, user, message, pending) {
+  const lang = user.lang;
+  const secret = String(message.text || '').trim();
+  await tryCall(ctx, 'deleteMessage', { chat_id: user.user_id, message_id: message.message_id }, 'sa-mother-secret-delete');
+  const url = String((pending.data && pending.data.url) || '');
+  if (!mother.okUrl(url)) {
+    await state.clear(user.user_id);
+    return motherScreen(ctx, user, null);
+  }
+  if (!mother.okSecret(secret)) return send(ctx, user.user_id, t(lang, 'sa.mother_secret_bad'), [[btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-secret-bad');
+  await state.clear(user.user_id);
+  const problem = await mother.connect(ctx, url, secret);
+  await audit.log(user.user_id, 'system.mother_set', { details: { host: hostOf(url), ok: !problem } });
+  return motherScreen(ctx, user, null, problem ? t(lang, 'sa.mother_saved_bad', { error: esc(problem) }) : t(lang, 'sa.mother_saved_ok'));
 }
 
 /* ---------- 🤖 Gemini (the owner's key for «از ربات بپرس») ---------- */

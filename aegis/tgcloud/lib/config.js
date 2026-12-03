@@ -136,6 +136,8 @@ export const VERIFY_SEALS = 40; /* seals re-checked per button press */
 export const LATE_SEC = 5 * 60; /* a timed item this far past its time counts as late (health) */
 export const GLOBAL_BACKUP_CHATS = 25; /* chats per part of the global configuration backup */
 export const AUTO_BACKUP_EVERY_SEC = 7 * 86400; /* the automatic global backup to the owner's private chat */
+export const MOTHER_PER_UPDATE = 3; /* reports to the mother bot sent after one update, at most (engines/system.js mother) */
+export const MOTHER_ERROR_EVERY_SEC = 300; /* one error report to the mother bot per this many seconds */
 export const GLOBAL_BACKUP_MAX = 1024 * 1024; /* a global backup file to restore */
 export const RESTORE_STEP = 8; /* chats restored per button press */
 
