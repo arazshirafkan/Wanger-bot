@@ -1,0 +1,7 @@
+{
+  "name": "Español",
+  "flag": "🇪🇸",
+  "pick": "🌐 Elige tu idioma:",
+  "current": "Actual: <b>{name}</b>",
+  "saved": "✅ Idioma: español"
+}

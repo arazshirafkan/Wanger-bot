@@ -1,0 +1,20 @@
+{
+  "title": "Siaran",
+  "idle": "Tidak ada siaran yang sedang berjalan.",
+  "sent": "Terkirim",
+  "failed": "Gagal",
+  "blocked": "Diblokir",
+  "left": "Sisa",
+  "audience": "Penerima",
+  "mode": "Mode",
+  "status": "Status",
+  "wait": "Telegram meminta menunggu:",
+  "hint": "Biarkan halaman ini terbuka: halaman ini mengirim sekitar 25 pesan per detik.",
+  "pause": "⏸ Jeda",
+  "resume": "▶️ Lanjutkan",
+  "cancel": "⛔️ Batalkan",
+  "cancel_q": "Batalkan siaran ini? Pesan yang sudah terkirim tetap ada.",
+  "close": "Tutup",
+  "paused_source_gone": "Dijeda: pesan aslinya dihapus.",
+  "error": "Galat"
+}

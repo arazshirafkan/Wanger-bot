@@ -44,7 +44,7 @@ import * as posts from '../engines/posts.js';
 import * as settings from '../engines/settings.js';
 import { addToChannelUrl, addToGroupUrl, canManageAdmins as typeCanManage, grantable, rightsOf } from '../engines/rights.js';
 import * as users from '../engines/users.js';
-import { dur, has, langFlag, langName, num, t } from '../i18n/index.js';
+import { dur, has, langFlag, langName, langRows, num, t } from '../i18n/index.js';
 import { grantLink, rightsLines } from './group.js';
 import { back, guard, levelName, pairs, removeKeyboard, rowName, typeIcon } from './guard.js';
 import * as advPanel from './panel_adv.js';
@@ -577,7 +577,7 @@ async function langAction(ctx, user, g, parts, place) {
     return root(ctx, user, { ...g, chat: await chats.get(c) }, place, t(lang, 'chat.lang_done', { name: langName(pick) }));
   }
   const b = (l) => btn(`${l === chat.lang ? '✓ ' : ''}${langFlag(l)} ${langName(l)}`, `g:${c}:g:${l}`);
-  const kb = [[b('fa'), b('en')], [b('ru'), b('zh')], [b('fr')], back(lang, `g:${c}`)];
+  const kb = [...langRows(b), back(lang, `g:${c}`)];
   return screen(ctx, user.user_id, place, t(lang, 'chat.lang_title', { title: iso(chat.title || '', 48), name: langName(chat.lang) }), kb, 'panel-lang');
 }
 

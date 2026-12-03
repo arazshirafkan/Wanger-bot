@@ -1,0 +1,20 @@
+{
+  "title": "Rundsendung",
+  "idle": "Keine Rundsendung läuft.",
+  "sent": "Gesendet",
+  "failed": "Fehlgeschlagen",
+  "blocked": "Blockiert",
+  "left": "Übrig",
+  "audience": "Empfänger",
+  "mode": "Modus",
+  "status": "Status",
+  "wait": "Telegram bat um Wartezeit:",
+  "hint": "Lass diese Seite offen: Sie sendet etwa 25 Nachrichten pro Sekunde.",
+  "pause": "⏸ Pausieren",
+  "resume": "▶️ Fortsetzen",
+  "cancel": "⛔️ Abbrechen",
+  "cancel_q": "Diese Rundsendung abbrechen? Bereits gesendete Nachrichten bleiben.",
+  "close": "Schließen",
+  "paused_source_gone": "Pausiert: Die Originalnachricht wurde gelöscht.",
+  "error": "Fehler"
+}

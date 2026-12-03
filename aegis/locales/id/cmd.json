@@ -1,0 +1,15 @@
+{
+  "start": "Menu utama",
+  "language": "Ganti bahasa",
+  "help": "Bantuan",
+  "panel": "Panel pemilik",
+  "cancel": "Batalkan langkah saat ini",
+  "config": "Obrolan dan pengaturan saya",
+  "status": "Status (pemilik)",
+  "shutdown": "Matikan (pemilik)",
+  "activate": "Aktifkan (pemilik)",
+  "appeal": "Ajukan banding atas hukuman",
+  "staff": "Panel tim (tim bot)",
+  "about": "Aegis menjaga grup dan kanal Telegram Anda tetap aman dan hidup — gratis.\n\n🛡 Anti-spam, anti-raid, captcha, penjaga flood dan tautan, 42 kunci\n⚙️ Wizard penyiapan, catatan, filter, pesan sambutan, peringatan, dan log\n📢 Kanal: postingan terjadwal, permintaan bergabung, admin memberi suara atas pesan langsung\n📊 Statistik, poin, kontes, dan polling\n🎲 100 fitur seru: permainan, ramalan, font\n\nTambahkan Aegis ke grup Anda sebagai admin, lalu kirim /config.",
+  "about_short": "Pengelola grup dan kanal: anti-spam, captcha, kunci, catatan, statistik, permainan — gratis, dalam 13 bahasa."
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Toplu mesaj",
+  "idle": "Devam eden toplu mesaj yok.",
+  "sent": "Gönderildi",
+  "failed": "Başarısız",
+  "blocked": "Engelledi",
+  "left": "Kalan",
+  "audience": "Alıcılar",
+  "mode": "Mod",
+  "status": "Durum",
+  "wait": "Telegram beklemeyi istedi:",
+  "hint": "Bu sayfayı açık tutun: saniyede yaklaşık 25 mesaj gönderir.",
+  "pause": "⏸ Duraklat",
+  "resume": "▶️ Sürdür",
+  "cancel": "⛔️ İptal",
+  "cancel_q": "Bu toplu mesaj iptal edilsin mi? Gönderilmiş mesajlar kalır.",
+  "close": "Kapat",
+  "paused_source_gone": "Duraklatıldı: asıl mesaj silindi.",
+  "error": "Hata"
+}

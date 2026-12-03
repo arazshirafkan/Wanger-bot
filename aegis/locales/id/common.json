@@ -1,0 +1,16 @@
+{
+  "back": "⬅️ Kembali",
+  "cancel": "✖️ Batal",
+  "cancelled": "✖️ Dibatalkan.",
+  "no": "Tidak",
+  "yes_remove": "🗑 Ya, hapus",
+  "refresh": "🔄 Segarkan",
+  "on": "AKTIF",
+  "off": "NONAKTIF",
+  "dur_h": "{n} jam",
+  "dur_m": "{n} mnt",
+  "dur_s": "{n} dtk",
+  "sep": ", ",
+  "dur_d": "{n} hr",
+  "press_private": "Tombol ini berfungsi di obrolan pribadi saya: buka {bot} lalu kirim /start."
+}

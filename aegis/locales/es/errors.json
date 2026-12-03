@@ -1,0 +1,3 @@
+{
+  "owner_notice": "🧯 <b>Error de Aegis</b> en <code>{source}</code>:\n<code>{message}</code>\n\n<i>Guardado en el registro de errores. Recibes como mucho un aviso así cada 30 minutos.</i>"
+}

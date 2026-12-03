@@ -24,7 +24,7 @@ import * as admins from '../engines/admins.js';
 import * as lists from '../engines/lists.js';
 import * as locks from '../engines/locks.js';
 import * as logs from '../engines/logs.js';
-import * as members from '../engines/members.js';
+import { members } from '../engines/chats.js';
 import * as punish from '../engines/punish.js';
 import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';

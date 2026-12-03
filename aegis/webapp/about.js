@@ -2,7 +2,7 @@
 // chosen language and builds the add-to-group / add-to-channel links from the URL fragment.
 (function () {
   const S = window.AEGIS_SITE || {};
-  const LANGS = ['fa', 'en', 'ru', 'zh', 'fr'];
+  const LANGS = ['fa', 'en', 'ar', 'ru', 'uk', 'uz', 'zh', 'tr', 'id', 'fr', 'es', 'de', 'pt'];
   const tg = window.Telegram && window.Telegram.WebApp;
   const hash = new URLSearchParams(location.hash.slice(1));
   const BOT = /^[A-Za-z0-9_]{5,32}$/.test(hash.get('bot') || '') ? hash.get('bot') : '';
@@ -27,7 +27,7 @@
   function render(lang) {
     const d = S[lang] || S.en || {};
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dir = lang === 'fa' || lang === 'ar' ? 'rtl' : 'ltr';
     document.title = d.title || 'Aegis';
     for (const el of document.querySelectorAll('[data-s]')) el.textContent = d[el.dataset.s] || '';
     for (const b of document.querySelectorAll('#langs button')) b.classList.toggle('on', b.dataset.l === lang);

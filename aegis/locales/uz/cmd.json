@@ -1,0 +1,15 @@
+{
+  "start": "Asosiy menyu",
+  "language": "Tilni oʻzgartirish",
+  "help": "Yordam",
+  "panel": "Ega paneli",
+  "cancel": "Joriy qadamni bekor qilish",
+  "config": "Chatlarim va sozlamalar",
+  "status": "Holat (ega)",
+  "shutdown": "Oʻchirish (ega)",
+  "activate": "Yoqish (ega)",
+  "appeal": "Jazoga eʼtiroz bildirish",
+  "staff": "Jamoa paneli (bot jamoasi)",
+  "about": "Aegis Telegram guruh va kanallaringizni xavfsiz va jonli saqlaydi — bepul.\n\n🛡 Antispam, antireyd, captcha, flood va havolalardan himoya, 42 ta qulf\n⚙️ Sozlash ustasi, eslatmalar, filtrlar, salomlashuv, ogohlantirishlar, jurnallar\n📢 Kanallar: rejali postlar, aʼzolik soʻrovlari, xabarlar boʻyicha adminlar ovozi\n📊 Statistika, ballar, tanlovlar, soʻrovnomalar\n🎲 100 ta koʻngilochar imkoniyat: oʻyinlar, fol, shriftlar\n\nAegis’ni guruhga admin qilib qoʻshing va /config yuboring.",
+  "about_short": "Guruh va kanal menejeri: antispam, captcha, qulflar, eslatmalar, statistika, oʻyinlar — bepul, 13 tilda."
+}

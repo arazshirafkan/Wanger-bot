@@ -1,0 +1,16 @@
+{
+  "back": "⬅️ Zurück",
+  "cancel": "✖️ Abbrechen",
+  "cancelled": "✖️ Abgebrochen.",
+  "no": "Nein",
+  "yes_remove": "🗑 Ja, entfernen",
+  "refresh": "🔄 Aktualisieren",
+  "on": "AN",
+  "off": "AUS",
+  "dur_h": "{n} Std.",
+  "dur_m": "{n} Min.",
+  "dur_s": "{n} Sek.",
+  "sep": ", ",
+  "dur_d": "{n} T.",
+  "press_private": "Diese Schaltfläche funktioniert in meinem privaten Chat: Öffne {bot} und sende /start."
+}

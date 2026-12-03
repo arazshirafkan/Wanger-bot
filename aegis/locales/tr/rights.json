@@ -1,0 +1,18 @@
+{
+  "req_delete": "Mesajları silme",
+  "req_restrict": "Üyeleri kısıtlama",
+  "req_ban": "Üyeleri yasaklama",
+  "req_invite": "Bağlantıyla davet etme",
+  "req_pin": "Mesaj sabitleme",
+  "req_promote": "Yeni yönetici ekleme",
+  "can_change_info": "Bilgileri değiştirme",
+  "can_post_messages": "Mesaj gönderme",
+  "can_edit_messages": "Başkalarının mesajlarını düzenleme",
+  "can_delete_messages": "Mesajları silme",
+  "can_invite_users": "Kullanıcı davet etme",
+  "can_restrict_members": "Kullanıcıları yasaklama ve kısıtlama",
+  "can_pin_messages": "Mesaj sabitleme",
+  "can_manage_video_chats": "Görüntülü sohbetleri yönetme",
+  "can_promote_members": "Yeni yönetici ekleme",
+  "can_manage_direct_messages": "Doğrudan mesajları yönetme"
+}

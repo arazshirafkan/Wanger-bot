@@ -133,25 +133,31 @@ async function scenario(name, fn) {
 
 // ---------- first contact, language, forced join ----------
 
-await scenario('first /start: data migration seeds the 3 channels, command menus are set, the 5-language picker comes first', async () => {
+await scenario('first /start: data migration seeds the 3 channels, command menus are set, the 13-language picker comes first', async () => {
   const calls = await dm(U.ali, '/start');
   assert.equal(row("SELECT value FROM aegis_kv WHERE key = 'data_version'").value, String(LATEST));
   assert.deepEqual(rows('SELECT username FROM aegis_join_channels ORDER BY position').map((r) => r.username), ['HIDE_i_SEEK', 'Nepenthw_ir', 'wangerBots']);
-  assert.equal(sent(calls, 'setMyCommands').length, 6, 'default + one per language');
+  assert.equal(sent(calls, 'setMyCommands').length, 14, 'default + one per language');
   assert.equal(sent(calls, 'setMyDefaultAdministratorRights').length, 2, 'suggested admin rights for groups and channels');
   assert.equal(mock.state.defaultRights.group.can_promote_members, true);
   assert.ok(mock.state.commands.some((c) => c.language_code === 'fa' && c.commands.some((x) => x.description === 'تغییر زبان')));
   assert.equal(sent(calls, 'getChatMember').length, 0, 'no membership check before a language is chosen');
   const [pick] = sent(calls);
-  for (const s of ['زبان خود را انتخاب کنید', 'Choose your language', 'Выберите язык', '请选择语言', 'Choisissez votre langue']) assert.ok(pick.params.text.includes(s), s);
-  assert.deepEqual(pick.params.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ['lg:fa', 'lg:en', 'lg:ru', 'lg:zh', 'lg:fr']);
+  for (const s of ['زبان خود را انتخاب کنید', 'Choose your language', 'Выберите язык', '请选择语言', 'Choisissez votre langue', 'اختر لغتك', 'Tilingizni tanlang', 'Elige tu idioma',
+    'Оберіть мову', 'Pilih bahasa Anda', 'Wähle deine Sprache', 'Escolha seu idioma', 'Dilinizi seçin']) assert.ok(pick.params.text.includes(s), s);
+  assert.deepEqual(pick.params.reply_markup.inline_keyboard.map((r) => r.map((b) => b.callback_data)),
+    [['lg:fa', 'lg:en', 'lg:ar'], ['lg:ru', 'lg:uk', 'lg:uz'], ['lg:zh', 'lg:tr', 'lg:id'], ['lg:fr', 'lg:es', 'lg:de'], ['lg:pt']]);
+  assert.ok(mock.state.commands.some((c) => c.language_code === 'de' && c.commands.some((x) => x.description === 'Sprache ändern')), 'the added languages get their own menus');
+  assert.ok(mock.state.commands.some((c) => c.language_code === 'ar' && c.commands.some((x) => x.description === 'تغيير اللغة')));
   assert.equal(row('SELECT started FROM aegis_users WHERE user_id = ?', U.ali.id).started, 1);
   assert.equal(sent(await dm(U.ali, 'hello'), 'setMyCommands').length, 0, 'menus are set once');
 });
 
 await scenario('the bot\'s description and short description are set once, in English (default) and each language', async () => {
   const d = mock.state.descriptions;
-  assert.equal(Object.keys(d).length, 12, 'long + short × (default + 5 languages)');
+  assert.equal(Object.keys(d).length, 28, 'long + short × (default + 13 languages)');
+  assert.match(d['short:tr'], /13 dilde/);
+  assert.match(d['long:uk'], /^Aegis береже/);
   assert.match(d['long:'], /^Aegis keeps your Telegram groups and channels safe/);
   assert.match(d['short:fa'], /^مدیریت گروه و کانال/);
   assert.ok(Object.values(d).every((x) => !/\u200F/.test(x)));
@@ -6016,7 +6022,7 @@ await scenario('after a deploy with new command menus, they are sent on the next
   rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('cmd_try_1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(Math.floor(clock / 1000)));
   rawDatabase().prepare(`DELETE FROM aegis_kv WHERE key = 'cmd_try_${COMMANDS_REV}'`).run();
   const c = await dm(U.ali, '/help');
-  assert.equal(sent(c, 'setMyCommands').length, 6);
+  assert.equal(sent(c, 'setMyCommands').length, 14);
   assert.equal(sent(c, 'setMyDefaultAdministratorRights').length, 2);
   assert.equal(row("SELECT value FROM aegis_kv WHERE key = 'cmd_rev'").value, COMMANDS_REV);
   assert.equal(sent(await dm(U.ali, '/help'), 'setMyCommands').length, 0, 'once');
@@ -6535,6 +6541,29 @@ await scenario('every language renders the main screens; no unexpected console e
     assert.match(s.params.text, re, lang);
     assert.match(sent(await dm(u, '/help'))[0].params.text, /\/language/);
   }
+  /* the languages added later: their own core screens; Arabic right to left; untranslated screens in English */
+  const more = [[person(870000101, 'Klaus', 'de-DE'), 'de', /Hallo \u2068Klaus\u2069!\nAegis ist ein Verwaltungs/, /Hilfe/],
+    [person(870000102, 'Layla', 'ar'), 'ar', /مرحبًا \u2068Layla\u2069!/, /مساعدة/], [person(870000103, 'Ayşe', 'tr'), 'tr', /Merhaba \u2068Ayşe\u2069!/, /Yardım/],
+    [person(870000104, 'Oksana', 'uk'), 'uk', /Вітаю, \u2068Oksana\u2069!/, /Довідка/]];
+  for (const [u, lang, re, help] of more) {
+    const c = await dm(u, '/start');
+    const [p] = sent(c);
+    assert.ok(kb(mock.get(u.id, midOf(p))).some((b) => b.callback_data === `lg:${lang}`), `${lang}: ${JSON.stringify(sent(c).map((x) => x.params.text.slice(0, 80)))} ${JSON.stringify(kb(mock.get(u.id, midOf(p))).map((b) => b.callback_data))}`);
+    await press(u, `lg:${lang}`, midOf(p));
+    assert.equal(row('SELECT lang FROM aegis_users WHERE user_id = ?', u.id).lang, lang);
+    join(u, -1001, -1002, -1004, -1005);
+    const s = sent(await dm(u, '/start'))[0];
+    assert.match(s.params.text, re, lang);
+    assert.match(sent(await dm(u, '/help'))[0].params.text, help, lang);
+    if (lang === 'ar') {
+      for (const line of s.params.text.split('\n')) if (line) assert.equal(line[0], RLM, `Arabic line without RLM: ${JSON.stringify(line)}`);
+    }
+  }
+  const { t: tr } = await import('../tgcloud/lib/i18n/index.js');
+  assert.equal(tr('de', 'sa.btn_mother'), tr('en', 'sa.btn_mother'), 'a text not translated yet comes out in English');
+  assert.equal(tr('de', 'common.back'), '⬅️ Zurück');
+  assert.equal(num('de', 1234567), '1.234.567');
+  assert.equal(num('ar', 1234567), '1,234,567');
   assert.deepEqual(errors, []);
 });
 

@@ -1,0 +1,18 @@
+{
+  "req_delete": "Hapus pesan",
+  "req_restrict": "Batasi anggota",
+  "req_ban": "Blokir anggota",
+  "req_invite": "Undang pengguna lewat tautan",
+  "req_pin": "Sematkan pesan",
+  "req_promote": "Tambah admin baru",
+  "can_change_info": "Ubah info",
+  "can_post_messages": "Kirim postingan",
+  "can_edit_messages": "Edit pesan orang lain",
+  "can_delete_messages": "Hapus pesan",
+  "can_invite_users": "Undang pengguna",
+  "can_restrict_members": "Blokir dan batasi pengguna",
+  "can_pin_messages": "Sematkan pesan",
+  "can_manage_video_chats": "Kelola obrolan video",
+  "can_promote_members": "Tambah admin baru",
+  "can_manage_direct_messages": "Kelola pesan langsung"
+}

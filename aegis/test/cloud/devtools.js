@@ -17,7 +17,7 @@ import { csv, utf8Bytes as bytesOf, utf8Bytes, utf8Text } from '../lib/core/util
 import { adminActions } from '../lib/engines/betrayal.js';
 import * as lists from '../lib/engines/lists.js';
 import * as locks from '../lib/engines/locks.js';
-import * as members from '../lib/engines/members.js';
+import { members } from '../lib/engines/chats.js';
 import * as feds from '../lib/engines/feds.js';
 import * as guards from '../lib/engines/guards.js';
 import { deobfuscate, invisible, mixedScriptWords, score } from '../lib/core/signals.js';

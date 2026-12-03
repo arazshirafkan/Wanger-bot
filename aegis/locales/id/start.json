@@ -1,0 +1,13 @@
+{
+  "welcome": "🛡 <b>Aegis</b>\n\nHalo, {name}!\nAegis adalah bot pengelola dan keamanan untuk grup dan kanal Telegram.\n\nGunakan tombol di bawah untuk mengganti bahasa atau membaca bantuan.",
+  "btn_language": "🌐 Bahasa",
+  "btn_help": "❓ Bantuan",
+  "btn_owner": "👑 Panel pemilik",
+  "help": "❓ <b>Bantuan</b>\n\nPerintah — masing-masing juga bisa dipakai sebagai kata biasa, dalam bahasa Inggris atau Persia:\n/start — menu utama (start · شروع)\n/config — grup dan kanal Anda beserta pengaturannya (config · پیکربندی)\n/language — ganti bahasa (language · زبان)\n/help — bantuan ini (help · راهنما)\n/cancel — batalkan langkah saat ini (cancel · لغو)\n\n<b>Di grup</b> tempat Aegis menjadi admin, admin dapat mengirim «پیکربندی» atau config untuk mendapatkan tombol ke panel pribadi grup tersebut.\n\nUntuk memakai Aegis di obrolan ini, Anda harus bergabung ke kanal-kanalnya terlebih dahulu.",
+  "help_owner": "👑 <b>Pemilik</b>\n/panel — panel pemilik (panel · پنل): statistik, kanal wajib gabung, siaran\n/staff — manajemen (staff · ستاد): semua obrolan, tim bot, log audit dan segelnya, kesehatan, galat, antrean, cadangan, pengaturan sistem\n/status — status Aegis (status · وضعیت)\n/shutdown — berhenti menjawab semua orang kecuali Anda (shutdown · خاموش)\n/activate — nyalakan kembali (activate · فعال‌سازی)",
+  "btn_my_chats": "⚙️ Obrolan saya",
+  "btn_add_group": "➕ Tambah ke grup",
+  "btn_add_channel": "➕ Tambah ke kanal",
+  "btn_staff": "🛠 Panel tim",
+  "btn_site": "🌐 Tentang Aegis (halaman web)"
+}

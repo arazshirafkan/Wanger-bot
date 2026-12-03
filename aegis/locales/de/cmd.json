@@ -1,0 +1,15 @@
+{
+  "start": "Hauptmenü",
+  "language": "Sprache ändern",
+  "help": "Hilfe",
+  "panel": "Inhaber-Panel",
+  "cancel": "Aktuellen Schritt abbrechen",
+  "config": "Meine Chats und Einstellungen",
+  "status": "Status (Inhaber)",
+  "shutdown": "Abschalten (Inhaber)",
+  "activate": "Einschalten (Inhaber)",
+  "appeal": "Einspruch gegen eine Strafe",
+  "staff": "Team-Panel (Bot-Team)",
+  "about": "Aegis hält deine Telegram-Gruppen und -Kanäle sicher und lebendig — kostenlos.\n\n🛡 Anti-Spam, Anti-Raid, Captcha, Flood- und Link-Schutz, 42 Sperren\n⚙️ Einrichtungsassistent, Notizen, Filter, Begrüßungen, Verwarnungen, Protokolle\n📢 Kanäle: geplante Beiträge, Beitrittsanfragen, Admin-Abstimmung über Direktnachrichten\n📊 Statistiken, Punkte, Wettbewerbe und Umfragen\n🎲 100 Spaßfunktionen: Spiele, Wahrsagen, Schriften\n\nFüge Aegis als Admin zu deiner Gruppe hinzu und sende /config.",
+  "about_short": "Gruppen- und Kanalverwaltung: Anti-Spam, Captcha, Sperren, Notizen, Statistiken, Spiele — kostenlos, in 13 Sprachen."
+}

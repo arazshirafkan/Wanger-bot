@@ -11,7 +11,7 @@ export const PHASE = 10;
 export const RELEASED = '2026-10-31';
 
 /* Languages, in picker order. fa is right-to-left. */
-export const LANGS = ['fa', 'en', 'ru', 'zh', 'fr'];
+export const LANGS = ['fa', 'en', 'ru', 'zh', 'fr', 'ar', 'uz', 'es', 'uk', 'id', 'de', 'pt', 'tr']; /* the last eight: strings/more.js, English where a text isn't translated yet */
 export const DEFAULT_LANG = 'en';
 
 /* Forced join. */

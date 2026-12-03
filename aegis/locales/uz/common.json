@@ -1,0 +1,16 @@
+{
+  "back": "⬅️ Orqaga",
+  "cancel": "✖️ Bekor qilish",
+  "cancelled": "✖️ Bekor qilindi.",
+  "no": "Yoʻq",
+  "yes_remove": "🗑 Ha, oʻchirilsin",
+  "refresh": "🔄 Yangilash",
+  "on": "YOQILGAN",
+  "off": "OʻCHIRILGAN",
+  "dur_h": "{n} soat",
+  "dur_m": "{n} daq",
+  "dur_s": "{n} son",
+  "sep": ", ",
+  "dur_d": "{n} kun",
+  "press_private": "Bu tugma shaxsiy chatimda ishlaydi: {bot} ni oching va /start yuboring."
+}

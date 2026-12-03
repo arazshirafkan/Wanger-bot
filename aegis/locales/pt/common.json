@@ -1,0 +1,16 @@
+{
+  "back": "⬅️ Voltar",
+  "cancel": "✖️ Cancelar",
+  "cancelled": "✖️ Cancelado.",
+  "no": "Não",
+  "yes_remove": "🗑 Sim, remover",
+  "refresh": "🔄 Atualizar",
+  "on": "LIGADO",
+  "off": "DESLIGADO",
+  "dur_h": "{n} h",
+  "dur_m": "{n} min",
+  "dur_s": "{n} s",
+  "sep": ", ",
+  "dur_d": "{n} d",
+  "press_private": "Este botão funciona no meu chat privado: abra {bot} e envie /start."
+}

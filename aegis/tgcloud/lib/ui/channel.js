@@ -40,7 +40,7 @@ import * as guards from '../engines/guards.js';
 import * as invites from '../engines/invites.js';
 import * as lists from '../engines/lists.js';
 import * as logs from '../engines/logs.js';
-import * as members from '../engines/members.js';
+import { members } from '../engines/chats.js';
 import * as msglog from '../engines/msglog.js';
 import * as posts from '../engines/posts.js';
 import * as punish from '../engines/punish.js';

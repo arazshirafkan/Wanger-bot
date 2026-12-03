@@ -6,7 +6,7 @@
 import { MAX_DURATION_SEC, MIN_DURATION_SEC } from '../config.js';
 
 export const TZ_OFFSETS = [-480, -420, -360, -300, -240, -180, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 420, 480, 540, 570, 600, 660, 720];
-const BY_LANG = { fa: 210, ru: 180, zh: 480, fr: 60, en: 0 };
+const BY_LANG = { fa: 210, ru: 180, zh: 480, fr: 60, en: 0, ar: 180, uz: 300, es: 60, uk: 120, id: 420, de: 60, pt: -180, tr: 180 }; /* pt: Brazil, the most speakers */
 
 export const defaultTz = (lang) => BY_LANG[lang] ?? 0;
 export const tzOf = (setting, lang) => (setting === 'auto' || setting === undefined ? defaultTz(lang) : Number(setting));

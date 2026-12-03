@@ -8,8 +8,9 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
   and its admins open the chat's panel with «پیکربندی» / `/config` (or from Aegis's private chat).
 - Each chat has its own settings: lists, punishments with undo, warnings, 42 locks, security (anti-link,
   anti-flood, anti-raid, captcha, …), advanced settings, topics, channel tools, statistics, points,
-  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in five languages (fa, en, ru,
-  zh, fr; Persian right-to-left), with commands also as Persian and English words.
+  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages (fa, en, ru,
+  zh, fr in full; ar, uz, es, uk, id, de, pt, tr being completed — see «13 languages»; Persian and Arabic
+  right-to-left), with commands also as Persian and English words.
 - The owner (`AEGIS_OWNER_ID`) has the Super Admin panel: statistics, forced join, broadcasts, the
   global switch, and 🛠 Management — every chat, the bot's team with access levels, the sealed audit
   log, system settings, version, health, errors, queues, global backup and restore.
@@ -45,7 +46,7 @@ Features that can't be built for free on this platform, or only partly, are list
   tied to another chat; the target needs Full access and the source is re-checked live.
 - **🌐 Shared blacklist** (Security): a newcomer banned or removed in 2 / 3 / 5 other groups that use Aegis
   in the last 90 days is reported or punished. (The CAS list was dropped: its API now needs a key — see NOT_BUILT.)
-- **Bot profile**: the description («What can this bot do?») and short description in all five languages,
+- **Bot profile**: the description («What can this bot do?») and short description in all 13 languages,
   set once per revision (`DESC_REV`); **a landing page** at `https://app8940801714.tgcloud.ai/about`
   (`webapp/about.html`, texts from `locales/<lang>/site.json`, built into `webapp/site-strings.js`), linked
   from ❓ Help with the add-to-group / add-to-channel links in its `#fragment`.
@@ -117,6 +118,19 @@ Features that can't be built for free on this platform, or only partly, are list
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.
+- **🌐 13 languages**: Arabic, Uzbek (Latin), Spanish, Ukrainian, Indonesian, German, Portuguese (Brazilian)
+  and Turkish joined Persian, English, Russian, Chinese and French. The picker (/start, panel → 🌐) shows all
+  13; Telegram's own language picks the first one (`in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg`
+  → Russian, anything else → English). The command menus, the bot's description and the landing page are in
+  all 13. The added languages live in `locales/<lang>/` like the others but are built into one module
+  (`i18n/strings/more.js`, to stay under the module limit); **a key they don't have yet falls back to
+  English, key by key**, and `npm run locales` prints how much of each is translated. The core namespaces
+  (`start`, `lang`, `common`, `join`, `cmd`, `errors`, `app`, `rights`, `levels`, `site`) must be complete
+  in every language — the tests fail otherwise. Arabic is right-to-left like Persian; numbers are grouped
+  the local way (`1.234.567` in German, Spanish, Indonesian, Portuguese and Turkish). Fun features use each
+  language where it has its own data (Wikipedia, the Quran translation, the default time zone) and English
+  lists otherwise.
+- `engines/members.js` became the `members` namespace of `engines/chats.js` (module limit).
 
 ## What Phase 10 does
 

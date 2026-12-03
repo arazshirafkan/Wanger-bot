@@ -1,0 +1,20 @@
+{
+  "title": "Ommaviy xabar",
+  "idle": "Hozir ommaviy xabar yuborilmayapti.",
+  "sent": "Yuborildi",
+  "failed": "Muvaffaqiyatsiz",
+  "blocked": "Bloklagan",
+  "left": "Qoldi",
+  "audience": "Auditoriya",
+  "mode": "Rejim",
+  "status": "Holat",
+  "wait": "Telegram kutishni soʻradi:",
+  "hint": "Bu sahifani ochiq qoldiring: u soniyasiga 25 tacha xabar yuboradi.",
+  "pause": "⏸ Pauza",
+  "resume": "▶️ Davom ettirish",
+  "cancel": "⛔️ Bekor qilish",
+  "cancel_q": "Bu ommaviy xabar bekor qilinsinmi? Yuborilganlari qoladi.",
+  "close": "Yopish",
+  "paused_source_gone": "Pauza: asl xabar oʻchirilgan.",
+  "error": "Xato"
+}

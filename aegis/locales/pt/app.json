@@ -1,0 +1,20 @@
+{
+  "title": "Transmissão",
+  "idle": "Nenhuma transmissão em andamento.",
+  "sent": "Enviadas",
+  "failed": "Falharam",
+  "blocked": "Bloquearam",
+  "left": "Restantes",
+  "audience": "Público",
+  "mode": "Modo",
+  "status": "Status",
+  "wait": "O Telegram pediu para esperar:",
+  "hint": "Mantenha esta página aberta: ela envia cerca de 25 mensagens por segundo.",
+  "pause": "⏸ Pausar",
+  "resume": "▶️ Retomar",
+  "cancel": "⛔️ Cancelar",
+  "cancel_q": "Cancelar esta transmissão? As mensagens já enviadas ficam.",
+  "close": "Fechar",
+  "paused_source_gone": "Pausada: a mensagem original foi apagada.",
+  "error": "Erro"
+}

@@ -1,0 +1,20 @@
+{
+  "title": "Difusión",
+  "idle": "No hay ninguna difusión en curso.",
+  "sent": "Enviados",
+  "failed": "Fallidos",
+  "blocked": "Bloqueados",
+  "left": "Restantes",
+  "audience": "Destinatarios",
+  "mode": "Modo",
+  "status": "Estado",
+  "wait": "Telegram pidió esperar:",
+  "hint": "Mantén esta página abierta: envía unos 25 mensajes por segundo.",
+  "pause": "⏸ Pausar",
+  "resume": "▶️ Reanudar",
+  "cancel": "⛔️ Cancelar",
+  "cancel_q": "¿Cancelar esta difusión? Los mensajes ya enviados se quedan.",
+  "close": "Cerrar",
+  "paused_source_gone": "En pausa: se borró el mensaje original.",
+  "error": "Error"
+}

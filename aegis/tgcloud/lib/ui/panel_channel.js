@@ -28,7 +28,7 @@ import { parseButtons } from '../core/content.js';
 import * as channels from '../engines/channels.js';
 import * as chats from '../engines/chats.js';
 import * as invites from '../engines/invites.js';
-import * as members from '../engines/members.js';
+import { members } from '../engines/chats.js';
 import * as punish from '../engines/punish.js';
 import { addToGroupUrl } from '../engines/rights.js';
 import * as settings from '../engines/settings.js';

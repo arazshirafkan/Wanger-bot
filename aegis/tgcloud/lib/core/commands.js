@@ -24,8 +24,8 @@ export const SLASH_NAMES = [...Object.keys(SLASH), 'rules', 'report', 'admins', 
 const PUBLIC = ['start', 'config', 'appeal', 'language', 'help'];
 const OWNER = ['start', 'config', 'panel', 'staff', 'status', 'shutdown', 'activate', 'appeal', 'language', 'help', 'cancel'];
 const STAFF = [...PUBLIC, 'staff'];
-export const COMMANDS_REV = '4';
-export const DESC_REV = '1';
+export const COMMANDS_REV = '5';
+export const DESC_REV = '2';
 
 /*
  * The command in a private message, or null. `aliases`: also accept plain words (off while an

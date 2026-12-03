@@ -5,7 +5,9 @@
  * t(lang, key, vars) fills {placeholders}. Number vars come out in the language's digits and
  * grouping (Persian digits for fa); there is no Intl in the isolate. Persian (fa) is right-to-left:
  * every line of a fa string starts with a RIGHT-TO-LEFT MARK, so a line that begins with an emoji,
- * a number or a Latin name still lays out right-to-left. Vars are inserted as given: callers pass
+ * a number or a Latin name still lays out right-to-left; Arabic (ar) too. The languages added later
+ * (ar, uz, es, uk, id, de, pt, tr) live together in strings/more.js — the platform caps the number of
+ * modules — and a key one of them doesn't have yet comes out in English. Vars are inserted as given: callers pass
  * user content through iso() (escaped and direction-isolated).
  */
 import { DEFAULT_LANG, LANGS } from '../config.js';
@@ -13,28 +15,30 @@ import { normalizeWord, RLM } from '../core/util.js';
 import en from './strings/en.js';
 import fa from './strings/fa.js';
 import fr from './strings/fr.js';
+import more from './strings/more.js';
 import ru from './strings/ru.js';
 import zh from './strings/zh.js';
 
-const DICTS = { fa, en, ru, zh, fr };
+const DICTS = { fa, en, ru, zh, fr, ...more };
 
 export { LANGS };
 export const isLang = (l) => LANGS.includes(l);
-export const isRtl = (lang) => lang === 'fa';
+export const isRtl = (lang) => lang === 'fa' || lang === 'ar';
 
 /* A Telegram language_code to one of ours (English when unknown). */
 export function pickLang(code) {
   const c = String(code || '').toLowerCase();
   const base = c.slice(0, 2);
-  if (base === 'fa') return 'fa';
-  if (base === 'zh') return 'zh';
-  if (base === 'fr') return 'fr';
-  if (['ru', 'uk', 'be', 'kk', 'ky'].includes(base)) return 'ru';
+  if (LANGS.includes(base)) return base;
+  if (base === 'in' || base === 'ms') return 'id'; /* Indonesian's old code; Malay reads it */
+  if (base === 'az') return 'tr';
+  if (['be', 'kk', 'ky', 'tg'].includes(base)) return 'ru';
   return DEFAULT_LANG;
 }
 
 const DIGITS_FA = '۰۱۲۳۴۵۶۷۸۹';
-const GROUP = { fa: '٬', en: ',', zh: ',', ru: '\u202F', fr: '\u202F' };
+const GROUP = { fa: '٬', en: ',', zh: ',', ru: '\u202F', fr: '\u202F', ar: ',', uz: '\u202F', es: '.', uk: '\u202F', id: '.', de: '.', pt: '.', tr: '.' };
+const DECIMAL = { fa: '٫', es: ',', id: ',', de: ',', pt: ',', tr: ',', uk: ',', uz: ',' };
 
 export function num(lang, n) {
   const v = Number(n);
@@ -43,7 +47,7 @@ export function num(lang, n) {
   const [int, frac] = String(Math.abs(v)).split('.');
   let grouped = int;
   if (int.length > 4) grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, GROUP[lang] || ',');
-  let s = `${neg ? '-' : ''}${grouped}${frac ? `${lang === 'fa' ? '٫' : '.'}${frac}` : ''}`;
+  let s = `${neg ? '-' : ''}${grouped}${frac ? `${DECIMAL[lang] || '.'}${frac}` : ''}`;
   if (lang === 'fa') s = s.replace(/[0-9]/g, (d) => DIGITS_FA[Number(d)]);
   return s;
 }
@@ -118,3 +122,10 @@ export const wordCommand = (ns, text) => wordMap(ns).get(normalizeWord(text)) ||
 /* The language's own name ("فارسی", "English", …) for the picker. */
 export const langName = (lang) => DICTS[lang]['lang.name'];
 export const langFlag = (lang) => DICTS[lang]['lang.flag'];
+/* The language buttons, three to a row (the picker and a chat's language): b(lang) → a button. */
+export const langRows = (b) => {
+  const order = ['fa', 'en', 'ar', 'ru', 'uk', 'uz', 'zh', 'tr', 'id', 'fr', 'es', 'de', 'pt'];
+  const rows = [];
+  for (let i = 0; i < order.length; i += 3) rows.push(order.slice(i, i + 3).map(b));
+  return rows;
+};

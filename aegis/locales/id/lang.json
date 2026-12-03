@@ -1,0 +1,7 @@
+{
+  "name": "Bahasa Indonesia",
+  "flag": "🇮🇩",
+  "pick": "🌐 Pilih bahasa Anda:",
+  "current": "Saat ini: <b>{name}</b>",
+  "saved": "✅ Bahasa: Indonesia"
+}

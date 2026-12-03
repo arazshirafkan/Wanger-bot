@@ -17,7 +17,8 @@ import * as users from '../lib/engines/users.js';
 import { isRtl, pickLang, t } from '../lib/i18n/index.js';
 
 const plain = (s) => String(s).replace(/[\u200F\u2068\u2069]/g, '');
-const OCR_LANGS = { fa: 'fas+eng', en: 'eng', ru: 'rus+eng', zh: 'chi_sim+eng', fr: 'fra+eng' };
+const OCR_LANGS = { fa: 'fas+eng', en: 'eng', ru: 'rus+eng', zh: 'chi_sim+eng', fr: 'fra+eng', ar: 'ara+eng', uz: 'uzb+eng', es: 'spa+eng', uk: 'ukr+eng',
+  id: 'ind+eng', de: 'deu+eng', pt: 'por+eng', tr: 'tur+eng' };
 
 export default async function (input, pctx) {
   const init = (pctx && pctx.initData) || {};

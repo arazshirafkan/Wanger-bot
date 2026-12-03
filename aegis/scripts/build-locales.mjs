@@ -5,7 +5,7 @@
 //   node scripts/build-locales.mjs --check   validate and fail if a generated file is stale
 import fs from 'node:fs';
 import path from 'node:path';
-import { LANGS, OUT_DIR, readLocales, render, renderSite, SITE_FILE, validate } from './locales.mjs';
+import { coverage, FULL, LANGS, MORE, OUT_DIR, readLocales, render, renderMore, renderSite, SITE_FILE, validate } from './locales.mjs';
 
 const check = process.argv.includes('--check');
 const { dicts, problems } = readLocales();
@@ -17,14 +17,15 @@ if (problems.length) {
 }
 fs.mkdirSync(OUT_DIR, { recursive: true });
 let stale = 0;
-for (const lang of LANGS) {
-  const file = path.join(OUT_DIR, `${lang}.js`);
-  const src = render(lang, dicts[lang]);
+const outputs = FULL.map((lang) => [`${lang}.js`, render(lang, dicts[lang])]);
+outputs.push(['more.js', renderMore(dicts)]);
+for (const [name, src] of outputs) {
+  const file = path.join(OUT_DIR, name);
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   if (before === src) continue;
   if (check) {
     stale += 1;
-    console.error(`✘ tgcloud/lib/i18n/strings/${lang}.js is out of date: run npm run locales`);
+    console.error(`✘ tgcloud/lib/i18n/strings/${name} is out of date: run npm run locales`);
   } else fs.writeFileSync(file, src);
 }
 {
@@ -38,4 +39,6 @@ for (const lang of LANGS) {
   }
 }
 if (stale) process.exit(1);
+const cov = coverage(dicts);
 console.log(`✔ locales: ${Object.keys(dicts.en).length} keys × ${LANGS.length} languages${check ? ' (up to date)' : ''}`);
+if (!check) console.log(`  translated: ${MORE.map((l) => `${l} ${Math.round((100 * cov[l][0]) / cov[l][1])}%`).join(' · ')} (the rest falls back to English)`);

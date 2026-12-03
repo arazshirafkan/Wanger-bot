@@ -14,7 +14,7 @@ renames a feature from the instructions.
 | Forced-join cache | A passed check is trusted for 5 minutes; a failed one is never cached. |
 | Broadcast queue | One broadcast runs (or is paused) at a time; others wait as "queued" and start in order. The owner is not a recipient (they see the preview). |
 | Broadcast buttons | Link (URL) buttons only, typed as `Text - link`, `\|` between buttons in a row; at most 8 rows × 4. |
-| Command aliases | Every command also works as a plain word in all five languages (Persian and English always). |
+| Command aliases | Every command also works as a plain word in fa, en, ru, zh and fr (Persian and English always, in every chat). The eight languages added after the release have no command words of their own: new words could set off commands in ordinary chat, so Persian and English words and `/commands` are used there. |
 
 ## Phase 2
 
@@ -244,7 +244,7 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   off by default; «report only» until an admin picks a punishment.
 - **Weekly report**: on by default; to admins with Settings access who started Aegis (at most 10); the
   first week starts at the first message after the feature arrived, so nobody gets a report at once.
-- **Bot descriptions** are written in all five languages and English is the default for other languages.
+- **Bot descriptions** are written in all 13 languages and English is the default for other languages.
 - **Landing page**: the add-links carry the same admin rights Aegis asks for elsewhere; without a bot name
   in the link the page hides the buttons and says to open it from Aegis.
 - **Inline mode**: 40 styles at most, the readings random each time (personal cache of 5 s).
@@ -312,3 +312,16 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Daily report | Once every 24 hours on whichever update comes first (the first one right after linking); if the mother bot doesn't accept it, it is tried again an hour later. Not sent while the team has paused timed work. |
 | The secret | 16–256 printable ASCII characters without spaces; kept in `aegis_kv` like the Gemini key; not in backups or on any screen. |
 | Addresses | `https://` with a domain name only (no IP addresses, no localhost, no plain HTTP). |
+
+
+## After the release — 13 languages
+
+| Topic | Assumption |
+|---|---|
+| Which variety | Arabic: Modern Standard Arabic. Uzbek: Latin script (ʻ and ʼ as in the official alphabet). Portuguese: Brazilian. Spanish: neutral, without regional words. |
+| Tone | Like the first five languages: the familiar form where it is usual for apps (Spanish *tú*, German *du*), the polite one otherwise (Ukrainian *ви*, Indonesian *Anda*, Turkish *-in*, Portuguese *você*). |
+| Translations | Written by hand for this project (machine translation was tried and gave wrong sentences). The core screens first; the rest in batches, English until then. |
+| Telegram language codes | A code Aegis has picks itself (`pt-br` → pt); `in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg` → Russian (the language most of those users read), anything else → English. The member can change it at any time. |
+| Default time zones | ar UTC+3, uz +5, es +1, uk +2, id +7, de +1, pt −3, tr +3 (used only until a chat sets its own). |
+| The Quran in the added languages | Arabic shows the Arabic text only; Spanish Cortés, Indonesian (Kemenag), German Abu Rida, Portuguese El-Hayek, Turkish Diyanet, Uzbek Sodik Muhammad Yusuf (all from the free api.alquran.cloud); Ukrainian has no edition there, so English. |
+| Content lists | Fortune texts, games, culture, dreams, puzzles and personality tests are written in the first five languages; the added languages use the English ones (the puzzles use English words and alphabet). |

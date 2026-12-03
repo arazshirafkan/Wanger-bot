@@ -7,7 +7,7 @@ import { appUrl, btn, me, screen, urlBtn } from '../core/tg.js';
 import { fullName, iso } from '../core/util.js';
 import { addToChannelUrl, addToGroupUrl, deepLinkRights } from '../engines/rights.js';
 import { staff } from '../engines/system.js';
-import { langFlag, langName, LANGS, t } from '../i18n/index.js';
+import { langFlag, langName, langRows, LANGS, t } from '../i18n/index.js';
 
 /* Picker text: the prompt in every language (the user may not have one yet). */
 export function pickerText(current) {
@@ -18,7 +18,7 @@ export function pickerText(current) {
 
 export function pickerRows(current) {
   const b = (l) => btn(`${l === current ? '✓ ' : ''}${langFlag(l)} ${langName(l)}`, `lg:${l}`);
-  return [[b('fa'), b('en')], [b('ru'), b('zh')], [b('fr')]];
+  return langRows(b);
 }
 
 export async function picker(ctx, user, place = null) {

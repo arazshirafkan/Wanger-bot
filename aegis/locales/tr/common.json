@@ -1,0 +1,16 @@
+{
+  "back": "⬅️ Geri",
+  "cancel": "✖️ İptal",
+  "cancelled": "✖️ İptal edildi.",
+  "no": "Hayır",
+  "yes_remove": "🗑 Evet, kaldır",
+  "refresh": "🔄 Yenile",
+  "on": "AÇIK",
+  "off": "KAPALI",
+  "dur_h": "{n} sa",
+  "dur_m": "{n} dk",
+  "dur_s": "{n} sn",
+  "sep": ", ",
+  "dur_d": "{n} g",
+  "press_private": "Bu düğme özel sohbetimde çalışır: {bot} botunu açın ve /start gönderin."
+}

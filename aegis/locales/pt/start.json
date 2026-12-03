@@ -1,0 +1,13 @@
+{
+  "welcome": "🛡 <b>Aegis</b>\n\nOlá, {name}!\nAegis é um bot de gestão e segurança para grupos e canais do Telegram.\n\nUse os botões abaixo para mudar o idioma ou ler a ajuda.",
+  "btn_language": "🌐 Idioma",
+  "btn_help": "❓ Ajuda",
+  "btn_owner": "👑 Painel do dono",
+  "help": "❓ <b>Ajuda</b>\n\nComandos — cada um também funciona como palavra simples, em inglês ou persa:\n/start — menu principal (start · شروع)\n/config — seus grupos e canais e as configurações deles (config · پیکربندی)\n/language — mudar o idioma (language · زبان)\n/help — esta ajuda (help · راهنما)\n/cancel — cancelar a etapa atual (cancel · لغو)\n\n<b>Num grupo</b> em que o Aegis é administrador, um administrador pode enviar «پیکربندی» ou config para receber um botão para o painel privado desse grupo.\n\nPara usar o Aegis neste chat, primeiro entre nos canais dele.",
+  "help_owner": "👑 <b>Dono</b>\n/panel — painel do dono (panel · پنل): estatísticas, canais de entrada obrigatória, transmissões\n/staff — gestão (staff · ستاد): todos os chats, a equipe do bot, registro de auditoria e selos, saúde, erros, filas, backups, configurações do sistema\n/status — status do Aegis (status · وضعیت)\n/shutdown — parar de responder a todos menos você (shutdown · خاموش)\n/activate — ligar de novo (activate · فعال‌سازی)",
+  "btn_my_chats": "⚙️ Meus chats",
+  "btn_add_group": "➕ Adicionar a um grupo",
+  "btn_add_channel": "➕ Adicionar a um canal",
+  "btn_staff": "🛠 Painel da equipe",
+  "btn_site": "🌐 Sobre o Aegis (página web)"
+}

@@ -12,6 +12,7 @@
  */
 import { db, fetch } from 'sdk';
 import { sql } from 'sdk/db';
+import { LANGS } from '../config.js';
 import { inflateRaw, unbase64 } from '../core/files.js';
 import { nowSec, parseJson, utf8Text } from '../core/util.js';
 import * as lists from './lists.js';
@@ -1096,10 +1097,11 @@ export const faith = (() => {
     const [surah, ayah, text] = quran()[page - 1];
     return { page, surah, ayah, text };
   };
-  const surahName = (n, lang) => (lang === 'fa' ? SURAH_FA : SURAH_EN)[n - 1];
+  const surahName = (n, lang) => (lang === 'ar' ? SURAH_AR : lang === 'fa' ? SURAH_FA : SURAH_EN)[n - 1];
   const surahArabic = (n) => SURAH_AR[n - 1];
   /* A translation of the verse in the language, fetched from the free api.alquran.cloud; null when it can't be had */
-  const EDITION = { fa: 'fa.makarem', en: 'en.sahih', ru: 'ru.kuliev', fr: 'fr.hamidullah', zh: 'zh.jian' };
+  const EDITION = { fa: 'fa.makarem', en: 'en.sahih', ru: 'ru.kuliev', fr: 'fr.hamidullah', zh: 'zh.jian', es: 'es.cortes', id: 'id.indonesian', de: 'de.aburida', pt: 'pt.elhayek',
+    tr: 'tr.diyanet', uz: 'uz.sodik' }; /* Arabic: the verse itself is the text; Ukrainian: none there, so English */
   async function translation(surah, ayah, lang) {
     try {
       const res = await fetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/${EDITION[lang] || EDITION.en}`);
@@ -1305,9 +1307,11 @@ export const dreamlog = {
 export const puzzles = (() => {
   const ALPHABET = { en: 'abcdefghijklmnopqrstuvwxyz', fr: 'abcdefghijklmnopqrstuvwxyz', ru: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя', fa: 'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی' };
   /* the ways a word can be hidden in a language (Chinese idioms are only turned around) */
-  const methods = (lang) => (ALPHABET[lang] ? ['rev', 'shift', 'num'] : ['rev']);
+  /* the languages added later have no word lists of their own yet: their puzzles use the English words (and alphabet) */
+  const abcOf = (lang) => ALPHABET[lang] || (lang !== 'zh' && LANGS.includes(lang) ? ALPHABET.en : '');
+  const methods = (lang) => (abcOf(lang) ? ['rev', 'shift', 'num'] : ['rev']);
   function cipher(word, method, lang) {
-    const abc = [...(ALPHABET[lang] || '')];
+    const abc = [...abcOf(lang)];
     const chars = [...String(word).toLowerCase()];
     if (method === 'rev') return chars.reverse().join('');
     if (method === 'shift') return chars.map((ch) => (abc.includes(ch) ? abc[(abc.indexOf(ch) + 1) % abc.length] : ch)).join('');
@@ -1316,7 +1320,7 @@ export const puzzles = (() => {
   /* hangman: the buttons — the word's letters and others of the language, at most 21, shuffled */
   function letters(word, lang, others, rnd = Math.random) {
     const own = [...new Set([...String(word).toLowerCase()].filter((ch) => ch.trim()))];
-    const pool = ALPHABET[lang] ? [...ALPHABET[lang]] : [...new Set(others.join(''))];
+    const pool = abcOf(lang) ? [...abcOf(lang)] : [...new Set(others.join(''))];
     const extra = pool.filter((ch) => !own.includes(ch)).sort(() => rnd() - 0.5).slice(0, Math.max(0, 21 - own.length));
     return [...own, ...extra].slice(0, 21).sort(() => rnd() - 0.5);
   }

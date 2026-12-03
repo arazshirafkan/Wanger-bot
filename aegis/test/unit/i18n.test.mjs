@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LANGS, readLocales, validate } from '../../scripts/locales.mjs';
+import { CORE, coverage, FULL, LANGS, MORE, readLocales, validate } from '../../scripts/locales.mjs';
 import { parseHtml } from '../mock-telegram.mjs';
 import { aliasCommand, dur, num, pickLang, t } from '../../tgcloud/lib/i18n/index.js';
 import { parseCommand } from '../../tgcloud/lib/core/commands.js';
@@ -27,15 +27,38 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { dicts, problems } = readLocales();
 const RLM = '\u200F';
 
-test('the five languages are fa, en, ru, zh, fr', () => {
-  assert.deepEqual([...LANGS].sort(), ['en', 'fa', 'fr', 'ru', 'zh']);
+test('thirteen languages: the five complete ones and eight added later', () => {
+  assert.deepEqual([...FULL].sort(), ['en', 'fa', 'fr', 'ru', 'zh']);
+  assert.deepEqual([...MORE].sort(), ['ar', 'de', 'es', 'id', 'pt', 'tr', 'uk', 'uz']);
+  assert.deepEqual(LANGS, [...FULL, ...MORE]);
 });
 
 test('every key exists in every language, with the same placeholders and no empty strings', () => {
   assert.deepEqual(problems, []);
   assert.deepEqual(validate(dicts), []);
   const n = Object.keys(dicts.en).length;
-  for (const lang of LANGS) assert.equal(Object.keys(dicts[lang]).length, n, `${lang} has a different number of keys`);
+  for (const lang of FULL) assert.equal(Object.keys(dicts[lang]).length, n, `${lang} has a different number of keys`);
+  /* the added languages: every core namespace in full (the rest may fall back to English, key by key) */
+  for (const lang of MORE) {
+    for (const ns of CORE) {
+      const keys = Object.keys(dicts.en).filter((k) => k.startsWith(`${ns}.`));
+      assert.ok(keys.every((k) => dicts[lang][k] !== undefined), `${lang}: ${ns} is incomplete`);
+    }
+    const [have, of] = coverage(dicts)[lang];
+    assert.ok(have > 0 && have <= of, lang);
+  }
+});
+
+test('an added language may miss a key outside the core namespaces, never inside them', () => {
+  const broken = JSON.parse(JSON.stringify(dicts));
+  const outside = Object.keys(dicts.en).find((k) => !CORE.includes(k.split('.')[0]) && broken.de[k] !== undefined) || 'sa.btn_mother';
+  delete broken.de[outside];
+  delete broken.ar['start.help'];
+  broken.uz['common.nope'] = 'x';
+  const found = validate(broken);
+  assert.ok(!found.some((p) => p.includes(`"${outside}"`)), found.join('\n'));
+  assert.ok(found.includes('ar: missing key "start.help"'), found.join('\n'));
+  assert.ok(found.includes('uz: "common.nope" is not an English key'), found.join('\n'));
 });
 
 test('the completeness check really fails when a key is missing or a placeholder differs', () => {
@@ -48,10 +71,12 @@ test('the completeness check really fails when a key is missing or a placeholder
 });
 
 test('the generated runtime modules are up to date with aegis/locales', async () => {
-  for (const lang of LANGS) {
+  for (const lang of FULL) {
     const mod = (await import(`../../tgcloud/lib/i18n/strings/${lang}.js`)).default;
     assert.deepEqual(mod, dicts[lang], `${lang}.js is stale: run npm run locales`);
   }
+  const more = (await import('../../tgcloud/lib/i18n/strings/more.js')).default;
+  for (const lang of MORE) assert.deepEqual(more[lang], dicts[lang], `more.js (${lang}) is stale: run npm run locales`);
 });
 
 test('every string is valid Telegram HTML once filled in', () => {
@@ -348,8 +373,14 @@ test('Telegram language codes map to our languages', () => {
   assert.equal(pickLang('fa'), 'fa');
   assert.equal(pickLang('fa-IR'), 'fa');
   assert.equal(pickLang('zh-hans'), 'zh');
-  assert.equal(pickLang('uk'), 'ru');
+  assert.equal(pickLang('uk'), 'uk');
+  assert.equal(pickLang('be'), 'ru');
   assert.equal(pickLang('fr-CA'), 'fr');
-  assert.equal(pickLang('de'), 'en');
+  assert.equal(pickLang('de'), 'de');
+  assert.equal(pickLang('pt-br'), 'pt');
+  assert.equal(pickLang('ar'), 'ar');
+  assert.equal(pickLang('in'), 'id', 'Indonesian\'s old code');
+  assert.equal(pickLang('az'), 'tr');
+  assert.equal(pickLang('ja'), 'en');
   assert.equal(pickLang(undefined), 'en');
 });

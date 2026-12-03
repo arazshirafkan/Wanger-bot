@@ -38,10 +38,17 @@ const A = 990000101;
 const OWNER = Number(/AEGIS_OWNER_ID = (\d+)/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/env.js'), 'utf8'))[1]);
 const B = 990000102;
 
-function tg(args) {
+/* The platform's gateway now and then answers a run with an HTML 5xx page («Invalid response from server (not JSON). HTTP 500/502»)
+   before the bot's code runs or answers; that run is tried once more, and the count is printed at the end. */
+let gatewayRetries = 0;
+function tg(args, retry = true) {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/tg.mjs'), 'run', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const line = out.split('\n').find((l) => l.startsWith('< '));
+  if (!line && retry && /Invalid response from server \(not JSON\)\. HTTP 5\d\d/.test(out)) {
+    gatewayRetries += 1;
+    return tg(args, false);
+  }
   if (!line) throw new Error(`no result from tgcloud run ${args[0]}:\n${out}`);
   return JSON5.parse(line.slice(2).replace(/\s+\d+ms\s*$/, ''));
 }
@@ -143,7 +150,7 @@ try {
   const rev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
   check('command menus and default admin rights accepted by Telegram', kv.cmd_rev === rev, `cmd_rev=${kv.cmd_rev}, expected ${rev}`);
   const drev = /DESC_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
-  check('the bot\'s description and short description (default + 5 languages) accepted by Telegram', kv.desc_rev === drev, `desc_rev=${kv.desc_rev}, expected ${drev} ${kv.desc_rev === drev ? '' : JSON.stringify(dev('desc'))}`);
+  check('the bot\'s description and short description (default + 13 languages) accepted by Telegram', kv.desc_rev === drev, `desc_rev=${kv.desc_rev}, expected ${drev} ${kv.desc_rev === drev ? '' : JSON.stringify(dev('desc'))}`);
   {
     /* H7–H10 on the platform: inline mode (fonts + readings rendered in the isolate), the dashboard endpoint, the heartbeat */
     const iq = tg(['handlers/inline_query', JSON5.stringify({ id: '1', from: user(A, 'fa'), query: 'hello', offset: '' })]);
@@ -249,5 +256,5 @@ try {
   }
 }
 const passed = results.filter(Boolean).length;
-console.log(`\n${passed}/${results.length} cloud checks passed`);
+console.log(`\n${passed}/${results.length} cloud checks passed${gatewayRetries ? ` (${gatewayRetries} run(s) retried after a platform gateway 5xx)` : ''}`);
 if (passed !== results.length) process.exit(1);

@@ -843,12 +843,12 @@ async function faithReading(ctx, x) {
   const me = nameOf(message.from);
   if (parsed.code === 'quran') {
     const v = F.istikhara();
-    const tr = await F.translation(v.surah, v.ayah, lang);
+    const tr = lang === 'ar' ? null : await F.translation(v.surah, v.ayah, lang); /* in Arabic the verse is its own text */
     const lines = [t(lang, 'fal.qr_title', { user: me, page: num(lang, v.page) }), '',
       t(lang, 'fal.qr_ref', { surah: esc(F.surahName(v.surah, lang)), arabic: esc(F.surahArabic(v.surah)), ayah: num(lang, v.ayah) }),
       `\u200F<blockquote>${esc(v.text)}</blockquote>`];
     if (tr) lines.push(t(lang, 'fal.qr_tr'), rtl(lang, esc(tr)));
-    else lines.push(t(lang, 'fal.qr_no_tr'));
+    else if (lang !== 'ar') lines.push(t(lang, 'fal.qr_no_tr'));
     lines.push('', t(lang, 'fal.qr_guide'), '', t(lang, 'fal.qr_note'));
     return say(ctx, chatId, s, lines.join('\n'), [[urlBtn(t(lang, 'fal.btn_quran_com'), `https://quran.com/${v.surah}/${v.ayah}`)]], 'fun-quran', r);
   }
@@ -1105,7 +1105,7 @@ const PEOPLE_PAGE = 10;
 const cultLine = (lang, key, i) => (t(lang, `cultlist.${key}`).split('\n')[i] || '').replace(RLM, '').trim();
 const first = (lang, key) => inline(lang, key).split('|')[0].trim();
 const matchKey = (s) => norm(s).replace(/\s+/g, '');
-const SEP = { fa: '، ', zh: '、' };
+const SEP = { fa: '، ', ar: '، ', zh: '、' };
 const genreNames = (lang, list) => list.map((g) => first(lang, `fun.cg_${g}`)).join(SEP[lang] || ', ');
 /* a name in the reader's language: Persian readers get the Persian form, the work's own language its original, others Latin letters */
 function personOf(lang, x, orig, fa, lat) {
@@ -1260,8 +1260,8 @@ function verseText(lang, from, n) {
   const work = lang === 'fa' ? v.work_fa : (lang === v.lang ? v.work : (v.work_en || v.work));
   const year = (y) => (y < 0 ? inline(lang, 'fun.vr_bc', { y: num(lang, -y) }) : num(lang, y));
   const life = v.born < 0 && v.died < 0 ? inline(lang, 'fun.vr_bc', { y: `${num(lang, -v.born)}–${num(lang, -v.died)}` }) : `${year(v.born)}–${year(v.died)}`;
-  const text = v.q.split('\n').map((l) => `${lang === 'fa' ? '\u200F' : ''}${esc(l)}`).join('\n');
-  const lines = [t(lang, 'fun.vr_title', { user: nameOf(from) }), `${lang === 'fa' ? '\u200F' : ''}<blockquote>${text}</blockquote>`];
+  const text = v.q.split('\n').map((l) => `${isRtl(lang) ? '\u200F' : ''}${esc(l)}`).join('\n');
+  const lines = [t(lang, 'fun.vr_title', { user: nameOf(from) }), `${isRtl(lang) ? '\u200F' : ''}<blockquote>${text}</blockquote>`];
   if (lang !== v.lang) lines.push(t(lang, 'fun.tr_line', { text: esc(cultLine(lang, 'vrs', n - 1)) }));
   lines.push(t(lang, 'fun.vr_src', { poet: esc(poet), life, work: `${esc(work)}${v.year ? ` · ${year(v.year)}` : ''}` }), '', t(lang, 'fun.vr_note'));
   return lines.join('\n');
@@ -1274,11 +1274,11 @@ async function excerptReading(ctx, x) {
   const e = C.excerpt(n);
   const author = lang === 'fa' ? e.author_fa : (lang === e.lang ? e.author : e.author_lat);
   const work = lang === 'fa' ? e.work_fa : (lang === e.lang ? e.work : (e.work_en || e.work));
-  const text = e.q.split('\n').map((l) => `${lang === 'fa' ? '\u200F' : ''}${esc(l)}`).join('\n');
-  const lines = [t(lang, 'fun.exc_title', { user: nameOf(message.from) }), `${lang === 'fa' ? '\u200F' : ''}<blockquote>${text}</blockquote>`];
+  const text = e.q.split('\n').map((l) => `${isRtl(lang) ? '\u200F' : ''}${esc(l)}`).join('\n');
+  const lines = [t(lang, 'fun.exc_title', { user: nameOf(message.from) }), `${isRtl(lang) ? '\u200F' : ''}<blockquote>${text}</blockquote>`];
   if (lang !== e.lang) lines.push(t(lang, 'fun.tr_line', { text: esc(cultLine(lang, 'exc', n - 1)) }));
   lines.push(t(lang, 'fun.exc_src', { author: esc(author), work: `${esc(work)}${e.year ? ` · ${num(lang, e.year)}` : ''}` }), '', t(lang, 'fun.exc_note'));
-  const wiki = ['fa', 'en', 'ru', 'zh', 'fr'].includes(lang) ? lang : 'en';
+  const wiki = LANGS.includes(lang) ? lang : 'en'; /* every language Aegis speaks has a Wikipedia */
   const rows = [[btn(inline(lang, 'fun.btn_bookquote'), 'fn:f:bookquote'),
     urlBtn(inline(lang, 'fun.btn_wiki'), `https://${wiki}.wikipedia.org/w/index.php?search=${encodeURIComponent(work.replace(/\s*\(.*\)\s*$/, ''))}`)]];
   return say(ctx, chatId, s, lines.join('\n'), rows, 'fun-bookquote', reply(message));
