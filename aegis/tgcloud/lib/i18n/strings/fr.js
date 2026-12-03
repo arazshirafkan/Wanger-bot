@@ -4964,7 +4964,7 @@ export default {
   "sys.already_off": "ℹ️ Aegis est déjà arrêté.",
   "sys.already_on": "ℹ️ Aegis est déjà actif.",
   "sys.beat": "💓 Pulsation : la dernière il y a {ago}",
-  "sys.beat_none": "💓 Pulsation : aucune encore — le travail planifié se fait à la prochaine mise à jour (un planificateur externe peut l’appeler à l’heure : aegis/ops/heartbeat.yml)",
+  "sys.beat_none": "💓 Pulsation : aucune encore — le travail planifié se fait à la prochaine mise à jour. Pour qu’il tourne toutes les 10 minutes, ajoutez le secret de dépôt AEGIS_BOT_TOKEN sur GitHub (le workflow est en place).",
   "sys.broadcast": "📣 Diffusion n°{id} : {status}",
   "sys.broadcast_none": "📣 Aucune diffusion en cours.",
   "sys.btn_activate": "▶️ Réactiver",

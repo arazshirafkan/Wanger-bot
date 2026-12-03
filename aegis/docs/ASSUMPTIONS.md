@@ -250,7 +250,7 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 - **Inline mode**: 40 styles at most, the readings random each time (personal cache of 5 s).
 - **Dashboard**: dates in UTC (the stats tables count UTC days); groups only.
 - **/tagall**: 7 days, 50 members, 25 a message, 30 minutes between uses; the caller isn't tagged.
-- **Heartbeat**: every 30 minutes in the template (the free private-repository budget); init data must be
+- **Heartbeat**: every 10 minutes (the repository is public, so Actions minutes are free); init data must be
   at most 5 minutes old; it signs as the owner because only the owner endpoint may run timed work.
 - **Per-chat throttles** live in the chat's own `aegis_chat_settings` rows (keys starting with «_»), never in
   the bot-wide `aegis_kv`.

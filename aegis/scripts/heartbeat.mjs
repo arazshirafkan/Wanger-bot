@@ -1,7 +1,7 @@
 // The heartbeat: asks Aegis to run its timed work now (expiries, night locks, cleanups, scheduled
 // posts, broadcast batches), so they happen on time even when no chat is busy. Telegram Serverless
-// has no scheduler; any free scheduler that can run Node (GitHub Actions: ops/heartbeat.yml) runs
-// this every few minutes.
+// has no scheduler; GitHub Actions runs this every 10 minutes (.github/workflows/aegis-heartbeat.yml,
+// kept with the bot as ops/heartbeat.yml) once the repository secret AEGIS_BOT_TOKEN exists.
 //
 // It calls the owner-only endpoint bcLive ({ action: 'beat' }) the way the Mini App does
 // (Authorization: TMA <base64 init data>), with init data it signs itself with the BOT token —

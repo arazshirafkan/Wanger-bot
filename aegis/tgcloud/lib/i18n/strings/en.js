@@ -4964,7 +4964,7 @@ export default {
   "sys.already_off": "ℹ️ Aegis is already shut down.",
   "sys.already_on": "ℹ️ Aegis is already active.",
   "sys.beat": "💓 Heartbeat: last {ago} ago",
-  "sys.beat_none": "💓 Heartbeat: none yet — timed work runs with the next update (an outside scheduler can call it on time: aegis/ops/heartbeat.yml)",
+  "sys.beat_none": "💓 Heartbeat: none yet — timed work runs with the next update. To run it every 10 minutes, add the repository secret AEGIS_BOT_TOKEN on GitHub (the workflow is in place).",
   "sys.broadcast": "📣 Broadcast #{id}: {status}",
   "sys.broadcast_none": "📣 No broadcast running.",
   "sys.btn_activate": "▶️ Activate",

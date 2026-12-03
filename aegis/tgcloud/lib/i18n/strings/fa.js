@@ -4964,7 +4964,7 @@ export default {
   "sys.already_off": "ℹ️ Aegis از قبل خاموش است.",
   "sys.already_on": "ℹ️ Aegis از قبل فعال است.",
   "sys.beat": "💓 ضربان: آخرین بار {ago} پیش",
-  "sys.beat_none": "💓 ضربان: هنوز نه — کارهای زمان‌دار با آپدیت بعدی انجام می‌شوند (یک زمان‌بند بیرونی می‌تواند به‌موقع صدایش بزند: aegis/ops/heartbeat.yml)",
+  "sys.beat_none": "💓 ضربان: هنوز نه — کارهای زمان‌دار با آپدیت بعدی انجام می‌شوند. برای اجرای هر ۱۰ دقیقه، secret مخزن با نام AEGIS_BOT_TOKEN را در GitHub اضافه کنید (workflow آماده است).",
   "sys.broadcast": "📣 پیام همگانی #{id}: {status}",
   "sys.broadcast_none": "📣 پیام همگانی‌ای در حال ارسال نیست.",
   "sys.btn_activate": "▶️ روشن کردن",

@@ -1,0 +1,52 @@
+name: Aegis heartbeat
+
+# Heartbeat for Aegis (aegis/). Telegram Serverless has no scheduler, so this asks the DEPLOYED bot
+# every 10 minutes to run its timed work now (expiries, night locks, cleanups, scheduled posts,
+# contest and poll endings, broadcast batches): aegis/scripts/heartbeat.mjs signs fresh owner init
+# data with the bot token and calls the owner-only endpoint bcLive { action: 'beat' }, the way the
+# Mini App does. The same work also runs on normal traffic; this keeps it on time when chats are quiet.
+# Public repository → Actions minutes are free. GitHub may start scheduled runs a few minutes late.
+# Does nothing until the repository secret AEGIS_BOT_TOKEN (the bot's token from @BotFather) exists.
+# A failed beat fails the run, so GitHub e-mails the repository owner. /status in the bot shows the
+# last beat. Template and notes: aegis/ops/heartbeat.yml.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: aegis-heartbeat
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  beat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      AEGIS_BOT_TOKEN: ${{ secrets.AEGIS_BOT_TOKEN }}
+    steps:
+      - name: Skip until the secret exists
+        id: gate
+        run: |
+          if [ -z "$AEGIS_BOT_TOKEN" ]; then
+            echo "AEGIS_BOT_TOKEN is not set: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: aegis/scripts/heartbeat.mjs
+          sparse-checkout-cone-mode: false
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.gate.outputs.run == 'true'
+        name: Beat
+        run: node aegis/scripts/heartbeat.mjs

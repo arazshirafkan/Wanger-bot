@@ -4964,7 +4964,7 @@ export default {
   "sys.already_off": "ℹ️ Aegis 已经是关闭状态。",
   "sys.already_on": "ℹ️ Aegis 已经在运行。",
   "sys.beat": "💓 心跳：上次在 {ago} 前",
-  "sys.beat_none": "💓 心跳：尚无——定时任务会在下一个更新时运行（外部调度器可以按时调用：aegis/ops/heartbeat.yml）",
+  "sys.beat_none": "💓 心跳：尚无——定时任务会在下一个更新时运行。要每 10 分钟运行一次，请在 GitHub 添加仓库密钥 AEGIS_BOT_TOKEN（workflow 已就绪）。",
   "sys.broadcast": "📣 群发 #{id}：{status}",
   "sys.broadcast_none": "📣 没有正在进行的群发。",
   "sys.btn_activate": "▶️ 启用",

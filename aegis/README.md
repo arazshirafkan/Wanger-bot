@@ -64,13 +64,13 @@ Features that can't be built for free on this platform, or only partly, are list
 - **📣 /tagall [text]** («تگ همه»): an admin with Settings access mentions the members who wrote in the
   last 7 days (at most 50, 25 a message; once every 30 minutes in a group). Telegram has no «mention
   everyone» and doesn't let bots list members, so members who never wrote can't be tagged.
-- **💓 Heartbeat** (`scripts/heartbeat.mjs`, template `ops/heartbeat.yml`): an outside scheduler signs fresh
-  owner init data with the bot token and calls `bcLive { action: 'beat' }`, which runs the timed work at
-  once (broadcast batches, expiries, night locks, cleanups, scheduled posts). Init data older than 5 minutes
-  is refused. `/status` shows the last beat. To turn it on: copy `aegis/ops/heartbeat.yml` to
-  `.github/workflows/aegis-heartbeat.yml`, add the repository secret `AEGIS_BOT_TOKEN` (the token from
-  @BotFather) and press «Run workflow» once. Free on GitHub Actions (every 30 minutes ≈ 1,440 of the 2,000
-  free minutes a month of a private repository; unlimited when public).
+- **💓 Heartbeat** (`scripts/heartbeat.mjs`; workflow `.github/workflows/aegis-heartbeat.yml`, kept with the
+  bot as `ops/heartbeat.yml`): every 10 minutes GitHub Actions signs fresh owner init data with the bot token
+  and calls `bcLive { action: 'beat' }`, which runs the timed work at once (broadcast batches, expiries,
+  night locks, cleanups, scheduled posts). Init data older than 5 minutes is refused. `/status` shows the
+  last beat. **It starts once the repository secret `AEGIS_BOT_TOKEN` (the token from @BotFather) exists**
+  (Settings → Secrets and variables → Actions); until then each run skips quietly. Free: the repository is
+  public. GitHub may start scheduled runs a few minutes late.
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.
