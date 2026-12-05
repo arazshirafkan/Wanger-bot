@@ -1,0 +1,23 @@
+{
+  "usage": "Kullanım: üyenin mesajına /{cmd} [süre] [sebep] ile yanıt verin ya da /{cmd} @username [süre] [sebep]. Süreler: 30m, 2h, 1d, 1w.",
+  "need_restrict": "Bunun için Telegram'daki «Kullanıcıları yasakla» yetkisine ihtiyacınız var.",
+  "mod_cant": "Moderatörler («mod» listesi) uyarabilir, uyarı kaldırabilir ve susturabilir. Gerisini bir yöneticiden isteyin.",
+  "basic_group": "Bu yalnızca süper gruplarda çalışır: Telegram normal grup üyelerini kısıtlayamaz.",
+  "bot_cant": "Aegis'in burada «Kullanıcıları yasakla» yetkisi yok. Grubun yönetici ayarlarından verin.",
+  "t_channel": "Aegis yalnızca üyeleri cezalandırabilir; bir kanalı ya da grubun kendisini değil.",
+  "t_unknown": "{name} kişisini tanımıyorum. Mesajlarından birine yanıt verin ya da sayısal kimliğini kullanın.",
+  "t_bot_self": "Kendimi cezalandırmam. 🙂",
+  "t_self": "Bunu kendinize uygulayamazsınız.",
+  "t_admin": "{target} bir yönetici. Telegram botların yöneticileri cezalandırmasına izin vermez — önce yetkisini düşürün.",
+  "t_vip": "⭐ {target} VIP listesinde. Önce oradan çıkarın (panel → Listeler).",
+  "t_mod": "🛡 {target} de moderatör. Moderatörleri yalnızca yöneticiler cezalandırabilir.",
+  "bad_duration": "Bu süre geçersiz: 1 dk ile 366 gün arası, örn. 30m, 2h, 1d, 1w.",
+  "tg_error": "❌ Telegram reddetti: <code>{error}</code>",
+  "no_warns": "{target} için uyarı yok.",
+  "unwarned": "➖ {target} için bir uyarı kaldırıldı. Şimdi: {n}.",
+  "warns": "⚠️ {target}: {n} / {max} uyarı.",
+  "warns_item": "• {reason}",
+  "done_unmute": "🔊 {target} yeniden yazabilir ({actor} tarafından).",
+  "done_unrestrict": "✅ {target} için kısıtlamalar kaldırıldı ({actor} tarafından).",
+  "done_unban": "✅ {target} için yasak kaldırıldı, yeniden katılabilir ({actor} tarafından)."
+}

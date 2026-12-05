@@ -1,0 +1,23 @@
+{
+  "usage": "So geht's: Antworte auf die Nachricht des Mitglieds mit /{cmd} [Dauer] [Grund] oder /{cmd} @username [Dauer] [Grund]. Dauer: 30m, 2h, 1d, 1w.",
+  "need_restrict": "Dafür brauchst du das Telegram-Recht «Nutzer sperren».",
+  "mod_cant": "Moderatoren (die Liste «mod») können verwarnen, Verwarnungen entfernen und stummschalten. Für den Rest frag einen Admin.",
+  "basic_group": "Das geht nur in Supergruppen: Telegram kann Mitglieder einer einfachen Gruppe nicht einschränken.",
+  "bot_cant": "Aegis hat hier nicht das Recht «Nutzer sperren». Gib es ihm in den Admin-Einstellungen der Gruppe.",
+  "t_channel": "Aegis kann nur Mitglieder bestrafen, keinen Kanal und nicht die Gruppe selbst.",
+  "t_unknown": "Ich kenne {name} nicht. Antworte auf eine Nachricht dieser Person oder nutze die numerische ID.",
+  "t_bot_self": "Ich bestrafe mich nicht selbst. 🙂",
+  "t_self": "Das kannst du nicht auf dich selbst anwenden.",
+  "t_admin": "{target} ist Admin. Telegram lässt Bots keine Admins bestrafen — erst herabstufen.",
+  "t_vip": "⭐ {target} steht auf der VIP-Liste. Erst von dort entfernen (Panel → Listen).",
+  "t_mod": "🛡 {target} ist auch Moderator. Nur Admins können Moderatoren bestrafen.",
+  "bad_duration": "Diese Dauer ist ungültig: 1 Min bis 366 Tage, z. B. 30m, 2h, 1d, 1w.",
+  "tg_error": "❌ Telegram hat abgelehnt: <code>{error}</code>",
+  "no_warns": "{target} hat keine Verwarnungen.",
+  "unwarned": "➖ Eine Verwarnung von {target} entfernt. Jetzt: {n}.",
+  "warns": "⚠️ {target}: {n} von {max} Verwarnungen.",
+  "warns_item": "• {reason}",
+  "done_unmute": "🔊 {target} kann wieder schreiben (von {actor}).",
+  "done_unrestrict": "✅ Die Einschränkungen von {target} wurden aufgehoben (von {actor}).",
+  "done_unban": "✅ {target} wurde entsperrt und kann wieder beitreten (von {actor})."
+}

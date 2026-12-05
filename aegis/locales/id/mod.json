@@ -1,0 +1,23 @@
+{
+  "usage": "Cara pakai: balas pesan anggota dengan /{cmd} [durasi] [alasan], atau /{cmd} @username [durasi] [alasan]. Durasi: 30m, 2h, 1d, 1w.",
+  "need_restrict": "Anda memerlukan hak Telegram «Blokir pengguna» untuk ini.",
+  "mod_cant": "Moderator (daftar «mod») bisa memberi peringatan, mencabut peringatan, dan membisukan. Minta sisanya kepada admin.",
+  "basic_group": "Ini hanya berfungsi di supergrup: Telegram tidak bisa membatasi anggota grup biasa.",
+  "bot_cant": "Aegis tidak punya hak «Blokir pengguna» di sini. Berikan di pengaturan admin grup.",
+  "t_channel": "Aegis hanya bisa menghukum anggota, bukan kanal atau grup itu sendiri.",
+  "t_unknown": "Saya tidak mengenal {name}. Balas salah satu pesannya, atau gunakan id numeriknya.",
+  "t_bot_self": "Saya tidak akan menghukum diri sendiri. 🙂",
+  "t_self": "Anda tidak bisa menggunakan ini pada diri sendiri.",
+  "t_admin": "{target} adalah admin. Telegram tidak mengizinkan bot menghukum admin — turunkan jabatannya dulu.",
+  "t_vip": "⭐ {target} ada di daftar VIP. Hapus dulu dari sana (panel → Daftar).",
+  "t_mod": "🛡 {target} juga moderator. Hanya admin yang bisa menghukum moderator.",
+  "bad_duration": "Durasi itu tidak valid: 1 menit sampai 366 hari, mis. 30m, 2h, 1d, 1w.",
+  "tg_error": "❌ Telegram menolak: <code>{error}</code>",
+  "no_warns": "{target} tidak punya peringatan.",
+  "unwarned": "➖ Satu peringatan {target} dicabut. Peringatan sekarang: {n}.",
+  "warns": "⚠️ {target}: {n} dari {max} peringatan.",
+  "warns_item": "• {reason}",
+  "done_unmute": "🔊 {target} bisa bicara lagi (oleh {actor}).",
+  "done_unrestrict": "✅ Pembatasan {target} dicabut (oleh {actor}).",
+  "done_unban": "✅ Blokir {target} dicabut dan ia bisa bergabung lagi (oleh {actor})."
+}

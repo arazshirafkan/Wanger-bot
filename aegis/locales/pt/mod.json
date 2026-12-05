@@ -1,0 +1,23 @@
+{
+  "usage": "Uso: responda à mensagem do membro com /{cmd} [duração] [motivo], ou /{cmd} @username [duração] [motivo]. Durações: 30m, 2h, 1d, 1w.",
+  "need_restrict": "Você precisa do direito «Banir usuários» do Telegram para isso.",
+  "mod_cant": "Moderadores (a lista «mod») podem advertir, retirar advertências e silenciar. Peça o resto a um admin.",
+  "basic_group": "Isso só funciona em supergrupos: o Telegram não consegue restringir membros de um grupo básico.",
+  "bot_cant": "O Aegis não tem o direito «Banir usuários» aqui. Dê esse direito nas configurações de admins do grupo.",
+  "t_channel": "O Aegis só pode punir membros, não um canal nem o próprio grupo.",
+  "t_unknown": "Não conheço {name}. Responda a uma das mensagens da pessoa ou use o id numérico.",
+  "t_bot_self": "Não vou me punir. 🙂",
+  "t_self": "Você não pode usar isso em si mesmo.",
+  "t_admin": "{target} é admin. O Telegram não deixa um bot punir admins — rebaixe primeiro.",
+  "t_vip": "⭐ {target} está na lista VIP. Tire da lista primeiro (painel → Listas).",
+  "t_mod": "🛡 {target} também é moderador. Só admins podem punir moderadores.",
+  "bad_duration": "Essa duração não é válida: de 1 min a 366 dias, ex. 30m, 2h, 1d, 1w.",
+  "tg_error": "❌ O Telegram recusou: <code>{error}</code>",
+  "no_warns": "{target} não tem advertências.",
+  "unwarned": "➖ Uma advertência de {target} foi retirada. Agora: {n}.",
+  "warns": "⚠️ {target}: {n} de {max} advertências.",
+  "warns_item": "• {reason}",
+  "done_unmute": "🔊 {target} pode falar de novo (por {actor}).",
+  "done_unrestrict": "✅ As restrições de {target} foram retiradas (por {actor}).",
+  "done_unban": "✅ {target} foi desbanido e pode entrar de novo (por {actor})."
+}

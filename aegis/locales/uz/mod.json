@@ -1,0 +1,23 @@
+{
+  "usage": "Foydalanish: aʼzoning xabariga /{cmd} [muddat] [sabab] bilan javob bering yoki /{cmd} @username [muddat] [sabab]. Muddatlar: 30m, 2h, 1d, 1w.",
+  "need_restrict": "Buning uchun Telegramdagi «Foydalanuvchilarni bloklash» huquqi kerak.",
+  "mod_cant": "Moderatorlar («mod» roʻyxati) ogohlantirish, ogohlantirishni olib tashlash va ovozsiz qilish mumkin. Qolganini admindan soʻrang.",
+  "basic_group": "Bu faqat superguruhlarda ishlaydi: Telegram oddiy guruh aʼzolarini cheklay olmaydi.",
+  "bot_cant": "Aegisda bu yerda «Foydalanuvchilarni bloklash» huquqi yoʻq. Uni guruhning admin sozlamalarida bering.",
+  "t_channel": "Aegis faqat aʼzolarni jazolay oladi, kanalni yoki guruhning oʻzini emas.",
+  "t_unknown": "{name} ni tanimayman. Uning xabarlaridan biriga javob bering yoki raqamli ID sini ishlating.",
+  "t_bot_self": "Oʻzimni jazolamayman. 🙂",
+  "t_self": "Buni oʻzingizga qoʻllay olmaysiz.",
+  "t_admin": "{target} — admin. Telegram botga adminlarni jazolashga ruxsat bermaydi — avval lavozimdan tushiring.",
+  "t_vip": "⭐ {target} VIP roʻyxatida. Avval uni u yerdan olib tashlang (panel → Roʻyxatlar).",
+  "t_mod": "🛡 {target} ham moderator. Moderatorlarni faqat adminlar jazolay oladi.",
+  "bad_duration": "Bu muddat yaroqsiz: 1 daqiqadan 366 kungacha, masalan 30m, 2h, 1d, 1w.",
+  "tg_error": "❌ Telegram rad etdi: <code>{error}</code>",
+  "no_warns": "{target} da ogohlantirishlar yoʻq.",
+  "unwarned": "➖ {target} ning bitta ogohlantirishi olib tashlandi. Hozir: {n}.",
+  "warns": "⚠️ {target}: {n} / {max} ogohlantirish.",
+  "warns_item": "• {reason}",
+  "done_unmute": "🔊 {target} yana yoza oladi ({actor} tomonidan).",
+  "done_unrestrict": "✅ {target} dan cheklovlar olib tashlandi ({actor} tomonidan).",
+  "done_unban": "✅ {target} blokdan chiqarildi va yana qoʻshila oladi ({actor} tomonidan)."
+}
