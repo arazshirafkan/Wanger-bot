@@ -123,5 +123,8 @@
   "step_ok": "▶️ Lot copié.",
   "step_done": "✅ Terminé.",
   "step_wait": "⏳ Telegram demande d'attendre un peu ; le lot suivant viendra plus tard.",
-  "step_failed": "⚠️ La copie a échoué."
+  "step_failed": "⚠️ La copie a échoué.",
+  "draft_signed": "✍️ Signé : {name}",
+  "draft_owner_told": "👑 Le propriétaire de la chaîne est prévenu de chaque publication que vous faites via Aegis.",
+  "btn_sign": "✍️ Mon nom en dessous : {v}"
 }

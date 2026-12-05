@@ -333,5 +333,7 @@
   "mother_ping_ok": "✅ Le bot mère a accepté un ping signé.",
   "mother_ping_bad": "❌ Le ping n'a pas été accepté : {error}",
   "mother_remove_q": "Délier le bot mère ? Aegis cesse d'envoyer des rapports et oublie l'adresse et le secret.",
-  "mother_removed": "🗑 Délié."
+  "mother_removed": "🗑 Délié.",
+  "ai_saved_warn": "✅ Connecté (modèle {model}). La question de test n’a pas eu de réponse à l’instant — {message} — c’est en général la limite gratuite de Google pour la minute ou la journée ; les réponses reviennent quand elle se renouvelle.",
+  "ai_last_err": "Dernier essai, il y a {ago} : {error}"
 }

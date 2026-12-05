@@ -2575,11 +2575,18 @@ await scenario('🤡 «مسخره‌بازی»: off by default; on, «کی …؟
   assert.equal(parseHtml(a1.params.text).error, undefined);
   tick(11);
   const [a2] = tagged(await dmsg(P5.kim, 'کی عاشق کیه؟'));
-  assert.match(a2.params.text, /<\/a> عاشق <a href="tg:\/\/user\?id=\d+">[^<]+<\/a>‌ه$/);
+  assert.match(a2.params.text, /<\/a> عاشق <a href="tg:\/\/user\?id=\d+">[^<]+<\/a>$/, 'no stray «ه» after a tagged name');
   assert.equal(new Set(idsOf(a2)).size, 2, 'two different members');
   tick(11);
   const [a3] = tagged(await dmsg(P5.ivy, 'Who did this?'));
   assert.match(a3.params.text, /<\/a> did this$/);
+  tick(11);
+  /* an emoji after the question mark, and «کدوم یکی» / «چه کسی» are questions too */
+  const [a4] = tagged(await dmsg(P5.joe, 'کی شیطونه؟😂'));
+  assert.match(a4.params.text, /<\/a> شیطونه$/);
+  tick(11);
+  const [a5] = tagged(await dmsg(P5.kim, 'کدوم یکی دروغ میگه؟'));
+  assert.match(a5.params.text, /🤡 <a href="tg:\/\/user\?id=\d+">[^<]+<\/a> دروغ میگه$/);
   tick(11);
   assert.equal(tagged(await dmsg(P5.ivy, 'کی میای')).length + tagged(await dmsg(P5.kim, 'چه خبر؟')).length, 0, 'no question mark, or no «who»: nothing');
   /* /notag and «تگم نکن» keep members out; «تگم کن» brings them back */
@@ -2595,10 +2602,25 @@ await scenario('🤡 «مسخره‌بازی»: off by default; on, «کی …؟
   assert.match(toChat(await dmsg(P5.ivy, 'تگم کن'), DELTA)[0].params.text, /back in «Who's who»/);
   await olga(F('f:whois'));
   assert.match(olgaScreen().plain, /Members who asked not to be tagged: 1/);
-  /* off again: nothing */
-  await olga(F('f:whois:o'));
+  /* the 🎮 Fun screen has both switches right at the top */
+  await olga(`g:${DELTA}:fn`);
+  assert.ok(kb(olgaScreen()).some((b) => b.callback_data === F('f:whois:o')) && kb(olgaScreen()).some((b) => b.callback_data === F('f:ask:o')));
+  /* off again, typed in the group: a member can't, the owner can; then nothing */
+  assert.equal(toChat(await dmsg(P5.joe, 'مسخره بازی خاموش'), DELTA).length, 0, 'a member gets no answer');
+  assert.match(row("SELECT value FROM aegis_chat_settings WHERE chat_id = ? AND key = 'fx_whois'", DELTA).value, /^1,/);
+  assert.match(toChat(await dmsg(Q.olga, 'مسخره بازی خاموش'), DELTA)[0].params.text, /is now off in this group/);
+  assert.match(row("SELECT value FROM aegis_chat_settings WHERE chat_id = ? AND key = 'fx_whois'", DELTA).value, /^0,/);
   tick(11);
   assert.equal(tagged(await dmsg(P5.joe, 'کی این کار کرد؟')).length, 0);
+  /* a quiet group: nobody wrote this week — the admins and the asker are tagged instead of silence */
+  await dmsg(Q.olga, '/whois on');
+  rawDatabase().prepare('UPDATE aegis_member_stats SET last_at = 0 WHERE chat_id = ?').run(DELTA);
+  tick(11);
+  const [q1] = tagged(await dmsg(P5.joe, 'کی با کی دوسته؟'));
+  assert.ok(q1 && idsOf(q1).length === 2, 'still two people');
+  const standIns = new Set([...rows('SELECT user_id FROM aegis_chat_admins WHERE chat_id = ? AND is_bot = 0', DELTA).map((r) => Number(r.user_id)), P5.joe.id]);
+  assert.ok(idsOf(q1).every((id) => standIns.has(id)), 'the admins (or the asker) stand in');
+  await dmsg(Q.olga, '/whois off');
   rawDatabase().prepare("DELETE FROM aegis_list_entries WHERE chat_id = ? AND list = 'nwh'").run(DELTA);
 });
 
@@ -2682,7 +2704,43 @@ await scenario('🤖 «از ربات بپرس»: only the group\'s owner switche
   await press(U.owner, 'sa:ai:x', own);
   await press(U.owner, 'sa:ai:x:y', own);
   assert.equal(kvv('gemini_key'), null);
+  /*
+   * Keys that used to be refused: pasted with words and quotes around it; a model that «thinks» and used the
+   * test question's room up (MAX_TOKENS, no text); a key whose free limit is used up right now (429 on the test).
+   * Each is saved; a key Google refuses is not, and the reason stays on the screen.
+   */
+  const connectWith = async (raw, gen) => {
+    net.length = 0;
+    stubFetch(async (url, opts) => {
+      net.push([String(url), opts]);
+      const u = String(url);
+      if (u.includes('/models?')) {
+        if (opts.headers['x-goog-api-key'] !== KEY) return { ok: false, status: 400, json: async () => ({ error: { code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid. Please pass a valid API key.' } }) };
+        return { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-3-flash-preview', supportedGenerationMethods: ['generateContent'] }] }) };
+      }
+      return gen(JSON.parse(opts.body));
+    });
+    await press(U.owner, 'sa:ai:k', own);
+    return dm(U.owner, raw);
+  };
+  const okText = { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] }, finishReason: 'STOP' }] }) };
+  const pasted = await connectWith(`key: «${KEY}»`, async (b) => (b.generationConfig.maxOutputTokens < 2000 ? { ok: true, status: 200,
+    json: async () => ({ candidates: [{ content: { parts: [] }, finishReason: 'MAX_TOKENS' }] }) } : okText));
+  assert.match(sent(pasted).at(-1).params.text, /✅ وصل شد/, 'words around the key and a thinking model that ran out of room');
+  assert.deepEqual([kvv('gemini_key'), kvv('gemini_model')], [KEY, 'models/gemini-flash-latest']);
+  assert.ok(net.filter(([u]) => u.includes(':generateContent')).length >= 2, 'asked again with more room');
+  const busy = await connectWith(KEY, async () => ({ ok: false, status: 429, json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded for metric' } }) }));
+  assert.match(sent(busy).at(-1).params.text, /وصل شد[^]*Quota exceeded/, 'saved, with the reason the test got no answer');
+  assert.equal(kvv('gemini_key'), KEY);
+  await press(U.owner, 'sa:ai:x:y', own);
+  const bad = await connectWith('AIzaSyWRONGWRONGWRONGWRONGWRONGWRONG000', async () => okText);
+  assert.match(sent(bad).at(-1).params.text, /گوگل این کلید را قبول نکرد: API key not valid/);
+  assert.equal(kvv('gemini_key'), null);
+  await press(U.owner, 'sa:ai', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /آخرین تلاش[^]*key: API key not valid/, 'the last refusal stays on the screen');
   stubFetch(null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gemini_err', 'gemini_err_at')").run();
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gemini_key', 'gemini_model', 'gemini_at', 'ai_day', 'ai_n')").run();
   rawDatabase().prepare("DELETE FROM aegis_errors WHERE source = 'fun.ask'").run();
 });
@@ -3564,6 +3622,63 @@ await scenario('phase 7 — approval before publishing: a direct post is held an
   const pub = await olgaSays('/help');
   assert.equal(toChat(pub, CH)[0].params.text, 'Scheduled hello', 'published by itself on the next update');
   assert.equal(row('SELECT status FROM aegis_post_queue WHERE id = ?', oid).status, 'published');
+  chReset('ch_approval');
+});
+
+await scenario('phase 7 — ✍️ an admin with the right to post writes through Aegis: signed, published, and the owner is told', async () => {
+  chReset('ch_approval');
+  const ac = await dm(Q.abe, '/config');
+  const abePanel = midOf(sent(ac)[0]);
+  await press(Q.abe, 'ca:0', abePanel);
+  assert.ok(dataOf(screenOf(Q.abe, abePanel)).includes(Cg('C:n')), 'the admin section offers ✍️ next to the channel');
+  await press(Q.abe, Cg('C:n'), abePanel);
+  const dr = await dm(Q.abe, 'Breaking: from Abe');
+  const draft = lastTo(dr, Q.abe.id, /C:d:/);
+  assert.match(draft.params.text, /Signed: .*Abe/);
+  assert.match(draft.params.text, /owner is told about every post/);
+  assert.ok(!/for approval/.test(draft.params.text), 'approval is off: an admin who may post publishes directly');
+  const did = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ?", Q.abe.id).id;
+  const pub = await press(Q.abe, Cg(`C:d:${did}:p`), midOf(draft));
+  const post = toChat(pub.calls, CH)[0];
+  assert.match(post.params.text, /^Breaking: from Abe[\s\S]*✍️ Abe$/, 'the post is signed with the admin\'s name');
+  assert.equal(row('SELECT status FROM aegis_post_queue WHERE id = ?', did).status, 'published');
+  const told = toOlga(pub.calls).find((x) => /A new post in/.test(x.params.text));
+  assert.ok(told, 'the owner is told');
+  assert.match(told.params.text, /written through Aegis/);
+  assert.match(told.params.text, /By: .*Abe/);
+  assert.match(told.params.text, /Breaking: from Abe/);
+  assert.match(told.params.text, /t\.me\/omega_news\/\d+/);
+  assert.ok(JSON.stringify(told.params.reply_markup).includes(Cg('C:a')), 'with a button to the post archive');
+  /* the name can be taken off; still told */
+  await press(Q.abe, Cg('C:n'), abePanel);
+  const dr2 = await dm(Q.abe, 'Unsigned from Abe');
+  const did2 = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ?", Q.abe.id).id;
+  const off = await press(Q.abe, Cg(`C:d:${did2}:o:sign`), midOf(lastTo(dr2, Q.abe.id, /C:d:/)));
+  assert.ok(!/Signed:/.test(screenOf(Q.abe, midOf(lastTo(dr2, Q.abe.id, /C:d:/))).plain || ''), 'unsigned now');
+  void off;
+  const pub2 = await press(Q.abe, Cg(`C:d:${did2}:p`), midOf(lastTo(dr2, Q.abe.id, /C:d:/)));
+  assert.equal(toChat(pub2.calls, CH)[0].params.text, 'Unsigned from Abe');
+  assert.ok(toOlga(pub2.calls).some((x) => /A new post in/.test(x.params.text)), 'told about the unsigned one too');
+  /* the owner's own posts don't tell the owner */
+  await cp(Cg('C:n'));
+  const od = await olgaSays('From the owner');
+  const odraft = lastTo(od, Q.olga.id, /C:d:/);
+  assert.ok(!/owner is told/.test(odraft.params.text) && !/Signed:/.test(odraft.params.text), 'the owner signs nothing by default');
+  const oid = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ?", Q.olga.id).id;
+  const opub = await press(Q.olga, Cg(`C:d:${oid}:p`), midOf(odraft));
+  assert.equal(toChat(opub.calls, CH)[0].params.text, 'From the owner');
+  assert.ok(!toOlga(opub.calls).some((x) => /A new post in/.test(x.params.text)), 'no notice about her own post');
+  /* with approval on, an admin's post waits; the owner approving it isn't told again */
+  await cp(Cg('C:s:ch_approval'));
+  await press(Q.abe, Cg('C:n'), abePanel);
+  const dr3 = await dm(Q.abe, 'Needs a yes');
+  const did3 = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ?", Q.abe.id).id;
+  const sub = await press(Q.abe, Cg(`C:d:${did3}:p`), midOf(lastTo(dr3, Q.abe.id, /C:d:/)));
+  const ask = toOlga(sub.calls).find((x) => /waits for approval/.test(x.params.text));
+  assert.ok(ask, 'Olga is asked');
+  const okp = await press(Q.olga, `pq:${did3}:a`, midOf(ask));
+  assert.match(toChat(okp.calls, CH)[0].params.text, /^Needs a yes[\s\S]*✍️ Abe$/);
+  assert.ok(!toOlga(okp.calls).some((x) => /A new post in/.test(x.params.text)), 'she approved it herself: no second notice');
   chReset('ch_approval');
 });
 
@@ -4773,6 +4888,47 @@ await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Ha
   assert.match(yn.params.caption, /^🃏 ⁨Nia⁩ asks: ⁨Will we win the match\?⁩\n\nCard: <b>[^<]+<\/b>[^\n]*\n.+\n\nAnswer: <b>(Yes|No|Maybe)<\/b>/);
   tick(31);
   assert.equal(inIota(await imsg(P9.nia, '/tarot 5'))[0], 'Use: /tarot, /tarot 3, or /tarot Will I pass the exam?');
+  /* a reversed card comes upside down: the first time its picture is downloaded, turned and uploaded; then Telegram's file_id */
+  const upright = { w: 20, h: 30, data: new Uint8Array(20 * 30 * 4) };
+  for (let y = 0; y < 30; y += 1) for (let x = 0; x < 20; x += 1) upright.data.set(y < 10 ? [250, 20, 20, 255] : [20, 20, 250, 255], (y * 20 + x) * 4);
+  const cardJpeg = encodeJpeg(upright, 95);
+  const fetched = [];
+  stubFetch(async (url, opts) => {
+    fetched.push([String(url), opts]);
+    return { ok: true, status: 200, body: (async function* chunks() { yield cardJpeg.slice(0, 100); yield cardJpeg.slice(100); })() };
+  });
+  const realRandom = Math.random;
+  Math.random = () => 0.1; /* card 7 (the Chariot), reversed */
+  try {
+    tick(31);
+    const rev = sent(await imsg(P9.nia, '/tarot'), 'sendPhoto')[0];
+    assert.ok(rev.result.ok, JSON.stringify(rev.result));
+    assert.match(rev.params.caption, /\(reversed\)/);
+    assert.equal(rev.params.photo.filename, 'tarot-7-reversed.jpg', 'uploaded, not sent by URL');
+    const turned = decodeImage(new Uint8Array(rev.params.photo.bytes));
+    const px = (y) => turned.data[(y * turned.w + 10) * 4 + 2];
+    assert.ok(px(2) > 150 && px(27) < 100, 'blue at the top now, red at the bottom: upside down');
+    assert.equal(fetched.length, 1);
+    assert.match(fetched[0][0], /^https:\/\/upload\.wikimedia\.org\/.+RWS_Tarot_07_Chariot/);
+    assert.match(fetched[0][1].headers['User-Agent'], /AegisBot/);
+    const cached = JSON.parse(row("SELECT value FROM aegis_kv WHERE key = 'tarot_rev'").value);
+    assert.equal(cached['7'], rev.result.result.photo.at(-1).file_id, 'the largest size is kept');
+    tick(31);
+    const again = sent(await imsg(P9.nia, '/tarot'), 'sendPhoto')[0];
+    assert.equal(again.params.photo, cached['7'], 'the second time: the file_id, nothing downloaded');
+    assert.equal(fetched.length, 1);
+    /* the picture can't be had: the upright one with the «reversed» label, as before */
+    rawDatabase().prepare("DELETE FROM aegis_kv WHERE key = 'tarot_rev'").run();
+    stubFetch(async () => ({ ok: false, status: 503, body: null }));
+    tick(31);
+    const plain = sent(await imsg(P9.nia, '/tarot'), 'sendPhoto')[0];
+    assert.match(plain.params.photo, /^https:\/\/upload\.wikimedia\.org\//);
+    assert.match(plain.params.caption, /\(reversed\)/);
+  } finally {
+    Math.random = realRandom;
+    stubFetch(null);
+    rawDatabase().prepare("DELETE FROM aegis_kv WHERE key = 'tarot_rev'").run();
+  }
   /* horoscope: sign buttons, the same reading for a sign all day, birth dates, a saved birthday */
   const pick = toChat(await imsg(P9.kit, '/horoscope'), IOTA)[0];
   assert.match(pick.params.text, /^✨ Choose your sign/);

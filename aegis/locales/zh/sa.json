@@ -333,5 +333,7 @@
   "mother_ping_ok": "✅ 母机器人接受了签名 ping。",
   "mother_ping_bad": "❌ ping 未被接受：{error}",
   "mother_remove_q": "断开母机器人？Aegis 将停止发送报告，并忘记地址和密钥。",
-  "mother_removed": "🗑 已断开。"
+  "mother_removed": "🗑 已断开。",
+  "ai_saved_warn": "✅ 已连接（模型 {model}）。测试问题刚才没有得到回答——{message}——通常是谷歌每分钟或每天的免费额度用完了；额度恢复后就会回答。",
+  "ai_last_err": "上次尝试（{ago}前）：{error}"
 }

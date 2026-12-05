@@ -104,5 +104,11 @@
   "dv_log_published": "📮 A direct message from {user} was published after the admins’ vote (✅ {yes} · ❌ {no}).",
   "dv_log_rejected": "📮 A direct message from {user} was not published (✅ {yes} · ❌ {no}).",
   "dv_log_failed": "📮 A direct message from {user} won the vote (✅ {yes} · ❌ {no}) but could not be posted: {reason}",
-  "dv_log_nobody": "📮 A direct message from {user} was put to the vote, but no admin of the channel has started Aegis in private, so nobody can vote."
+  "dv_log_nobody": "📮 A direct message from {user} was put to the vote, but no admin of the channel has started Aegis in private, so nobody can vote.",
+  "owner_post_title": "📣 <b>A new post in {title}, written through Aegis</b>",
+  "owner_post_by": "✍️ By: {user}",
+  "owner_post_approved": "✅ Approved by: {user}",
+  "owner_post_text": "📝 {text}",
+  "owner_post_link": "🔗 {link}",
+  "btn_owner_post_archive": "🗂 The channel's post archive"
 }

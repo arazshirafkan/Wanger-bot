@@ -24,7 +24,7 @@ import { BACKUP_FILE_MAX, POSTS_PAGE, QUEUE_MAX, QUEUE_PAGE } from '../config.js
 import * as audit from '../core/audit.js';
 import { answer, btn, call, describeError, me, screen, send, tryCall } from '../core/tg.js';
 import { asciiDigits, nextTime, parseTimes, tzLabel, tzOf } from '../core/clock.js';
-import { canPublish, contentOf, editTo, publish } from '../core/content.js';
+import { canPublish, contentOf, editTo, hasCaption, publish } from '../core/content.js';
 import { csv, esc, iso, isoMinute, normalizeWord, nowSec, parseJson, short, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as state from '../core/state.js';
 import * as admins from '../engines/admins.js';
@@ -38,7 +38,7 @@ import { grantable, rightsOf } from '../engines/rights.js';
 import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';
 import { dur, num, t } from '../i18n/index.js';
-import { alert, backupStep, decideItem, fmtWhen, notifyApprovers, postLink, publishItem } from './channel.js';
+import { alert, backupStep, decideItem, fmtWhen, notifyApprovers, postLink, publishItem, signatureOf } from './channel.js';
 import { back, guard, needLevel, pairs, removeKeyboard } from './guard.js';
 import { linkedGroup, settingBtn, toggle } from './panel_channel.js';
 import { lockChat, unlockChat } from './security.js';
@@ -54,6 +54,29 @@ const snippet = (c, max = 60) => iso(c.t || '—', max);
 const botRights = (g) => parseJson(g.chat.bot_rights, {}) || {};
 
 /* ---------- posts ---------- */
+
+/*
+ * What the person may do with a post written through Aegis: 'publish' (Full, or a channel admin Telegram lets
+ * post — the right the owner gave them — while approval is off), 'approval' (Settings, or that admin while
+ * approval is on: the owner and Full admins decide), or null (they can't write one).
+ */
+export function postRight(g, s) {
+  const m = g.acc.member;
+  const tg = !!m && (m.status === 'creator' || m.can_post_messages === true);
+  if (g.acc.level >= L.full) return 'publish';
+  if (tg && !flag(s, 'ch_approval')) return 'publish';
+  if (tg || g.acc.level >= L.settings) return 'approval';
+  return null;
+}
+const isCreator = (g) => !!g.acc.member && g.acc.member.status === 'creator';
+
+/* null and the usual «not allowed» alert when the person can't write posts here. */
+async function needWriter(ctx, user, g) {
+  const right = postRight(g, await settings.all(ctx, g.chat.chat_id));
+  if (right) return right;
+  await needLevel(ctx, user, g, L.settings);
+  return null;
+}
 
 async function postsScreen(ctx, user, g, place, notice = '') {
   const lang = user.lang;
@@ -76,23 +99,26 @@ async function draftScreen(ctx, user, g, item, place, notice = '') {
   const lang = user.lang;
   const c = g.chat.chat_id;
   const o = parseJson(item.options, {}) || {};
-  const full = g.acc.level >= L.full;
+  const full = postRight(g, await settings.all(ctx, c)) === 'publish';
   const lines = [];
   if (notice) lines.push(notice, '');
   lines.push(t(lang, 'post.draft_title', { title: title(g) }), t(lang, full ? 'post.draft_full' : 'post.draft_approval'));
   if (Number(item.publish_at)) lines.push(t(lang, 'post.draft_when', { time: fmtWhen(Number(item.publish_at)) }));
+  if (o.sign) lines.push(t(lang, 'post.draft_signed', { name: esc(signatureOf(user)) }));
+  if (!isCreator(g)) lines.push(t(lang, 'post.draft_owner_told'));
   const p = `g:${c}:C:d:${item.id}`;
   const onOff = (v) => t(lang, v ? 'common.on' : 'common.off');
   const kb = [[btn(t(lang, full ? 'post.btn_publish' : 'post.btn_send_approval'), `${p}:p`)], [btn(t(lang, 'post.btn_time'), `${p}:t`)],
     [btn(t(lang, 'post.btn_silent', { v: onOff(o.silent) }), `${p}:o:silent`), btn(t(lang, 'post.btn_protect', { v: onOff(o.protect) }), `${p}:o:protect`)],
+    ...(hasCaption(item.kind) ? [[btn(t(lang, 'post.btn_sign', { v: onOff(o.sign) }), `${p}:o:sign`)]] : []),
     [btn(t(lang, 'post.btn_discard'), `${p}:x`)]];
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-draft');
 }
 
-/* Publishes a draft now (Full) or sends it to the approvers. */
+/* Publishes a draft now (Full, or an admin Telegram lets post) or sends it to the approvers. */
 async function submit(ctx, user, g, item) {
   const lang = user.lang;
-  if (g.acc.level >= L.full) {
+  if (postRight(g, await settings.all(ctx, g.chat.chat_id)) === 'publish') {
     if (Number(item.publish_at) > nowSec()) {
       if (!(await posts.claim(item.id, 'draft', 'scheduled', user.user_id))) return t(lang, 'post.gone');
       return t(lang, 'post.scheduled', { time: fmtWhen(Number(item.publish_at)) });
@@ -198,7 +224,7 @@ async function postsAction(ctx, user, g, parts, place) {
   if (a === 'q') return queueScreen(ctx, user, g, toInt(parts[4]) || 0, place);
   if (a === 'a') return archiveScreen(ctx, user, g, toInt(parts[4]) || 0, place);
   if (a === 'n') {
-    if (!(await needLevel(ctx, user, g, L.settings))) return null;
+    if (!(await needWriter(ctx, user, g))) return null;
     await state.set(user.user_id, 'post_input', { chat: c, step: 'content' });
     await answer(ctx);
     return send(ctx, user.user_id, t(lang, 'post.compose_prompt', { title: title(g) }), null, 'post-compose');
@@ -206,9 +232,9 @@ async function postsAction(ctx, user, g, parts, place) {
   if (a === 'd') {
     const item = await posts.item(toInt(parts[4]));
     if (!item || Number(item.chat_id) !== c || item.status !== 'draft' || Number(item.author_id) !== user.user_id) return postsScreen(ctx, user, g, place, t(lang, 'post.gone'));
-    if (!(await needLevel(ctx, user, g, L.settings))) return null;
+    if (!(await needWriter(ctx, user, g))) return null;
     const act = parts[5];
-    if (act === 'o' && ['silent', 'protect'].includes(parts[6])) {
+    if (act === 'o' && ['silent', 'protect', 'sign'].includes(parts[6])) {
       const o = parseJson(item.options, {}) || {};
       o[parts[6]] = !o[parts[6]];
       await posts.setOptions(item.id, o);
@@ -577,8 +603,8 @@ export async function input(ctx, user, message, pending) {
     return send(ctx, user.user_id, t(lang, 'common.cancelled'), null, 'input-cancelled', removeKeyboard);
   }
   const d = pending.data;
-  const g = await guard(ctx, user, d.chat, pending.kind === 'bk_input' && d.step === 'file' ? L.full : L.settings, null);
-  if (!g || g.chat.type !== 'channel') {
+  const g = await guard(ctx, user, d.chat, pending.kind === 'bk_input' ? (d.step === 'file' ? L.full : L.settings) : L.view, null);
+  if (!g || g.chat.type !== 'channel' || (pending.kind === 'post_input' && !postRight(g, await settings.all(ctx, g.chat.chat_id)))) {
     await state.clear(user.user_id);
     return null;
   }
@@ -587,7 +613,8 @@ export async function input(ctx, user, message, pending) {
     const { kind, c: content } = contentOf(message);
     if (!canPublish(kind) || message.media_group_id) return send(ctx, user.user_id, t(lang, 'post.compose_bad'), null, 'post-compose-bad');
     await state.clear(user.user_id);
-    const id = await posts.enqueue(c, kind, content, { authorId: user.user_id, status: 'draft' });
+    /* an admin's post is signed with their name unless they turn it off; the owner's isn't */
+    const id = await posts.enqueue(c, kind, content, { authorId: user.user_id, status: 'draft', options: !isCreator(g) && hasCaption(kind) ? { sign: true } : {} });
     return draftScreen(ctx, user, g, await posts.item(id), null);
   }
   if (pending.kind === 'post_input' && d.step === 'time') {

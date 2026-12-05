@@ -258,10 +258,23 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   others than the asker when there are enough; members can opt out (a list admins can see) — it repeats what
   people type about other members, so the opt-out and the admins' switch are the safeguards; it answers only
   plain questions with «کی»/who and a question mark, never commands; limits are silent (a pattern, not a command).
+  When fewer others wrote this week than the question needs, non-bot admins and then the asker fill in (people
+  may repeat). The typed switch «مسخره بازی روشن/خاموش» needs Settings level; a member typing it gets no answer.
 - **«از ربات بپرس»** (the owner's request): off by default; only the group's creator may change it (it spends the
   bot owner's shared quota); it isn't copied between groups or restored from backups; groups only; Gemini 2.5
   Flash when the key offers it (else the best «flash» text model), with Google Search and no «thinking» for
   quick answers, falling back to a plain request; 300 questions a day for the whole bot, 500 characters each.
+  Key checks (after «the key isn't accepted»): the key is taken out of the pasted text; preview, experimental and
+  «thinking» models are skipped; a model that runs out of room on the test is asked again with more; a 404 model
+  makes Aegis pick another, also later on a real question; a quota error on the test still saves the key (with a
+  warning); the reason of the last refusal is kept (without the key) and shown on the 🤖 screen.
+- **Reversed tarot pictures**: Aegis downloads the card from Wikimedia Commons once, turns it 180° with its own
+  JPEG codec and uploads it; Telegram's file id is kept, so later readings of that card cost nothing. If the
+  download fails (Wikimedia sometimes answers 429), that reading shows the upright picture with the «reversed» label.
+- **Admins' channel posts** (the owner's request): «may post» = Full level, or Telegram's «Post messages» right
+  (or owner) with approval off; with approval on, or with Settings level only, the post goes for approval. A post by
+  anyone but the owner is signed by default (text and captions only — stickers, polls and dice can't carry it). The
+  owner is told when it is published, not when it waits, and not about a post the owner approved or wrote.
 - **My chats** (the owner's request): two parts, owner and admin; levels and what they allow are explained there;
   enforcement is unchanged (every screen re-checks the level live; group commands follow Telegram rights).
 - **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with

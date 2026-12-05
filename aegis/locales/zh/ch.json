@@ -104,5 +104,11 @@
   "dv_log_published": "📮 {user} 的私信经管理员投票后已发布（✅ {yes} · ❌ {no}）。",
   "dv_log_rejected": "📮 {user} 的私信未发布（✅ {yes} · ❌ {no}）。",
   "dv_log_failed": "📮 {user} 的私信赢得了投票（✅ {yes} · ❌ {no}），但无法发送：{reason}",
-  "dv_log_nobody": "📮 {user} 的私信已交付投票，但频道没有管理员在私聊中启动过 Aegis，所以没人能投票。"
+  "dv_log_nobody": "📮 {user} 的私信已交付投票，但频道没有管理员在私聊中启动过 Aegis，所以没人能投票。",
+  "owner_post_title": "📣 <b>{title} 有一条通过 Aegis 发布的新帖子</b>",
+  "owner_post_by": "✍️ 作者：{user}",
+  "owner_post_approved": "✅ 批准人：{user}",
+  "owner_post_text": "📝 {text}",
+  "owner_post_link": "🔗 {link}",
+  "btn_owner_post_archive": "🗂 频道帖子存档"
 }

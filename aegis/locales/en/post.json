@@ -123,5 +123,8 @@
   "step_ok": "▶️ Batch copied.",
   "step_done": "✅ Finished.",
   "step_wait": "⏳ Telegram asks to wait a little; the next batch comes later.",
-  "step_failed": "⚠️ The copy failed."
+  "step_failed": "⚠️ The copy failed.",
+  "draft_signed": "✍️ Signed: {name}",
+  "draft_owner_told": "👑 The channel's owner is told about every post you publish through Aegis.",
+  "btn_sign": "✍️ My name under it: {v}"
 }

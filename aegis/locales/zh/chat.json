@@ -136,5 +136,6 @@
   "btn_admin_chats": "🛡 我是管理员的地方 · {n}",
   "btn_own_chats": "👑 我是群主的地方 · {n}",
   "btn_recheck_admin": "🔄 重新检查",
-  "rechecked_admin": "🔄 已重新检查 {n} 个聊天。"
+  "rechecked_admin": "🔄 已重新检查 {n} 个聊天。",
+  "btn_write_post": "✍️ 发帖"
 }

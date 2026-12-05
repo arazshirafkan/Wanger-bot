@@ -973,7 +973,10 @@ async function aiScreen(ctx, user, place, notice = '') {
   if (on) {
     lines.push(t(lang, 'sa.ai_on', { model: esc(String(s.gemini_model).replace(/^models\//, '')), key: `<code>${esc(maskKey(s.gemini_key))}</code>`, ago: ago(lang, s.gemini_at) }));
     lines.push(t(lang, 'sa.ai_today', { n: num(lang, Math.min(today, AI_DAILY_MAX)), max: num(lang, AI_DAILY_MAX) }));
-  } else lines.push(t(lang, 'sa.ai_off'));
+  } else {
+    lines.push(t(lang, 'sa.ai_off'));
+    if (s.gemini_err) lines.push(t(lang, 'sa.ai_last_err', { ago: ago(lang, s.gemini_err_at), error: esc(s.gemini_err) }));
+  }
   lines.push('', t(lang, 'sa.ai_note'));
   const kb = [[btn(t(lang, on ? 'sa.btn_ai_replace' : 'sa.btn_ai_set'), 'sa:ai:k')]];
   if (on) kb.push([btn(t(lang, 'sa.btn_ai_test'), 'sa:ai:t'), btn(t(lang, 'sa.btn_ai_remove'), 'sa:ai:x')]);
@@ -1009,23 +1012,29 @@ async function aiCallback(ctx, user, parts, place) {
 
 const AI_ERRORS = new Set(['key', 'quota', 'net', 'model', 'format', 'blocked']);
 
-/* The key, sent as a message: its message is deleted at once (the key stays out of the chat), then it is checked and saved. */
+/*
+ * The key, sent as a message: its message is deleted at once (the key stays out of the chat), then it is checked
+ * and saved. A failed try is remembered (Google's reason, never the key) and shown on the screen.
+ */
 async function aiKeyInput(ctx, user, message) {
   const lang = user.lang;
-  const key = String(message.text || '').trim();
   await tryCall(ctx, 'deleteMessage', { chat_id: user.user_id, message_id: message.message_id }, 'sa-ai-key-delete');
   const retry = [[btn(t(lang, 'sa.btn_ai_set'), 'sa:ai:k'), btn(t(lang, 'common.cancel'), 'sa:ai')]];
-  const r = await fun.ai.connect(key);
+  const r = await fun.ai.connect(String(message.text || message.caption || ''));
+  await state.clear(user.user_id);
   if (r.error) {
-    await state.clear(user.user_id);
+    await kv.set(ctx, 'gemini_err', `${r.error}: ${String(r.message || '').slice(0, 200)}`);
+    await kv.set(ctx, 'gemini_err_at', nowSec());
+    await audit.log(user.user_id, 'system.ai_key_refused', { details: { error: r.error } });
     return send(ctx, user.user_id, t(lang, `sa.ai_err_${AI_ERRORS.has(r.error) ? r.error : 'other'}`, { message: esc(r.message) }), retry, 'sa-ai-bad');
   }
-  await state.clear(user.user_id);
-  await kv.set(ctx, 'gemini_key', key);
+  await kv.set(ctx, 'gemini_key', r.key);
   await kv.set(ctx, 'gemini_model', r.model);
   await kv.set(ctx, 'gemini_at', nowSec());
+  await kv.set(ctx, 'gemini_err', null);
   await audit.log(user.user_id, 'system.ai_key', { details: { model: r.model } });
-  return aiScreen(ctx, user, null, t(lang, 'sa.ai_saved'));
+  const model = esc(String(r.model).replace(/^models\//, ''));
+  return aiScreen(ctx, user, null, r.warning ? t(lang, 'sa.ai_saved_warn', { model, message: esc(r.warning.message) }) : t(lang, 'sa.ai_saved'));
 }
 
 /* ---------- the global switch (owner only; was ui/system.js) ---------- */

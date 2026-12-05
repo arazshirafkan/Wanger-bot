@@ -104,5 +104,11 @@
   "dv_log_published": "📮 Un message privé de {user} a été publié après le vote des admins (✅ {yes} · ❌ {no}).",
   "dv_log_rejected": "📮 Un message privé de {user} n’a pas été publié (✅ {yes} · ❌ {no}).",
   "dv_log_failed": "📮 Un message privé de {user} a gagné le vote (✅ {yes} · ❌ {no}) mais n’a pas pu être publié : {reason}",
-  "dv_log_nobody": "📮 Un message privé de {user} a été mis au vote, mais aucun admin de la chaîne n’a lancé Aegis en privé : personne ne peut voter."
+  "dv_log_nobody": "📮 Un message privé de {user} a été mis au vote, mais aucun admin de la chaîne n’a lancé Aegis en privé : personne ne peut voter.",
+  "owner_post_title": "📣 <b>Une nouvelle publication dans {title}, écrite via Aegis</b>",
+  "owner_post_by": "✍️ Par : {user}",
+  "owner_post_approved": "✅ Approuvée par : {user}",
+  "owner_post_text": "📝 {text}",
+  "owner_post_link": "🔗 {link}",
+  "btn_owner_post_archive": "🗂 L’archive des publications"
 }

@@ -104,5 +104,11 @@
   "dv_log_published": "📮 دایرکت {user} پس از رأی مدیران منتشر شد (✅ {yes} · ❌ {no}).",
   "dv_log_rejected": "📮 دایرکت {user} منتشر نشد (✅ {yes} · ❌ {no}).",
   "dv_log_failed": "📮 دایرکت {user} رأی آورد (✅ {yes} · ❌ {no}) ولی ارسالش ممکن نشد: {reason}",
-  "dv_log_nobody": "📮 دایرکت {user} به رأی گذاشته شد، ولی هیچ مدیری از کانال Aegis را در چت خصوصی شروع نکرده، پس کسی نمی‌تواند رأی بدهد."
+  "dv_log_nobody": "📮 دایرکت {user} به رأی گذاشته شد، ولی هیچ مدیری از کانال Aegis را در چت خصوصی شروع نکرده، پس کسی نمی‌تواند رأی بدهد.",
+  "owner_post_title": "📣 <b>پست تازه در {title} از طریق Aegis</b>",
+  "owner_post_by": "✍️ نویسنده: {user}",
+  "owner_post_approved": "✅ تأیید شده توسط: {user}",
+  "owner_post_text": "📝 {text}",
+  "owner_post_link": "🔗 {link}",
+  "btn_owner_post_archive": "🗂 بایگانی پست‌های کانال"
 }

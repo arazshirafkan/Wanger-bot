@@ -333,5 +333,7 @@
   "mother_ping_ok": "✅ The mother bot accepted a signed ping.",
   "mother_ping_bad": "❌ The ping was not accepted: {error}",
   "mother_remove_q": "Unlink the mother bot? Aegis stops sending reports and forgets the address and the secret.",
-  "mother_removed": "🗑 Unlinked."
+  "mother_removed": "🗑 Unlinked.",
+  "ai_saved_warn": "✅ Connected (model {model}). The test question got no answer just now — {message} — usually Google's free limit for the minute or the day; it answers again once that resets.",
+  "ai_last_err": "Last try, {ago} ago: {error}"
 }

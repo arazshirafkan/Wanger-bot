@@ -25,12 +25,14 @@
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
+import { fetch, InputFile } from 'sdk';
 import { AI_DAILY_MAX, AI_QUESTION_MAX, LIST_MAX_ENTRIES } from '../config.js';
 import * as audit from '../core/audit.js';
 import * as errors from '../core/errors.js';
 import * as kv from '../core/kv.js';
 import { asciiDigits, dateOf, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
+import * as img from '../core/image.js';
 import { esc, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
@@ -176,6 +178,10 @@ export async function command(ctx, message, privUser = null, press = null) {
   }
   if (SELF.has(parsed.code)) {
     await selfTag(ctx, message, chat, s, lang, parsed);
+    return true;
+  }
+  if (!priv && SWITCHABLE.has(parsed.code) && parsed.args.length === 1 && switchOf(parsed.args[0]) !== null) {
+    await switchInChat(ctx, message, chat, s, lang, parsed.code, switchOf(parsed.args[0]));
     return true;
   }
   const notice = async (text, view) => {
@@ -771,10 +777,57 @@ async function tarot(ctx, x) {
   if (pre.mode === 'yesno') lines.push('', t(lang, `fal.yn_${fun.fal.answer(c)}`));
   lines.push('', t(lang, 'fal.tarot_note'));
   const text = lines.join('\n');
-  const m = await tryCall(ctx, 'sendPhoto', { chat_id: chatId, photo: fun.fal.image(c.card), caption: text, parse_mode: 'HTML', reply_markup: markup(again), ...r }, 'fun-tarot');
+  const turned = c.reversed ? await reversedPhoto(c.card) : null;
+  const send1 = (photo) => tryCall(ctx, 'sendPhoto', { chat_id: chatId, photo, caption: text, parse_mode: 'HTML', reply_markup: markup(again), ...r }, 'fun-tarot');
+  let m = turned ? await send1(turned.photo) : null;
+  if (m && turned && !turned.cached) await rememberReversed(c.card, m);
+  if (!m) m = await send1(fun.fal.image(c.card));
   if (!m) return say(ctx, chatId, s, text, again, 'fun-tarot', r);
   if (s && Number(s.fun_clean) && chatId < 0) await msglog.add(chatId, m.message_id, 0, 'aegis', nowSec() + Number(s.fun_clean));
   return m;
+}
+
+/*
+ * A reversed card's picture, upside down. Telegram can't turn a picture, so the first time a card comes up
+ * reversed its 500 px JPEG is downloaded, turned here and uploaded (well under a second of work); Telegram's
+ * file_id is then kept (aegis_kv «tarot_rev»: card → file_id), so later readings send it at once. null when
+ * the picture can't be had: the reading then shows the upright picture with the «reversed» label, as before.
+ */
+async function reversedPhoto(card) {
+  const cache = parseJson(await kv.get('tarot_rev'), {}) || {};
+  if (cache[card]) return { photo: cache[card], cached: true };
+  try {
+    const res = await fetch(fun.fal.image(card), { headers: { 'User-Agent': 'AegisBot/1.0 (Telegram group bot; tarot card picture)' } });
+    if (!res.ok) return null;
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      const b = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+      size += b.length;
+      if (size > 2000000) return null;
+      chunks.push(b);
+    }
+    const bytes = new Uint8Array(size);
+    let at = 0;
+    for (const b of chunks) {
+      bytes.set(b, at);
+      at += b.length;
+    }
+    const pic = img.rotate(img.decodeImage(bytes, { maxPixels: 1500000 }), 180);
+    return { photo: new InputFile(img.encodeJpeg(pic, 86), `tarot-${card}-reversed.jpg`, { type: 'image/jpeg' }), cached: false };
+  } catch (err) {
+    console.warn(`tarot ${card} reversed: ${(err && err.message) || err}`);
+    return null;
+  }
+}
+
+async function rememberReversed(card, m) {
+  const sizes = (m && m.photo) || [];
+  const best = sizes[sizes.length - 1];
+  if (!best || !best.file_id) return;
+  const cache = parseJson(await kv.get('tarot_rev'), {}) || {};
+  cache[card] = best.file_id;
+  await kv.set(null, 'tarot_rev', JSON.stringify(cache));
 }
 
 const signName = (lang, i) => String(flist(lang, 'signs')[i] || '').split('|')[0].trim();
@@ -1889,6 +1942,37 @@ async function specialTarget(ctx, message, parsed, chatId) {
   return member && member.user ? member.user : { id, unknown: true };
 }
 
+/*
+ * «مسخره بازی روشن» / «ربات میدونی خاموش» (or /whois on, /know off) in the group: the chat's admins switch
+ * «مسخره بازی» (Settings access), only its owner «از ربات بپرس» — the same rule as the panel. Others get no answer.
+ */
+const SWITCHABLE = new Set(['whois', 'ask']);
+const SWITCH_ON = new Set(['روشن', 'فعال', 'on', 'вкл', '开', '开启', 'activer', 'an', 'açık', 'aç', 'activar', 'ativar', 'увімкнути', 'yoqish', 'aktif']);
+const SWITCH_OFF = new Set(['خاموش', 'غیرفعال', 'off', 'выкл', '关', '关闭', 'désactiver', 'aus', 'kapalı', 'kapat', 'desactivar', 'desativar', 'вимкнути', 'oʻchirish', 'nonaktif']);
+function switchOf(word) {
+  const w = normalizeWord(String(word || ''));
+  return SWITCH_ON.has(w) ? true : SWITCH_OFF.has(w) ? false : null;
+}
+async function switchInChat(ctx, message, chat, s, lang, code, on) {
+  const chatId = chat.chat_id;
+  const acc = await admins.liveAccess(ctx, chatId, message.from.id);
+  if (!acc.member || !['creator', 'administrator'].includes(acc.member.status)) return null;
+  const out = (key, vars = {}) => say(ctx, chatId, s, t(lang, `fun.${key}`, vars), null, `fun-switch-${code}`, reply(message));
+  const name = t(lang, `fun.n_${code}`);
+  if (acc.level < (code === 'ask' ? admins.L.creator : admins.L.settings)) return out(code === 'ask' ? 'switch_owner_only' : 'switch_no_access', { name });
+  const cf = fun.conf(s, code);
+  if (cf.on !== on) {
+    cf.on = on;
+    await settings.set(ctx, chatId, `fx_${code}`, fun.encodeConf(cf), message.from.id);
+  }
+  const m = await out(on ? 'switch_on' : 'switch_off', { name });
+  if (code === 'ask' && on) {
+    const k = await kv.all(ctx);
+    if (!(k.gemini_key && k.gemini_model)) await out('ai_not_connected');
+  }
+  return m;
+}
+
 /* /special and /unspecial (a reply, an id or @username): the chat's owner and admins mark who may use «special members» groups. */
 async function special(ctx, message, chat, s, lang, parsed) {
   const chatId = chat.chat_id;
@@ -2648,23 +2732,45 @@ export async function sweep(ctx) {
 
 const mention = (r) => `<a href="tg://user?id=${Number(r.user_id)}">${esc(short(r.first_name || (r.username ? `@${r.username}` : String(r.user_id)), 24))}</a>`;
 
-/* `n` different members who wrote here in the last 7 days and haven't opted out; others than the asker when there are enough. */
-async function pickPeople(chatId, askerId, n) {
+/*
+ * `n` members for a «who» answer: those who wrote here in the last 7 days, then the chat's admins (people, not
+ * bots), then the asker — never anyone who opted out. Others than the asker first; when the chat still has fewer
+ * than `n` people, some are picked twice (it's a joke, and a quiet group still gets an answer).
+ */
+async function pickPeople(chatId, asker, n) {
   const out = new Set((await lists.all(chatId, 'nwh', LIST_MAX_ENTRIES)).map((r) => String(r.ekey)));
-  const pool = (await stats.recentWriters(chatId, nowSec() - 7 * 86400, 80)).filter((r) => !out.has(String(r.user_id)));
-  const others = pool.filter((r) => Number(r.user_id) !== askerId);
-  const from = others.length >= n ? others : pool;
-  for (let i = from.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [from[i], from[j]] = [from[j], from[i]];
+  const seen = new Set();
+  const pool = [];
+  const add = (r) => {
+    const id = Number(r.user_id);
+    if (!id || out.has(String(id)) || seen.has(id)) return;
+    seen.add(id);
+    pool.push(r);
+  };
+  (await stats.recentWriters(chatId, nowSec() - 7 * 86400, 80)).forEach(add);
+  if (pool.filter((r) => Number(r.user_id) !== asker.id).length < n) {
+    (await admins.listRows(chatId)).filter((r) => !Number(r.is_bot)).forEach(add);
   }
-  return from.slice(0, n);
+  add({ user_id: asker.id, first_name: asker.first_name, username: asker.username });
+  const shuffle = (a) => {
+    for (let i = a.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const others = shuffle(pool.filter((r) => Number(r.user_id) !== asker.id));
+  const picked = (others.length >= n ? others : [...others, ...pool.filter((r) => Number(r.user_id) === asker.id)]).slice(0, n);
+  if (!picked.length) return [];
+  const base = picked.slice();
+  for (let i = 0; picked.length < n; i += 1) picked.push(base[i % base.length]);
+  return shuffle(picked);
 }
 
-/* The answer to a «who» question: the question's words with members in place of «کی». Gives the message, or null when there aren't enough members. */
+/* The answer to a «who» question: the question's words with members in place of «کی». Gives the message, or null when nobody may be tagged. */
 async function whoAnswer(ctx, chatId, s, lang, message, q) {
-  const people = await pickPeople(chatId, message.from.id, q.people);
-  if (people.length < q.people) return null;
+  const people = await pickPeople(chatId, message.from, q.people);
+  if (!people.length) return say(ctx, chatId, s, t(lang, 'fun.whois_nobody'), null, 'fun-whois-nobody', reply(message));
   const html = q.parts.map((p) => (typeof p === 'string' ? esc(p) : mention(people[p.slot]))).join('');
   return say(ctx, chatId, s, rtl(lang, `🤡 ${html}`), null, 'fun-whois', reply(message));
 }
@@ -2738,7 +2844,15 @@ async function askAi(ctx, x) {
   }
   if ((await kv.incr(ctx, 'ai_n')) > AI_DAILY_MAX) return say(ctx, chatId, s, t(lang, 'fun.ai_err_daily'), null, 'fun-ask-daily', r);
   await tryCall(ctx, 'sendChatAction', { chat_id: chatId, action: 'typing', ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}) }, 'fun-ask-typing');
-  const res = await fun.ai.ask(k.gemini_key, k.gemini_model, pre.text, { system: AI_SYSTEM });
+  let res = await fun.ai.ask(k.gemini_key, k.gemini_model, pre.text, { system: AI_SYSTEM });
+  if (res.error === 'model') {
+    /* Google retired the model: pick the key's best one again and ask once more */
+    const again = await fun.ai.connect(k.gemini_key);
+    if (!again.error) {
+      await kv.set(ctx, 'gemini_model', again.model);
+      res = await fun.ai.ask(k.gemini_key, again.model, pre.text, { system: AI_SYSTEM });
+    }
+  }
   if (res.error) {
     if (res.error === 'key') await errors.record(ctx, new Error(`Gemini refused the key: ${res.message}`), { source: 'fun.ask', chatId, userId: message.from.id });
     const key = ['key', 'quota', 'blocked'].includes(res.error) ? res.error : 'other';
@@ -2822,7 +2936,9 @@ export const panelFun = (() => {
     const lines = [t(lang, 'fun.panel_title', { title: title(g) }), t(lang, 'fun.panel_intro'), '',
       t(lang, 'fun.panel_count', { n: num(lang, on), total: num(lang, fun.FEATURES.length) })];
     const sb = (key) => btn(t(lang, 'chp.setting_btn', { name: t(lang, `chp.k_${key}`), value: valueOf(lang, key, s[key]) }), `g:${c}:fn:s:${key}`);
-    const kb = [[sb('fun_on')], [sb('fun_rate'), sb('fun_clean')], [sb('fun_reward'), sb('fun_free')], [sb('bday_cal')]];
+    /* the two the group switches most: straight from here (the feature's screen opens with its other settings) */
+    const quick = (code) => btn(`${fun.conf(s, code).on ? '✅' : '▫\uFE0F'} ${fun.byCode(code).emoji} ${t(lang, `fun.n_${code}`)}`, `g:${c}:fn:f:${code}:o`);
+    const kb = [[sb('fun_on')], [quick('whois'), quick('ask')], [sb('fun_rate'), sb('fun_clean')], [sb('fun_reward'), sb('fun_free')], [sb('bday_cal')]];
     kb.push(...pairs(fun.CATS.map((cat) => {
       const feats = fun.FEATURES.filter((f) => f.cat === cat);
       const n = feats.filter((f) => fun.conf(s, f.code).on).length;

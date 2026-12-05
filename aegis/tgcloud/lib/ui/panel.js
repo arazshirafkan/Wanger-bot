@@ -92,8 +92,12 @@ export async function chatsList(ctx, user, page = 0, place = null, section = 'ow
   } else {
     lines.push(t(lang, 'chat.list_title'), '', t(lang, own.length ? 'chat.own_intro' : (adm.length ? 'chat.own_empty_admin' : 'chat.list_empty')));
   }
-  const rows = list.slice(p * CHATS_PAGE, (p + 1) * CHATS_PAGE)
-    .map((c) => [btn(`${typeIcon(c.type)} ${short(c.title || c.chatId, 36)} · ${levelName(lang, c.level)}`, `g:${c.chatId}`)]);
+  /* in the admin section a channel the person may post in gets «✍️» next to it: straight to writing a post */
+  const rows = list.slice(p * CHATS_PAGE, (p + 1) * CHATS_PAGE).map((c) => {
+    const row = [btn(`${typeIcon(c.type)} ${short(c.title || c.chatId, 36)} · ${levelName(lang, c.level)}`, `g:${c.chatId}`)];
+    if (section === 'adm' && c.post) row.push(btn(t(lang, 'chat.btn_write_post'), `g:${c.chatId}:C:n`));
+    return row;
+  });
   if (pages > 1) {
     const nav = [];
     if (p > 0) nav.push(btn('◀️', `${head}:${p - 1}`));

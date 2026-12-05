@@ -301,11 +301,38 @@ async function tellAuthor(ctx, chat, item, status, byId) {
   if (u && Number(u.started) && !Number(u.blocked)) await send(ctx, author, t(u.lang, `ch.q_author_${status}`, { title: title(chat) }), null, 'queue-author');
 }
 
-/* Publishes a waiting post (already claimed) with the channel's footer, buttons and options. */
+/* «✍️ ‹name›» under a signed post: the author's name as Telegram shows it. */
+export const signatureOf = (u) => short([u.first_name, u.last_name].filter(Boolean).join(' ') || (u.username ? `@${u.username}` : String(u.user_id || u.id)), 40);
+
+/*
+ * The channel's owner hears of every post an admin publishes through Aegis — written by whom, approved by whom,
+ * the start of it and a link — but not of their own. Nothing when the owner hasn't opened Aegis (a bot can't
+ * write first); the draft screen says the owner is told.
+ */
+async function tellOwner(ctx, chat, item, msgId, byId) {
+  const author = Number(item.author_id);
+  if (item.origin !== 'aegis' || !author) return;
+  const owner = (await admins.listRows(chat.chat_id)).find((r) => r.status === 'creator');
+  const ownerId = owner ? Number(owner.user_id) : 0;
+  if (!ownerId || ownerId === author || ownerId === byId) return; /* their own post, or one they just approved */
+  const u = await users.get(ownerId);
+  if (!u || !Number(u.started) || Number(u.blocked)) return;
+  const c = posts.unpack(item);
+  const lines = [t(u.lang, 'ch.owner_post_title', { title: title(chat) }), t(u.lang, 'ch.owner_post_by', { user: iso(await users.displayName(author), 40) })];
+  if (byId && byId !== author && byId !== ownerId) lines.push(t(u.lang, 'ch.owner_post_approved', { user: iso(await users.displayName(byId), 40) }));
+  lines.push(t(u.lang, 'ch.owner_post_text', { text: iso(c.t || '—', 200) }), t(u.lang, 'ch.owner_post_link', { link: postLink(chat, msgId) }));
+  await send(ctx, ownerId, lines.join('\n'), [[btn(t(u.lang, 'ch.btn_owner_post_archive'), `g:${chat.chat_id}:C:a`)]], 'post-owner-told');
+}
+
+/* Publishes a waiting post (already claimed) with the channel's footer, buttons and options (a signed one ends «✍️ ‹name›»). */
 export async function publishItem(ctx, chat, item, byId) {
   const s = await settings.all(ctx, chat.chat_id);
   const opts = parseJson(item.options, {}) || {};
-  const c = posts.unpack(item);
+  let c = posts.unpack(item);
+  if (opts.sign && Number(item.author_id) && hasCaption(item.kind)) {
+    const u = await users.get(Number(item.author_id));
+    c = { ...c, t: withFooter(item.kind, c.t, `✍️ ${u ? signatureOf(u) : String(item.author_id)}`) };
+  }
   try {
     const m = await publish(ctx, chat.chat_id, item.kind, c, { rows: buttonRows(s), silent: !!opts.silent || flag(s, 'ch_silent'),
       protect: !!opts.protect || flag(s, 'ch_protect'), footer: s.ch_footer }, 'queue-publish');
@@ -314,6 +341,7 @@ export async function publishItem(ctx, chat, item, byId) {
       { viaAegis: true, signature: opts.signature || null });
     await audit.log(byId, 'post.published', { chatId: chat.chat_id, details: { id: Number(item.id), msg: m.message_id } });
     await tellAuthor(ctx, chat, item, 'published', byId);
+    await tellOwner(ctx, chat, item, m.message_id, byId);
     return 'published';
   } catch (err) {
     await posts.finish(item.id, 'failed');

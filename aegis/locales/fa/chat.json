@@ -136,5 +136,6 @@
   "btn_admin_chats": "🛡 جاهایی که ادمینم · {n}",
   "btn_own_chats": "👑 جاهایی که مالکم · {n}",
   "btn_recheck_admin": "🔄 بررسی دوباره",
-  "rechecked_admin": "🔄 {n} چت دوباره بررسی شد."
+  "rechecked_admin": "🔄 {n} چت دوباره بررسی شد.",
+  "btn_write_post": "✍️ پست"
 }

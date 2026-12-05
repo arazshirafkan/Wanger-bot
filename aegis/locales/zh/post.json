@@ -123,5 +123,8 @@
   "step_ok": "▶️ 已复制一批。",
   "step_done": "✅ 已完成。",
   "step_wait": "⏳ Telegram 要求稍等；下一批稍后进行。",
-  "step_failed": "⚠️ 复制失败。"
+  "step_failed": "⚠️ 复制失败。",
+  "draft_signed": "✍️ 署名：{name}",
+  "draft_owner_told": "👑 你通过 Aegis 发布的每条帖子都会通知频道主。",
+  "btn_sign": "✍️ 署上我的名字：{v}"
 }

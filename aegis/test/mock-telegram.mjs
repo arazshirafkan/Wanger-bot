@@ -251,7 +251,9 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       if (up) state.uploads.set(file, { kind, filename: up.filename, type: up.type, bytes: up.bytes });
       const id = store(p.chat_id, { kind, caption: p.caption || '', plain: p.caption || '', file, upload: up ? { filename: up.filename, type: up.type, bytes: up.bytes } : null,
         markup: markupOf(p) });
-      return ok({ message_id: id, chat: { id: Number(p.chat_id) }, date: 0, ...(p.caption ? { caption: p.caption } : {}) });
+      /* like Telegram: a photo comes back as its sizes, each with a file_id that can be sent again */
+      const sizes = kind === 'photo' ? { photo: [{ file_id: `${file}:s`, file_unique_id: `u${file}s`, width: 90, height: 150 }, { file_id: file, file_unique_id: `u${file}`, width: 500, height: 839 }] } : {};
+      return ok({ message_id: id, chat: { id: Number(p.chat_id) }, date: 0, ...(p.caption ? { caption: p.caption } : {}), ...sizes });
     };
   }
   /* A channel post can be edited by an admin bot with can_edit_messages (posts have no sender). */

@@ -143,8 +143,11 @@ export async function chatsOf(userId) {
     WHERE a.user_id = ${userId} AND c.active = 1 AND c.registered = 1 ORDER BY c.title LIMIT 200`);
   const out = [];
   for (const r of rows) {
-    const level = effectiveLevel(memberOfRow(r), r.override === null ? null : Number(r.override));
-    if (level >= L.view) out.push({ chatId: Number(r.chat_id), type: r.type, title: r.title, level });
+    const member = memberOfRow(r);
+    const level = effectiveLevel(member, r.override === null ? null : Number(r.override));
+    /* post: may write a channel post through Aegis (Settings, or Telegram's «Post messages» right) */
+    const post = r.type === 'channel' && (level >= L.settings || member.status === 'creator' || member.can_post_messages === true);
+    if (level >= L.view) out.push({ chatId: Number(r.chat_id), type: r.type, title: r.title, level, post });
   }
   return out;
 }

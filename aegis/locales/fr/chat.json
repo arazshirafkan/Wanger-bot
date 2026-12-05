@@ -136,5 +136,6 @@
   "btn_admin_chats": "🛡 Là où je suis admin · {n}",
   "btn_own_chats": "👑 Là où je suis propriétaire · {n}",
   "btn_recheck_admin": "🔄 Revérifier",
-  "rechecked_admin": "🔄 {n} discussions revérifiées."
+  "rechecked_admin": "🔄 {n} discussions revérifiées.",
+  "btn_write_post": "✍️ Publier"
 }

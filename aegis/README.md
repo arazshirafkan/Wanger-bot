@@ -76,13 +76,19 @@ Features that can't be built for free on this platform, or only partly, are list
   ends in «؟» is answered by tagging random members who wrote here this week, in place of «کی» («کی این کار
   کرد؟» → «‹name› این کار کرد»; «کی عاشق کیه؟» → two people). Its usual switches apply (who, cooldown, daily
   limit). Members opt out with «تگم نکن» (/notag) and come back with «تگم کن» (/tagme) — the «Don't tag me» list.
+  «چه کسی», «کدوم یکی», «کدومشون» … count as «کی», and so do who-words of the 13 languages. In a quiet group
+  (too few writers this week) the admins, then the asker, stand in. Admins switch it in the group itself with
+  «مسخره بازی روشن» / «مسخره بازی خاموش» (/whois on|off); both fun sections have a quick switch on the fun panel.
 - **🤖 «از ربات بپرس» (Ask the bot)** — fun → Text, off by default: «ربات میدونی …» (or /know …) sends the
   question to Google's Gemini (with Google Search for fresh facts) and replies with the answer and its sources.
   **Only the group's owner** can switch or tune it. It works once the bot's owner connects a key: management panel
   (/staff) → 🤖 Gemini → 🔑 Send a key — the message with the key is deleted at once, the key is checked and the
   model picked automatically; 🧪 Test and 🗑 Disconnect. At most 300 questions a day for the whole bot (the free
   tier is shared), 500 characters a question; a refused key is reported to the owner. The key never leaves the
-  bot's database (not in backups, copies or screens beyond its first and last 4 characters).
+  bot's database (not in backups, copies or screens beyond its first and last 4 characters). The key is found
+  inside whatever was pasted (quotes, «key:», invisible characters); up to four free Flash models are tried; a key
+  that is only out of its free quota right now is saved with a warning; the 🤖 screen shows why the last key was
+  refused. The group's owner can also switch it in the group: «ربات میدونی روشن» / «ربات میدونی خاموش» (/know on|off).
 - **My chats in two parts**: 👑 where you're the owner, and 🛡 where you're an admin — with your Aegis level
   (from the rights the owner gave you in Telegram, or a level the owner set) and what each level allows; 🔄
   re-checks admin lists Aegis hasn't read for 10 minutes. Someone who owns nothing lands on the admin part.
@@ -190,7 +196,8 @@ the other languages) — words only as the whole message, or with valid argument
     expandable quote, with an **interpretation written for every ghazal** (in Persian), a link to the
     ghazal on Ganjoor and «another ghazal». `/hafez 255` opens a chosen one.
   - **🃏 /tarot** — one card of the 78 Rider–Waite–Smith cards (the public-domain pictures from
-    Wikimedia Commons) upright or reversed with its meaning; `/tarot 3` past–present–future;
+    Wikimedia Commons) upright or reversed with its meaning — a reversed card's picture is upside down
+    (turned once in the bot, then reused); `/tarot 3` past–present–future;
     `/tarot` and a question gives yes, no or maybe. Meanings in all five languages.
   - **✨ /horoscope** — today's reading for a sign (love, work and money, health with stars, advice,
     lucky colour and number), the same for everyone of that sign all day. The sign comes from its
@@ -394,6 +401,10 @@ Mode, log channel, admins, access levels, language, change log).
   before publishing**: a post made directly in the channel is removed at once and waits for the
   owner or a Full admin (Publish / Reject in their private chat). Posts **written through Aegis**
   are published now, at a time (up to 30 days), or sent for approval (Settings level).
+  **✍️ Admins post through Aegis**: in My chats → 🛡 admin part, a channel where the admin may post (Telegram's
+  «Post messages» right, or Settings level) has a ✍️ button. The post goes out as the channel, signed «✍️ ‹name›»
+  by default (the admin can turn that off), straight away — or for approval when approval is on. **The channel's
+  owner is told of every such post** (who wrote it, who approved it, its start and a link), except their own.
 - **💬 Discussion group** — opens the group's own panel (its locks and security are independent),
   and protects comments: comments sent as other channels (deleted, that channel banned),
   look-alikes and known fakes, «first comment» bots (new accounts in the 30 s after a post),

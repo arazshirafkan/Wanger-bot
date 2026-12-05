@@ -136,5 +136,6 @@
   "btn_admin_chats": "🛡 Где я админ · {n}",
   "btn_own_chats": "👑 Где я владелец · {n}",
   "btn_recheck_admin": "🔄 Проверить снова",
-  "rechecked_admin": "🔄 Проверено чатов: {n}."
+  "rechecked_admin": "🔄 Проверено чатов: {n}.",
+  "btn_write_post": "✍️ Пост"
 }
