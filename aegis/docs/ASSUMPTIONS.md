@@ -279,8 +279,12 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   enforcement is unchanged (every screen re-checks the level live; group commands follow Telegram rights).
 - **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with
   `inline_message_id` and no `message`, and were dropped silently): such a press is handled like one in the
-  private chat, with the same checks, and its screen is sent to the person's private chat as a new message
-  (the inline message's chat isn't known, so it isn't edited — it could be a group). A private-chat button
+  private chat, with the same checks. **Since Dec 5** that same message is edited in place (`inline_message_id`):
+  on Dec 3 every press of the owner came in this way, so each screen arrived as a new message and the panel
+  looked broken. Only Aegis puts these buttons on a message and its inline results carry none, so the message
+  is one Aegis sent to that person. If the edit fails (a screen with a Mini App button — Telegram allows those in
+  private chats only — or a message Telegram no longer lets Aegis edit), the screen goes to the person's
+  private chat as a new message, as before. A private-chat button
   pressed in a group (a copy) gets a notice to open the private chat; a language button still saves the
   language. The owner's and the team's buttons stay silent for anyone else.
 - **The press log** (`aegis_press_log`, 3 days): every button press with what the person saw («shown» /

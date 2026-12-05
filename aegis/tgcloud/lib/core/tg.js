@@ -66,9 +66,13 @@ export async function send(ctx, chatId, text, rows, view, extra = {}) {
   return tryCall(ctx, 'sendMessage', params, view);
 }
 
-/* Edits a message ({ chat_id, message_id }); "not modified" counts as done. */
+/*
+ * Edits a message ({ chat_id, message_id }, or { inline_message_id } for a button Telegram reports on an
+ * inline message); "not modified" counts as done.
+ */
 export async function edit(ctx, place, text, rows, view) {
-  const params = { chat_id: place.chat_id, message_id: place.message_id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+  const at = place.inline_message_id ? { inline_message_id: place.inline_message_id } : { chat_id: place.chat_id, message_id: place.message_id };
+  const params = { ...at, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
   params.reply_markup = markup(rows && rows.length ? rows : []);
   try {
     await call(ctx, 'editMessageText', params, view);

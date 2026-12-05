@@ -6262,18 +6262,35 @@ await scenario('a private-chat button pressed without a private message (an inli
   const c = await dm(stray, '/start');
   assert.match(sent(c)[0].params.text, /Choose your language/);
   /* a button on an inline message: Telegram sends inline_message_id and no message */
+  /* (the owner's panel buttons came in this way in production): that same message is edited in place */
+  const im = mock.inlineMessage('AAQinline1', { text: 'Choose your language' });
   const r1 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'lg:en' });
   assert.ok(r1.find((x) => x.method === 'answerCallbackQuery').params.text, 'answered with «language saved»');
   assert.equal(row('SELECT lang_set FROM aegis_users WHERE user_id = ?', stray.id).lang_set, 1);
-  assert.ok(sent(r1).some((x) => x.params.chat_id === stray.id), 'the next screen goes to the private chat');
-  assert.equal(r1.filter((x) => x.method === 'editMessageText').length, 0, 'the inline message itself is not edited (its chat is unknown)');
+  assert.equal(sent(r1).length, 0, 'no new message');
+  const e1 = r1.filter((x) => x.method === 'editMessageText' && x.params.inline_message_id === 'AAQinline1');
+  assert.equal(e1.length, 1, 'the inline message itself is edited');
+  assert.notEqual(im.text, 'Choose your language');
   join(stray, -1001, -1002, -1004, -1005);
   const r2 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'lg:zh' });
-  assert.ok(sent(r2).some((x) => x.params.chat_id === stray.id && /你好/.test(x.params.text)), 'the welcome, in Chinese, in the private chat');
+  assert.match(im.text, /你好/, 'the welcome, in Chinese, in the same message');
+  assert.equal(sent(r2).length, 0);
   const r3 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'hp' });
-  assert.ok(sent(r3).some((x) => x.params.chat_id === stray.id && /帮助/.test(x.params.text)), 'help in the private chat');
+  assert.match(im.text, /帮助/, 'help in the same message');
+  void r3;
+  /* a message Telegram no longer lets Aegis edit: the screen goes to the private chat instead */
+  const r3b = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQgone', data: 'hp' });
+  assert.ok(sent(r3b).some((x) => x.params.chat_id === stray.id && /帮助/.test(x.params.text)), 'help in the private chat');
   const r4 = await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', inline_message_id: 'AAQinline1', data: 'op' });
-  assert.equal(sent(r4).length, 0, 'the owner panel stays the owner\'s');
+  assert.equal(sent(r4).length + r4.filter((x) => x.method === 'editMessageText').length, 0, 'the owner panel stays the owner\'s');
+  /* the owner's panel on an inline message: every screen in the same message */
+  const oim = mock.inlineMessage('AAQowner1', { text: 'panel' });
+  const ro = await run(H.callback_query, { id: `cb${seq++}`, from: U.owner, chat_instance: 'y', inline_message_id: 'AAQowner1', data: 'op' });
+  assert.equal(sent(ro).length, 0, 'no new message for the owner either');
+  assert.ok(oim.markup && JSON.stringify(oim.markup).includes('"sa'), 'the owner panel, in place');
+  const ro2 = await run(H.callback_query, { id: `cb${seq++}`, from: U.owner, chat_instance: 'y', inline_message_id: 'AAQowner1', data: 'cl' });
+  assert.equal(sent(ro2).length, 0);
+  assert.equal(row('SELECT detail FROM aegis_press_log ORDER BY id DESC LIMIT 1').detail.slice(0, 10), 'in: inline');
   /* no message at all, and a copy of the picker in a group: the language is still saved */
   await run(H.callback_query, { id: `cb${seq++}`, from: stray, chat_instance: 'x', data: 'lg:en' });
   assert.equal(row('SELECT lang FROM aegis_users WHERE user_id = ?', stray.id).lang, 'en');

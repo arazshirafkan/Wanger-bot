@@ -279,7 +279,7 @@ async function showProgress(ctx, lang, place, id) {
   if (!row) return home(ctx, lang, place);
   const v = await progressView(ctx, lang, row);
   const shown = await screen(ctx, OWNER_ID, place, v.text, v.kb, 'bc-progress');
-  if (shown && row.status !== 'done' && row.status !== 'cancelled') await bc.setPanel(id, shown.chat_id, shown.message_id);
+  if (shown && shown.message_id && row.status !== 'done' && row.status !== 'cancelled') await bc.setPanel(id, shown.chat_id, shown.message_id);
   return shown;
 }
 

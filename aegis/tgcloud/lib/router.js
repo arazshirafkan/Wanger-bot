@@ -486,11 +486,14 @@ async function handleCallback(ctx, cq) {
   const head0 = String(cq.data || '').split(':')[0];
   if (!msg || !msg.chat) {
     /*
-     * A button on an inline message: Telegram sends inline_message_id and no message, so where that
-     * message is isn't known (it could be a group). The press is handled like one in the private chat,
-     * with the same checks, and the screen goes to the person's private chat as a new message.
+     * A button on an inline message: Telegram sends inline_message_id and no message (the owner's panel
+     * buttons have come in this way in production). The press is handled like one in the private chat,
+     * with the same checks, and that same message is edited in place; only when the edit fails (a screen
+     * with a Mini App button, which Telegram allows in private chats only) does the screen go to the
+     * person's private chat as a new message. Only Aegis puts these buttons on a message, and Aegis's
+     * inline results carry none, so the message is one Aegis sent to this person.
      */
-    if (cq.inline_message_id && !GROUP_HEADS.has(head0)) return privateCallback(ctx, cq, from, null);
+    if (cq.inline_message_id && !GROUP_HEADS.has(head0)) return privateCallback(ctx, cq, from, { inline_message_id: cq.inline_message_id });
     return strayPress(ctx, cq);
   }
   if (GROUP_HEADS.has(head0) && String(cq.data).length <= 64) {

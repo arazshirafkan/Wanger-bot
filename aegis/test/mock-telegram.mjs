@@ -535,6 +535,20 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       return ok({ message_id: id, chat: { id: Number(p.chat_id) }, date: 0 });
     },
     editMessageText: (p) => {
+      if (p.inline_message_id !== undefined) {
+        /* an inline message: its chat isn't known, so the private-chat-only buttons are refused; True on success */
+        const im = (state.inlineMsgs || new Map()).get(p.inline_message_id);
+        if (!im) return err(400, 'Bad Request: MESSAGE_ID_INVALID');
+        const bad = checkText(p);
+        if (bad) return bad;
+        const m = checkMarkup(p.reply_markup, { privateChat: false });
+        if (m) return err(400, `Bad Request: ${m}`);
+        if (im.text === p.text && JSON.stringify(im.markup || null) === JSON.stringify(markupOf(p) || null)) {
+          return err(400, 'Bad Request: message is not modified: specified new message content and reply markup are exactly the same as a current content and reply markup of the message');
+        }
+        Object.assign(im, { text: p.text, plain: plainOf(p), markup: markupOf(p) });
+        return ok(true);
+      }
       const msg = state.messages.get(k(p.chat_id, p.message_id));
       if (!msg) return err(400, 'Bad Request: message to edit not found');
       const notMine = editable(p, msg);
@@ -843,6 +857,13 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       return full;
     },
     get: (chatId, id) => state.messages.get(k(chatId, id)),
+    /** A message with buttons that Telegram reports as an inline message (inline_message_id, no message). */
+    inlineMessage(id, fields = {}) {
+      state.inlineMsgs = state.inlineMsgs || new Map();
+      state.inlineMsgs.set(id, { kind: 'text', text: '', markup: null, ...fields });
+      return state.inlineMsgs.get(id);
+    },
+    getInline: (id) => (state.inlineMsgs || new Map()).get(id),
     /** Someone asked to join a chat: the bot may write to them for a while. */
     joinRequest(chatId, userId) {
       const c = state.chats.get(chatId);
