@@ -97,6 +97,7 @@ Features that can't be built for free on this platform, or only partly, are list
 - **My chats in two parts**: 👑 where you're the owner, and 🛡 where you're an admin — with your Aegis level
   (from the rights the owner gave you in Telegram, or a level the owner set) and what each level allows; 🔄
   re-checks admin lists Aegis hasn't read for 10 minutes. Someone who owns nothing lands on the admin part.
+  Both parts have 🔄, which also sets up a chat Aegis is in but never set up (below).
 - **⏱ The clock** (the whisper_bot way; `core/tg.js`, `lib/jobs.js`). The platform has no scheduler, so:
   **self-wake** — to go on with work it started, Aegis sends a silent poll to the wake chat and stops it at
   once; Telegram then sends a `poll` update, which is a fresh run (at most 600 an hour, one pending at a
@@ -164,7 +165,16 @@ Features that can't be built for free on this platform, or only partly, are list
   there) but that no `my_chat_member` update ever registered has no panel in «My chats» and none of a channel's
   protections. The forced-join screen marks it «⚙️ not set up» and «⚙️ Set up N» registers it at the owner's word,
   exactly as when Aegis is added to a channel (default settings, its admins read, the details sent to the owner in
-  private, nothing posted in the channel). Not automatic, because a channel's defaults include actions (anti-betrayal).
+  private, nothing posted in the channel).
+- **🩹 Chats missing from «My chats»** (Dec 6, reported by the owner): a group or channel an admin added Aegis to
+  while Aegis missed the `my_chat_member` update stayed unregistered, so its owner and admins never saw it in
+  «My chats» — whoever started the bot. Now housekeeping asks Telegram about such chats (two per run, each at most
+  once a day) and sets them up as if Aegis had just been added (default settings, its admins read; quietly —
+  nothing is posted, no one is messaged); one Telegram no longer knows is marked as left. 🔄 in «My chats» does the
+  same at once. Admin lists of set-up chats are also read again in housekeeping (the three stalest, each at most
+  once an hour), so someone promoted or removed while Aegis missed the update shows up right without opening a
+  panel. The defaults include anti-betrayal (5 removals in 60 s → demote), as for any chat Aegis is added to; it
+  can be changed in the chat's panel.
 - **🌐 13 languages**: Arabic, Uzbek (Latin), Spanish, Ukrainian, Indonesian, German, Portuguese (Brazilian)
   and Turkish joined Persian, English, Russian, Chinese and French. The picker (/start, panel → 🌐) shows all
   13; Telegram's own language picks the first one (`in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg`

@@ -7002,6 +7002,62 @@ await scenario('🔒⚙️ a forced-join channel Aegis is an admin of but never 
   await press(U.owner, 'oj:c', jp);
 });
 
+await scenario('🩹 a chat Aegis is in but never set up (an update it missed): «🔄 Re-check» in «My chats» sets it up and its owner sees it there; housekeeping does the same on its own, each chat checked at most once a day; nothing is posted there', async () => {
+  const mia = person(800000091, 'Mia', 'en');
+  await onboard(mia, 'en');
+  const missedRow = (id, type, title) => rawDatabase().prepare(`INSERT INTO aegis_chats (chat_id, type, title, active, registered, bot_status, lang, admins_at)
+    VALUES (?, ?, ?, 1, 0, 'administrator', 'en', 0)`).run(id, type, title);
+  const ch = mock.addChat({ id: -1009101, type: 'channel', title: 'Missed Channel', username: 'missed_ch' });
+  ch.admins.set(mia.id, { status: 'creator', user: mia });
+  missedRow(-1009101, 'channel', 'Missed Channel');
+  const cm = midOf(sent(await dm(mia, '/config'))[0]);
+  let m = screenOf(mia, cm);
+  assert.ok(!dataOf(m).includes('g:-1009101'), 'not listed while it isn\'t set up');
+  assert.ok(dataOf(m).includes('cl:r'), 'the owner part has a re-check button too');
+  const r = await press(mia, 'cl:r', cm);
+  assert.match(r.toast, /Re-checked \d+ chats/);
+  const c = row('SELECT * FROM aegis_chats WHERE chat_id = -1009101');
+  assert.deepEqual([Number(c.active), Number(c.registered)], [1, 1]);
+  assert.ok(!r.calls.some((x) => x.params && x.params.chat_id === -1009101 && /^(send|forward|copy)/.test(x.method)), 'nothing is posted in the channel');
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'chat.registered' AND chat_id = -1009101"));
+  m = screenOf(mia, cm);
+  assert.ok(kb(m).some((b) => b.callback_data === 'g:-1009101' && /Missed Channel/.test(b.text) && /Owner/.test(b.text)), 'listed as hers');
+  /* housekeeping: a group set up on its own; a chat Telegram no longer knows is marked as left */
+  const gr = mock.addChat({ id: -1009102, type: 'supergroup', title: 'Missed Group' });
+  gr.admins.set(mia.id, { status: 'creator', user: mia });
+  missedRow(-1009102, 'supergroup', 'Missed Group');
+  missedRow(-1009103, 'supergroup', 'Gone Group');
+  /* other scenarios' never-set-up chats are checked oldest first: keep them out of the way here */
+  rawDatabase().prepare('UPDATE aegis_chats SET admins_at = ? WHERE registered = 0 AND chat_id NOT IN (-1009102, -1009103)').run(Math.floor(clock / 1000) + 30 * 86400);
+  tick(3600);
+  const h = await dm(mia, '/help');
+  assert.ok(h.result.gc && h.result.gc.admins, 'housekeeping ran');
+  assert.equal(h.result.gc.admins.healed, 1);
+  assert.equal(Number(row('SELECT registered FROM aegis_chats WHERE chat_id = -1009102').registered), 1);
+  assert.deepEqual(Object.values(row('SELECT active, registered FROM aegis_chats WHERE chat_id = -1009103')).map(Number), [0, 0], 'gone: no longer counted');
+  assert.ok(!h.some((x) => x.params && [-1009102, -1009103].includes(x.params.chat_id) && /^(send|forward|copy)/.test(x.method)), 'nothing is posted');
+  /* Telegram failing for a moment: kept as it is, asked again only a day later */
+  const late = mock.addChat({ id: -1009104, type: 'supergroup', title: 'Late Group' });
+  late.admins.set(mia.id, { status: 'creator', user: mia });
+  missedRow(-1009104, 'supergroup', 'Late Group');
+  mock.state.faults.set('getChat', { code: 502, description: 'Bad Gateway', times: 1 });
+  tick(3600);
+  const h2 = await dm(mia, '/help');
+  assert.ok(h2.some((x) => x.method === 'getChat' && x.params.chat_id === -1009104 && !x.result.ok), 'asked, and Telegram failed');
+  assert.deepEqual(Object.values(row('SELECT active, registered FROM aegis_chats WHERE chat_id = -1009104')).map(Number), [1, 0]);
+  tick(3600);
+  const h3 = await dm(mia, '/help');
+  assert.ok(h3.result.gc, 'housekeeping ran again');
+  assert.ok(!h3.some((x) => x.method === 'getChat' && x.params.chat_id === -1009104), 'not asked again within a day');
+  tick(86400);
+  const h4 = await dm(mia, '/help');
+  assert.ok(h4.some((x) => x.method === 'getChat' && x.params.chat_id === -1009104), 'asked again a day later');
+  assert.equal(h4.result.gc.admins.healed, 1);
+  const m2 = screenOf(mia, midOf(sent(await dm(mia, '/config'))[0]));
+  for (const id of [-1009101, -1009102, -1009104]) assert.ok(dataOf(m2).includes(`g:${id}`), `${id} listed`);
+  assert.ok(!dataOf(m2).includes('g:-1009103'));
+});
+
 await scenario('⭐ «Support Aegis» in Stars: off until the owner turns it on; once or monthly; Telegram\'s check before paying; kept once, thanked, the owner told; refunds and stopping a renewal', async () => {
   const S = person(800000077, 'Sam <i>', 'en');
   await onboard(S, 'en');

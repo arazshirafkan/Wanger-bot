@@ -18,6 +18,8 @@
  *   commands, and a «poll» when its commands are on and nothing else went out (engines/system.js mother).
  * The «once a minute» work happens on time in quiet hours too once the outside clock ticks (core/tg.js).
  * - Phase 10: every housekeeping run seals the audit rows written since the last seal (engines/system.js).
+ * - every housekeeping run also sets up a chat Aegis is in but missed setting up, and re-reads the stalest admin lists
+ *   (ui/group.js adminSweep), so «My chats» finds every chat for its owner and admins.
  * While the owner has shut Aegis down, broadcasts don't advance (housekeeping still runs). While the team
  * has paused timed work (system setting g_jobs), neither broadcasts nor the once-a-minute sweeps run.
  * Never throws: failures are recorded (lib/core/errors.js) and the update's own result stands.
@@ -96,6 +98,7 @@ async function housekeeping(ctx) {
     fun: await funData.sweep(now),
     seals: (await seals.sealNow(ctx)).length,
     motherCmds: await mother.sweep(now),
+    admins: await group.adminSweep(ctx, now),
   };
 }
 

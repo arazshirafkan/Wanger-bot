@@ -208,8 +208,11 @@ try {
   const r2 = tg(['handlers/callback_query', JSON5.stringify(cq)]);
   check('choosing a language runs without errors', !r2.error, r2.error || '');
   const checks = r2.trace.filter((e) => e.m === 'getChatMember');
-  check('forced join checked against the real channels', checks.length >= 1, `${checks.length} getChatMember calls`);
   const after = dev('read');
+  /* the owner can turn forced join off (/panel → 🔒): then nothing is checked */
+  const joinOff = after.kv.some((r) => r.key === 'join_enabled' && r.value === '0');
+  if (joinOff) check('forced join is off (the owner\'s choice): no membership is checked', checks.length === 0, `${checks.length} getChatMember calls`);
+  else check('forced join checked against the real channels', checks.length >= 1, `${checks.length} getChatMember calls`);
   for (const ch of dev('fj').channels) console.log(`   · ${ch.channel}: ${ch.admin ? 'bot is admin ✅' : `bot is NOT admin ⚠️ (${ch.error || 'unknown'})`} (checked live)`);
   const ua = after.users.find((u) => Number(u.user_id) === A);
   check('the user row: started, language saved', ua && Number(ua.started) === 1 && ua.lang === 'fa' && Number(ua.lang_set) === 1, JSON.stringify(ua));

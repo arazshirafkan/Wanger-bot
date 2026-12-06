@@ -17,7 +17,7 @@
  */
 import { ADMIN_CACHE_SEC, REMINDER_EVENT_GAP_SEC, REMINDER_INTERVAL_SEC } from '../config.js';
 import * as audit from '../core/audit.js';
-import { answer, btn, edit, markup, me, send, tryCall, urlBtn } from '../core/tg.js';
+import { answer, btn, call, edit, isApiError, markup, me, send, tryCall, urlBtn } from '../core/tg.js';
 import { fullName, iso, noteMother, nowSec, parseJson, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
@@ -102,6 +102,50 @@ export async function register(ctx, chat, actor) {
   const fresh = await chats.get(chat.chat_id);
   if (!ctx.quiet) await sendWarning(ctx, fresh, actor, parseJson(fresh.missing, []));
   return fresh;
+}
+
+/*
+ * A chat Aegis is in but never set up: asked again (getChat, the bot's own getChatMember) and set up quietly — its admins
+ * read, so its owner and admins find it in «My chats» — as when Aegis is added; a chat Aegis has left is marked so; a
+ * channel's direct messages chat is left alone. Gives true when it was set up.
+ */
+export async function heal(ctx, chatId) {
+  await chats.markChecked(chatId);
+  let info;
+  try {
+    info = await call(ctx, 'getChat', { chat_id: chatId }, 'heal-chat');
+  } catch (err) {
+    /* removed while Aegis missed the update: no longer a chat Aegis is in (as lib/engines/chats.js refreshCount does) */
+    if (isApiError(err) && (err.code === 403 || /chat not found|bot was kicked|not a member/i.test(err.description))) await chats.setInactive(chatId, 'left');
+    return false;
+  }
+  if (!info || info.is_direct_messages || !['group', 'supergroup', 'channel'].includes(info.type)) return false;
+  const m = await tryCall(ctx, 'getChatMember', { chat_id: chatId, user_id: (await me(ctx)).id }, 'heal-bot');
+  if (!m || !m.status) return false;
+  const quiet = ctx.quiet;
+  ctx.quiet = true; /* nothing is posted days after the fact */
+  try {
+    const before = await chats.get(chatId);
+    await onBotMembership(ctx, { chat: { id: chatId, type: info.type, title: info.title, ...(info.username ? { username: info.username } : {}) }, from: null,
+      date: nowSec(), old_chat_member: { status: 'left', user: m.user }, new_chat_member: m }, (before && before.lang) || 'en');
+  } finally {
+    ctx.quiet = quiet;
+  }
+  const after = await chats.get(chatId);
+  return !!(after && Number(after.registered));
+}
+
+/*
+ * Housekeeping (lib/jobs.js), so «My chats» stays right without anyone opening a panel: a few chats Aegis is in but never
+ * set up are set up (each checked at most once a day), and the stalest admin lists of set-up chats are read again (each
+ * at most once an hour), which catches an admin promoted or removed while Aegis missed the update.
+ */
+export async function adminSweep(ctx, now) {
+  let healed = 0;
+  for (const id of await chats.unregistered(now - 86400, 2)) if (await heal(ctx, id)) healed += 1;
+  const stale = await chats.staleAdmins(now - 3600, 3);
+  for (const id of stale) await admins.refresh(ctx, id);
+  return { healed, refreshed: stale.length };
 }
 
 /*

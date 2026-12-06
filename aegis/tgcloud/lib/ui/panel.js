@@ -45,7 +45,7 @@ import * as settings from '../engines/settings.js';
 import { addToChannelUrl, addToGroupUrl, canManageAdmins as typeCanManage, grantable, rightsOf } from '../engines/rights.js';
 import * as users from '../engines/users.js';
 import { dur, has, langFlag, langName, langRows, num, t } from '../i18n/index.js';
-import { grantLink, rightsLines } from './group.js';
+import { grantLink, heal, rightsLines } from './group.js';
 import { back, guard, levelName, pairs, removeKeyboard, rowName, typeIcon } from './guard.js';
 import * as advPanel from './panel_adv.js';
 import { panelAnalytics as analyticsPanel, panelQa as qaPanel } from './panel_social.js';
@@ -69,7 +69,7 @@ const PRESET = {
 /* ---------- my chats: 👑 where the person is the owner (cl) · 🛡 where they're an admin (ca) ---------- */
 
 /*
- * cl:<page> — the chats the person owns; ca:<page> — where they're an admin, with their Aegis level
+ * cl:<page> — the chats the person owns (cl:r re-reads, as ca:r); ca:<page> — where they're an admin, with their Aegis level
  * (from the rights the owner gave them in Telegram, or a level the owner set) and what each level
  * allows; ca:r re-reads the admin lists Aegis hasn't checked for 10 minutes (an admin promoted while
  * Aegis missed the update shows up then). Every screen of a chat checks the level again, live.
@@ -106,7 +106,7 @@ export async function chatsList(ctx, user, page = 0, place = null, section = 'ow
     rows.push(nav);
   }
   if (section === 'adm') rows.push([btn(t(lang, 'chat.btn_recheck_admin'), 'ca:r'), btn(t(lang, 'chat.btn_own_chats', { n: num(lang, own.length) }), 'cl:0')]);
-  else rows.push([btn(t(lang, 'chat.btn_admin_chats', { n: num(lang, adm.length) }), 'ca:0')]);
+  else rows.push([btn(t(lang, 'chat.btn_admin_chats', { n: num(lang, adm.length) }), 'ca:0'), btn(t(lang, 'chat.btn_recheck_admin'), 'cl:r')]);
   const bot = (await me(ctx)).username;
   if (all.some((c) => c.type === 'channel')) rows.push([btn(t(lang, 'chat.btn_dashboard'), 'db')]);
   rows.push([urlBtn(t(lang, 'start.btn_add_group'), addToGroupUrl(bot)), urlBtn(t(lang, 'start.btn_add_channel'), addToChannelUrl(bot))]);
@@ -114,12 +114,18 @@ export async function chatsList(ctx, user, page = 0, place = null, section = 'ow
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, section === 'adm' ? 'my-chats-admin' : 'my-chats');
 }
 
-/* ca:r — the admin lists Aegis hasn't read for 10 minutes, at most 25 chats a press (oldest first). */
-async function recheckAdmins(ctx, user, place) {
-  const ids = await chats.staleAdmins(nowSec() - 600, 25);
+/*
+ * ca:r / cl:r — the admin lists Aegis hasn't read for 10 minutes, at most 25 chats a press (oldest first), and a few chats
+ * Aegis is in but never set up (ui/group.js heal); then the same section again.
+ */
+async function recheckAdmins(ctx, user, place, section = 'adm') {
+  const now = nowSec();
+  let n = 0;
+  for (const id of await chats.unregistered(now - 600, 3)) if (await heal(ctx, id)) n += 1;
+  const ids = await chats.staleAdmins(now - 600, 25);
   for (const id of ids) await admins.refresh(ctx, id);
-  await answer(ctx, t(user.lang, 'chat.rechecked_admin', { n: num(user.lang, ids.length) }));
-  return chatsList(ctx, user, 0, place, 'adm');
+  await answer(ctx, t(user.lang, 'chat.rechecked_admin', { n: num(user.lang, ids.length + n) }));
+  return chatsList(ctx, user, 0, place, section);
 }
 
 /* ---------- root, permissions, re-check ---------- */
@@ -648,7 +654,7 @@ export async function open(ctx, user, chatId, place = null) {
 }
 
 export async function callback(ctx, user, parts, place) {
-  if (parts[0] === 'cl') return chatsList(ctx, user, toInt(parts[1]) || 0, place);
+  if (parts[0] === 'cl') return parts[1] === 'r' ? recheckAdmins(ctx, user, place, 'own') : chatsList(ctx, user, toInt(parts[1]) || 0, place);
   if (parts[0] === 'ca') return parts[1] === 'r' ? recheckAdmins(ctx, user, place) : chatsList(ctx, user, toInt(parts[1]) || 0, place, 'adm');
   const chatId = toInt(parts[1]);
   const section = parts[2];

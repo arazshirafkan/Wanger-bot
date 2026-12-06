@@ -59,6 +59,19 @@ export async function staleAdmins(before, limit) {
   return (await db.all(sql`SELECT chat_id FROM aegis_chats WHERE active = 1 AND registered = 1 AND admins_at < ${before} ORDER BY admins_at LIMIT ${limit}`)).map((r) => Number(r.chat_id));
 }
 
+/*
+ * Chats Aegis is in but never set up (a my_chat_member it missed, or one from before registration existed), not checked
+ * since `before` (admins_at doubles as «last checked» for them); a channel's direct messages chat is never one.
+ */
+export async function unregistered(before, limit) {
+  return (await db.all(sql`SELECT chat_id FROM aegis_chats c WHERE active = 1 AND registered = 0 AND type IN ('group', 'supergroup', 'channel')
+    AND admins_at < ${before} AND NOT EXISTS (SELECT 1 FROM aegis_dm_chats d WHERE d.dm_chat_id = c.chat_id) ORDER BY admins_at LIMIT ${limit}`)).map((r) => Number(r.chat_id));
+}
+
+export async function markChecked(chatId) {
+  await db.run(sql`UPDATE aegis_chats SET admins_at = ${nowSec()} WHERE chat_id = ${chatId}`);
+}
+
 export async function get(chatId) {
   return db.get(sql`SELECT * FROM aegis_chats WHERE chat_id = ${chatId}`);
 }

@@ -293,6 +293,8 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   Gemini, the mother bot's report kept for later). The owner's own test of the mother bot always tries.
 - **My chats** (the owner's request): two parts, owner and admin; levels and what they allow are explained there;
   enforcement is unchanged (every screen re-checks the level live; group commands follow Telegram rights).
+  A chat Aegis is in but never set up (a missed `my_chat_member`) is set up by housekeeping or 🔄 with the same
+  defaults as a chat Aegis is added to — Aegis being an admin there means someone chose to add it.
 - **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with
   `inline_message_id` and no `message`, and were dropped silently): such a press is handled like one in the
   private chat, with the same checks. **Since Dec 5** that same message is edited in place (`inline_message_id`):
