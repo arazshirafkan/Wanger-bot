@@ -42,5 +42,22 @@
   "ct_closed": "Este concurso acabou.",
   "ct_members_only": "Só membros do grupo podem participar.",
   "ct_winners": "🏆 <b>{title}</b> — vencedores: {list} ({n} participaram). Parabéns!",
-  "ct_no_winner": "🏁 <b>{title}</b> terminou sem vencedor ({n} participaram)."
+  "ct_no_winner": "🏁 <b>{title}</b> terminou sem vencedor ({n} participaram).",
+  "ct_proof_start": "🔐 Um sorteio que qualquer um pode conferir. Impressão digital (SHA-256) do número secreto: <code>{hash}</code>\nOs vencedores sairão deste número, do número aleatório público do drand da rodada {round} (sai na hora do fim, ninguém o conhece antes) e da lista de participantes — tudo é publicado no fim.",
+  "ct_proof_end": "🔐 O número secreto: <code>{seed}</code> — sua impressão digital foi publicada no início. Rodada do drand: {round}. Como cada vencedor saiu: no arquivo abaixo.",
+  "ct_proof_end_none": "🔐 O número secreto: <code>{seed}</code> — sua impressão digital foi publicada no início. Não foi possível acessar o drand, então os vencedores saíram só deste número e dos participantes. Detalhes: no arquivo abaixo.",
+  "ct_your_id": "Seu id no arquivo de prova do sorteio: {id}",
+  "pf_head": "Aegis — prova do sorteio nº {id}: {title}",
+  "pf_group": "Grupo: {chat}",
+  "pf_secret": "1) O número secreto (revelado no fim):",
+  "pf_commit": "Sua impressão digital SHA-256, publicada no grupo quando o sorteio começou (SHA-256 dos 64 caracteres acima):",
+  "pf_beacon": "2) O número aleatório público do drand (League of Entropy, quicknet), rodada {round}:",
+  "pf_beacon_url": "Confira aqui: {url}",
+  "pf_beacon_early": "Um admin encerrou o sorteio antes da hora, então foi usada a última rodada já publicada no lugar da rodada {round}.",
+  "pf_beacon_none": "2) Não foi possível acessar o drand (rodada {round}), então «-» ocupa o lugar do número dele abaixo.",
+  "pf_people": "3) Os participantes ({n}), por id de usuário do Telegram, em ordem crescente:",
+  "pf_list": "SHA-256 destes ids unidos por vírgulas (sem espaços):",
+  "pf_rule": "4) Os vencedores. Para i = 0, 1, 2, …: h = SHA-256 do texto SECRET:DRAND:LIST:i (os três valores acima e i, unidos por dois-pontos). Os 12 primeiros dígitos hexadecimais de h, lidos como número, módulo quantos ainda estão na lista, dão a posição (contando a partir de 0) do vencedor na lista ordenada; depois o vencedor sai da lista. Qualquer ferramenta SHA-256 pode repetir isso.",
+  "pf_pick": "Vencedor {n}: i={i}, h={h}, posição {k} de {of} → {id}",
+  "pf_nobody": "Ninguém participou, então não há vencedor."
 }

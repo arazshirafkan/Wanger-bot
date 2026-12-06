@@ -719,7 +719,8 @@ export function sha256(bytes) {
   return out;
 }
 
-const hexBytes = (hex) => {
+/* Hex digits as bytes (also used for drand's signatures: engines/social.js). */
+export const hexBytes = (hex) => {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return out;

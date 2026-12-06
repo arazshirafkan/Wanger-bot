@@ -6,7 +6,9 @@
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import { BADGE_DEFS_MAX, CONTEST_ENTRIES_MAX, STATS_DAYS, TOP_N } from '../config.js';
-import { nowSec, parseJson } from '../core/util.js';
+import { outFetch } from '../core/dedupe.js';
+import { hexBytes, sha256 } from '../core/files.js';
+import { nowSec, parseJson, utf8Bytes } from '../core/util.js';
 
 /* ========== stats (was engines/stats.js) ========== */
 /*
@@ -185,7 +187,13 @@ async function migrate(oldId, newId) {
 /*
  * Contests (Phase 8): raffle (members join with a button; winners drawn at random), activity (the
  * members who write most until the end), quiz (the first right answer wins). Entries in
- * aegis_contest_entries. They end lazily (no scheduler): at the first update after their time.
+ * aegis_contest_entries. They end on the clock (ui/social.js sweep), or at the first update after their time.
+ *
+ * A raffle's draw can be checked by anyone (commit-reveal with a public beacon): at the start Aegis draws a
+ * secret number (seed) and publishes its SHA-256; the drand «quicknet» round that comes out at the end time
+ * is fixed at the start too. At the end the secret, drand's random number of that round and the ascending
+ * list of participants give the winners (fairDraw) — the bot couldn't change the secret after the start,
+ * and nobody (the bot's owner included) knew drand's number before the end.
  */
 export const contests = (() => {
 const KINDS = ['raffle', 'activity', 'quiz'];
@@ -205,8 +213,8 @@ async function update(id, fields) {
     answer = ${next.answer}, gift_id = ${next.gift_id || null}, gift_stars = ${Number(next.gift_stars) || 0} WHERE id = ${id}`);
 }
 
-async function start(id, msgId) {
-  const r = await db.run(sql`UPDATE aegis_contests SET status = 'running', msg_id = ${msgId} WHERE id = ${id} AND status = 'draft'`);
+async function start(id, msgId, seed = null) {
+  const r = await db.run(sql`UPDATE aegis_contests SET status = 'running', msg_id = ${msgId}, seed = ${seed} WHERE id = ${id} AND status = 'draft'`);
   return r.rowsAffected > 0;
 }
 
@@ -267,11 +275,67 @@ function draw(ids, n, rnd = Math.random) {
   return out;
 }
 
+/* ---- the verifiable draw ---- */
+
+/* A raffle's secret number: 32 random bytes as 64 hex digits (crypto.getRandomValues; Math.random only without it). */
+function newSeed() {
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const commitOf = (seed) => sha256(utf8Bytes(String(seed)));
+
+/* drand «quicknet» (League of Entropy): a public random number every 3 s since its genesis, free, no key. */
+const DRAND = { chain: '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971', genesis: 1692803367, period: 3,
+  hosts: ['https://drand.cloudflare.com', 'https://api.drand.sh'] };
+/* the first round out at or after a time; when a round comes out; a round surely out at a time */
+const roundAt = (sec) => Math.max(1, Math.ceil((Number(sec) - DRAND.genesis) / DRAND.period) + 1);
+const roundTime = (r) => DRAND.genesis + (Number(r) - 1) * DRAND.period;
+const roundBefore = (sec) => Math.max(1, Math.floor((Number(sec) - DRAND.genesis) / DRAND.period));
+const roundUrl = (r, host = DRAND.hosts[1]) => `${host}/${DRAND.chain}/public/${r}`;
+
+/* drand's random number of a round (64 hex), checked to be the SHA-256 of the round's signature; null when no host gave it. */
+async function beacon(round) {
+  for (const host of DRAND.hosts) {
+    try {
+      const res = await outFetch(roundUrl(round, host), {}, { source: 'drand', slowMs: 3000 });
+      if (!res || !res.ok) continue;
+      const j = await res.json();
+      const sig = String((j && j.signature) || '');
+      const rnd = String((j && j.randomness) || '');
+      if (Number(j.round) === Number(round) && /^[0-9a-f]{64}$/.test(rnd) && /^(?:[0-9a-f]{2})+$/.test(sig) && sha256(hexBytes(sig)) === rnd) return rnd;
+    } catch { /* the next host */ }
+  }
+  return null;
+}
+
+/*
+ * The draw anyone can repeat: the participants' ids ascending (each once); list = SHA-256 of them joined by «,»;
+ * for winner i = 0, 1, …: h = SHA-256 of «seed:beacon:list:i» (beacon «-» when there is none); the first 12 hex
+ * digits of h as a number, modulo how many are still in, is the place (from 0) of the winner, who leaves the list.
+ */
+function fairDraw(ids, n, seed, rnd) {
+  const pool = [...new Set(ids.map(Number))].sort((a, b) => a - b);
+  const total = pool.length;
+  const list = sha256(utf8Bytes(pool.join(',')));
+  const picks = [];
+  for (let i = 0; pool.length && picks.length < n; i += 1) {
+    const h = sha256(utf8Bytes(`${seed}:${rnd || '-'}:${list}:${i}`));
+    const of = pool.length;
+    const k = parseInt(h.slice(0, 12), 16) % of;
+    picks.push({ i, h, k, of, id: pool.splice(k, 1)[0] });
+  }
+  return { total, list, picks, sorted: [...new Set(ids.map(Number))].sort((a, b) => a - b) };
+}
+
 async function migrate(oldId, newId) {
   await db.run(sql`UPDATE aegis_contests SET chat_id = ${newId} WHERE chat_id = ${oldId}`);
 }
 
-  return { KINDS, create, get, update, start, list, live, enter, tally, entries, leaders, allEntries, finish, winnersOf, due, draw, migrate };
+  return { KINDS, create, get, update, start, list, live, enter, tally, entries, leaders, allEntries, finish, winnersOf, due, draw, migrate,
+    newSeed, commitOf, DRAND, roundAt, roundTime, roundBefore, roundUrl, beacon, fairDraw };
 })();
 
 /* ========== polls (was engines/polls.js) ========== */

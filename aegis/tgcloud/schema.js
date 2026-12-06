@@ -1062,6 +1062,7 @@ export const contests = table('aegis_contests', {
   endedAt: integer('ended_at').notNull().default(0),
   giftId: text('gift_id'), /* a Telegram gift for each winner, paid from the bot's Stars (only the bot's owner attaches one) */
   giftStars: integer('gift_stars').notNull().default(0),
+  seed: text('seed'), /* raffle: the secret number (64 hex digits); its SHA-256 is published at the start, the number itself at the end */
 }, (t) => ({
   byChat: index('idx_aegis_contests_chat').on(t.chatId, t.status, t.at),
   due: index('idx_aegis_contests_due').on(t.endsAt).where(sql`status = 'running'`),

@@ -42,5 +42,22 @@
   "ct_closed": "Bu yarışma sona erdi.",
   "ct_members_only": "Yalnızca grubun üyeleri katılabilir.",
   "ct_winners": "🏆 <b>{title}</b> — kazananlar: {list} ({n} kişi katıldı). Tebrikler!",
-  "ct_no_winner": "🏁 <b>{title}</b> kazanansız bitti ({n} kişi katıldı)."
+  "ct_no_winner": "🏁 <b>{title}</b> kazanansız bitti ({n} kişi katıldı).",
+  "ct_proof_start": "🔐 Herkesin kontrol edebileceği bir çekiliş. Gizli sayının parmak izi (SHA-256): <code>{hash}</code>\nKazananlar bu sayıdan, drand'in {round}. turdaki herkese açık rastgele sayısından (bitiş saatinde yayımlanır, o zamana kadar kimse bilmez) ve katılımcı listesinden çıkacak — hepsi sonunda yayımlanır.",
+  "ct_proof_end": "🔐 Gizli sayı: <code>{seed}</code> — parmak izi başta yayımlanmıştı. drand turu: {round}. Her kazananın nasıl çıktığı aşağıdaki dosyada.",
+  "ct_proof_end_none": "🔐 Gizli sayı: <code>{seed}</code> — parmak izi başta yayımlanmıştı. drand'e ulaşılamadı, bu yüzden kazananlar yalnızca bu sayıdan ve katılımcılardan çıktı. Ayrıntılar aşağıdaki dosyada.",
+  "ct_your_id": "Çekiliş kanıt dosyasındaki kimliğin (id): {id}",
+  "pf_head": "Aegis — {id} numaralı çekilişin kanıtı: {title}",
+  "pf_group": "Grup: {chat}",
+  "pf_secret": "1) Gizli sayı (sonunda açıklandı):",
+  "pf_commit": "Çekiliş başlarken grupta yayımlanan SHA-256 parmak izi (yukarıdaki 64 karakterin SHA-256'sı):",
+  "pf_beacon": "2) drand'in (League of Entropy, quicknet) {round}. turdaki herkese açık rastgele sayısı:",
+  "pf_beacon_url": "Buradan kontrol et: {url}",
+  "pf_beacon_early": "Bir yönetici çekilişi erken bitirdi; bu yüzden {round}. tur yerine o an yayımlanmış son tur kullanıldı.",
+  "pf_beacon_none": "2) drand'e ulaşılamadı ({round}. tur); bu yüzden aşağıda onun sayısı yerine «-» var.",
+  "pf_people": "3) Katılımcılar ({n}), Telegram kullanıcı kimliğine (id) göre küçükten büyüğe:",
+  "pf_list": "Bu kimliklerin virgülle (boşluksuz) birleştirilmiş hâlinin SHA-256'sı:",
+  "pf_rule": "4) Kazananlar. i = 0, 1, 2, … için: h = SECRET:DRAND:LIST:i metninin SHA-256'sı (yukarıdaki üç değer ve i, iki nokta üst üste ile birleştirilmiş). h'nin ilk 12 onaltılık basamağı sayı olarak alınır; bunun listede hâlâ kalan kişi sayısına bölümünden kalan, kazananın sıralı listedeki yerini (0'dan sayarak) verir; ardından kazanan listeden çıkar. Herhangi bir SHA-256 aracıyla tekrarlanabilir.",
+  "pf_pick": "{n}. kazanan: i={i}, h={h}, {of} kişi içinde {k} numaralı yer → {id}",
+  "pf_nobody": "Kimse katılmadı, bu yüzden kazanan yok."
 }

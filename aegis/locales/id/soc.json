@@ -42,5 +42,22 @@
   "ct_closed": "Lomba ini sudah selesai.",
   "ct_members_only": "Hanya anggota grup yang bisa ikut.",
   "ct_winners": "🏆 <b>{title}</b> — pemenang: {list} ({n} peserta). Selamat!",
-  "ct_no_winner": "🏁 <b>{title}</b> berakhir tanpa pemenang ({n} peserta)."
+  "ct_no_winner": "🏁 <b>{title}</b> berakhir tanpa pemenang ({n} peserta).",
+  "ct_proof_start": "🔐 Undian yang bisa diperiksa siapa saja. Sidik (SHA-256) angka rahasia: <code>{hash}</code>\nPemenang ditentukan dari angka ini, angka acak publik drand ronde {round} (terbit saat waktu berakhir, tak seorang pun tahu sebelumnya) dan daftar peserta — semuanya diumumkan di akhir.",
+  "ct_proof_end": "🔐 Angka rahasia: <code>{seed}</code> — sidiknya sudah diumumkan di awal. Ronde drand: {round}. Cara setiap pemenang keluar: di berkas di bawah.",
+  "ct_proof_end_none": "🔐 Angka rahasia: <code>{seed}</code> — sidiknya sudah diumumkan di awal. drand tidak dapat dihubungi, jadi pemenang hanya ditentukan dari angka ini dan daftar peserta. Rinciannya: di berkas di bawah.",
+  "ct_your_id": "ID kamu di berkas bukti undian: {id}",
+  "pf_head": "Aegis — bukti undian #{id}: {title}",
+  "pf_group": "Grup: {chat}",
+  "pf_secret": "1) Angka rahasia (dibuka di akhir):",
+  "pf_commit": "Sidik SHA-256-nya, diumumkan di grup saat undian dimulai (SHA-256 dari 64 karakter di atas):",
+  "pf_beacon": "2) Angka acak publik drand (League of Entropy, quicknet), ronde {round}:",
+  "pf_beacon_url": "Periksa di sini: {url}",
+  "pf_beacon_early": "Seorang admin mengakhiri undian lebih awal, jadi ronde terakhir yang sudah terbit dipakai sebagai ganti ronde {round}.",
+  "pf_beacon_none": "2) drand tidak dapat dihubungi (ronde {round}), jadi «-» menggantikan angkanya di bawah.",
+  "pf_people": "3) Peserta ({n}), menurut ID pengguna Telegram, dari kecil ke besar:",
+  "pf_list": "SHA-256 dari ID-ID ini yang digabung dengan koma (tanpa spasi):",
+  "pf_rule": "4) Pemenang. Untuk i = 0, 1, 2, …: h = SHA-256 dari teks SECRET:DRAND:LIST:i (tiga nilai di atas dan i, digabung dengan titik dua). 12 digit heksadesimal pertama h, dibaca sebagai angka, modulo jumlah yang masih ada di daftar, memberi posisi (dihitung dari 0) pemenang dalam daftar yang terurut; lalu pemenang keluar dari daftar. Alat SHA-256 apa pun bisa mengulanginya.",
+  "pf_pick": "Pemenang {n}: i={i}, h={h}, posisi {k} dari {of} → {id}",
+  "pf_nobody": "Tidak ada yang ikut, jadi tidak ada pemenang."
 }

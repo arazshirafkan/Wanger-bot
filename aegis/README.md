@@ -405,6 +405,12 @@ Groups: on by default, for everyone or admins only, with a daily limit per membe
   drawn at random), an **activity contest** (who writes most until the end) and a **quiz** (the
   first right answer wins; case and spacing don't matter). 1 h – 7 days, 1 / 3 / 5 / 10 winners;
   end now (asks first) or cancel. Winners are announced in the group and the log channel.
+  **🔐 Raffles anyone can check** (commit-reveal with a public beacon): the post shows the SHA-256
+  of a secret number and the drand round («quicknet», free, no key) that comes out at the end time.
+  At the end Aegis reveals the number and posts a `.txt` proof (the ascending participant ids, the
+  drand number, how each winner came out); anyone can repeat it with a SHA-256 tool. A member's id
+  is in the toast when they join. drand unreachable: the draw waits up to 10 minutes, then uses the
+  secret number only and says so; ended early by an admin: the last round already out.
 - **🗳 Polls** — Telegram's own polls sent by Aegis: anonymous or not, several answers, a quiz with
   the right answer, closing after 1 h – 7 days; results kept from Telegram's poll updates; the
   voters of a non-anonymous poll as CSV; stop. In channels polls are always anonymous (Telegram).

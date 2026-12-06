@@ -2,7 +2,9 @@
 // channel's health score, raffle draws, and the words that work as commands (only as the whole
 // message, so ordinary chat is never taken for a command).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
+import { stubFetch } from '../sdk/fetch.mjs';
 import { AUTO_CODES, earned, healthScore, isThanks, levelOf, pointsFor } from '../../tgcloud/lib/core/levels.js';
 import { contests as contestsEngine } from '../../tgcloud/lib/engines/social.js';
 import { parseCommand as socCommand, qa as qaUi } from '../../tgcloud/lib/ui/social.js';
@@ -64,6 +66,57 @@ test('raffle draw: distinct winners, never more than the entries', () => {
   assert.deepEqual(draw([], 2), []);
   const w = draw([1, 2, 3, 4, 5, 6], 6);
   assert.equal(new Set(w).size, 6);
+});
+
+test('checkable raffle draw: drand rounds by time, the fingerprint, the same winners for the same inputs, every entry once', () => {
+  const { commitOf, fairDraw, newSeed, roundAt, roundBefore, roundTime } = contestsEngine;
+  /* quicknet: round 1 at genesis, one every 3 s (round 34580802 was the latest at 1796545772, seen live on Dec 6) */
+  assert.equal(roundAt(1692803367), 1);
+  assert.equal(roundTime(34580802), 1796545770);
+  assert.equal(roundAt(1796545770), 34580802);
+  assert.equal(roundAt(1796545771), 34580803, 'the first round out at or after the time');
+  assert.equal(roundBefore(1796545772), 34580801, 'a round surely out');
+  const seed = newSeed();
+  assert.match(seed, /^[0-9a-f]{64}$/);
+  assert.notEqual(newSeed(), seed);
+  assert.equal(commitOf(seed), createHash('sha256').update(seed).digest('hex'));
+  const ids = [30, 10, 20, 10, 40];
+  const one = fairDraw(ids, 2, 'ab'.repeat(32), 'cd'.repeat(32));
+  assert.deepEqual(one.sorted, [10, 20, 30, 40]);
+  assert.equal(one.total, 4);
+  assert.equal(one.list, createHash('sha256').update('10,20,30,40').digest('hex'));
+  assert.deepEqual(fairDraw([40, 30, 20, 10], 2, 'ab'.repeat(32), 'cd'.repeat(32)).picks, one.picks, 'the order of joining doesn\'t matter');
+  assert.deepEqual(one.picks.map((x) => x.of), [4, 3]);
+  for (const x of one.picks) {
+    assert.equal(x.h, createHash('sha256').update(`${'ab'.repeat(32)}:${'cd'.repeat(32)}:${one.list}:${x.i}`).digest('hex'));
+    assert.equal(x.k, parseInt(x.h.slice(0, 12), 16) % x.of);
+  }
+  assert.notDeepEqual(fairDraw(ids, 4, 'ab'.repeat(32), 'ef'.repeat(32)).picks.map((x) => x.id), fairDraw(ids, 4, 'ab'.repeat(32), 'cd'.repeat(32)).picks.map((x) => x.id));
+  assert.deepEqual(fairDraw(ids, 9, 'ab'.repeat(32), null).picks.map((x) => x.id).sort(), [10, 20, 30, 40], 'everyone once, at most');
+  assert.ok(fairDraw(ids, 1, 'ab'.repeat(32), null).picks[0].h === createHash('sha256').update(`${'ab'.repeat(32)}:-:${one.list}:0`).digest('hex'), '«-» without drand');
+  assert.deepEqual(fairDraw([], 3, 'ab'.repeat(32), null).picks, []);
+});
+
+test('drand\'s number is taken only when it is the SHA-256 of the round\'s signature (real values of round 34580802)', async () => {
+  const { beacon } = contestsEngine;
+  const real = { round: 34580802, randomness: '22990ed289a370cbdab0f712c7e1bc6f39b8c9e203f8438ef9c121ac472896df',
+    signature: 'aee198f8afe9dba57545f609e46ba5bdbe38ccfe9254b726faada9655c72810fc2c9a93092a49d66255853a312ba5616' };
+  const asked = [];
+  let body = real;
+  stubFetch(async (url) => {
+    asked.push(String(url));
+    return { ok: true, status: 200, json: async () => body };
+  });
+  try {
+    assert.equal(await beacon(34580802), real.randomness);
+    assert.equal(asked[0], 'https://drand.cloudflare.com/52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971/public/34580802');
+    body = { ...real, randomness: `${'0'.repeat(63)}1` };
+    assert.equal(await beacon(34580802), null, 'a number that doesn\'t match the signature');
+    body = real;
+    assert.equal(await beacon(34580803), null, 'another round than asked');
+  } finally {
+    stubFetch(null);
+  }
 });
 
 test('points commands: slash forms, and words only as the whole message (give/take with a number)', () => {

@@ -12,14 +12,17 @@
  *   (message_reaction_count) are kept for the analytics.
  * sweep() (at most once a minute): contests whose time is up are ended and their winners announced;
  *   polls past their end are marked closed (Telegram closes them itself).
+ * Raffles are drawn so anyone can check them (engines/social.js contests): the post shows the secret
+ *   number's SHA-256 and the drand round; the result shows the number, and a .txt proof file follows.
  */
+import { InputFile } from 'sdk';
 import { APPEAL_MAX, CONTEST_ENTRIES_MAX, NOTIFY_ADMINS_MAX, OWNER_ID, QUESTION_GAP_SEC, QUESTION_MAX, TOP_N } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, call, me, send, tryCall, urlBtn } from '../core/tg.js';
 import { asciiDigits, localMinutes, tzOf } from '../core/clock.js';
 import { contentOf } from '../core/content.js';
 import { autoEmoji, earned, isThanks, levelOf, pointsFor } from '../core/levels.js';
-import { esc, fullName, iso, isoMinute, normalizeWord, nowSec, short, toInt } from '../core/util.js';
+import { esc, fullName, iso, isoMinute, normalizeWord, nowSec, short, toInt, utf8Bytes } from '../core/util.js';
 import { appeals, badges, contests, polls, questions, stats } from '../engines/social.js';
 import { stars } from '../engines/system.js';
 import * as chats from '../engines/chats.js';
@@ -250,17 +253,54 @@ export function contestText(lang, chat, row) {
   lines.push(t(lang, `soc.ct_rule_${row.kind}`, { n: num(lang, Number(row.winners)) }));
   if (row.gift_id) lines.push(t(lang, 'soc.ct_gift_line', { n: num(lang, Number(row.gift_stars)) }));
   lines.push(t(lang, 'soc.ct_ends', { time: dur(lang, Math.max(60, Number(row.ends_at) - nowSec())) }));
+  if (row.kind === 'raffle' && row.seed) lines.push(t(lang, 'soc.ct_proof_start', { hash: contests.commitOf(row.seed), round: String(contests.roundAt(row.ends_at)) }));
   return lines.join('\n');
 }
 
 /* Posts a drafted contest in its group and starts it. Gives true when it runs. */
 export async function publishContest(ctx, chat, row) {
   const lang = chat.lang;
-  const rows = row.kind === 'raffle' ? [[btn(t(lang, 'soc.btn_ct_join'), `ct:${row.id}:j`)]] : null;
-  const m = await send(ctx, chat.chat_id, contestText(lang, chat, row), rows, 'contest');
+  const raffle = row.kind === 'raffle';
+  const seed = raffle ? contests.newSeed() : null;
+  const rows = raffle ? [[btn(t(lang, 'soc.btn_ct_join'), `ct:${row.id}:j`)]] : null;
+  const m = await send(ctx, chat.chat_id, contestText(lang, chat, { ...row, seed }), rows, 'contest');
   if (!m) return false;
-  await audit.log(Number(row.created_by), 'contest.start', { chatId: chat.chat_id, details: { id: Number(row.id), kind: row.kind } });
-  return contests.start(row.id, m.message_id);
+  /* the fingerprint and the drand round also go into the sealed audit log */
+  const proof = seed ? { commit: contests.commitOf(seed), round: contests.roundAt(row.ends_at) } : {};
+  await audit.log(Number(row.created_by), 'contest.start', { chatId: chat.chat_id, details: { id: Number(row.id), kind: row.kind, ...proof } });
+  return contests.start(row.id, m.message_id, seed);
+}
+
+/*
+ * The checkable draw of a raffle (contests.fairDraw) with drand's number of the round fixed at the start. Ended early by an
+ * admin: the last round already out instead. Gives null (the next sweep tries again) while that round isn't out yet or no
+ * drand host answered — for at most BEACON_WAIT_SEC after the end; then, or when an admin ends it, without drand's number.
+ */
+const BEACON_WAIT_SEC = 600;
+async function drawProof(row, byId, ids) {
+  const now = nowSec();
+  const fixed = contests.roundAt(row.ends_at);
+  const early = now < contests.roundTime(fixed) + 1;
+  if (early && !byId) return null;
+  const round = early ? contests.roundBefore(now) : fixed;
+  const rnd = await contests.beacon(round);
+  if (!rnd && !byId && now < Number(row.ends_at) + BEACON_WAIT_SEC) return null;
+  return { ...contests.fairDraw(ids, Number(row.winners), row.seed, rnd), rnd, round, fixed, early };
+}
+
+/* The proof file: plain text in the group's language; ids, hashes and rounds in ASCII digits so they can be checked. */
+function proofText(lang, chat, row, p) {
+  const T = (key, vars) => t(lang, `soc.pf_${key}`, vars);
+  const out = [T('head', { id: String(row.id), title: row.title }), T('group', { chat: chat.title || String(chat.chat_id) }), '',
+    T('secret'), row.seed, T('commit'), contests.commitOf(row.seed), ''];
+  if (p.rnd) {
+    out.push(T('beacon', { round: String(p.round) }), p.rnd, T('beacon_url', { url: contests.roundUrl(p.round) }));
+    if (p.early) out.push(T('beacon_early', { round: String(p.fixed) }));
+  } else out.push(T('beacon_none', { round: String(p.round) }));
+  out.push('', T('people', { n: String(p.total) }), ...p.sorted.map(String), T('list'), p.list, '', T('rule'));
+  for (const x of p.picks) out.push(T('pick', { n: String(x.i + 1), i: String(x.i), h: x.h, k: String(x.k), of: String(x.of), id: String(x.id) }));
+  if (!p.picks.length) out.push(T('nobody'));
+  return `${out.join('\n')}\n`;
 }
 
 /*
@@ -291,7 +331,15 @@ async function givePrizes(ctx, chat, row, winners) {
 /* Ends a contest once and announces the winners (raffle: drawn; activity: the most messages; quiz: given). */
 export async function endContest(ctx, chat, row, byId, given = null, message = null) {
   let winners = given || [];
-  if (!given && row.kind === 'raffle') winners = contests.draw((await contests.allEntries(row.id)).map((e) => Number(e.user_id)), Number(row.winners));
+  let proof = null;
+  if (!given && row.kind === 'raffle') {
+    const ids = (await contests.allEntries(row.id)).map((e) => Number(e.user_id));
+    if (row.seed) {
+      proof = await drawProof(row, byId, ids);
+      if (!proof) return null; /* drand's number isn't there yet: the next sweep tries again */
+      winners = proof.picks.map((x) => x.id);
+    } else winners = contests.draw(ids, Number(row.winners)); /* started before checkable draws */
+  }
   if (!given && row.kind === 'activity') winners = (await contests.leaders(row.id, Number(row.winners))).filter((e) => Number(e.n) > 0).map((e) => Number(e.user_id));
   if (!(await contests.finish(row.id, winners))) return null;
   const lang = chat.lang;
@@ -305,13 +353,22 @@ export async function endContest(ctx, chat, row, byId, given = null, message = n
     const sent = await givePrizes(ctx, chat, row, winners);
     text += `\n${t(lang, sent === winners.length ? 'soc.ct_gifts_sent' : 'soc.ct_gifts_some', { n: num(lang, sent), all: num(lang, winners.length) })}`;
   }
+  if (proof) text += `\n${t(lang, proof.rnd ? 'soc.ct_proof_end' : 'soc.ct_proof_end_none', { seed: row.seed, round: String(proof.round) })}`;
   const at = message ? reply(message) : (Number(row.msg_id) ? { reply_parameters: { message_id: Number(row.msg_id), allow_sending_without_reply: true } } : {});
-  if (!ctx.quiet) await send(ctx, chat.chat_id, text, null, 'contest-end', at);
+  if (!ctx.quiet) {
+    const m = await send(ctx, chat.chat_id, text, null, 'contest-end', at);
+    if (proof) {
+      const file = new InputFile(utf8Bytes(proofText(lang, chat, row, proof)), `aegis-raffle-${row.id}-proof.txt`, { type: 'text/plain' });
+      await tryCall(ctx, 'sendDocument', { chat_id: chat.chat_id, document: file,
+        ...(m ? { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } } : {}) }, 'contest-proof');
+    }
+  }
   if (Number(row.msg_id) && row.kind === 'raffle') {
     await tryCall(ctx, 'editMessageReplyMarkup', { chat_id: chat.chat_id, message_id: Number(row.msg_id), reply_markup: { inline_keyboard: [] } }, 'contest-close');
   }
   await logs.post(ctx, chat, 'admin', text);
-  await audit.log(byId, 'contest.end', { chatId: chat.chat_id, details: { id: Number(row.id), winners } });
+  const checked = proof ? { seed: row.seed, round: proof.rnd ? proof.round : 0, beacon: proof.rnd || '', list: proof.list } : {};
+  await audit.log(byId, 'contest.end', { chatId: chat.chat_id, details: { id: Number(row.id), winners, ...checked } });
   return winners;
 }
 
@@ -328,7 +385,9 @@ export async function callback(ctx, cq, parts) {
   await users.remember(from);
   const r = await contests.enter(row.id, from.id);
   const n = await contests.entries(row.id);
-  return answer(ctx, t(lang, `soc.ct_${r}`, { n: num(lang, n), max: num(lang, CONTEST_ENTRIES_MAX) }), r !== 'joined');
+  let text = t(lang, `soc.ct_${r}`, { n: num(lang, n), max: num(lang, CONTEST_ENTRIES_MAX) });
+  if (row.seed && r !== 'full') text += `\n${t(lang, 'soc.ct_your_id', { id: String(from.id) })}`; /* to find oneself in the proof file */
+  return answer(ctx, text, r !== 'joined');
 }
 
 /* ---------- polls ---------- */

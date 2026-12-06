@@ -42,5 +42,22 @@
   "ct_closed": "Bu tanlov tugagan.",
   "ct_members_only": "Faqat guruh aʼzolari qatnasha oladi.",
   "ct_winners": "🏆 <b>{title}</b> — gʻoliblar: {list} ({n} kishi qatnashdi). Tabriklaymiz!",
-  "ct_no_winner": "🏁 <b>{title}</b> gʻolibsiz tugadi ({n} kishi qatnashdi)."
+  "ct_no_winner": "🏁 <b>{title}</b> gʻolibsiz tugadi ({n} kishi qatnashdi).",
+  "ct_proof_start": "🔐 Har kim tekshira oladigan qurʼa. Maxfiy sonning izi (SHA-256): <code>{hash}</code>\nGʻoliblar shu son, drand ning {round}-raunddagi ochiq tasodifiy soni (tugash vaqtida chiqadi, unga qadar uni hech kim bilmaydi) va ishtirokchilar roʻyxatidan aniqlanadi — hammasi oxirida eʼlon qilinadi.",
+  "ct_proof_end": "🔐 Maxfiy son: <code>{seed}</code> — uning izi boshida eʼlon qilingan edi. drand raundi: {round}. Har bir gʻolib qanday chiqqani quyidagi faylda.",
+  "ct_proof_end_none": "🔐 Maxfiy son: <code>{seed}</code> — uning izi boshida eʼlon qilingan edi. drand ga ulanib boʻlmadi, shuning uchun gʻoliblar faqat shu son va ishtirokchilardan aniqlandi. Tafsilotlar quyidagi faylda.",
+  "ct_your_id": "Qurʼa isboti faylidagi id raqamingiz: {id}",
+  "pf_head": "Aegis — {id}-qurʼaning isboti: {title}",
+  "pf_group": "Guruh: {chat}",
+  "pf_secret": "1) Maxfiy son (oxirida ochildi):",
+  "pf_commit": "Uning SHA-256 izi, qurʼa boshlanganda guruhda eʼlon qilingan (yuqoridagi 64 belgining SHA-256 i):",
+  "pf_beacon": "2) drand (League of Entropy, quicknet) ning {round}-raunddagi ochiq tasodifiy soni:",
+  "pf_beacon_url": "Shu yerda tekshiring: {url}",
+  "pf_beacon_early": "Admin qurʼani muddatidan oldin tugatdi, shuning uchun {round}-raund oʻrniga oʻsha paytgacha chiqqan oxirgi raund ishlatildi.",
+  "pf_beacon_none": "2) drand ga ulanib boʻlmadi ({round}-raund), shuning uchun quyida uning soni oʻrnida «-» turibdi.",
+  "pf_people": "3) Ishtirokchilar ({n}), Telegram foydalanuvchi id raqami boʻyicha oʻsish tartibida:",
+  "pf_list": "Shu id raqamlarini vergul bilan (boʻsh joysiz) qoʻshib olingan matnning SHA-256 i:",
+  "pf_rule": "4) Gʻoliblar. i = 0, 1, 2, … uchun: h = SECRET:DRAND:LIST:i matnining SHA-256 i (yuqoridagi uch qiymat va i, ikki nuqta bilan qoʻshilgan). h ning dastlabki 12 ta oʻn oltilik raqami son sifatida olinadi; uni roʻyxatda hali qolganlar soniga boʻlgandagi qoldiq gʻolibning tartiblangan roʻyxatdagi oʻrnini (0 dan sanab) beradi; soʻng gʻolib roʻyxatdan chiqadi. Buni istalgan SHA-256 vositasi bilan takrorlash mumkin.",
+  "pf_pick": "{n}-gʻolib: i={i}, h={h}, {of} tadan {k}-oʻrin → {id}",
+  "pf_nobody": "Hech kim qatnashmadi, shuning uchun gʻolib yoʻq."
 }

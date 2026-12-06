@@ -17,7 +17,7 @@ import { utf8Bytes, utf8Text } from '../tgcloud/lib/core/util.js';
 import { decodeImage, encodeJpeg, qr } from '../tgcloud/lib/core/image.js';
 import { culture, puzzles } from '../tgcloud/lib/engines/fun.js';
 import fs from 'node:fs';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url).pathname; /* before the globals the isolate lacks are removed */
@@ -4261,6 +4261,31 @@ const memberStat = (u) => row('SELECT * FROM aegis_member_stats WHERE chat_id = 
 const lastSentTo = (calls, id) => sent(calls).filter((x) => x.params.chat_id === id).pop();
 const lastAudit = () => row('SELECT * FROM aegis_audit ORDER BY id DESC LIMIT 1');
 const docOf = (calls, id) => mock.get(id, sent(calls, 'sendDocument')[0].result.result.message_id).document;
+/* drand stand-in: round r is out from genesis + (r - 1) × 3 s on (earlier: «too early»); its random number is the SHA-256 of its signature, like the real one */
+const DRAND_GENESIS = 1692803367;
+const DRAND_CHAIN = '52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971';
+const drandAsked = [];
+const drandRandom = (r) => createHash('sha256').update(Buffer.from(drandSig(r), 'hex')).digest('hex');
+const drandSig = (r) => `${createHash('sha256').update(`sig-${r}`).digest('hex')}${'ab'.repeat(16)}`;
+function drandStub({ down = false } = {}) {
+  return async (url) => {
+    drandAsked.push(String(url));
+    if (down) throw new TypeError('fetch failed');
+    const m = /\/public\/(\d+)$/.exec(String(url));
+    const r = m ? Number(m[1]) : 0;
+    if (!r || DRAND_GENESIS + (r - 1) * 3 > Math.floor(clock / 1000)) return { ok: false, status: 425, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ round: r, randomness: drandRandom(r), signature: drandSig(r) }) };
+  };
+}
+/* the draw as a member would repeat it from the proof file, written again here (not the bot's code) */
+function redraw(seed, rnd, ids, n) {
+  const H = (x) => createHash('sha256').update(x).digest('hex');
+  const pool = [...new Set(ids.map(Number))].sort((a, b) => a - b);
+  const list = H(pool.join(','));
+  const out = [];
+  for (let i = 0; pool.length && out.length < n; i += 1) out.push(pool.splice(parseInt(H(`${seed}:${rnd || '-'}:${list}:${i}`).slice(0, 12), 16) % pool.length, 1)[0]);
+  return { list, out };
+}
 /* the last bot message to a user with a button whose callback_data matches */
 function lastButtonMsg(uid, re) {
   const all = [...mock.state.messages.values()].filter((m) => m.chat === uid && m.from.id === BOT_ID && dataOf(m).some((d) => re.test(d)));
@@ -4414,6 +4439,7 @@ await scenario('phase 8 — 🏅 badges: the group\'s own badges, given to a mem
 });
 
 await scenario('phase 8 — 🎉 contests: a raffle (join button, members only, drawn when it ends), an activity contest (most messages), a quiz (first right answer)', async () => {
+  stubFetch(drandStub());
   await olga(T('ct'));
   assert.match(olgaScreen().plain, /No contests yet/);
   await olga(T('ct:n:raffle'));
@@ -4430,9 +4456,9 @@ await scenario('phase 8 — 🎉 contests: a raffle (join button, members only, 
   assert.match(post.params.text, /🎟 <b>Raffle: ⁨Free stickers⁩<\/b>\nPress the button to join — 3 winner\(s\) drawn at random\.\n⏳ Ends in 1 d/);
   assert.deepEqual(urlsOf(post), [`ct:${raffle.id}:j`]);
   const pm = midOf(post);
-  assert.equal((await gpress(P8.kim, THETA, `ct:${raffle.id}:j`, pm)).toast, '🎟 You\'re in! (1 taking part)');
+  assert.equal((await gpress(P8.kim, THETA, `ct:${raffle.id}:j`, pm)).toast, `🎟 You're in! (1 taking part)\nYour id in the draw's proof file: ${P8.kim.id}`);
   const twice = await gpress(P8.kim, THETA, `ct:${raffle.id}:j`, pm);
-  assert.equal(twice.toast, 'You already joined (1 taking part).');
+  assert.equal(twice.toast, `You already joined (1 taking part).\nYour id in the draw's proof file: ${P8.kim.id}`);
   assert.ok(twice.alert);
   assert.equal((await gpress(Q.zed, THETA, `ct:${raffle.id}:j`, pm)).toast, 'Only members of the group can join.');
   await gpress(P8.lou, THETA, `ct:${raffle.id}:j`, pm);
@@ -4490,6 +4516,125 @@ await scenario('phase 8 — 🎉 contests: a raffle (join button, members only, 
   await olga(T('ct'));
   assert.match(olgaScreen().plain, /🎟 Raffle «⁨Free stickers⁩» — ended · 2 taking part/);
   assert.match(olgaScreen().plain, /🎟 Raffle «⁨Cancelled one⁩» — cancelled/);
+  stubFetch(null);
+});
+
+await scenario('🔐 a raffle anyone can check: the secret number\'s SHA-256 and drand\'s round in the post; at the end the number, a proof file and the same winners recomputed; drand down → waits, then draws without it; ended early → the last round out; an older raffle → drawn as before', async () => {
+  stubFetch(drandStub());
+  drandAsked.length = 0;
+  const H = (x) => createHash('sha256').update(x).digest('hex');
+  const make = async (name, more = 0) => {
+    await olga(T('ct:n:raffle'));
+    const d = await olgaSays(name);
+    olgaPanel = midOf(lastSentTo(d, Q.olga.id));
+    const id = row('SELECT id FROM aegis_contests WHERE chat_id = ? ORDER BY id DESC LIMIT 1', THETA).id;
+    for (let i = 0; i < more; i += 1) await olga(T(`ct:d:${id}:w`));
+    const post = toChat((await olga(T(`ct:d:${id}:go`))).calls, THETA)[0];
+    return { id, post, pm: midOf(post), get: () => row('SELECT * FROM aegis_contests WHERE id = ?', id) };
+  };
+  const untilEnd = (c, extra) => tick(Number(c.get().ends_at) - Math.floor(clock / 1000) + extra);
+  const proofOf = (calls) => {
+    const doc = sent(calls, 'sendDocument')[0];
+    assert.ok(doc && doc.result.ok, 'the proof file is posted');
+    return { doc, text: mock.get(THETA, doc.result.result.message_id).document.bytes.toString('utf8'), name: mock.get(THETA, doc.result.result.message_id).document.file_name };
+  };
+  const people = (text) => {
+    const lines = text.split('\n');
+    const at = lines.findIndex((l) => /^3\) The participants/.test(l));
+    const end = lines.indexOf('SHA-256 of these ids joined by commas (no spaces):');
+    return { ids: lines.slice(at + 1, end).map(Number), list: lines[end + 1] };
+  };
+
+  /* 1. on time, with drand */
+  const a = await make('Proof raffle', 1);
+  const pm1 = /\n🔐 A draw anyone can check\. Fingerprint \(SHA-256\) of the secret number: <code>([0-9a-f]{64})<\/code>\nThe winners will come from this number, drand's public random number of round (\d+) \(out at the end time, unknown to everyone until then\) and the list of participants — all published at the end\.$/.exec(a.post.params.text);
+  assert.ok(pm1, a.post.params.text);
+  const [, commit, roundText] = pm1;
+  const seed = a.get().seed;
+  assert.match(seed, /^[0-9a-f]{64}$/);
+  assert.equal(H(seed), commit, 'the fingerprint is the SHA-256 of the stored secret');
+  assert.ok(!a.post.params.text.includes(seed), 'the secret itself is not shown');
+  const fixed = Math.ceil((Number(a.get().ends_at) - DRAND_GENESIS) / 3) + 1;
+  assert.equal(Number(roundText), fixed, 'the first drand round out at the end time');
+  const started = JSON.parse(row("SELECT details FROM aegis_audit WHERE action = 'contest.start' ORDER BY id DESC LIMIT 1").details);
+  assert.deepEqual([started.commit, started.round], [commit, fixed], 'the fingerprint is in the sealed audit log too');
+  const joiners = [P8.pat, P8.kim, P8.ned, P8.lou, P8.mo];
+  for (const u of joiners) {
+    tick(2);
+    const j = await gpress(u, THETA, `ct:${a.id}:j`, a.pm);
+    assert.match(j.toast, new RegExp(`\\nYour id in the draw's proof file: ${u.id}$`));
+  }
+  untilEnd(a, -120);
+  await tmsg(P8.kim, 'not yet');
+  assert.equal(a.get().status, 'running');
+  assert.equal(drandAsked.length, 0, 'drand is not asked before the end');
+  untilEnd(a, 61);
+  const end = await tmsg(P8.kim, 'after the end');
+  assert.equal(a.get().status, 'ended');
+  assert.deepEqual(drandAsked, [`https://drand.cloudflare.com/${DRAND_CHAIN}/public/${fixed}`]);
+  const res = toChat(end, THETA).find((c) => /winners:/.test(c.params.text || ''));
+  const shown = new RegExp(`\\n🔐 The secret number: <code>${seed}</code> — its fingerprint was posted at the start\\. drand round: ${fixed}\\. How each winner came out: the file below\\.$`);
+  assert.match(res.params.text, shown);
+  const { doc, text, name } = proofOf(end);
+  assert.equal(name, `aegis-raffle-${a.id}-proof.txt`);
+  assert.equal(doc.params.reply_parameters.message_id, midOf(res), 'the file answers the result');
+  const rnd = drandRandom(fixed);
+  for (const line of [`Aegis — proof of the draw of raffle #${a.id}: Proof raffle`, 'Group: Theta', '1) The secret number (revealed at the end):', seed, commit,
+    `2) drand's public random number (League of Entropy, quicknet) of round ${fixed}:`, rnd, `Check it here: https://api.drand.sh/${DRAND_CHAIN}/public/${fixed}`,
+    '3) The participants (5), by Telegram user id, ascending:']) assert.ok(text.split('\n').includes(line), `${line}\n---\n${text}`);
+  const p = people(text);
+  assert.deepEqual(p.ids, joiners.map((u) => u.id).sort((x, y) => x - y));
+  const again = redraw(seed, rnd, p.ids, 3);
+  assert.equal(p.list, again.list);
+  const won = JSON.parse(a.get().result).map(Number);
+  assert.deepEqual(won, again.out, 'the same winners, recomputed from the proof alone');
+  const picks = [...text.matchAll(/^Winner (\d+): i=(\d+), h=([0-9a-f]{64}), place (\d+) of (\d+) → (\d+)$/gm)];
+  assert.deepEqual(picks.map((x) => Number(x[6])), won);
+  assert.deepEqual(picks.map((x) => Number(x[5])), [5, 4, 3]);
+  const ended = JSON.parse(row("SELECT details FROM aegis_audit WHERE action = 'contest.end' ORDER BY id DESC LIMIT 1").details);
+  assert.deepEqual([ended.seed, ended.round, ended.beacon, ended.list], [seed, fixed, rnd, again.list]);
+
+  /* 2. drand can't be reached: the sweep waits (up to 10 min), then draws with the secret number only */
+  stubFetch(drandStub({ down: true }));
+  const b = await make('Offline raffle');
+  for (const u of [P8.kim, P8.lou]) await gpress(u, THETA, `ct:${b.id}:j`, b.pm);
+  untilEnd(b, 61);
+  await tmsg(P8.lou, 'drand is down');
+  assert.equal(b.get().status, 'running', 'waits for drand');
+  tick(600);
+  const late = await tmsg(P8.lou, 'still down');
+  assert.equal(b.get().status, 'ended');
+  const bres = toChat(late, THETA).find((c) => /winners:/.test(c.params.text || ''));
+  assert.match(bres.params.text, new RegExp(`🔐 The secret number: <code>${b.get().seed}</code> — its fingerprint was posted at the start\\. drand couldn't be reached, so the winners came from this number and the participants only\\. Details: the file below\\.$`));
+  const bt = proofOf(late).text;
+  const bfixed = Math.ceil((Number(b.get().ends_at) - DRAND_GENESIS) / 3) + 1;
+  assert.ok(bt.includes(`\n2) drand couldn't be reached (round ${bfixed}), so «-» stands in for its number below.\n`), bt);
+  assert.deepEqual(JSON.parse(b.get().result).map(Number), redraw(b.get().seed, null, people(bt).ids, 1).out);
+
+  /* 3. ended early by an admin: the last round already out */
+  stubFetch(drandStub());
+  tick(200); /* past the «skip drand for a while» after the failures */
+  const c = await make('Early raffle');
+  for (const u of [P8.kim, P8.lou, P8.ned]) await gpress(u, THETA, `ct:${c.id}:j`, c.pm);
+  tick(120);
+  const early = await olga(T(`ct:i:${c.id}:ey`));
+  assert.equal(c.get().status, 'ended');
+  const before = Math.floor((Math.floor(clock / 1000) - DRAND_GENESIS) / 3);
+  const cfixed = Math.ceil((Number(c.get().ends_at) - DRAND_GENESIS) / 3) + 1;
+  assert.match(toChat(early.calls, THETA)[0].params.text, new RegExp(`drand round: ${before}\\.`));
+  const ct = proofOf(early.calls).text;
+  assert.ok(ct.includes(`\nAn admin ended the raffle early, so the last round already out was used instead of round ${cfixed}.\n`), ct);
+  assert.deepEqual(JSON.parse(c.get().result).map(Number), redraw(c.get().seed, drandRandom(before), people(ct).ids, 1).out);
+
+  /* 4. a raffle started before checkable draws (no secret number): drawn as before, no proof */
+  const d = await make('Old raffle');
+  rawDatabase().prepare('UPDATE aegis_contests SET seed = NULL WHERE id = ?').run(d.id);
+  await gpress(P8.kim, THETA, `ct:${d.id}:j`, d.pm);
+  const old = await olga(T(`ct:i:${d.id}:ey`));
+  assert.deepEqual(JSON.parse(d.get().result).map(Number), [P8.kim.id]);
+  assert.ok(!/🔐/.test(toChat(old.calls, THETA)[0].params.text));
+  assert.equal(sent(old.calls, 'sendDocument').length, 0);
+  stubFetch(null);
 });
 
 await scenario('phase 8 — 🗳 polls: Telegram\'s polls from the panel (anonymous or not, several answers, quiz, closing time), votes and results, voters CSV, stop', async () => {
@@ -7374,7 +7519,7 @@ await scenario('🎁 a contest prize as a Telegram gift: only the bot\'s owner a
   const end = await press(U.owner, T(`ct:i:${c1.id}:ey`), om);
   assert.deepEqual(mock.state.giftsSent.map((x) => [x.user_id, x.gift_id, x.text]), [[P8.kim.id, 'g-bear', '🏆 Gift raffle']]);
   assert.equal(mock.state.starBalance, 85);
-  assert.match(inTheta(end.calls)[0], /winners: [^]*\n🎁 Gifts sent: 1 of 2\.$/);
+  assert.match(inTheta(end.calls)[0], /winners: [^]*\n🎁 Gifts sent: 1 of 2\.\n🔐 The secret number: <code>[0-9a-f]{64}<\/code> — /);
   const told = noRlm(sent(end.calls).find((x) => x.params.chat_id === OWNER_ID && /🎁/.test(x.params.text)).params.text);
   assert.match(told, /مسابقه‌ی «⁨Gift raffle⁩» در ⁨Theta⁩: ۱ هدیه فرستاده شد، ⭐ ۱۵ از موجودی ربات/);
   assert.match(told, /تلگرام ۱ مورد را رد کرد: 400 Bad Request: USER_ID_INVALID/);
