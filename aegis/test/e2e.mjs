@@ -6961,6 +6961,45 @@ await scenario('🛰 the mother bot\'s commands: off until the owner allows them
   rawDatabase().prepare('DELETE FROM aegis_mother_cmds').run();
 });
 
+await scenario('🔒⚙️ a forced-join channel Aegis is an admin of but never set up: marked on the forced-join screen, set up at the owner\'s word (panel, protections, details in private)', async () => {
+  const jp = midOf(sent(await dm(U.owner, '/panel'))[0]);
+  const hide = row("SELECT id FROM aegis_join_channels WHERE chat_id = -1001");
+  rawDatabase().prepare('DELETE FROM aegis_chats WHERE chat_id = -1001').run();
+  await press(U.owner, 'oj', jp);
+  let m = mock.get(OWNER_ID, jp);
+  assert.match(m.plain, /کانالِ علامت‌خورده با ⚙️ برای عضویت اجباری کار می‌کنند/);
+  assert.match(m.plain, /۱\. ✅ ⁨Hide i Seek⁩ — @HIDE_i_SEEK · ⚙️ راه‌اندازی نشده/);
+  assert.match(m.plain, /⚠️ ⁨Wanger Bots⁩ — @wangerBots \(ربات ادمین نیست\)/, 'a channel where Aegis isn\'t an admin keeps its warning');
+  assert.ok(dataOf(m).includes(`oj:s:${hide.id}`));
+  const wanger = row("SELECT id FROM aegis_join_channels WHERE chat_id = -1003");
+  assert.ok(!dataOf(m).includes(`oj:s:${wanger.id}`), 'nothing to set up where Aegis isn\'t an admin');
+  const r = await press(U.owner, `oj:s:${hide.id}`, jp);
+  const c = row('SELECT * FROM aegis_chats WHERE chat_id = -1001');
+  assert.deepEqual([c.type, Number(c.active), Number(c.registered)], ['channel', 1, 1]);
+  assert.equal(sent(r.calls, 'getChatAdministrators').length, 1, 'its admins are read');
+  assert.ok(!sent(r.calls).some((x) => x.params.chat_id === -1001), 'nothing is posted in the channel');
+  const pm = sent(r.calls).find((x) => x.params.chat_id === OWNER_ID);
+  assert.ok(pm && JSON.stringify(pm.params.reply_markup).includes('"g:-1001"'), 'the owner gets its details with a button to its panel');
+  m = mock.get(OWNER_ID, jp);
+  assert.match(m.plain, /⚙️ ⁨Hide i Seek⁩ راه‌اندازی شد/);
+  assert.match(m.plain, /۱\. ✅ ⁨Hide i Seek⁩ — @HIDE_i_SEEK\n/, 'no longer marked');
+  assert.ok(!dataOf(m).includes(`oj:s:${hide.id}`));
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'chat.registered' AND chat_id = -1001"));
+  /* pressed again (an old screen): nothing more happens */
+  const again = await press(U.owner, `oj:s:${hide.id}`, jp);
+  assert.equal(sent(again.calls, 'getChatAdministrators').length, 0);
+  /* Aegis lost its admin rights there after the screen was drawn: refused, nothing set up */
+  rawDatabase().prepare('DELETE FROM aegis_chats WHERE chat_id = -1001').run();
+  mock.state.chats.get(-1001).botAdmin = false;
+  const no = await press(U.owner, `oj:s:${hide.id}`, jp);
+  assert.match(mock.get(OWNER_ID, jp).plain, /راه‌اندازی نشد/);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_chats WHERE chat_id = -1001').n, 0);
+  assert.ok(no);
+  mock.state.chats.get(-1001).botAdmin = true;
+  rawDatabase().prepare('DELETE FROM aegis_chat_admins WHERE chat_id = -1001').run();
+  await press(U.owner, 'oj:c', jp);
+});
+
 await scenario('⭐ «Support Aegis» in Stars: off until the owner turns it on; once or monthly; Telegram\'s check before paying; kept once, thanked, the owner told; refunds and stopping a renewal', async () => {
   const S = person(800000077, 'Sam <i>', 'en');
   await onboard(S, 'en');

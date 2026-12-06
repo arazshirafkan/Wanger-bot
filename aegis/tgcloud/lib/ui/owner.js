@@ -4,7 +4,8 @@
  *
  * callback_data: op (panel) · sa (the management sections — ui/admin.js) · os (stats; refreshes stale member counts) · oj (forced-join list) ·
  * oj:a (add: asks for the channel) · oj:r:<id> (remove?) · oj:y:<id> (remove!) · oj:u:<id> / oj:d:<id>
- * (move up / down) · oj:t (on/off) · oj:c (re-check the bot's admin rights) · ox (cancel an input).
+ * (move up / down) · oj:t (on/off) · oj:c (re-check the bot's admin rights) · oj:s:<id> (set up a channel Aegis is an admin of
+ * but never set up: it gets its panel and protections) · ox (cancel an input).
  * Pending input (aegis_states): join_add — the next message names a channel.
  */
 import { MAX_JOIN_CHANNELS, MEMBER_COUNT_REFRESH, OWNER_ID, STATS_TZ_OFFSET_MIN } from '../config.js';
@@ -19,6 +20,7 @@ import * as chats from '../engines/chats.js';
 import * as join from '../engines/join.js';
 import * as users from '../engines/users.js';
 import { t } from '../i18n/index.js';
+import { onBotMembership } from './group.js';
 
 const back = (lang, data = 'op') => [btn(t(lang, 'common.back'), data)];
 const cancelRow = (lang) => [btn(t(lang, 'common.cancel'), 'ox')];
@@ -80,6 +82,30 @@ async function refreshStale(ctx, chans, all) {
   for (const ch of chans) if (all || Number(ch.checked_at) < limit) await join.refreshChannel(ctx, ch, botId);
 }
 
+/*
+ * A channel Aegis checks memberships in (it is an admin there) but never set up: no my_chat_member reached it, so it
+ * has no panel in anyone's «My chats» and none of a channel's protections. Groups set themselves up with /config.
+ */
+async function needsSetup(ch) {
+  if (Number(ch.bot_admin) !== 1 || !Number(ch.chat_id)) return false;
+  const c = await chats.get(Number(ch.chat_id));
+  return !c || (c.type === 'channel' && (!Number(c.registered) || !Number(c.active)));
+}
+
+/* Sets such a channel up at the owner's word, as if Aegis had just been added there: the owner gets its details in private. */
+async function setupChannel(ctx, lang, ch) {
+  const chat = await call(ctx, 'getChat', { chat_id: Number(ch.chat_id) }, 'join-setup-chat');
+  if (chat.type !== 'channel') return t(lang, 'join.setup_not_channel');
+  const m = await call(ctx, 'getChatMember', { chat_id: chat.id, user_id: (await me(ctx)).id }, 'join-setup-bot');
+  if (m.status !== 'administrator' && m.status !== 'creator') return t(lang, 'join.setup_not_admin');
+  const owner = await users.get(OWNER_ID);
+  const from = { id: OWNER_ID, is_bot: false, first_name: (owner && owner.first_name) || 'Owner' };
+  await onBotMembership(ctx, { chat: { id: chat.id, type: 'channel', title: chat.title, ...(chat.username ? { username: chat.username } : {}) }, from, date: nowSec(),
+    old_chat_member: { status: 'left', user: m.user }, new_chat_member: m }, lang);
+  const c = await chats.get(chat.id);
+  return c && Number(c.registered) && Number(c.active) ? null : t(lang, 'join.setup_not_admin');
+}
+
 export async function joinScreen(ctx, lang, place = null, { notice = '', recheck = false } = {}) {
   const s = await kv.all(ctx);
   const chans = await join.list();
@@ -90,15 +116,19 @@ export async function joinScreen(ctx, lang, place = null, { notice = '', recheck
   lines.push(t(lang, 'join.admin_title', { state: t(lang, on ? 'common.on' : 'common.off'), n: chans.length, max: MAX_JOIN_CHANNELS }), '');
   const bad = chans.filter((ch) => Number(ch.bot_admin) !== 1);
   if (bad.length) lines.push(t(lang, 'join.admin_warn', { n: bad.length }), '');
+  const unset = new Set();
+  for (const ch of chans) if (await needsSetup(ch)) unset.add(Number(ch.id));
+  if (unset.size) lines.push(t(lang, 'join.admin_setup_warn', { n: unset.size }), '');
   if (!chans.length) lines.push(t(lang, 'join.admin_empty'));
   chans.forEach((ch, i) => {
     const ok = Number(ch.bot_admin) === 1;
     const vars = { i: i + 1, title: iso(join.channelTitle(ch), 40), uname: ch.username ? `@${esc(ch.username)}` : t(lang, 'join.private') };
-    lines.push(t(lang, ok ? 'join.admin_item' : 'join.admin_item_bad', vars));
+    lines.push(t(lang, ok ? (unset.has(Number(ch.id)) ? 'join.admin_item_setup' : 'join.admin_item') : 'join.admin_item_bad', vars));
   });
   lines.push('', t(lang, 'join.admin_hint'));
   const rows = chans.map((ch, i) => [
     btn('⬆️', `oj:u:${ch.id}`), btn('⬇️', `oj:d:${ch.id}`), btn(t(lang, 'join.btn_remove', { i: i + 1 }), `oj:r:${ch.id}`),
+    ...(unset.has(Number(ch.id)) ? [btn(t(lang, 'join.btn_setup', { i: i + 1 }), `oj:s:${ch.id}`)] : []),
   ]);
   if (chans.length < MAX_JOIN_CHANNELS) rows.push([btn(t(lang, 'join.btn_add'), 'oj:a')]);
   rows.push([btn(t(lang, on ? 'join.btn_turn_off' : 'join.btn_turn_on'), 'oj:t'), btn(t(lang, 'join.btn_recheck'), 'oj:c')]);
@@ -197,6 +227,17 @@ export async function joinCallback(ctx, lang, parts, place) {
   if (action === 'u' || action === 'd') {
     if (await join.move(id, action === 'u' ? -1 : 1)) await audit.log(OWNER_ID, 'join.move', { target: id, details: { dir: action } });
     return joinScreen(ctx, lang, place);
+  }
+  if (action === 's') {
+    if (!(await needsSetup(ch))) return joinScreen(ctx, lang, place);
+    let problem;
+    try {
+      problem = await setupChannel(ctx, lang, ch);
+    } catch (err) {
+      problem = esc(describeError(err));
+    }
+    const title = iso(join.channelTitle(ch));
+    return joinScreen(ctx, lang, place, { notice: problem ? t(lang, 'join.setup_failed', { title, error: problem }) : t(lang, 'join.setup_done', { title }) });
   }
   if (action === 'r') {
     const rows = [[btn(t(lang, 'common.yes_remove'), `oj:y:${id}`), btn(t(lang, 'common.no'), 'oj')]];

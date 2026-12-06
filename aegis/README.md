@@ -152,6 +152,11 @@ Features that can't be built for free on this platform, or only partly, are list
     Stars, or none, is declined with the price in the comment; a price in TON is left to the admins.
 - `engines/invites.js` is now the `invites` namespace of `engines/channels.js` (the module limit), which made room
   for the `pre_checkout_query` handler.
+- **🔒⚙️ Forced-join channels that were never set up** (Dec 6): a channel Aegis checks memberships in (it is an admin
+  there) but that no `my_chat_member` update ever registered has no panel in «My chats» and none of a channel's
+  protections. The forced-join screen marks it «⚙️ not set up» and «⚙️ Set up N» registers it at the owner's word,
+  exactly as when Aegis is added to a channel (default settings, its admins read, the details sent to the owner in
+  private, nothing posted in the channel). Not automatic, because a channel's defaults include actions (anti-betrayal).
 - **🌐 13 languages**: Arabic, Uzbek (Latin), Spanish, Ukrainian, Indonesian, German, Portuguese (Brazilian)
   and Turkish joined Persian, English, Russian, Chinese and French. The picker (/start, panel → 🌐) shows all
   13; Telegram's own language picks the first one (`in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg`
