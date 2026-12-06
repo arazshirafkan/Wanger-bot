@@ -481,6 +481,8 @@ export async function onMessage(ctx, chat, message, { edited = false } = {}) {
   if (g.suspicious.on && sus.length) hits.push({ m: 'suspicious', cfg: g.suspicious, sus });
   let sc = null;
   if (g.risk.on && signals.length) {
+    /* the Suspicious list adds to something already seen, never flags an ordinary message by itself */
+    if (await lists.has(c, 'sus', String(user.id))) signals.push('suspicious');
     sc = score(signals, g.risk.w);
     const [alertAt, actAt] = RISK_LEVELS[g.risk.lv];
     if (sc.score >= actAt) hits.push({ m: 'risk', cfg: g.risk, risk: true });
@@ -557,6 +559,10 @@ export async function onJoin(ctx, chat, user) {
     const name = normalizeWord([user.first_name, user.last_name].filter(Boolean).join(' '));
     if ((await lists.all(c, 'nam', 200)).some((e) => e.ekey && name.includes(String(e.ekey)))) sigs.push('name_pattern');
     if (raid) sigs.push('raid');
+    if (await lists.has(c, 'sus', String(user.id))) sigs.push('suspicious');
+    /* one call per newcomer, only while the risk score is on */
+    const photos = await tryCall(ctx, 'getUserProfilePhotos', { user_id: user.id, limit: 1 }, 'risk-photo');
+    if (photos && Number(photos.total_count) === 0) sigs.push('no_photo');
     const sc = score(sigs, g.risk.w);
     const [alertAt, actAt] = RISK_LEVELS[g.risk.lv];
     if (sc.score >= alertAt) {
@@ -713,6 +719,7 @@ async function fedCommand(ctx, chat, message, parsed, say) {
   if (!fed) return (await admins.getRow(chat.chat_id, from.id)) ? !!(await say('sec.fed_none')) : true;
   if (!(await feds.isAdmin(fed, from.id))) return (await admins.getRow(chat.chat_id, from.id)) ? !!(await say('sec.fed_not_admin', { fed: iso(fed.name) })) : true;
   const a = parseArgs('warn', parsed.args);
+  if (a.target && a.target.chat) return !!(await say('sec.fed_usage', { cmd: parsed.cmd })); /* federations ban people, not channels */
   let target = a.target;
   const reply = message.reply_to_message;
   if (!target && reply && reply.from && !reply.forum_topic_created) target = { id: reply.from.id, user: reply.from };

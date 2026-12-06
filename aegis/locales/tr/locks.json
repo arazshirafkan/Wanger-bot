@@ -44,5 +44,6 @@
   "hidden_sender": "bir kanal",
   "notice": "⛔️ {user}: «{lock}» burada kilitli.",
   "reason": "Kilit: {lock}",
-  "bots_removed": "🦾 {user}, {bots} ekledi: botları yalnızca yöneticiler ekleyebilir, bu yüzden Aegis onları çıkardı."
+  "bots_removed": "🦾 {user}, {bots} ekledi: botları yalnızca yöneticiler ekleyebilir, bu yüzden Aegis onları çıkardı.",
+  "n_stickerpack": "Engelli çıkartma paketleri"
 }

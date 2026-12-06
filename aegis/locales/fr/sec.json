@@ -202,5 +202,7 @@
   "sh_rep": "banni ou retiré dans {n} autres groupes qui utilisent Aegis (90 jours)",
   "sh_alert": "🌐 Liste noire partagée : {user} ({id}) est arrivé — {why}.\nAction : {act}",
   "sh_report_only": "aucune (seulement signalé)",
-  "sh_audit": "mode audit (seulement enregistré)"
+  "sh_audit": "mode audit (seulement enregistré)",
+  "sig_no_photo": "aucune photo de profil visible",
+  "sig_suspicious": "sur la liste « Suspects » du groupe"
 }

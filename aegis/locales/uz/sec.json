@@ -60,5 +60,7 @@
   "night_ended": "☀️ {who} tungi qulfni tugatdi.",
   "sig_qr_link": "QR kodga yashirilgan havola",
   "sig_pdf_active": "kod ishga tushira oladigan PDF",
-  "m_shared": "Umumiy qora roʻyxat"
+  "m_shared": "Umumiy qora roʻyxat",
+  "sig_no_photo": "profil rasmi koʻrinmaydi",
+  "sig_suspicious": "guruhning «Shubhali» roʻyxatida"
 }

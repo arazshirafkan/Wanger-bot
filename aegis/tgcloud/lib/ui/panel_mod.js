@@ -134,7 +134,6 @@ async function listPage(ctx, user, g, def, p, place, notice = '') {
   const lines = [];
   if (notice) lines.push(notice, '');
   lines.push(t(lang, 'lists.title', { icon: def.icon, name: t(lang, `lists.n_${code}`), title: title(g) }), t(lang, `lists.d_${code}`));
-  if (def.code === 'sus' || def.code === 'stk') lines.push(t(lang, 'lists.note_only')); /* the two lists nothing acts on */
   let rows;
   let total;
   if (code === 'wrn') ({ rows, total } = await punish.warned(ctx, c, LIST_PAGE, p * LIST_PAGE));
@@ -497,7 +496,7 @@ async function punishScreen(ctx, user, g, p, place, notice = '') {
   const now = nowSec();
   const buttons = [];
   for (const r of rows) {
-    const name = await users.displayName(Number(r.user_id));
+    const name = await punish.targetName(r);
     const sec = Number(r.until) ? Number(r.until) - Number(r.created_at) : 0;
     lines.push(t(lang, 'pun.row', {
       id: Number(r.id), icon: t(lang, `pun.icon_${r.kind}`), kind: t(lang, `pun.k_${r.kind}`), target: iso(name), actor: await who(lang, Number(r.actor_id)),
@@ -544,7 +543,7 @@ async function punishCallback(ctx, user, g, parts, place) {
   }
   const r = await punish.undo(ctx, g.chat, id, user.user_id);
   let msg;
-  if (r === 'ok') msg = t(lang, 'pun.undone_panel', { id, kind: t(lang, `pun.k_${row.kind}`), target: iso(await users.displayName(Number(row.user_id))) });
+  if (r === 'ok') msg = t(lang, 'pun.undone_panel', { id, kind: t(lang, `pun.k_${row.kind}`), target: iso(await punish.targetName(row)) });
   else if (r && r.error) msg = t(lang, 'pun.undo_failed', { error: iso(r.error, 120) });
   else msg = t(lang, r === 'not_undoable' ? 'pun.undo_kick' : 'pun.undo_not_active');
   return punishScreen(ctx, user, g, pg, place, msg);

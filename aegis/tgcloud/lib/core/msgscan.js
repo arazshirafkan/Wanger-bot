@@ -81,6 +81,7 @@ export function scan(m) {
     forward: m.forward_origin || null,
     viaBot: m.via_bot || null,
     senderChat: m.sender_chat || null,
+    stickerSet: m.sticker && m.sticker.set_name ? String(m.sticker.set_name).toLowerCase() : null,
     automatic: !!m.is_automatic_forward,
     newMembers: Array.isArray(m.new_chat_members) ? m.new_chat_members : [],
   };

@@ -652,7 +652,7 @@ async function reviewRequest(ctx, chat, res, actorId) {
   if (level >= L.full) return 0;
   const p = res.row;
   const by = iso(await users.displayName(actorId), 40);
-  const target = iso(await users.displayName(Number(p.user_id)), 40);
+  const target = iso(await punish.targetName(p), 40);
   let n = 0;
   for (const u of await adminsFor(chat.chat_id, (m, lvl) => lvl >= L.full)) {
     if (Number(u.user_id) === actorId) continue;
@@ -679,7 +679,7 @@ async function decideReview(ctx, chat, punishId, overturn, byId) {
     const u = await reachable(Number(p.actor_id));
     if (u) {
       await send(ctx, Number(u.user_id), t(u.lang, 'qa.rv_moderator', { title: title(chat), kind: t(u.lang, `pun.k_${p.kind}`),
-        target: iso(await users.displayName(Number(p.user_id)), 40), by: iso(await users.displayName(byId), 40) }), null, 'review-moderator');
+        target: iso(await punish.targetName(p), 40), by: iso(await users.displayName(byId), 40) }), null, 'review-moderator');
     }
   }
   return overturn ? 'overturned' : 'upheld';

@@ -123,7 +123,7 @@ export async function endSweep(ctx, limit = 5) {
     if (!(await punish.markEnded(ctx, live, row))) continue;
     const where = Number(row.notice_chat);
     if (!live || !where || !Number(row.notice_msg)) continue;
-    const targetName = await users.displayName(Number(row.user_id));
+    const targetName = await punish.targetName(row);
     const actorName = Number(row.actor_id) ? await users.displayName(Number(row.actor_id)) : null;
     let lang = live.lang;
     const lines = [];
@@ -213,10 +213,7 @@ export async function handle(ctx, message) {
     await say('mod.usage', { cmd });
     return true;
   }
-  if (target.chat) {
-    await say('mod.t_channel');
-    return true;
-  }
+  if (target.chat) return channelTarget(ctx, chat, message, cmd, target.chat, a, from, say);
   if (target.username) {
     const known = await users.byUsername(target.username);
     if (!known) {
@@ -287,6 +284,41 @@ export async function handle(ctx, message) {
   return true;
 }
 
+/*
+ * /ban and /unban on a channel that writes in the group (a reply to its message, or its id -100…): Telegram's
+ * banChatSenderChat — the channel's owner can't write here as that channel until it is unbanned (supergroups only,
+ * no time limit). Nothing else applies to a channel. The group itself (an anonymous admin) and its linked channel
+ * (whose posts come in as automatic forwards) are refused.
+ */
+async function channelTarget(ctx, chat, message, cmd, sender, a, from, say) {
+  const id = Number(sender.id);
+  if (id === Number(chat.chat_id)) await say('mod.t_channel_self');
+  else if (cmd !== 'ban' && cmd !== 'unban') await say('mod.t_channel');
+  else if (id === Number(chat.linked_id)) await say('mod.t_channel_linked');
+  else if (chat.type !== 'supergroup') await say('mod.basic_group');
+  else {
+    const info = sender.title ? sender : await tryCall(ctx, 'getChat', { chat_id: id }, 'mod-channel');
+    const title = (info && info.title) || String(id);
+    const vars = { target: iso(title) };
+    if (cmd === 'unban') {
+      const r = await punish.lift(ctx, chat, id, punish.LIFTS.unban, from.id);
+      if (r && r.error) await say('mod.tg_error', { error: iso(r.error, 120) });
+      else await say('mod.done_unban', { ...vars, actor: iso(fullName(from)) });
+      return true;
+    }
+    const res = await punish.apply(ctx, chat, { userId: id, name: title, kind: 'ban', sec: 0, reason: a.reason, actorId: from.id, source: 'command',
+      meta: { channel: title } });
+    if (!res.ok) {
+      await say('mod.tg_error', { error: iso(res.error, 120) });
+      return true;
+    }
+    const sent = await notice(ctx, chat, res, title, from.id, message);
+    if (sent && sent.message_id) await punish.setNotice(res.id, sent.message_id, sent.chat ? sent.chat.id : 0);
+    if (a.sec) await say('mod.channel_no_time');
+  }
+  return true;
+}
+
 async function showWarns(ctx, chat, message, uid, name) {
   const lang = chat.lang;
   const s = await settings.all(ctx, chat.chat_id);
@@ -331,7 +363,7 @@ export async function callback(ctx, cq, parts) {
     if (r !== 'ok') return answer(ctx, t(lang, r === 'gone' ? 'pun.undo_gone' : 'pun.undo_not_active'), true);
     await answer(ctx, t(lang, 'pun.undo_done'));
     if (msg && msg.chat && msg.chat.id === Number(chat.chat_id)) {
-      const target = await users.displayName(Number(row.user_id));
+      const target = await punish.targetName(row);
       await send(ctx, chat.chat_id, t(chat.lang, 'pun.undone_notice', { kind: t(chat.lang, `pun.k_${row.kind}`), target: iso(target), actor: iso(fullName(from)) }),
         null, 'undone', { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
     }

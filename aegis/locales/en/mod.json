@@ -4,7 +4,7 @@
   "mod_cant": "Moderators (the «mod» list) can warn, unwarn and mute. Ask an admin for the rest.",
   "basic_group": "This works only in supergroups: Telegram can't restrict members of a basic group.",
   "bot_cant": "Aegis doesn't have the «Ban users» right here. Give it in the group's admin settings.",
-  "t_channel": "Aegis can punish members only, not a channel or the group itself.",
+  "t_channel": "A channel can only be banned (/ban) or unbanned (/unban): Telegram has nothing else for a channel.",
   "t_unknown": "I don't know {name}. Reply to one of their messages, or use their numeric id.",
   "t_bot_self": "I won't punish myself. 🙂",
   "t_self": "You can't use this on yourself.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} can talk again (by {actor}).",
   "done_unrestrict": "✅ {target}'s restrictions were lifted (by {actor}).",
-  "done_unban": "✅ {target} was unbanned and can join again (by {actor})."
+  "done_unban": "✅ {target} was unbanned and can join again (by {actor}).",
+  "t_channel_self": "This message is from the group itself (an anonymous admin): Aegis can't punish it.",
+  "t_channel_linked": "This is the group's linked channel: banning it would stop its posts from coming here. Unlink it in the group's settings in Telegram instead.",
+  "channel_no_time": "ℹ️ Telegram gives a channel's ban no time limit: it lasts until /unban."
 }

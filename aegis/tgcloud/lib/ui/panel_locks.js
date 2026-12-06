@@ -1,5 +1,5 @@
 /*
- * The panel's 🔐 Locks section: the 42 locks in four groups, each with its own settings.
+ * The panel's 🔐 Locks section: the 43 locks in four groups, each with its own settings.
  * Viewing needs View; changing needs Settings; a punishment stronger than a warning also needs
  * Telegram's "ban users" right (or being the creator) — nobody makes Aegis do what Telegram wouldn't
  * let them do themselves.
@@ -35,9 +35,14 @@ const yes = (lang, on) => t(lang, on ? 'common.on' : 'common.off');
 const name = (lang, code) => t(lang, `locks.n_${code}`);
 const canRestrict = (g) => g.acc.level === L.creator || (!!g.acc.member && g.acc.member.can_restrict_members === true);
 const sensFamily = (def) => (def.script ? 'lang' : def.code);
-/* Which settings a lock has (the service lock is only on/off; a channel's message can't be punished). */
+/*
+ * Which settings a lock has (the service lock is only on/off). «Posting as a channel» punishes no person (Telegram hides
+ * who it is): its only punishment is banning the channel itself, with no time (ui/enforce.js).
+ */
+const CHANNEL_ACTIONS = ['none', 'ban'];
 const has = (def, what) => {
   if (def.code === 'service') return what === 'on';
+  if (def.code === 'as_channel' && what === 'punish') return true;
   if (what === 'punish' || what === 'scope' || what === 'exempt') return def.punish || (def.code === 'bots' && what !== 'punish');
   if (what === 'delete') return def.code !== 'bots';
   if (what === 'sens') return def.sens;
@@ -87,9 +92,10 @@ async function lockScreen(ctx, user, g, def, place, notice = '') {
   const lines = [];
   if (notice) lines.push(notice, '');
   lines.push(t(lang, cfg.on ? 'locks.title_on' : 'locks.title_off', { icon: def.icon, name: name(lang, k) }), t(lang, `locks.d_${k}`), '');
+  const timed = locks.TIMED_ACTIONS.has(cfg.a) && k !== 'as_channel';
   if (has(def, 'punish')) {
-    const time = locks.TIMED_ACTIONS.has(cfg.a) ? timeOf(lang, cfg.d) : '—';
-    lines.push(t(lang, 'locks.l_punish', { action: t(lang, `locks.a_${cfg.a}`), time }));
+    const time = timed ? timeOf(lang, cfg.d) : '—';
+    lines.push(t(lang, 'locks.l_punish', { action: t(lang, k === 'as_channel' && cfg.a === 'ban' ? 'locks.a_ban_channel' : `locks.a_${cfg.a}`), time }));
   }
   if (has(def, 'delete')) lines.push(t(lang, cfg.del ? 'locks.l_delete_on' : 'locks.l_delete_off'));
   if (k !== 'service') {
@@ -107,8 +113,8 @@ async function lockScreen(ctx, user, g, def, place, notice = '') {
   const p = `g:${c}:K:l:${k}`;
   const kb = [[btn(t(lang, cfg.on ? 'locks.btn_turn_off' : 'locks.btn_turn_on'), `${p}:o`)]];
   if (has(def, 'punish')) {
-    const row = [btn(t(lang, 'locks.btn_punish', { action: t(lang, `locks.a_${cfg.a}`) }), `${p}:a`)];
-    if (locks.TIMED_ACTIONS.has(cfg.a)) row.push(btn(t(lang, 'locks.btn_time', { time: timeOf(lang, cfg.d) }), `${p}:d`));
+    const row = [btn(t(lang, 'locks.btn_punish', { action: t(lang, k === 'as_channel' && cfg.a === 'ban' ? 'locks.a_ban_channel' : `locks.a_${cfg.a}`) }), `${p}:a`)];
+    if (timed) row.push(btn(t(lang, 'locks.btn_time', { time: timeOf(lang, cfg.d) }), `${p}:d`));
     kb.push(row);
   }
   if (k !== 'service') {
@@ -180,7 +186,7 @@ async function lockAction(ctx, user, g, def, parts, place) {
     case 'o': await set({ on: cfg.on ? 0 : 1 }); break;
     case 'a': {
       if (!has(def, 'punish')) break;
-      const allowed = canRestrict(g) ? locks.ACTIONS : ['none', 'warn'];
+      const allowed = k === 'as_channel' ? (canRestrict(g) ? CHANNEL_ACTIONS : ['none']) : (canRestrict(g) ? locks.ACTIONS : ['none', 'warn']);
       if (!canRestrict(g)) await answer(ctx, t(lang, 'locks.need_restrict'));
       await set({ a: allowed[(allowed.indexOf(cfg.a) + 1) % allowed.length] });
       break;

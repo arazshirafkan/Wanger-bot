@@ -1913,7 +1913,7 @@ async function lockOff(code) {
   if (/🔒/.test(olgaScreen().plain.split('\n')[0])) await olga(K(`l:${code}:o`));
 }
 
-await scenario('phase 4 — 🔐 locks: 42 in four groups; a member\'s photo is deleted with a notice (one at a time, the old one replaced); admins and VIPs are never caught', async () => {
+await scenario('phase 4 — 🔐 locks: 43 in four groups; a member\'s photo is deleted with a notice (one at a time, the old one replaced); admins and VIPs are never caught', async () => {
   tick(120);
   for (const u of Object.values(P4)) {
     beta.members.add(u.id);
@@ -1925,7 +1925,7 @@ await scenario('phase 4 — 🔐 locks: 42 in four groups; a member\'s photo is 
   await olga(B('K'));
   const home = olgaScreen().plain;
   assert.match(home, /🔐 Locks of \u2068Beta\u2069/);
-  for (const [nm, total] of [['🖼 Media', 14], ['🔤 Text and links', 13], ['🧹 Content', 9], ['🚦 Behaviour', 6]]) assert.ok(home.includes(`• ${nm}: 0 of ${total} on`), nm);
+  for (const [nm, total] of [['🖼 Media', 14], ['🔤 Text and links', 13], ['🧹 Content', 10], ['🚦 Behaviour', 6]]) assert.ok(home.includes(`• ${nm}: 0 of ${total} on`), nm);
   assert.match(home, /«New members» means joined in the last 1 d/);
   await olga(K('c:media'));
   assert.equal(dataOf(olgaScreen()).filter((d) => d.includes(':K:l:')).length, 14);
@@ -2139,6 +2139,91 @@ await scenario('phase 4 — behaviour locks: service messages, bots added by mem
   const anon = await gmsg(betaChat, { id: 1087968824, is_bot: true, first_name: 'Group' }, 'admin speaking', { sender_chat: betaChat });
   assert.equal(ids(anon).length, 0, 'the anonymous admin is never caught');
   await lockOff('as_channel');
+  tick(10);
+});
+
+await scenario('📢 a channel writing in the group: «Posting as a channel» can ban the channel itself (no time, undo); /ban and /unban on a channel\'s message or its id; the group itself, its linked channel and other commands refused', async () => {
+  await lockOn('as_channel');
+  await olga(K('l:as_channel:a'));
+  let m = olgaScreen();
+  assert.match(m.plain, /⚖️ Punishment: ban the channel · —/);
+  assert.ok(!dataOf(m).includes(K('l:as_channel:d')), 'no time for a channel');
+  await olga(K('l:as_channel:a'));
+  assert.match(olgaScreen().plain, /⚖️ Punishment: none · —/, 'two choices: none and ban the channel');
+  await olga(K('l:as_channel:a'));
+  tick(10);
+  const spam = { id: -1001888800001, type: 'channel', title: 'Spam Promo' };
+  mock.addChat({ ...spam });
+  const asCh = (text, extra = {}) => gmsg(betaChat, { id: 136817688, is_bot: true, first_name: 'Channel' }, text, { sender_chat: spam, ...extra });
+  const c1 = await asCh('buy');
+  assert.equal(sent(c1, 'banChatSenderChat')[0].params.sender_chat_id, spam.id);
+  assert.ok(beta.bannedSenders.has(spam.id));
+  const [note] = toChat(c1, BETA);
+  assert.match(note.params.text, new RegExp(`${n('Spam Promo')}[^]*until lifted`));
+  const p = lastPun();
+  assert.deepEqual([Number(p.user_id), p.kind, Number(p.until), p.source, p.status], [spam.id, 'ban', 0, 'lock', 'active']);
+  assert.equal(note.params.reply_markup.inline_keyboard[0][0].callback_data, `pu:${p.id}`);
+  assert.equal(row("SELECT value FROM aegis_list_entries WHERE chat_id = ? AND list = 'ban' AND ekey = ?", BETA, String(spam.id)).value, 'Spam Promo');
+  const undo = await gpress(Q.abe, BETA, `pu:${p.id}`, midOf(note));
+  assert.equal(undo.toast, '↩️ Undone.');
+  assert.equal(sent(undo.calls, 'unbanChatSenderChat')[0].params.sender_chat_id, spam.id);
+  assert.match(toChat(undo.calls, BETA)[0].params.text, new RegExp(`Ban of ${n('Spam Promo')} undone`));
+  assert.ok(!beta.bannedSenders.has(spam.id));
+  /* the linked channel's posts and the anonymous admin are never banned */
+  rawDatabase().prepare('UPDATE aegis_chats SET linked_id = ? WHERE chat_id = ?').run(-1008890, BETA);
+  const linked = { id: -1008890, type: 'channel', title: 'Beta News' };
+  const lf = await gmsg(betaChat, { id: 777000, is_bot: true, first_name: 'Telegram' }, 'news', { sender_chat: linked, is_automatic_forward: true });
+  assert.equal(sent(lf, 'banChatSenderChat').length, 0);
+  const anon = await gmsg(betaChat, { id: 1087968824, is_bot: true, first_name: 'Group' }, 'admin speaking', { sender_chat: betaChat });
+  assert.equal(sent(anon, 'banChatSenderChat').length, 0);
+  await lockOff('as_channel');
+  tick(10);
+  /* commands: a reply to the channel's message, or its id */
+  const onCh = { reply_to_message: { message_id: 1, from: { id: 136817688, is_bot: true, first_name: 'Channel' }, sender_chat: spam, chat: betaChat, date: 0, text: 'buy' } };
+  const b = await gmsg(betaChat, Q.abe, '/ban 1d ads', onCh);
+  assert.equal(sent(b, 'banChatSenderChat')[0].params.sender_chat_id, spam.id);
+  const [bn] = toChat(b, BETA);
+  assert.match(bn.params.text, new RegExp(`<b>Ban</b>: ${n('Spam Promo')}`));
+  assert.match(toChat(b, BETA).map((x) => x.params.text).join('\n'), /no time limit: it lasts until \/unban/);
+  assert.deepEqual([Number(lastPun().user_id), lastPun().actor_id, lastPun().reason, Number(lastPun().until)], [spam.id, Q.abe.id, 'ads', 0]);
+  const w = await gmsg(betaChat, Q.abe, '/warn', onCh);
+  assert.match(toChat(w, BETA)[0].params.text, /can only be banned \(\/ban\) or unbanned \(\/unban\)/);
+  const nobody = await gmsg(betaChat, Q.max, '/ban', onCh);
+  assert.equal(sent(nobody, 'banChatSenderChat').length, 0, 'a member can\'t');
+  const self = await gmsg(betaChat, Q.abe, '/ban', { reply_to_message: { message_id: 1, from: { id: 1087968824, is_bot: true, first_name: 'Group' }, sender_chat: betaChat, chat: betaChat, date: 0, text: 'x' } });
+  assert.match(toChat(self, BETA)[0].params.text, /from the group itself/);
+  const lk = await gmsg(betaChat, Q.abe, '/ban', { reply_to_message: { message_id: 1, from: { id: 777000, is_bot: true, first_name: 'Telegram' }, sender_chat: linked, chat: betaChat, date: 0, text: 'x', is_automatic_forward: true } });
+  assert.match(toChat(lk, BETA)[0].params.text, /the group's linked channel/);
+  assert.equal(sent(lk, 'banChatSenderChat').length, 0);
+  const ub = await gmsg(betaChat, Q.abe, `/unban ${spam.id}`);
+  assert.equal(sent(ub, 'unbanChatSenderChat')[0].params.sender_chat_id, spam.id);
+  assert.match(toChat(ub, BETA)[0].params.text, new RegExp(`${n('Spam Promo')} was unbanned`));
+  assert.equal(row("SELECT count(*) AS n FROM aegis_list_entries WHERE chat_id = ? AND list = 'ban' AND ekey = ?", BETA, String(spam.id)).n, 0);
+  const byId = await gmsg(betaChat, Q.abe, `/ban ${spam.id}`);
+  assert.equal(sent(byId, 'getChat')[0].params.chat_id, spam.id, 'its title asked from Telegram');
+  assert.equal(sent(byId, 'banChatSenderChat')[0].params.sender_chat_id, spam.id);
+  const fed = await gmsg(betaChat, Q.abe, `/fban ${spam.id}`);
+  assert.equal(sent(fed, 'banChatMember').length + sent(fed, 'banChatSenderChat').length, 0, 'federations ban people only');
+  await gmsg(betaChat, Q.abe, `/unban ${spam.id}`);
+  rawDatabase().prepare('UPDATE aegis_chats SET linked_id = 0 WHERE chat_id = ?').run(BETA);
+  tick(10);
+});
+
+await scenario('🎭 blocked sticker packs: a sticker from a pack on the list is removed with a notice; stickers from other packs stay', async () => {
+  rawDatabase().prepare("INSERT INTO aegis_list_entries (chat_id, list, ekey, value, user_id) VALUES (?, 'stk', 'badpack', 'BadPack', 0)").run(BETA);
+  await lockOn('stickerpack');
+  assert.match(olgaScreen().plain, /Blocked sticker packs[^]*Other stickers stay/);
+  tick(10);
+  const st = (set) => gmsg(betaChat, P4.lia, null, { sticker: { file_id: `s${set}`, file_unique_id: `s${set}`, width: 512, height: 512, is_animated: false, is_video: false, type: 'regular', set_name: set } });
+  const bad = msgId;
+  const r = await st('BadPack');
+  assert.ok(ids(r).includes(bad));
+  assert.match(toChat(r, BETA)[0].params.text, /«Blocked sticker packs» is locked here/);
+  tick(10);
+  const good = msgId;
+  assert.ok(!ids(await st('GoodPack')).includes(good), 'another pack stays');
+  await lockOff('stickerpack');
+  rawDatabase().prepare("DELETE FROM aegis_list_entries WHERE chat_id = ? AND list = 'stk'").run(BETA);
   tick(10);
 });
 
@@ -2874,6 +2959,24 @@ await scenario('phase 5 — risk score: explained alert for a suspicious newcome
   assert.match(olgaScreen().plain, /• new member posting a link or contact: 30 → 24/);
   await olga(S('k:wr'));
   assert.match(olgaScreen().plain, /Back to the default weights/);
+  /* Dec 6: no profile photo the bot can see (+10), the group's Suspicious list (+30) */
+  const shy = { id: 820000002, is_bot: false, first_name: 'Shy' };
+  delta.members.add(shy.id);
+  delta.people.set(shy.id, shy);
+  mock.state.noPhotos = new Set([shy.id]);
+  rawDatabase().prepare("INSERT INTO aegis_list_entries (chat_id, list, ekey, value, user_id) VALUES (?, 'sus', ?, 'Shy', ?)").run(DELTA, String(shy.id), shy.id);
+  tick(10);
+  const sj = await joinDelta(shy);
+  assert.equal(sent(sj, 'getUserProfilePhotos').length, 1, 'asked once, on joining');
+  const [sa] = toChat(sj, Q.olga.id);
+  assert.match(sa.params.text, /⚠\uFE0F <b>Risk 50<\/b> — \u2068Shy\u2069 \(alert only\)/);
+  assert.match(sa.params.text, /• on the group's Suspicious list: \+30/);
+  assert.match(sa.params.text, /• no profile photo visible: \+10/);
+  tick(10);
+  const plain = await dmsg(shy, 'hello everyone');
+  assert.equal(toChat(plain, Q.olga.id).length, 0, 'the list alone never flags an ordinary message');
+  mock.state.noPhotos = new Set();
+  rawDatabase().prepare("DELETE FROM aegis_list_entries WHERE chat_id = ? AND list = 'sus'").run(DELTA);
   await moduleOff('risk');
   tick(30);
 });

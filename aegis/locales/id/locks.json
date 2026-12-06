@@ -44,5 +44,6 @@
   "hidden_sender": "sebuah kanal",
   "notice": "⛔️ {user}: «{lock}» dikunci di sini.",
   "reason": "Kunci: {lock}",
-  "bots_removed": "🦾 {user} menambahkan {bots}: bot hanya boleh ditambahkan oleh admin, jadi Aegis mengeluarkannya."
+  "bots_removed": "🦾 {user} menambahkan {bots}: bot hanya boleh ditambahkan oleh admin, jadi Aegis mengeluarkannya.",
+  "n_stickerpack": "Paket stiker yang diblokir"
 }

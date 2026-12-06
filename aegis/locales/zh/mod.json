@@ -4,7 +4,7 @@
   "mod_cant": "版主（「mod」名单）只能警告、取消警告和禁言。其他操作请找管理员。",
   "basic_group": "仅在超级群组中可用：Telegram 不允许在普通群组中限制成员。",
   "bot_cant": "Aegis 在这里没有「封禁用户」权限。请在群组的管理员设置中授予。",
-  "t_channel": "Aegis 只能处罚成员，不能处罚频道或群组本身。",
+  "t_channel": "对频道只能封禁（/ban）或解封（/unban）：Telegram 对频道没有其他操作。",
   "t_unknown": "我不认识 {name}。请回复其一条消息，或使用其数字 ID。",
   "t_bot_self": "我不会处罚自己。🙂",
   "t_self": "不能对自己使用。",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} 可以再次发言（{actor}）。",
   "done_unrestrict": "✅ 已解除 {target} 的限制（{actor}）。",
-  "done_unban": "✅ {target} 已解封，可以重新加入（{actor}）。"
+  "done_unban": "✅ {target} 已解封，可以重新加入（{actor}）。",
+  "t_channel_self": "这条消息来自群组本身（匿名管理员）：Aegis 无法处罚它。",
+  "t_channel_linked": "这是群组关联的频道：封禁它会让它的帖子不再出现在这里。请改为在 Telegram 的群组设置中取消关联。",
+  "channel_no_time": "ℹ️ Telegram 对频道的封禁没有时限：直到 /unban 为止。"
 }

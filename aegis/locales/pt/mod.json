@@ -4,7 +4,7 @@
   "mod_cant": "Moderadores (a lista «mod») podem advertir, retirar advertências e silenciar. Peça o resto a um admin.",
   "basic_group": "Isso só funciona em supergrupos: o Telegram não consegue restringir membros de um grupo básico.",
   "bot_cant": "O Aegis não tem o direito «Banir usuários» aqui. Dê esse direito nas configurações de admins do grupo.",
-  "t_channel": "O Aegis só pode punir membros, não um canal nem o próprio grupo.",
+  "t_channel": "Um canal só pode ser banido (/ban) ou desbanido (/unban): o Telegram não oferece mais nada para canais.",
   "t_unknown": "Não conheço {name}. Responda a uma das mensagens da pessoa ou use o id numérico.",
   "t_bot_self": "Não vou me punir. 🙂",
   "t_self": "Você não pode usar isso em si mesmo.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} pode falar de novo (por {actor}).",
   "done_unrestrict": "✅ As restrições de {target} foram retiradas (por {actor}).",
-  "done_unban": "✅ {target} foi desbanido e pode entrar de novo (por {actor})."
+  "done_unban": "✅ {target} foi desbanido e pode entrar de novo (por {actor}).",
+  "t_channel_self": "Esta mensagem é do próprio grupo (um administrador anônimo): o Aegis não pode puni-la.",
+  "t_channel_linked": "Este é o canal vinculado ao grupo: bani-lo impediria que os posts dele chegassem aqui. Desvincule-o nas configurações do grupo no Telegram.",
+  "channel_no_time": "ℹ️ O Telegram não põe prazo no banimento de um canal: ele vale até /unban."
 }

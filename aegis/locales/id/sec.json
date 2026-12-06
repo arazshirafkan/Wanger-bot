@@ -60,5 +60,7 @@
   "night_ended": "☀️ Kunci malam diakhiri oleh {who}.",
   "sig_qr_link": "tautan yang tersembunyi di kode QR",
   "sig_pdf_active": "PDF yang bisa menjalankan kode",
-  "m_shared": "Daftar hitam bersama"
+  "m_shared": "Daftar hitam bersama",
+  "sig_no_photo": "foto profil tidak terlihat",
+  "sig_suspicious": "ada di daftar «Mencurigakan» grup"
 }

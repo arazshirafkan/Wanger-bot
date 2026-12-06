@@ -1,4 +1,4 @@
-// Phase 4 rules, without Telegram: what a message contains, the 42 locks and their settings, and
+// Phase 4 rules, without Telegram: what a message contains, the 43 locks and their settings, and
 // the language rule — one foreign word never makes a mixed-language message "foreign".
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,11 +10,11 @@ import * as locks from '../../tgcloud/lib/engines/locks.js';
 
 const lang = (text, entities = []) => scripts(wordsText(scan({ text, entities })));
 
-test('42 locks in four groups, unique codes; only some have a sensitivity; service and channel posts are never punished', () => {
-  assert.equal(locks.LOCKS.length, 42);
-  assert.equal(new Set(locks.LOCKS.map((l) => l.code)).size, 42);
+test('43 locks in four groups, unique codes; only some have a sensitivity; nobody is punished for service messages or channel posts (a channel can only be banned itself)', () => {
+  assert.equal(locks.LOCKS.length, 43);
+  assert.equal(new Set(locks.LOCKS.map((l) => l.code)).size, 43);
   const per = Object.fromEntries(locks.CATEGORIES.map((c) => [c, locks.LOCKS.filter((l) => l.cat === c).length]));
-  assert.deepEqual(per, { media: 14, text: 13, content: 9, behavior: 6 });
+  assert.deepEqual(per, { media: 14, text: 13, content: 10, behavior: 6 });
   assert.deepEqual(locks.LOCKS.filter((l) => !l.punish).map((l) => l.code), ['as_channel', 'service']);
   assert.equal(locks.LOCKS.filter((l) => l.sens).length, 13);
 });

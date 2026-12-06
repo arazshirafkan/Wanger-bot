@@ -44,5 +44,6 @@
   "hidden_sender": "um canal",
   "notice": "⛔️ {user}: «{lock}» está bloqueado aqui.",
   "reason": "Bloqueio: {lock}",
-  "bots_removed": "🦾 {user} adicionou {bots}: só administradores podem adicionar bots, então o Aegis os removeu."
+  "bots_removed": "🦾 {user} adicionou {bots}: só administradores podem adicionar bots, então o Aegis os removeu.",
+  "n_stickerpack": "Pacotes de figurinhas bloqueados"
 }

@@ -680,7 +680,7 @@ async function appealsAction(ctx, user, g, parts, place) {
       const r = await qa.decideReview(ctx, g.chat, Number(p.id), act === 'o', user.user_id);
       return appealsScreen(ctx, user, g, place, ['upheld', 'overturned', 'done'].includes(r) ? t(lang, `qa.rv_${r}`) : t(lang, 'pun.undo_failed', { error: iso(r, 100) }));
     }
-    const lines = [t(lang, 'qa.dec_item', { kind: t(lang, `pun.k_${p.kind}`), target: iso(await users.displayName(Number(p.user_id)), 40),
+    const lines = [t(lang, 'qa.dec_item', { kind: t(lang, `pun.k_${p.kind}`), target: iso(await punish.targetName(p), 40),
       by: Number(p.actor_id) ? iso(await users.displayName(Number(p.actor_id)), 40) : t(lang, 'log.system'), ago: ago(lang, p.created_at),
       status: t(lang, `pun.s_${punish.isActive(p) ? 'active' : (p.status === 'undone' ? 'undone' : (p.status === 'audit' ? 'audit' : 'expired'))}`) })];
     if (p.reason) lines.push(t(lang, 'pun.notice_reason', { reason: iso(p.reason, 200) }));

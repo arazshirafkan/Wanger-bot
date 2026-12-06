@@ -202,5 +202,7 @@
   "sh_rep": "banned or removed in {n} other groups that use Aegis (90 days)",
   "sh_alert": "🌐 Shared blacklist: {user} ({id}) joined — {why}.\nAction: {act}",
   "sh_report_only": "none (only reported)",
-  "sh_audit": "Audit Mode (only recorded)"
+  "sh_audit": "Audit Mode (only recorded)",
+  "sig_no_photo": "no profile photo visible",
+  "sig_suspicious": "on the group's Suspicious list"
 }

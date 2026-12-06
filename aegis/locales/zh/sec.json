@@ -202,5 +202,7 @@
   "sh_rep": "在 {n} 个其他使用 Aegis 的群中被封禁或移除（90 天）",
   "sh_alert": "🌐 共享黑名单：{user}（{id}）进群——{why}。\n处理：{act}",
   "sh_report_only": "无（仅通知）",
-  "sh_audit": "审计模式（仅记录）"
+  "sh_audit": "审计模式（仅记录）",
+  "sig_no_photo": "看不到头像",
+  "sig_suspicious": "在群组的「可疑」名单上"
 }

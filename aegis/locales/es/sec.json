@@ -60,5 +60,7 @@
   "night_ended": "☀️ {who} terminó el bloqueo nocturno.",
   "sig_qr_link": "un enlace oculto en un código QR",
   "sig_pdf_active": "un PDF que puede ejecutar código",
-  "m_shared": "Lista negra compartida"
+  "m_shared": "Lista negra compartida",
+  "sig_no_photo": "sin foto de perfil visible",
+  "sig_suspicious": "en la lista de sospechosos del grupo"
 }

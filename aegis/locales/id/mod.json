@@ -4,7 +4,7 @@
   "mod_cant": "Moderator (daftar «mod») bisa memberi peringatan, mencabut peringatan, dan membisukan. Minta sisanya kepada admin.",
   "basic_group": "Ini hanya berfungsi di supergrup: Telegram tidak bisa membatasi anggota grup biasa.",
   "bot_cant": "Aegis tidak punya hak «Blokir pengguna» di sini. Berikan di pengaturan admin grup.",
-  "t_channel": "Aegis hanya bisa menghukum anggota, bukan kanal atau grup itu sendiri.",
+  "t_channel": "Kanal hanya bisa diblokir (/ban) atau dibuka blokirnya (/unban): Telegram tidak menyediakan hal lain untuk kanal.",
   "t_unknown": "Saya tidak mengenal {name}. Balas salah satu pesannya, atau gunakan id numeriknya.",
   "t_bot_self": "Saya tidak akan menghukum diri sendiri. 🙂",
   "t_self": "Anda tidak bisa menggunakan ini pada diri sendiri.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} bisa bicara lagi (oleh {actor}).",
   "done_unrestrict": "✅ Pembatasan {target} dicabut (oleh {actor}).",
-  "done_unban": "✅ Blokir {target} dicabut dan ia bisa bergabung lagi (oleh {actor})."
+  "done_unban": "✅ Blokir {target} dicabut dan ia bisa bergabung lagi (oleh {actor}).",
+  "t_channel_self": "Pesan ini dari grup itu sendiri (admin anonim): Aegis tidak bisa menghukumnya.",
+  "t_channel_linked": "Ini kanal yang tertaut ke grup: memblokirnya akan menghentikan postingannya masuk ke sini. Sebaiknya lepas tautannya di pengaturan grup di Telegram.",
+  "channel_no_time": "ℹ️ Telegram tidak memberi batas waktu untuk blokir kanal: berlaku sampai /unban."
 }

@@ -16,7 +16,7 @@
 // topics exist only in forum chats (isForum) and need the bot's can_manage_topics. Channels: posts
 // have no sender (channelPost), editing them needs can_edit_messages; media are sent by file_id;
 // invite links (create / edit / revoke, needs can_invite_users; approval and a member limit can't be
-// combined), copyMessages (skips missing ids), guard-bot join request queries, banChatSenderChat,
+// combined), copyMessages (skips missing ids), guard-bot join request queries, banChatSenderChat / unbanChatSenderChat,
 // declineSuggestedPost, getFileContent (files registered with addFile); Stars: subscription links, sendPaidMedia,
 // invoices and invoice links (XTR only), answerPreCheckoutQuery, refunds, getMyStarBalance (state.starBalance), editUserStarSubscription,
 // getAvailableGifts / sendGift (state.availableGifts; paid from state.starBalance).
@@ -366,9 +366,22 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
     banChatSenderChat: (p) => {
       const c = chat(p.chat_id);
       if (!c) return err(400, 'Bad Request: chat not found');
+      if (c.type !== 'supergroup' && c.type !== 'channel') return err(400, 'Bad Request: method is available for supergroup and channel chats only');
       if (!c.botAdmin || !(c.botRights || {}).can_restrict_members) return err(400, 'Bad Request: not enough rights');
       c.bannedSenders = c.bannedSenders || new Set();
       c.bannedSenders.add(Number(p.sender_chat_id));
+      return ok(true);
+    },
+    getUserProfilePhotos: (p) => {
+      /* state.noPhotos: users with no photo the bot can see (everyone else has one) */
+      const none = (state.noPhotos || new Set()).has(Number(p.user_id));
+      return ok({ total_count: none ? 0 : 1, photos: none ? [] : [[{ file_id: `ph${p.user_id}`, file_unique_id: `ph${p.user_id}`, width: 160, height: 160 }]] });
+    },
+    unbanChatSenderChat: (p) => {
+      const c = chat(p.chat_id);
+      if (!c) return err(400, 'Bad Request: chat not found');
+      if (!c.botAdmin || !(c.botRights || {}).can_restrict_members) return err(400, 'Bad Request: not enough rights');
+      (c.bannedSenders || new Set()).delete(Number(p.sender_chat_id));
       return ok(true);
     },
     answerChatJoinRequestQuery: (p) => {

@@ -60,5 +60,7 @@
   "night_ended": "☀️ Gece kilidini {who} bitirdi.",
   "sig_qr_link": "QR koduna gizlenmiş bir bağlantı",
   "sig_pdf_active": "kod çalıştırabilen bir PDF",
-  "m_shared": "Ortak kara liste"
+  "m_shared": "Ortak kara liste",
+  "sig_no_photo": "profil fotoğrafı görünmüyor",
+  "sig_suspicious": "grubun «Şüpheli» listesinde"
 }

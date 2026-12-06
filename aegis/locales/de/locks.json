@@ -44,5 +44,6 @@
   "hidden_sender": "ein Kanal",
   "notice": "⛔️ {user}: «{lock}» ist hier gesperrt.",
   "reason": "Sperre: {lock}",
-  "bots_removed": "🦾 {user} hat {bots} hinzugefügt: Bots dürfen nur Admins hinzufügen, daher hat Aegis sie entfernt."
+  "bots_removed": "🦾 {user} hat {bots} hinzugefügt: Bots dürfen nur Admins hinzufügen, daher hat Aegis sie entfernt.",
+  "n_stickerpack": "Gesperrte Sticker-Pakete"
 }

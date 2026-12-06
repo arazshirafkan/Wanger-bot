@@ -40,7 +40,21 @@ export const TEXT_ONLY = perms(['can_send_messages']);
 export const ALL = perms(PERMS);
 export const LIFTS = { unmute: ['mute', 'quarantine'], unrestrict: ['restrict'], unban: ['ban', 'blacklist'] };
 
+/*
+ * A channel writing in the group (its negative id in user_id) can only be banned: banChatSenderChat, with no time
+ * limit (Telegram has none for it), lifted by unbanChatSenderChat — its owner can't write here as that channel meanwhile.
+ */
+const isChannel = (id) => Number(id) < 0;
+/* Who a punishment row is about: the member's name, or the banned channel's title (kept in meta). */
+export async function targetName(row) {
+  return isChannel(row.user_id) ? (parseJson(row.meta, {}) || {}).channel || String(row.user_id) : users.displayName(Number(row.user_id));
+}
+
 async function doInTelegram(ctx, chat, userId, kind, until) {
+  if (isChannel(userId)) {
+    if (kind !== 'ban') throw new Error('a channel can only be banned');
+    return call(ctx, 'banChatSenderChat', { chat_id: chat.chat_id, sender_chat_id: userId }, 'punish-ban-channel');
+  }
   const base = { chat_id: chat.chat_id, user_id: userId };
   const time = until ? { until_date: until } : {};
   if (kind === 'mute' || kind === 'quarantine') return call(ctx, 'restrictChatMember', { ...base, permissions: NONE, use_independent_chat_permissions: true, ...time }, `punish-${kind}`);
@@ -58,6 +72,10 @@ async function doInTelegram(ctx, chat, userId, kind, until) {
 }
 
 async function undoInTelegram(ctx, chat, row) {
+  if (isChannel(row.user_id)) {
+    return row.kind === 'ban' || row.kind === 'blacklist'
+      ? call(ctx, 'unbanChatSenderChat', { chat_id: chat.chat_id, sender_chat_id: Number(row.user_id) }, 'undo-ban-channel') : null;
+  }
   const base = { chat_id: chat.chat_id, user_id: Number(row.user_id) };
   if (['mute', 'quarantine', 'restrict'].includes(row.kind)) return call(ctx, 'restrictChatMember', { ...base, permissions: ALL }, 'undo-restrict');
   if (row.kind === 'ban' || row.kind === 'blacklist') return call(ctx, 'unbanChatMember', { ...base, only_if_banned: true }, 'undo-ban');
@@ -126,7 +144,7 @@ export async function apply(ctx, chat, p) {
   const s = await settings.all(ctx, chatId);
   const auditOnly = AUTO.has(p.source) && settings.flag(s, 'audit');
   const now = nowSec();
-  const sec = TIMED.has(p.kind) ? Number(p.sec) || 0 : 0;
+  const sec = TIMED.has(p.kind) && !isChannel(p.userId) ? Number(p.sec) || 0 : 0;
   const until = sec ? now + sec : 0;
   if (!auditOnly) {
     try {
@@ -179,8 +197,7 @@ export async function undo(ctx, chat, id, actorId) {
   const mirror = lists.MIRRORS[row.kind];
   if (mirror) await lists.remove(chat.chat_id, mirror, String(row.user_id), actorId, { undo: id });
   await audit.log(actorId, 'punish.undo', { chatId: chat.chat_id, target: Number(row.user_id), details: { id, kind: row.kind } });
-  const targetName = await users.displayName(Number(row.user_id));
-  await logIt(ctx, chat, row, targetName, actorId ? await users.displayName(actorId) : null, 'logs.undone');
+  await logIt(ctx, chat, row, await targetName(row), actorId ? await users.displayName(actorId) : null, 'logs.undone');
   return 'ok';
 }
 
@@ -273,7 +290,7 @@ export async function markEnded(ctx, chat, row) {
   if (!r.rowsAffected) return false;
   if (chat) {
     const actor = Number(row.actor_id);
-    await logIt(ctx, chat, row, await users.displayName(Number(row.user_id)), actor ? await users.displayName(actor) : null, 'logs.ended');
+    await logIt(ctx, chat, row, await targetName(row), actor ? await users.displayName(actor) : null, 'logs.ended');
   }
   return true;
 }

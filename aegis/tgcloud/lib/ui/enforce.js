@@ -112,7 +112,11 @@ async function act(ctx, chat, message, user, matched) {
   const defOf = (m) => locks.get(m.code);
   const del = matched.some((m) => m.cfg.del);
   const punishing = user ? matched.filter((m) => defOf(m).punish && m.cfg.a !== 'none') : [];
-  const primary = [...(punishing.length ? punishing : matched)].sort((a, b) => locks.SEVERITY[b.cfg.a] - locks.SEVERITY[a.cfg.a])[0];
+  /* a channel writing here (not the group itself, not its linked channel): a lock set to «ban» bans the channel */
+  const sender = !user && message.sender_chat && !message.is_automatic_forward && chat.type === 'supergroup'
+    && message.sender_chat.id !== c && message.sender_chat.id !== Number(chat.linked_id) ? message.sender_chat : null;
+  const channelBan = sender ? matched.filter((m) => (defOf(m).punish || m.code === 'as_channel') && m.cfg.a === 'ban') : [];
+  const primary = [...(punishing.length ? punishing : (channelBan.length ? channelBan : matched))].sort((a, b) => locks.SEVERITY[b.cfg.a] - locks.SEVERITY[a.cfg.a])[0];
   const names = matched.map((m) => lockName(lang, m.code)).join(t(lang, 'common.sep'));
   let deleted = false;
   if (del && !auditOn) deleted = await deleteMessage(ctx, c, message.message_id, 'lock-delete');
@@ -123,6 +127,9 @@ async function act(ctx, chat, message, user, matched) {
     const a = primary.cfg;
     res = await punish.apply(ctx, chat, { userId: user.id, name, kind: a.a, sec: locks.TIMED_ACTIONS.has(a.a) ? a.d : 0,
       reason: t(lang, 'locks.reason', { lock: names }), actorId: 0, source: 'lock', meta: { locks: matched.map((m) => m.code) } });
+  } else if (channelBan.length) {
+    res = await punish.apply(ctx, chat, { userId: sender.id, name, kind: 'ban', sec: 0, reason: t(lang, 'locks.reason', { lock: names }), actorId: 0,
+      source: 'lock', meta: { locks: matched.map((m) => m.code), channel: name } });
   }
   const action = auditOn ? 'audit' : (deleted ? 'deleted' : 'kept');
   for (const m of matched) await locks.recordHit(c, m.code, user ? user.id : 0, action, res && res.ok ? res.row.kind : null);

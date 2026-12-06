@@ -44,5 +44,6 @@
   "hidden_sender": "قناة",
   "notice": "⛔️ {user}: «{lock}» مقفل هنا.",
   "reason": "قفل: {lock}",
-  "bots_removed": "🦾 أضاف {user} {bots}: لا يضيف البوتات إلا المشرفون، لذلك أزالها Aegis."
+  "bots_removed": "🦾 أضاف {user} {bots}: لا يضيف البوتات إلا المشرفون، لذلك أزالها Aegis.",
+  "n_stickerpack": "حزم الملصقات المحظورة"
 }

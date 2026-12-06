@@ -4,7 +4,7 @@
   "mod_cant": "Moderatoren (die Liste «mod») können verwarnen, Verwarnungen entfernen und stummschalten. Für den Rest frag einen Admin.",
   "basic_group": "Das geht nur in Supergruppen: Telegram kann Mitglieder einer einfachen Gruppe nicht einschränken.",
   "bot_cant": "Aegis hat hier nicht das Recht «Nutzer sperren». Gib es ihm in den Admin-Einstellungen der Gruppe.",
-  "t_channel": "Aegis kann nur Mitglieder bestrafen, keinen Kanal und nicht die Gruppe selbst.",
+  "t_channel": "Ein Kanal kann nur gesperrt (/ban) oder entsperrt (/unban) werden: Mehr bietet Telegram für Kanäle nicht.",
   "t_unknown": "Ich kenne {name} nicht. Antworte auf eine Nachricht dieser Person oder nutze die numerische ID.",
   "t_bot_self": "Ich bestrafe mich nicht selbst. 🙂",
   "t_self": "Das kannst du nicht auf dich selbst anwenden.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} kann wieder schreiben (von {actor}).",
   "done_unrestrict": "✅ Die Einschränkungen von {target} wurden aufgehoben (von {actor}).",
-  "done_unban": "✅ {target} wurde entsperrt und kann wieder beitreten (von {actor})."
+  "done_unban": "✅ {target} wurde entsperrt und kann wieder beitreten (von {actor}).",
+  "t_channel_self": "Diese Nachricht kommt von der Gruppe selbst (ein anonymer Admin): Aegis kann sie nicht bestrafen.",
+  "t_channel_linked": "Das ist der verknüpfte Kanal der Gruppe: Ihn zu sperren würde seine Beiträge hier stoppen. Heb die Verknüpfung lieber in den Gruppeneinstellungen in Telegram auf.",
+  "channel_no_time": "ℹ️ Telegram begrenzt die Sperre eines Kanals nicht zeitlich: Sie gilt bis /unban."
 }

@@ -79,7 +79,7 @@
   "d_lang_cjk": "Messages written mostly in Chinese, Japanese or Korean.",
   "d_forward": "Forwarded messages. Sources on the «Allowed forward sources» list are always allowed.",
   "d_via_bot": "Messages sent through inline bots (@bot query).",
-  "d_as_channel": "Messages members send as one of their channels. Telegram hides the person, so they can only be deleted.",
+  "d_as_channel": "Messages members send as one of their channels. Telegram hides the person, so such messages are deleted; with «ban the channel» the channel itself can't write here any more (until it is unbanned).",
   "d_bots": "Bots added by members who are not admins: Aegis removes them. Bots on the «Allowed bots» list may be added. The punishment applies to whoever added the bot.",
   "d_service": "Telegram's notices: joined, left, pinned, title or photo changed, video chats. They are deleted (nobody is punished).",
   "d_edit": "Edited messages are deleted. (Edits are always checked against the other locks too.)",
@@ -200,5 +200,8 @@
   "notice": "⛔️ {user}: «{lock}» is locked here.",
   "notice_punish": "{icon} {kind} · {time}",
   "reason": "Lock: {lock}",
-  "bots_removed": "🦾 {user} added {bots}: bots can be added only by admins, so Aegis removed them."
+  "bots_removed": "🦾 {user} added {bots}: bots can be added only by admins, so Aegis removed them.",
+  "a_ban_channel": "ban the channel",
+  "n_stickerpack": "Blocked sticker packs",
+  "d_stickerpack": "Stickers from the packs on the group's «Blocked sticker packs» list (Lists). Other stickers stay; the «Stickers» lock removes them all."
 }

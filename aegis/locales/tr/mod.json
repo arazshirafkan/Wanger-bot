@@ -4,7 +4,7 @@
   "mod_cant": "Moderatörler («mod» listesi) uyarabilir, uyarı kaldırabilir ve susturabilir. Gerisini bir yöneticiden isteyin.",
   "basic_group": "Bu yalnızca süper gruplarda çalışır: Telegram normal grup üyelerini kısıtlayamaz.",
   "bot_cant": "Aegis'in burada «Kullanıcıları yasakla» yetkisi yok. Grubun yönetici ayarlarından verin.",
-  "t_channel": "Aegis yalnızca üyeleri cezalandırabilir; bir kanalı ya da grubun kendisini değil.",
+  "t_channel": "Bir kanal yalnızca yasaklanabilir (/ban) veya yasağı kaldırılabilir (/unban): Telegram kanallar için başka bir şey sunmuyor.",
   "t_unknown": "{name} kişisini tanımıyorum. Mesajlarından birine yanıt verin ya da sayısal kimliğini kullanın.",
   "t_bot_self": "Kendimi cezalandırmam. 🙂",
   "t_self": "Bunu kendinize uygulayamazsınız.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} yeniden yazabilir ({actor} tarafından).",
   "done_unrestrict": "✅ {target} için kısıtlamalar kaldırıldı ({actor} tarafından).",
-  "done_unban": "✅ {target} için yasak kaldırıldı, yeniden katılabilir ({actor} tarafından)."
+  "done_unban": "✅ {target} için yasak kaldırıldı, yeniden katılabilir ({actor} tarafından).",
+  "t_channel_self": "Bu mesaj grubun kendisinden (anonim yönetici): Aegis bunu cezalandıramaz.",
+  "t_channel_linked": "Bu, gruba bağlı kanal: yasaklamak gönderilerinin buraya gelmesini durdurur. Bunun yerine Telegram'daki grup ayarlarından bağlantıyı kaldırın.",
+  "channel_no_time": "ℹ️ Telegram kanal yasağına süre koymaz: /unban yapılana kadar sürer."
 }

@@ -155,6 +155,9 @@ export function parseArgs(cmd, args) {
   } else if (/^\d{5,16}$/.test(first) && toInt(first) !== null) {
     target = { id: toInt(first) };
     rest = rest.slice(1);
+  } else if (/^-100\d{6,13}$/.test(first) && toInt(first) !== null) {
+    target = { chat: { id: toInt(first) } }; /* a channel by its id (/unban -100…) */
+    rest = rest.slice(1);
   }
   let sec = null;
   let badDuration = false;

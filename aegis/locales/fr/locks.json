@@ -79,7 +79,7 @@
   "d_lang_cjk": "Messages surtout en chinois, japonais ou coréen.",
   "d_forward": "Messages transférés. Les sources de la liste « Sources de transfert autorisées » sont toujours autorisées.",
   "d_via_bot": "Messages envoyés via des bots inline (@bot requête).",
-  "d_as_channel": "Messages envoyés par des membres au nom d'une de leurs chaînes. Telegram cache la personne : ils ne peuvent qu'être supprimés.",
+  "d_as_channel": "Messages envoyés par des membres au nom d'une de leurs chaînes. Telegram cache la personne : ces messages sont supprimés ; avec « bannir la chaîne », la chaîne elle-même ne peut plus écrire ici (jusqu'à son débannissement).",
   "d_bots": "Bots ajoutés par des membres non admins : Aegis les retire. Les bots de la liste « Bots autorisés » peuvent être ajoutés. La sanction vise la personne qui a ajouté le bot.",
   "d_service": "Annonces de Telegram : arrivée, départ, épinglage, nom ou photo changés, chats vidéo. Elles sont supprimées (personne n'est sanctionné).",
   "d_edit": "Les messages modifiés sont supprimés. (Les modifications sont toujours vérifiées par les autres verrous aussi.)",
@@ -200,5 +200,8 @@
   "notice": "⛔️ {user} : « {lock} » est verrouillé ici.",
   "notice_punish": "{icon} {kind} · {time}",
   "reason": "Verrou : {lock}",
-  "bots_removed": "🦾 {user} a ajouté {bots} : seuls les admins peuvent ajouter des bots, Aegis les a donc retirés."
+  "bots_removed": "🦾 {user} a ajouté {bots} : seuls les admins peuvent ajouter des bots, Aegis les a donc retirés.",
+  "a_ban_channel": "bannir la chaîne",
+  "n_stickerpack": "Packs de stickers bloqués",
+  "d_stickerpack": "Les stickers des packs de la liste « Packs de stickers bloqués » du groupe (Listes). Les autres stickers restent ; le verrou « Stickers » les retire tous."
 }

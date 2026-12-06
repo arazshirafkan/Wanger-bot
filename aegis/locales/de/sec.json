@@ -60,5 +60,7 @@
   "night_ended": "☀️ Die Nachtsperre wurde von {who} beendet.",
   "sig_qr_link": "ein in einem QR-Code versteckter Link",
   "sig_pdf_active": "ein PDF, das Code ausführen kann",
-  "m_shared": "Gemeinsame Sperrliste"
+  "m_shared": "Gemeinsame Sperrliste",
+  "sig_no_photo": "kein Profilbild sichtbar",
+  "sig_suspicious": "auf der Liste «Verdächtig» der Gruppe"
 }

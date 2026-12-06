@@ -34,6 +34,7 @@ export const LOCKS = [
   L('username', 'text', '🏷'), L('mention', 'text', '👋'), L('hashtag', 'text', '#️⃣'), L('command', 'text', '⌨️', { sens: true }), L('email', 'text', '📧'),
   L('phone', 'text', '☎️'), L('format', 'text', '🅱️'), L('spoiler', 'text', '🫥'), L('custom_emoji', 'text', '💎'),
   L('badword', 'content', '🚫', { sens: true, source: 'bwd', allow: 'gwd' }), L('blocklink', 'content', '⛓', { sens: true, source: 'bln' }),
+  L('stickerpack', 'content', '🎭', { source: 'stk' }), /* Dec 6: stickers from the packs on the group's sticker-pack list */
   L('emoji', 'content', '😀', { sens: true }), L('long', 'content', '📏', { sens: true }), L('repeat', 'content', '🔁', { sens: true }),
   L('lang_fa', 'content', 'ف', { sens: true, script: 'fa' }), L('lang_latin', 'content', 'A', { sens: true, script: 'latin' }),
   L('lang_cyrillic', 'content', 'Я', { sens: true, script: 'cyrillic' }), L('lang_cjk', 'content', '字', { sens: true, script: 'cjk' }),
@@ -254,6 +255,7 @@ export async function evaluate(f, on, { env, bot, own, edited = false }) {
         }
         break;
       }
+      case 'stickerpack': if (f.stickerSet && (await env.keys('stk')).includes(f.stickerSet)) hit(c); break;
       case 'emoji': if (emojiCount(f) > EMOJI_MAX[s]) hit(c); break;
       case 'long': if (charCount(f.text) > LONG_MAX[s]) hit(c); break;
       case 'repeat': if (f.text && (longestRun(f.text) >= RUN_MAX[s] || repeatedWords(f.text) >= WORD_RUN_MAX[s])) hit(c); break;

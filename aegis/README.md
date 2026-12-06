@@ -6,7 +6,7 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
 **In one minute**
 - Add Aegis to a group or channel as an admin → it registers the chat, says which rights are missing,
   and its admins open the chat's panel with «پیکربندی» / `/config` (or from Aegis's private chat).
-- Each chat has its own settings: lists, punishments with undo, warnings, 42 locks, security (anti-link,
+- Each chat has its own settings: lists, punishments with undo, warnings, 43 locks, security (anti-link,
   anti-flood, anti-raid, captcha, …), advanced settings, topics, channel tools, statistics, points,
   contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages (fa, en, ru,
   zh, fr in full; ar, uz, es, uk, id, de, pt, tr being completed — see «13 languages»; Persian and Arabic
@@ -20,7 +20,7 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
 | 1 | Core: skeleton, config, DB + migrations, webhook, i18n (5 languages), /start, language picker, user tracking, forced join, owner panel (stats, forced-join channels, broadcast) | ✅ deployed |
 | 2 | Adding the bot, configuration & access control: registration + warning, required rights, appoint/edit/remove admins through Aegis, «پیکربندی», access levels, revocation, change log, /shutdown /activate /status | ✅ deployed |
 | 3 | Group lists (18), punishments with undo, warnings and step punishments, anti-betrayal, Audit Mode, log channel | ✅ deployed |
-| 4 | Group locks: 42 locks, each with its own settings | ✅ deployed |
+| 4 | Group locks: 43 locks (42 + blocked sticker packs, Dec 6), each with its own settings | ✅ deployed |
 | 5 | Group security: anti-link, anti-ads/tabchi, anti-flood, anti-raid, captcha, quarantine, emergency lock, read-only, suspicious content, risk score with feedback, federations | ✅ deployed |
 | 6 | Advanced group settings (26 + extras: welcome/goodbye, forced join/add for members, scheduled cleanup, night lock, time zone, message length, member reports, event channel, linked-channel posts) and forum topics | ✅ deployed |
 | 7 | Channel panel: join requests and joins, members, invite links, impersonation and fakes, admin alerts, post protection (approval, versions, edit history), discussion group, direct messages, crisis/SOS, multi-channel dashboard, backups, extras | ✅ deployed |
@@ -577,7 +577,7 @@ join code, rename, leave, delete (asks first).
 
 ## What Phase 4 does
 
-**🔐 Locks** (panel → 🔐 Locks) — 42 locks in four groups:
+**🔐 Locks** (panel → 🔐 Locks) — 43 locks in four groups:
 - **Media (14)**: photos · videos · GIFs · stickers · animated stickers · files · music · voice ·
   video messages · contacts · locations · polls · dice & games · stories.
 - **Text and links (13)**: text messages · links · invite links · hidden links · @usernames ·

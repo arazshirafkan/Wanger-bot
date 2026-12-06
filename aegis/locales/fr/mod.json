@@ -4,7 +4,7 @@
   "mod_cant": "Les modérateurs (liste « mod ») peuvent avertir, retirer un avertissement et rendre muet. Demandez le reste à un admin.",
   "basic_group": "Uniquement dans les supergroupes : Telegram ne permet pas de restreindre les membres d'un groupe simple.",
   "bot_cant": "Aegis n'a pas le droit « Bannir des utilisateurs » ici. Donnez-le dans les réglages des admins du groupe.",
-  "t_channel": "Aegis ne sanctionne que des membres, pas une chaîne ni le groupe lui-même.",
+  "t_channel": "Une chaîne peut seulement être bannie (/ban) ou débannie (/unban) : Telegram ne permet rien d'autre pour une chaîne.",
   "t_unknown": "Je ne connais pas {name}. Répondez à l'un de ses messages ou utilisez son identifiant numérique.",
   "t_bot_self": "Je ne vais pas me sanctionner moi-même. 🙂",
   "t_self": "Impossible sur vous-même.",
@@ -19,5 +19,8 @@
   "warns_item": "• {reason}",
   "done_unmute": "🔊 {target} peut de nouveau parler (par {actor}).",
   "done_unrestrict": "✅ Les restrictions de {target} sont levées (par {actor}).",
-  "done_unban": "✅ {target} est débanni et peut revenir (par {actor})."
+  "done_unban": "✅ {target} est débanni et peut revenir (par {actor}).",
+  "t_channel_self": "Ce message vient du groupe lui-même (un admin anonyme) : Aegis ne peut pas le sanctionner.",
+  "t_channel_linked": "C'est la chaîne liée au groupe : la bannir empêcherait ses publications d'arriver ici. Retirez plutôt le lien dans les paramètres du groupe dans Telegram.",
+  "channel_no_time": "ℹ️ Telegram ne limite pas dans le temps le bannissement d'une chaîne : il dure jusqu'à /unban."
 }

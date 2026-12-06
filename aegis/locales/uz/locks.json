@@ -44,5 +44,6 @@
   "hidden_sender": "kanal",
   "notice": "⛔️ {user}: bu yerda «{lock}» qulflangan.",
   "reason": "Qulf: {lock}",
-  "bots_removed": "🦾 {user} {bots} qoʻshdi: botlarni faqat adminlar qoʻsha oladi, shuning uchun Aegis ularni chiqarib yubordi."
+  "bots_removed": "🦾 {user} {bots} qoʻshdi: botlarni faqat adminlar qoʻsha oladi, shuning uchun Aegis ularni chiqarib yubordi.",
+  "n_stickerpack": "Bloklangan stiker toʻplamlari"
 }
