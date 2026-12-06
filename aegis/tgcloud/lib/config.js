@@ -138,6 +138,10 @@ export const GLOBAL_BACKUP_CHATS = 25; /* chats per part of the global configura
 export const AUTO_BACKUP_EVERY_SEC = 7 * 86400; /* the automatic global backup to the owner's private chat */
 export const MOTHER_PER_UPDATE = 3; /* reports to the mother bot sent after one update, at most (engines/system.js mother) */
 export const MOTHER_ERROR_EVERY_SEC = 300; /* one error report to the mother bot per this many seconds */
+export const MOTHER_CMD_WINDOW_SEC = 300; /* a signed command document older or newer than this (seconds) is refused */
+export const MOTHER_POLL_SEC = 60; /* with commands on: a «poll» report when nothing else went out, at most this often */
+export const MOTHER_CMDS_PER_DOC = 5; /* commands taken from one signed document, at most */
+export const MOTHER_CMD_KEEP = 2000; /* the newest commands kept (ids refuse a replay; the 🛰 screen lists them) */
 export const GLOBAL_BACKUP_MAX = 1024 * 1024; /* a global backup file to restore */
 export const RESTORE_STEP = 8; /* chats restored per button press */
 

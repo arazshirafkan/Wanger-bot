@@ -18,6 +18,7 @@ import { decodeImage, encodeJpeg, qr } from '../tgcloud/lib/core/image.js';
 import { culture, puzzles } from '../tgcloud/lib/engines/fun.js';
 import fs from 'node:fs';
 import { createHmac } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 
 const FIXTURES = new URL('./fixtures/', import.meta.url).pathname; /* before the globals the isolate lacks are removed */
 const BOT_ID = 7200000001;
@@ -34,7 +35,7 @@ mock.addChat({ id: -1002, type: 'channel', username: 'Nepenthw_ir', title: 'Nepe
 mock.addChat({ id: -1003, type: 'channel', username: 'wangerBots', title: 'Wanger Bots', botAdmin: false });
 
 for (const name of ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Blob', 'FormData', 'Headers', 'Request', 'Response', 'fetch',
-  'setTimeout', 'setInterval', 'setImmediate', 'structuredClone', 'atob', 'btoa', 'crypto', 'Buffer', 'Intl']) delete globalThis[name];
+  'setTimeout', 'setInterval', 'setImmediate', 'structuredClone', 'atob', 'btoa', 'Buffer', 'Intl'] /* crypto (getRandomValues, subtle) is there: checked live */) delete globalThis[name];
 
 const H = {};
 for (const h of ['message', 'edited_message', 'callback_query', 'my_chat_member', 'chat_member', 'chat_join_request', 'channel_post',
@@ -5916,7 +5917,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۶/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۷۷/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -6601,7 +6602,7 @@ await scenario('🔔 the symbolic-hour bell at 11:11 and 22:22 (rung on time onl
 });
 
 const noteMotherFor = (ctx, i) => { if (!ctx.mother) ctx.mother = []; ctx.mother.push(['chat', { event: 'added', chat_id: -1 - i, type: 'group' }]); };
-await scenario('🛰 the mother bot: linked from /staff, every report signed like wanger-news (HMAC-SHA256 of «ts.body»), counts and ids only, one way', async () => {
+await scenario('🛰 the mother bot: linked from /staff, every report signed like wanger-news (HMAC-SHA256 of «ts.body»), counts and ids only', async () => {
   const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
   const URL_ = 'https://mother.example.org/aegis/report';
   const SECRET = 'm0ther-Secret_0123456789abcdef';
@@ -6614,7 +6615,7 @@ await scenario('🛰 the mother bot: linked from /staff, every report signed lik
   const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
   assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:m'), 'a glass button in the management panel');
   await press(U.owner, 'sa:m', own);
-  assert.match(mock.get(OWNER_ID, own).plain, /ربات مادر[^]*وصل نیست[^]*X-Wanger-Signature[^]*یک‌طرفه/);
+  assert.match(mock.get(OWNER_ID, own).plain, /ربات مادر[^]*وصل نیست[^]*X-Wanger-Signature[^]*فرمان‌های امضاشده/);
   /* nobody else gets in */
   const strangerTry = await press(U.dan, 'sa:m:u', own);
   assert.equal(row("SELECT kind FROM aegis_states WHERE user_id = ?", U.dan.id), undefined, strangerTry.toast);
@@ -6720,6 +6721,174 @@ await scenario('🛰 the mother bot: linked from /staff, every report signed lik
   assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'system.mother_set'") && row("SELECT id FROM aegis_audit WHERE action = 'system.mother_removed'"));
   stubFetch(null);
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'mother_%'").run();
+});
+
+await scenario('🛰 the mother bot\'s commands: off until the owner allows them; signed in its answers or posted in the clock channel; fresh, once per id; questions vs control; the owner told; results reported back', async () => {
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const URL_ = 'https://mother.example.org/aegis/report';
+  const sig = (secret, ts, body) => 'sha256=' + createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex');
+  /* the platform's response headers: .get() by any case */
+  class Headers {
+    constructor(h = {}) { this.h = Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), v])); }
+    get(k) { return this.h[String(k).toLowerCase()] ?? null; }
+  }
+  const answer = (secret, doc, { ts = nowS(), bad = false } = {}) => {
+    const body = JSON.stringify(doc);
+    return { ok: true, status: 200, headers: new Headers({ 'X-Wanger-Timestamp': String(ts), 'X-Wanger-Signature': bad ? sig('another-secret-0123456789', ts, body) : sig(secret, ts, body) }), text: async () => body, json: async () => doc };
+  };
+  const plain = { ok: true, status: 200, headers: new Headers(), text: async () => '{"ok":true}', json: async () => ({ ok: true }) };
+  const net = [];
+  const answers = [];
+  stubFetch(async (url, opts) => {
+    net.push({ url: String(url), opts, doc: JSON.parse(opts.body) });
+    return answers.length ? answers.shift() : plain;
+  });
+  const kinds = () => net.map((x) => x.doc.kind);
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  await press(U.owner, 'sa:m', own);
+  assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:m:h' && /📖 نشانی، رمز و فرمان‌ها/.test(b.text)));
+  /* where the address and the secret come from */
+  await press(U.owner, 'sa:m:h', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /نشانی[^]*ربات مادر می‌دهد[^]*نه تلگرام[^]*رمز[^]*🎲 برایم بساز[^]*aegis\.cmd\.[^]*suspend_chat/);
+  /* linked with a secret Aegis makes: shown once, then hidden by the button */
+  await press(U.owner, 'sa:m:u', own);
+  const asked = await dm(U.owner, URL_);
+  const askMsg = sent(asked).at(-1);
+  assert.ok(kb({ markup: askMsg.params.reply_markup }).some((b) => b.callback_data === 'sa:m:g'), '🎲 make one for me');
+  const made = await press(U.owner, 'sa:m:g', midOf(askMsg));
+  const SECRET = kvv('mother_secret');
+  assert.match(SECRET, /^[A-Za-z0-9]{40}$/);
+  const shown = mock.get(OWNER_ID, midOf(askMsg));
+  assert.ok(shown.plain.includes(SECRET), 'shown once, to be copied');
+  assert.match(shown.plain, /✅ وصل شد/);
+  assert.ok(made.calls.some((c) => c.method === 'editMessageText'));
+  await press(U.owner, 'sa:m', midOf(askMsg));
+  assert.ok(!mock.get(OWNER_ID, midOf(askMsg)).plain.includes(SECRET), 'hidden again');
+  assert.match(mock.get(OWNER_ID, midOf(askMsg)).plain, /فرمان‌های ربات مادر: خاموش/);
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'system.mother_set' AND details LIKE '%\"made\":true%'"));
+  /* off: an answer that carries commands is not even read */
+  net.length = 0;
+  answers.push(answer(SECRET, { commands: [{ id: 'off-000001', cmd: 'status' }] }));
+  await press(U.owner, 'sa:m:t', own);
+  const { mother } = await import('../tgcloud/lib/engines/system.js');
+  const ctx0 = {};
+  noteMotherFor(ctx0, 1);
+  answers.push(answer(SECRET, { commands: [{ id: 'off-000002', cmd: 'status' }] }));
+  assert.equal(await mother.flush(ctx0, { daily: false }), 1);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_mother_cmds').n, 0);
+  tick(120);
+  await dm(U.dan, '/help');
+  assert.ok(!kinds().includes('poll'), 'no polling while commands are off');
+  /* questions only */
+  await press(U.owner, 'sa:m:c:r', own);
+  assert.equal(kvv('mother_cmds'), 'read');
+  assert.match(mock.get(OWNER_ID, own).plain, /فرمان‌های ربات مادر: فقط پرسش/);
+  net.length = 0;
+  tick(61);
+  const doc1 = { commands: [{ id: 'q-000001', cmd: 'status' }, { id: 'q-000002', cmd: 'shutdown' }, { id: 'q-000003', cmd: 'rm_rf' }, { id: 'x', cmd: 'ping' }] };
+  answers.push(answer(SECRET, doc1));
+  const polled = await dm(U.dan, '/help');
+  assert.deepEqual(kinds(), ['poll', 'result'], 'nothing else to say: a poll; its answer\'s results at once');
+  assert.deepEqual(net[0].doc.payload, { commands: 'read' });
+  const res1 = net[1].doc.payload.results;
+  assert.deepEqual(res1.map((r) => [r.id, r.cmd, r.status, r.via]), [['q-000001', 'status', 'done', 'reply'], ['q-000002', 'shutdown', 'refused', 'reply'], ['q-000003', 'rm_rf', 'refused', 'reply']], 'an id too short is skipped');
+  assert.equal(typeof res1[0].result.users, 'number');
+  assert.equal(res1[1].result, 'not allowed: questions only');
+  assert.equal(kvv('shutdown'), '0', 'control refused');
+  const noRlm = (x) => x.replace(/\u200F/g, '');
+  const told1 = sent(polled).filter((x) => x.params.chat_id === OWNER_ID);
+  assert.equal(told1.length, 1, 'the owner hears about the refused control command, not the question');
+  assert.match(noRlm(told1[0].params.text), /ربات مادر شما فرمان فرستاد[^]*⛔️ خاموش کردن Aegis — not allowed: questions only/);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_mother_cmds WHERE reported = 0').n, 0, 'every result went back');
+  /* the same document again (a copy, a repeat): nothing twice */
+  net.length = 0;
+  tick(61);
+  answers.push(answer(SECRET, doc1));
+  await dm(U.dan, '/help');
+  assert.deepEqual(kinds(), ['poll']);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_mother_cmds').n, 3);
+  /* a wrong signature, an old timestamp, an unsigned answer: refused; the owner told once an hour */
+  net.length = 0;
+  tick(61);
+  answers.push(answer(SECRET, { commands: [{ id: 'bad-000001', cmd: 'status' }] }, { bad: true }));
+  const badSig = await dm(U.dan, '/help');
+  assert.equal(kvv('mother_cmd_err'), 'wrong signature (in an answer)');
+  assert.match(sent(badSig).find((x) => x.params.chat_id === OWNER_ID).params.text, /یک فرمان برای Aegis رد شد: wrong signature/);
+  tick(61);
+  answers.push(answer(SECRET, { commands: [{ id: 'old-000001', cmd: 'status' }] }, { ts: nowS() - 400 }));
+  const oldTs = await dm(U.dan, '/help');
+  assert.equal(kvv('mother_cmd_err'), 'timestamp too old or too new (in an answer)');
+  assert.ok(!sent(oldTs).some((x) => x.params.chat_id === OWNER_ID), 'not told again within the hour');
+  tick(61);
+  answers.push({ ...plain, text: async () => '{"commands":[{"id":"uns-000001","cmd":"status"}]}' });
+  await dm(U.dan, '/help');
+  assert.equal(kvv('mother_cmd_err'), 'unsigned answer (in an answer)');
+  assert.equal(row("SELECT count(*) AS n FROM aegis_mother_cmds WHERE id IN ('bad-000001', 'old-000001', 'uns-000001')").n, 0);
+  /* control: asked once more */
+  await press(U.owner, 'sa:m:c:a', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /ربات مادر بتواند Aegis را کنترل کند؟/);
+  assert.equal(kvv('mother_cmds'), 'read');
+  await press(U.owner, 'sa:m:c:a:y', own);
+  assert.equal(kvv('mother_cmds'), 'all');
+  /* at once: a signed post in the clock channel (deleted, run — even «activate» while shut down) */
+  const WK = -1009977;
+  mock.addChat({ id: WK, type: 'channel', title: 'Clock', botRights: { can_post_messages: true, can_delete_messages: true, can_edit_messages: true } });
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('wake_chat', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(WK));
+  const cmdPost = (doc, ts = nowS()) => {
+    const body = JSON.stringify(doc);
+    return `aegis.cmd.${ts}.${Buffer.from(body).toString('base64url')}.${sig(SECRET, ts, body).slice(7)}`;
+  };
+  let pid = 50;
+  const postIn = async (text) => {
+    pid += 1;
+    mock.channelPost(WK, pid, { text, plain: text });
+    return run(H.channel_post, { message_id: pid, chat: { id: WK, type: 'channel', title: 'Clock' }, date: nowS(), text });
+  };
+  net.length = 0;
+  const p1 = await postIn(cmdPost({ to: 'aegis', commands: [{ id: 'p-000001', cmd: 'shutdown' }, { id: 'p-000002', cmd: 'notify_owner', args: { text: 'Backup <b>done</b> & checked' } }, { id: 'p-000003', cmd: 'pause_jobs' }] }));
+  assert.ok(p1.some((x) => x.method === 'deleteMessage' && x.params.chat_id === WK && x.params.message_id === pid), 'the command post is deleted');
+  assert.equal(kvv('shutdown'), '1');
+  assert.equal(kvv('g_jobs'), '0');
+  const toOwner = sent(p1).filter((x) => x.params.chat_id === OWNER_ID).map((x) => noRlm(x.params.text));
+  assert.ok(toOwner.some((x) => /پیام از ربات مادر شما[^]*Backup &lt;b&gt;done&lt;\/b&gt; &amp; checked/.test(x)), 'its message, escaped');
+  assert.ok(toOwner.some((x) => /✅ خاموش کردن Aegis — انجام شد[^]*✅ نگه داشتن کارهای زمان‌دار — انجام شد/.test(x)));
+  assert.deepEqual(kinds(), ['result'], 'the results go back on the same update');
+  assert.deepEqual(net[0].doc.payload.results.map((r) => [r.id, r.status, r.via]), [['p-000001', 'done', 'post'], ['p-000002', 'done', 'post'], ['p-000003', 'done', 'post']]);
+  net.length = 0;
+  const p2 = await postIn(cmdPost({ commands: [{ id: 'p-000004', cmd: 'activate' }, { id: 'p-000005', cmd: 'resume_jobs' }, { id: 'p-000006', cmd: 'suspend_chat', args: { chat_id: -1009999123 } }, { id: 'p-000007', cmd: 'suspend_chat', args: { chat_id: IOTA } }] }));
+  assert.equal(kvv('shutdown'), '0', 'activated while shut down');
+  assert.equal(kvv('g_jobs'), '1');
+  assert.ok(Object.keys(JSON.parse(kvv('g_suspended') || '{}')).includes(String(IOTA)));
+  const did2 = noRlm(sent(p2).find((x) => x.params.chat_id === OWNER_ID && /فرمان فرستاد/.test(x.params.text)).params.text);
+  assert.match(did2, new RegExp(`⛔️ معلق کردن یک چت \\(args\\.chat_id\\) — unknown chat[^]*✅ معلق کردن یک چت \\(args\\.chat_id\\) \\(<code>${IOTA}</code>\\) — انجام شد`));
+  /* the same post again, a stale one, a forged one: nothing happens */
+  await postIn(cmdPost({ commands: [{ id: 'p-000004', cmd: 'shutdown' }] }));
+  assert.equal(kvv('shutdown'), '0', 'an id is taken once');
+  await postIn(cmdPost({ commands: [{ id: 'p-000008', cmd: 'shutdown' }] }, nowS() - 301));
+  assert.equal(kvv('shutdown'), '0');
+  assert.equal(kvv('mother_cmd_err'), 'timestamp too old or too new (in the channel)');
+  await postIn(`aegis.cmd.${nowS()}.${Buffer.from('{"commands":[{"id":"p-000009","cmd":"shutdown"}]}').toString('base64url')}.${'0'.repeat(64)}`);
+  assert.equal(kvv('shutdown'), '0');
+  assert.equal(kvv('mother_cmd_err'), 'wrong signature (in the channel)');
+  /* an ordinary post in the clock channel is still just a tick */
+  const tickOnly = await postIn('tick');
+  assert.ok(!sent(tickOnly).some((x) => x.params.chat_id === OWNER_ID));
+  /* the screen lists them; every command is in the audit log, by Aegis (actor 0) */
+  await press(U.owner, 'sa:m', own);
+  const scr = mock.get(OWNER_ID, own).plain;
+  assert.match(scr, /پرسش و کنترل[^]*آخرین فرمان‌ها:/);
+  assert.ok(scr.includes('✅ suspend_chat · پست کانال') && scr.includes('⚠️ suspend_chat · پست کانال'), scr);
+  assert.equal(row("SELECT count(*) AS n FROM aegis_audit WHERE action = 'system.mother_cmd' AND actor_id = 0").n, 10);
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'system.shutdown' AND actor_id = 0"));
+  /* unlinking turns the commands off too */
+  await press(U.owner, 'sa:m:x', own);
+  await press(U.owner, 'sa:m:x:y', own);
+  assert.equal(kvv('mother_cmds'), null);
+  await postIn(cmdPost({ commands: [{ id: 'p-000010', cmd: 'shutdown' }] }));
+  assert.equal(kvv('shutdown'), '0');
+  stubFetch(null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'mother_%' OR key IN ('wake_chat', 'g_suspended')").run();
+  rawDatabase().prepare('DELETE FROM aegis_mother_cmds').run();
 });
 
 await scenario('🌐 the failure log: Telegram refusals and 5xx, an update Telegram had to send again, an outside site that fails or is slow (then skipped a while) — kept with no time limit, shown in /staff, exported as CSV', async () => {

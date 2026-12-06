@@ -21,6 +21,8 @@
  *   sa:b backups · sa:b:g the global file · sa:b:c:<offset> a part of the chats · sa:b:r restore · sa:b:y apply · sa:b:n:<offset> next chats
  *   sa:q queues · sa:q:p pause / resume timed work · sa:q:s run the sweeps now · sa:q:u release stuck locks
  *   sy:st status · sy:off shut down? · sy:offy shut down! · sy:on activate     (owner only — lib/router.js)
+ *   sa:m mother bot · sa:m:u link · sa:m:g make the secret · sa:m:t test · sa:m:x remove? · sa:m:x:y remove! · sa:m:h how commands work ·
+ *   sa:m:c:<0|r|a> commands off / questions / questions and control (a asks: sa:m:c:a:y)
  * Pending inputs (aegis_states): sa_find, sa_say {chat}, sa_staff, sa_restore, sa_logchat. A checked
  * restore file waits in aegis_kv restore_file ({ file, part, at }) until applied (30 min).
  */
@@ -947,6 +949,9 @@ async function wakeChatInput(ctx, user, message) {
 
 const hostOf = (u) => String(u || '').replace(/^https:\/\//, '').split(/[/?#]/)[0];
 
+const CMD_LEVEL = { '0': '', r: 'read', a: 'all' };
+const levelCode = (level) => (level === 'all' ? 'a' : (level === 'read' ? 'r' : '0'));
+
 async function motherScreen(ctx, user, place, notice = '') {
   const lang = user.lang;
   const c = await mother.config(ctx);
@@ -957,12 +962,41 @@ async function motherScreen(ctx, user, place, notice = '') {
     lines.push(t(lang, 'sa.mother_on', { host: `<code>${esc(hostOf(c.url))}</code>` }));
     lines.push(t(lang, 'sa.mother_ok', { when: c.okAt ? ago(lang, c.okAt) : t(lang, 'sa.wake_never'), n: num(lang, c.sent) }));
     if (c.err) lines.push(t(lang, 'sa.mother_err', { error: esc(c.err), when: ago(lang, c.errAt) }));
+    lines.push('', t(lang, `sa.mother_cmds_${levelCode(c.cmds)}`));
+    const recent = await mother.recent(5);
+    if (recent.length) {
+      lines.push(t(lang, 'sa.mother_cmds_recent'));
+      for (const r of recent) {
+        lines.push(t(lang, 'sa.mother_cmd_item', {
+          icon: r.status === 'done' ? '✅' : (r.status === 'refused' ? '⛔️' : '⚠️'), cmd: `<code>${esc(r.cmd)}</code>`,
+          via: t(lang, r.via === 'post' ? 'sa.mother_via_post' : 'sa.mother_via_reply'), when: ago(lang, r.at),
+        }));
+      }
+    }
+    if (c.cmdErr) lines.push(t(lang, 'sa.mother_cmd_err', { error: esc(c.cmdErr), when: ago(lang, c.cmdErrAt) }));
   } else lines.push(t(lang, 'sa.mother_off'));
   lines.push('', t(lang, 'sa.mother_note'));
   const kb = [[btn(t(lang, c.on ? 'sa.btn_mother_replace' : 'sa.btn_mother_set'), 'sa:m:u')]];
-  if (c.on) kb.push([btn(t(lang, 'sa.btn_mother_test'), 'sa:m:t'), btn(t(lang, 'sa.btn_mother_remove'), 'sa:m:x')]);
+  if (c.on) {
+    kb.push([btn(t(lang, 'sa.btn_mother_test'), 'sa:m:t'), btn(t(lang, 'sa.btn_mother_remove'), 'sa:m:x')]);
+    const tickOf = (code) => (levelCode(c.cmds) === code ? '✅ ' : '');
+    kb.push([
+      btn(`${tickOf('0')}${t(lang, 'sa.btn_mother_cmds_0')}`, 'sa:m:c:0'),
+      btn(`${tickOf('r')}${t(lang, 'sa.btn_mother_cmds_r')}`, 'sa:m:c:r'),
+      btn(`${tickOf('a')}${t(lang, 'sa.btn_mother_cmds_a')}`, 'sa:m:c:a'),
+    ]);
+  }
+  kb.push([btn(t(lang, 'sa.btn_mother_help'), 'sa:m:h')]);
   kb.push(home(lang));
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-mother');
+}
+
+/* How the mother bot sends commands: the two ways, the format and the commands (docs/MOTHER_BOT.md has the full protocol). */
+async function motherHelp(ctx, user, place) {
+  const lang = user.lang;
+  const list = Object.entries(mother.CMDS).map(([cmd, level]) => `${mark(lang)}• <code>${cmd}</code> — ${t(lang, `sa.mother_cmd_${cmd}`)}${level === 'all' ? ' 🎛' : ''}`);
+  const text = [t(lang, 'sa.mother_help_title'), '', t(lang, 'sa.mother_help_where'), '', t(lang, 'sa.mother_help_ways'), '', t(lang, 'sa.mother_help_cmds'), ...list].join('\n');
+  return screen(ctx, user.user_id, place, text, [[btn(t(lang, 'common.back'), 'sa:m')], home(lang)], 'sa-mother-help');
 }
 
 async function motherCallback(ctx, user, parts, place) {
@@ -972,10 +1006,33 @@ async function motherCallback(ctx, user, parts, place) {
     await state.set(user.user_id, 'sa_mother_url');
     return screen(ctx, user.user_id, place, t(lang, 'sa.mother_url_prompt'), [[btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-url');
   }
+  if (a === 'h') return motherHelp(ctx, user, place);
   if (a === 't') {
     const problem = await mother.ping(ctx);
     if (problem === 'off') return motherScreen(ctx, user, place);
     return motherScreen(ctx, user, place, problem ? t(lang, 'sa.mother_ping_bad', { error: esc(problem) }) : t(lang, 'sa.mother_ping_ok'));
+  }
+  if (a === 'c' && parts[3] in CMD_LEVEL) {
+    if (!(await mother.config(ctx)).on) return motherScreen(ctx, user, place);
+    /* control (shut Aegis down, pause its work, suspend chats) is asked once more */
+    if (parts[3] === 'a' && parts[4] !== 'y') {
+      return screen(ctx, user.user_id, place, t(lang, 'sa.mother_cmds_all_q'), [[btn(t(lang, 'sa.btn_mother_cmds_a'), 'sa:m:c:a:y'), btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-cmds?');
+    }
+    await mother.setCommands(ctx, user.user_id, CMD_LEVEL[parts[3]]);
+    return motherScreen(ctx, user, place, t(lang, `sa.mother_cmds_${parts[3]}`));
+  }
+  if (a === 'g') {
+    /* a secret made by Aegis for the address being linked: shown once, here, to be copied into the mother bot */
+    const pending = await state.get(user.user_id);
+    const url = String((pending && pending.kind === 'sa_mother_secret' && pending.data && pending.data.url) || '');
+    if (!mother.okUrl(url)) return motherScreen(ctx, user, place);
+    const secret = mother.newSecret();
+    if (!secret) return send(ctx, user.user_id, t(lang, 'sa.mother_secret_prompt', { host: `<code>${esc(hostOf(url))}</code>` }), [[btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-secret');
+    await state.clear(user.user_id);
+    const problem = await mother.connect(ctx, url, secret);
+    await audit.log(user.user_id, 'system.mother_set', { details: { host: hostOf(url), ok: !problem, made: true } });
+    const text = [t(lang, 'sa.mother_made', { secret: `<code>${secret}</code>` }), '', problem ? t(lang, 'sa.mother_saved_bad', { error: esc(problem) }) : t(lang, 'sa.mother_saved_ok')].join('\n');
+    return screen(ctx, user.user_id, place, text, [[btn(t(lang, 'sa.btn_mother_hide'), 'sa:m')]], 'sa-mother-made');
   }
   if (a === 'x') {
     if (parts[3] !== 'y') {
@@ -994,7 +1051,8 @@ async function motherUrlInput(ctx, user, message) {
   const cancel = [[btn(t(lang, 'common.cancel'), 'sa:m')]];
   if (!mother.okUrl(url)) return send(ctx, user.user_id, t(lang, 'sa.mother_url_bad'), cancel, 'sa-mother-url-bad');
   await state.set(user.user_id, 'sa_mother_secret', { url });
-  return send(ctx, user.user_id, t(lang, 'sa.mother_secret_prompt', { host: `<code>${esc(hostOf(url))}</code>` }), cancel, 'sa-mother-secret');
+  const kb = [[btn(t(lang, 'sa.btn_mother_make'), 'sa:m:g')], [btn(t(lang, 'common.cancel'), 'sa:m')]];
+  return send(ctx, user.user_id, t(lang, 'sa.mother_secret_prompt', { host: `<code>${esc(hostOf(url))}</code>` }), kb, 'sa-mother-secret');
 }
 
 /* The shared secret: its message is deleted at once, and it is never shown again (only stored in aegis_kv). */
@@ -1007,11 +1065,55 @@ async function motherSecretInput(ctx, user, message, pending) {
     await state.clear(user.user_id);
     return motherScreen(ctx, user, null);
   }
-  if (!mother.okSecret(secret)) return send(ctx, user.user_id, t(lang, 'sa.mother_secret_bad'), [[btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-secret-bad');
+  if (!mother.okSecret(secret)) return send(ctx, user.user_id, t(lang, 'sa.mother_secret_bad'), [[btn(t(lang, 'sa.btn_mother_make'), 'sa:m:g')], [btn(t(lang, 'common.cancel'), 'sa:m')]], 'sa-mother-secret-bad');
   await state.clear(user.user_id);
   const problem = await mother.connect(ctx, url, secret);
   await audit.log(user.user_id, 'system.mother_set', { details: { host: hostOf(url), ok: !problem } });
   return motherScreen(ctx, user, null, problem ? t(lang, 'sa.mother_saved_bad', { error: esc(problem) }) : t(lang, 'sa.mother_saved_ok'));
+}
+
+/*
+ * The owner hears about the mother bot's commands that change something (and its messages): one notice per
+ * document; questions (ping, status, errors) only show on the 🛰 screen. A refused document — a wrong
+ * signature, say — is told at most once an hour.
+ */
+export async function motherTaken(ctx, taken, why) {
+  const owner = await users.get(OWNER_ID);
+  const lang = (owner && owner.lang) || 'en';
+  const kb = [[btn(t(lang, 'sa.btn_mother'), 'sa:m')]];
+  if (why) {
+    if (!(await kv.claim('mother_cmd_warn_at', nowSec(), 3600))) return;
+    await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: t(lang, 'sa.mother_refused', { why: esc(why) }), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } }, 'mother-refused');
+    return;
+  }
+  for (const c of taken) {
+    if (c.status === 'done' && c.text) {
+      await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: t(lang, 'sa.mother_says', { text: esc(c.text) }), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } }, 'mother-says');
+    }
+  }
+  const told = taken.filter((c) => c.changed || (mother.CMDS[c.cmd] === 'all' && c.status !== 'done'));
+  if (!told.length) return;
+  const lines = [t(lang, 'sa.mother_did'), ''];
+  for (const c of told) {
+    const what = c.chatId ? `${t(lang, `sa.mother_cmd_${c.cmd}`)} (<code>${c.chatId}</code>)` : t(lang, `sa.mother_cmd_${c.cmd}`);
+    const how = c.status === 'done' ? t(lang, c.result && c.result.changed === false ? 'sa.mother_did_same' : 'sa.mother_did_done') : esc(String(c.result || c.status));
+    lines.push(`${mark(lang)}${c.status === 'done' ? '✅' : '⛔️'} ${what} — ${how}`);
+  }
+  await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: lines.join('\n'), parse_mode: 'HTML', reply_markup: { inline_keyboard: kb } }, 'mother-did');
+}
+
+/* A post in the wake channel in the aegis.cmd format (lib/router.js): checked against the secret, then taken. */
+export async function motherPost(ctx, text) {
+  const c = await mother.config(ctx);
+  if (!c.on) return;
+  const doc = mother.fromPost(c.secret, text);
+  if (!doc.ok) {
+    await mother.refuse(ctx, `${doc.why} (in the channel)`);
+    await motherTaken(ctx, [], doc.why);
+    return;
+  }
+  const taken = await mother.take(ctx, doc.list, 'post');
+  if (taken.length) await motherTaken(ctx, taken, null);
 }
 
 /* ---------- 🤖 Gemini (the owner's key for «از ربات بپرس») ---------- */

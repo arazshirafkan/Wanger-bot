@@ -345,6 +345,9 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Daily report | Once every 24 hours on whichever update comes first (the first one right after linking); if the mother bot doesn't accept it, it is tried again an hour later. Not sent while the team has paused timed work. |
 | The secret | 16–256 printable ASCII characters without spaces; kept in `aegis_kv` like the Gemini key; not in backups or on any screen. |
 | Addresses | `https://` with a domain name only (no IP addresses, no localhost, no plain HTTP). |
+| Commands (Dec 6) | Off by default; two levels the owner picks (questions; questions and control — asked once more). The same secret and signature as the reports, in the answer to a report or as an `aegis.cmd.` post in the clock channel; fresh within 5 minutes; each id once (the newest 2,000 kept). Control commands are the owner's own switches (shut down / activate, pause / resume timed work, suspend / resume a chat) — nothing that sends to members, deletes, bans or changes another chat's settings. Each is audited as Aegis (actor 0) and told to the owner; `notify_owner` text is escaped. Protocol: docs/MOTHER_BOT.md. |
+| Polling | With commands on, a «poll» report at most once a minute when nothing else went out — so a mother bot that only answers still reaches Aegis within a minute while the outside clock ticks. |
+| A secret made by Aegis | 40 letters and digits from `crypto.getRandomValues` (present on the platform — checked live), shown once in the owner's chat, hidden by the next button press. |
 
 
 ## After the release — 13 languages

@@ -14,7 +14,8 @@
  *   contests whose time is up and polls past their end (ui/social.js);
  * - after every update: Aegis's own group messages are noted for cleanup / self-destructing notices;
  * - once a week, the automatic global backup to the owner's private chat, a file per run (ui/admin.js autoBackup).
- * - last, when the owner linked a mother bot: the reports the update noted and once a day the counts (engines/system.js mother).
+ * - last, when the owner linked a mother bot: the reports the update noted, once a day the counts, the results of its
+ *   commands, and a «poll» when its commands are on and nothing else went out (engines/system.js mother).
  * The «once a minute» work happens on time in quiet hours too once the outside clock ticks (core/tg.js).
  * - Phase 10: every housekeeping run seals the audit rows written since the last seal (engines/system.js).
  * While the owner has shut Aegis down, broadcasts don't advance (housekeeping still runs). While the team
@@ -44,7 +45,7 @@ import { stats } from './engines/social.js';
 import { afterBatch, closeAlbums, refreshPanel } from './ui/owner_bc.js';
 import * as advanced from './ui/advanced.js';
 import * as channel from './ui/channel.js';
-import { autoBackup } from './ui/admin.js';
+import { autoBackup, motherTaken } from './ui/admin.js';
 import * as fun from './ui/fun.js';
 import * as group from './ui/group.js';
 import * as moderation from './ui/moderation.js';
@@ -94,6 +95,7 @@ async function housekeeping(ctx) {
     statsDays: await stats.sweep(now),
     fun: await funData.sweep(now),
     seals: (await seals.sealNow(ctx)).length,
+    motherCmds: await mother.sweep(now),
   };
 }
 
@@ -167,8 +169,8 @@ export async function afterUpdate(ctx) {
     await errors.record(ctx, err, { source: 'jobs.housekeeping' });
   }
   try {
-    /* last: the reports this update noted for the mother bot, and once a day its counts */
-    await mother.flush(ctx, { daily: jobsOn });
+    /* last: the reports this update noted for the mother bot, once a day its counts, and the commands its answers carry */
+    await mother.flush(ctx, { daily: jobsOn, onTaken: motherTaken });
   } catch (err) {
     await errors.record(ctx, err, { source: 'jobs.mother', notify: false });
   }

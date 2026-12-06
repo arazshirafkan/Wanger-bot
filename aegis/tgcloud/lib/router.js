@@ -358,6 +358,8 @@ export function onChannelPost(message, pctx) {
     if (await isTickPost(ctx, message)) {
       ctx.wake = 'tick';
       await tryCall(ctx, 'deleteMessage', { chat_id: message.chat.id, message_id: message.message_id }, 'tick');
+      /* the mother bot's signed commands come the same way (engines/system.js mother) — taken even while shut down, so «activate» works */
+      if (system.mother.isPost(message.text)) await admin.motherPost(ctx, message.text);
       return;
     }
     if (ctx.shutdown || ctx.suspended.has(message.chat.id)) return;

@@ -18,20 +18,20 @@
  * - health and queues: what the health and queue screens show.
  * - chats: the global chat list, details, refresh, leave.
  * - globalBackup: the bot-wide configuration file and its validated restore.
- * - mother: signed reports to the owner's mother bot (the wanger-news protocol).
+ * - mother: signed reports to the owner's mother bot (the wanger-news protocol) and its signed commands.
  */
 import { db } from 'sdk';
 import { outFetch } from '../core/dedupe.js';
 import { sql } from 'sdk/db';
 import {
-  GLOBAL_BACKUP_MAX, LATE_SEC, MAX_JOIN_CHANNELS, MOTHER_ERROR_EVERY_SEC, MOTHER_PER_UPDATE, OWNER_ID, PHASE, RESTORE_STEP, SEAL_MAX_ROWS, SEALS_PER_RUN, STAFF_MAX, SUSPEND_MAX,
+  GLOBAL_BACKUP_MAX, LATE_SEC, MAX_JOIN_CHANNELS, MOTHER_CMD_KEEP, MOTHER_CMD_WINDOW_SEC, MOTHER_CMDS_PER_DOC, MOTHER_ERROR_EVERY_SEC, MOTHER_PER_UPDATE, MOTHER_POLL_SEC, OWNER_ID, PHASE, RESTORE_STEP, SEAL_MAX_ROWS, SEALS_PER_RUN, STAFF_MAX, SUSPEND_MAX,
   UPDATE_RETRY_SEC, VERIFY_SEALS, VERSION,
 } from '../config.js';
 import * as audit from '../core/audit.js';
-import { hmacSha256, sha256 } from '../core/files.js';
+import { hmacSha256, sha256, unbase64 } from '../core/files.js';
 import * as kv from '../core/kv.js';
 import { call, describeError, isApiError, me, tryCall } from '../core/tg.js';
-import { nowSec, parseJson, toInt, utf8Bytes } from '../core/util.js';
+import { nowSec, parseJson, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as backup from './backup.js';
 import * as bc from './broadcast.js';
 import * as chats from './chats.js';
@@ -567,34 +567,71 @@ export const globalBackup = (() => {
   return { makeGlobals, makeChats, check, applyGlobals, applyChats };
 })();
 
-/* ---------- 🛰 the mother bot: signed reports over HTTPS (the wanger-news protocol, its ADR-058) ----------
- * One POST of one JSON document per report — {bot: 'aegis', version, kind, sent_at, payload} — with
- * X-Wanger-Timestamp (Unix seconds), X-Wanger-Event (the kind) and X-Wanger-Signature: sha256=<hex>, the
- * HMAC-SHA256 of "<timestamp>.<body>" under the shared secret; the receiver checks it and refuses old
- * timestamps. Kinds: ping (the owner's test), daily (counts, once a day), error (where and which code, at
- * most one per MOTHER_ERROR_EVERY_SEC), chat (Aegis added to / removed from a chat: id and type),
- * broadcast (a finished broadcast's counts). Payloads are counts and ids — never secrets, names or text.
- * Reports go out after the update's own work (jobs.afterUpdate → flush), and a failure is only remembered
- * (mother_err), so the link can never break what Aegis does. One way only: the mother bot cannot send
- * commands (docs/NOT_BUILT.md). aegis_kv: mother_url, mother_secret, mother_ok_at, mother_n (reports
- * accepted), mother_err and mother_err_at (the last failure, cleared by the next success), mother_day_at (the daily claim),
- * mother_errev_at (the error claim).
+/* ---------- 🛰 the mother bot: signed reports over HTTPS (the wanger-news protocol, its ADR-058) and its commands ----------
+ * Reports (Aegis → mother): one POST of one JSON document per report — {bot: 'aegis', version, kind, sent_at,
+ * payload} — with X-Wanger-Timestamp (Unix seconds), X-Wanger-Event (the kind) and X-Wanger-Signature:
+ * sha256=<hex>, the HMAC-SHA256 of "<timestamp>.<body>" under the shared secret; the receiver checks it and
+ * refuses old timestamps. Kinds: ping (the owner's test), daily (counts, once a day), error (where and which
+ * code, at most one per MOTHER_ERROR_EVERY_SEC), chat (Aegis added to / removed from a chat: id and type),
+ * broadcast (a finished broadcast's counts), result (what the mother bot's commands did), poll (commands are
+ * on and nothing else went out for MOTHER_POLL_SEC: «anything for me?»). Payloads are counts and ids — never
+ * secrets, names or text. Reports go out after the update's own work (jobs.afterUpdate → flush), and a
+ * failure is only remembered (mother_err), so the link can never break what Aegis does.
+ *
+ * Commands (mother → Aegis), only while the owner allows them (kv mother_cmds: '' off, 'read' = questions,
+ * 'all' = questions and control; CMDS says which is which), signed with the same secret the same way:
+ * - in the answer to any report: a 2xx whose body is {"commands": [...]} with X-Wanger-Timestamp and
+ *   X-Wanger-Signature over "<timestamp>.<body>" (the protocol backwards);
+ * - as a post in the wake channel (core/tg.js; the mother bot an admin there):
+ *   aegis.cmd.<timestamp>.<the body in base64url>.<the signature's 64 hex digits>.
+ * A command is {id, cmd, args}; the document's timestamp must be within MOTHER_CMD_WINDOW_SEC of now and an
+ * id is taken once (aegis_mother_cmds), so a copied document does nothing twice. Every command is audited
+ * (actor 0, details.via) and its result goes back in the next «result» report; ui/admin.js motherTaken tells
+ * the owner about control commands (its language), a wrong signature at most once an hour. aegis_kv:
+ * mother_url, mother_secret, mother_ok_at, mother_n (reports accepted), mother_err and mother_err_at (the last
+ * failure, cleared by the next success), mother_day_at (the daily claim), mother_errev_at (the error claim),
+ * mother_poll_at (the poll claim), mother_cmds, mother_cmd_err and mother_cmd_err_at (the last refused document).
  */
 export const mother = (() => {
+  const CMDS = {
+    ping: 'read', status: 'read', errors: 'read', notify_owner: 'read',
+    shutdown: 'all', activate: 'all', pause_jobs: 'all', resume_jobs: 'all', suspend_chat: 'all', unsuspend_chat: 'all',
+  };
+  const LEVELS = ['', 'read', 'all'];
+  const allows = (level, cmd) => (level === 'all' ? !!CMDS[cmd] : level === 'read' && CMDS[cmd] === 'read');
   const okUrl = (u) => typeof u === 'string' && u.length <= 300 && /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?::\d{1,5})?(?:[/?#][^\s<>"]*)?$/.test(u);
   const okSecret = (s) => typeof s === 'string' && s.length >= 16 && s.length <= 256 && /^[\x21-\x7e]+$/.test(s);
   const sign = (secret, ts, body) => `sha256=${hmacSha256(utf8Bytes(secret), utf8Bytes(`${ts}.${body}`))}`;
+  /* compares two signatures in a time that doesn't depend on where they differ */
+  const same = (a, b) => {
+    const x = String(a || '');
+    const y = String(b || '');
+    if (x.length !== y.length) return false;
+    let d = 0;
+    for (let i = 0; i < x.length; i += 1) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+    return d === 0;
+  };
+
+  /* A random secret for the owner to copy into the mother bot: 40 letters and digits from crypto.getRandomValues (null without it). */
+  function newSecret() {
+    if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') return null;
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const bytes = new Uint8Array(40);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => abc[b % abc.length]).join('');
+  }
 
   async function config(ctx) {
     const s = await kv.all(ctx);
     return {
       on: !!(s.mother_url && s.mother_secret), url: s.mother_url || '', secret: s.mother_secret || '',
       okAt: toInt(s.mother_ok_at) || 0, sent: toInt(s.mother_n) || 0, err: s.mother_err || '', errAt: toInt(s.mother_err_at) || 0,
+      cmds: LEVELS.includes(s.mother_cmds) ? s.mother_cmds : '', cmdErr: s.mother_cmd_err || '', cmdErrAt: toInt(s.mother_cmd_err_at) || 0,
     };
   }
 
-  /* One signed POST: null when the mother bot answered 2xx, else why not ('HTTP 401', 'unreachable (TypeError)'). */
-  async function post(url, secret, kind, payload, { force = false } = {}) {
+  /* One signed POST: {problem: null, res} when the mother bot answered 2xx, else {problem: why not ('HTTP 401', 'unreachable (TypeError)')}. */
+  async function exchange(url, secret, kind, payload, { force = false } = {}) {
     const at = nowSec();
     const body = JSON.stringify({ bot: 'aegis', version: VERSION, kind, sent_at: new Date(at * 1000).toISOString(), payload });
     const ts = String(at);
@@ -603,12 +640,13 @@ export const mother = (() => {
         method: 'POST', body,
         headers: { 'Content-Type': 'application/json', 'User-Agent': `aegis/${VERSION}`, 'X-Wanger-Timestamp': ts, 'X-Wanger-Signature': sign(secret, ts, body), 'X-Wanger-Event': kind },
       }, { source: 'mother', slowMs: 3000, breakSec: 300, force });
-      return res.ok ? null : `HTTP ${res.status}`;
+      return { problem: res.ok ? null : `HTTP ${res.status}`, res };
     } catch (err) {
-      if (err && err.skipped) return 'skipped (slow or failing a moment ago)';
-      return `unreachable (${String((err && err.name) || 'Error').slice(0, 40)})`;
+      if (err && err.skipped) return { problem: 'skipped (slow or failing a moment ago)' };
+      return { problem: `unreachable (${String((err && err.name) || 'Error').slice(0, 40)})` };
     }
   }
+  const post = async (url, secret, kind, payload, opts) => (await exchange(url, secret, kind, payload, opts)).problem;
 
   async function remember(ctx, problem) {
     if (problem) {
@@ -625,20 +663,27 @@ export const mother = (() => {
   async function connect(ctx, url, secret) {
     await kv.set(ctx, 'mother_url', url);
     await kv.set(ctx, 'mother_secret', secret);
-    for (const k of ['mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at']) await kv.set(ctx, k, null);
+    for (const k of ['mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at', 'mother_cmd_err', 'mother_cmd_err_at']) await kv.set(ctx, k, null);
     return ping(ctx);
   }
 
   async function ping(ctx) {
     const c = await config(ctx);
     if (!c.on) return 'off';
-    const problem = await post(c.url, c.secret, 'ping', { hello: 'aegis' }, { force: true });
+    const problem = await post(c.url, c.secret, 'ping', { hello: 'aegis', commands: c.cmds || 'off' }, { force: true });
     await remember(ctx, problem);
     return problem;
   }
 
   async function disconnect(ctx) {
-    for (const k of ['mother_url', 'mother_secret', 'mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at']) await kv.set(ctx, k, null);
+    for (const k of ['mother_url', 'mother_secret', 'mother_ok_at', 'mother_n', 'mother_err', 'mother_err_at', 'mother_cmds', 'mother_cmd_err', 'mother_cmd_err_at']) await kv.set(ctx, k, null);
+  }
+
+  async function setCommands(ctx, actorId, level) {
+    if (!LEVELS.includes(level)) return false;
+    await kv.set(ctx, 'mother_cmds', level || null);
+    await audit.log(actorId, 'system.mother_cmds', { details: { level: level || 'off' } });
+    return true;
   }
 
   async function dailyPayload(ctx) {
@@ -652,11 +697,142 @@ export const mother = (() => {
     };
   }
 
+  /* ----- commands ----- */
+  const ID_RE = /^[A-Za-z0-9_.:-]{6,64}$/;
+  const POST_RE = /^aegis\.cmd\.(\d{9,11})\.([A-Za-z0-9_-]+={0,2})\.([0-9a-f]{64})$/;
+  const isPost = (text) => /^aegis\.cmd\./.test(String(text || '').trim());
+
+  /* A signed document: {ok: true, list: [{id, cmd, args}]} or {ok: false, why}. The signature is checked before anything is read. */
+  function open(secret, ts, body, signature) {
+    if (!/^\d{9,11}$/.test(String(ts || ''))) return { ok: false, why: 'no timestamp' };
+    if (!same(signature, sign(secret, ts, body))) return { ok: false, why: 'wrong signature' };
+    if (Math.abs(nowSec() - Number(ts)) > MOTHER_CMD_WINDOW_SEC) return { ok: false, why: 'timestamp too old or too new' };
+    const doc = parseJson(body, null);
+    if (!doc || typeof doc !== 'object' || (doc.to && doc.to !== 'aegis')) return { ok: false, why: 'not a command document for aegis' };
+    const raw = Array.isArray(doc.commands) ? doc.commands : (doc.cmd ? [doc] : []);
+    const list = [];
+    for (const c of raw.slice(0, MOTHER_CMDS_PER_DOC)) {
+      if (!c || typeof c !== 'object' || !ID_RE.test(String(c.id || ''))) continue;
+      const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? c.args : {};
+      list.push({ id: String(c.id), cmd: String(c.cmd || '').slice(0, 32), args });
+    }
+    return { ok: true, list };
+  }
+
+  /* Commands in the answer to a report: null when it carries none (a plain «ok» answer). */
+  async function fromReply(secret, res) {
+    let body = '';
+    try {
+      body = await res.text();
+    } catch (err) {
+      return null;
+    }
+    if (!body || body.length > 16384 || !/"(commands|cmd)"/.test(body)) return null;
+    const get = (h) => (res.headers && typeof res.headers.get === 'function' ? res.headers.get(h) : null);
+    const ts = get('x-wanger-timestamp');
+    const sig = get('x-wanger-signature');
+    if (!ts || !sig) return { ok: false, why: 'unsigned answer' };
+    return open(secret, ts, body, sig);
+  }
+
+  /* Commands posted in the wake channel. */
+  function fromPost(secret, text) {
+    const m = POST_RE.exec(String(text || '').trim());
+    if (!m) return { ok: false, why: 'not in the aegis.cmd format' };
+    const b64 = m[2].replace(/=+$/, '').replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = unbase64(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+    if (!bytes) return { ok: false, why: 'not in the aegis.cmd format' };
+    return open(secret, m[1], utf8Text(bytes), `sha256=${m[3]}`);
+  }
+
+  async function refuse(ctx, why) {
+    await kv.set(ctx, 'mother_cmd_err', String(why).slice(0, 120));
+    await kv.set(ctx, 'mother_cmd_err_at', nowSec());
+  }
+
+  async function failureCounts(since) {
+    const rows = await db.all(sql`SELECT kind, source, sum(n) AS n FROM aegis_fail_log WHERE at >= ${since} GROUP BY kind, source ORDER BY n DESC LIMIT 200`);
+    const byKind = {};
+    for (const r of rows) byKind[r.kind] = (byKind[r.kind] || 0) + Number(r.n);
+    return { byKind, top: rows.slice(0, 5).map((r) => ({ kind: r.kind, source: r.source, n: Number(r.n) })) };
+  }
+
+  /* One command: {status: 'done' | 'refused' | 'failed', result, changed}. */
+  async function execute(ctx, cmd, args) {
+    const now = nowSec();
+    if (cmd === 'ping') return { status: 'done', result: { pong: true, version: VERSION } };
+    if (cmd === 'status') return { status: 'done', result: { version: VERSION, ...(await dailyPayload(ctx)) } };
+    if (cmd === 'errors') {
+      const f = await failureCounts(now - 86400);
+      return { status: 'done', result: { errors_24h: await count(sql`SELECT count(*) AS n FROM aegis_errors WHERE at >= ${now - 86400}`), failures_24h: f.byKind, top_failures_24h: f.top } };
+    }
+    if (cmd === 'notify_owner') {
+      const text = String(args.text || '').trim().slice(0, 1000);
+      return text ? { status: 'done', result: { delivered: true }, text } : { status: 'failed', result: 'no text' };
+    }
+    if (cmd === 'shutdown') return { status: 'done', result: { changed: await shutdown(ctx, 0) }, changed: true };
+    if (cmd === 'activate') return { status: 'done', result: { changed: await activate(ctx, 0) }, changed: true };
+    if (cmd === 'pause_jobs' || cmd === 'resume_jobs') {
+      const want = cmd === 'resume_jobs';
+      const was = globals.on(await kv.all(ctx), 'g_jobs');
+      if (was !== want) await globals.setFlag(ctx, 0, 'g_jobs', want);
+      return { status: 'done', result: { changed: was !== want }, changed: true };
+    }
+    if (cmd === 'suspend_chat' || cmd === 'unsuspend_chat') {
+      const chatId = toInt(args.chat_id);
+      if (!chatId || chatId > 0 || !(await chats.get(chatId))) return { status: 'failed', result: 'unknown chat' };
+      const r = await globals.suspend(ctx, 0, chatId, cmd === 'suspend_chat');
+      return r === 'full' ? { status: 'failed', result: 'too many suspended chats' } : { status: 'done', result: { changed: r === 'done' }, changed: true, chatId };
+    }
+    return { status: 'refused', result: 'unknown command' };
+  }
+
   /*
-   * After every update (jobs.afterUpdate): what the update noted on ctx.mother (core/util.js noteMother) and,
-   * once a day, the daily counts — at most MOTHER_PER_UPDATE reports, and none after the first that fails.
+   * A checked document's commands, each at most once (its id): run what the owner allows, refuse the rest.
+   * Gives what was taken — [{id, cmd, status, result, changed, text, chatId}] — for the owner's notice.
    */
-  async function flush(ctx, { daily = true } = {}) {
+  async function take(ctx, list, via) {
+    const c = await config(ctx);
+    const taken = [];
+    for (const { id, cmd, args } of list) {
+      const r = await db.run(sql`INSERT INTO aegis_mother_cmds (id, at, via, cmd) VALUES (${id}, ${nowSec()}, ${via}, ${cmd}) ON CONFLICT(id) DO NOTHING`);
+      if (!r.rowsAffected) continue; /* done before: a copy or a repeat delivery */
+      let out;
+      if (!CMDS[cmd]) out = { status: 'refused', result: 'unknown command' };
+      else if (!allows(c.cmds, cmd)) out = { status: 'refused', result: c.cmds ? 'not allowed: questions only' : 'commands are off' };
+      else {
+        try {
+          out = await execute(ctx, cmd, args);
+        } catch (err) {
+          out = { status: 'failed', result: String((err && err.name) || 'Error').slice(0, 40) };
+        }
+      }
+      await db.run(sql`UPDATE aegis_mother_cmds SET status = ${out.status}, result = ${JSON.stringify(out.result).slice(0, 1500)} WHERE id = ${id}`);
+      await audit.log(0, 'system.mother_cmd', { target: cmd, details: { id, via, status: out.status } });
+      taken.push({ id, cmd, ...out });
+    }
+    return taken;
+  }
+
+  const recent = (n = 5) => db.all(sql`SELECT * FROM aegis_mother_cmds ORDER BY at DESC, rowid DESC LIMIT ${n}`);
+  const unreported = () => db.all(sql`SELECT * FROM aegis_mother_cmds WHERE reported = 0 ORDER BY at, rowid LIMIT 10`);
+
+  /* Housekeeping: the newest MOTHER_CMD_KEEP commands stay (and every one still inside the time window). */
+  async function sweep(now) {
+    const edge = await db.get(sql`SELECT at FROM aegis_mother_cmds ORDER BY at DESC LIMIT 1 OFFSET ${MOTHER_CMD_KEEP}`);
+    if (!edge) return 0;
+    const r = await db.run(sql`DELETE FROM aegis_mother_cmds WHERE at <= ${Math.min(Number(edge.at), now - MOTHER_CMD_WINDOW_SEC * 2)}`);
+    return r.rowsAffected || 0;
+  }
+
+  /*
+   * After every update (jobs.afterUpdate): what the update noted on ctx.mother (core/util.js noteMother), once a
+   * day the daily counts, the results of commands not reported yet, and — commands on and nothing else to send —
+   * a poll at most every MOTHER_POLL_SEC. Each answer may carry commands (taken, then onTaken(ctx, taken) — the
+   * owner's notice); their results ride on the next report. At most MOTHER_PER_UPDATE + 1 reports, none after
+   * the first that fails.
+   */
+  async function flush(ctx, { daily = true, onTaken = null } = {}) {
     const noted = (ctx && ctx.mother) || [];
     if (ctx) ctx.mother = [];
     const c = await config(ctx);
@@ -672,18 +848,44 @@ export const mother = (() => {
       }
       out.push([kind, payload]);
     }
+    out.splice(MOTHER_PER_UPDATE);
+    const results = async () => {
+      const rows = await unreported();
+      if (!rows.length) return null;
+      return ['result', { results: rows.map((r) => ({ id: r.id, cmd: r.cmd, via: r.via, status: r.status, result: parseJson(r.result, r.result), at: Number(r.at) })) }, rows.map((r) => r.id)];
+    };
+    const first = await results();
+    if (first) out.push(first);
+    if (!out.length && c.cmds && (await kv.claim('mother_poll_at', now, MOTHER_POLL_SEC))) out.push(['poll', { commands: c.cmds }]);
     let sent = 0;
-    for (const [kind, payload] of out.slice(0, MOTHER_PER_UPDATE)) {
-      const problem = await post(c.url, c.secret, kind, payload);
+    for (let i = 0; i < out.length && i <= MOTHER_PER_UPDATE; i += 1) {
+      const [kind, payload, ids] = out[i];
+      const { problem, res } = await exchange(c.url, c.secret, kind, payload);
       await remember(ctx, problem);
       if (problem) {
         if (kind === 'daily') await kv.set(ctx, 'mother_day_at', now - 86400 + 3600); /* the daily report: again in an hour */
         break;
       }
       sent += 1;
+      if (ids) for (const id of ids) await db.run(sql`UPDATE aegis_mother_cmds SET reported = 1 WHERE id = ${id}`);
+      if (!c.cmds) continue;
+      const doc = await fromReply(c.secret, res);
+      if (!doc) continue;
+      if (!doc.ok) {
+        await refuse(ctx, `${doc.why} (in an answer)`);
+        if (onTaken) await onTaken(ctx, [], doc.why);
+        continue;
+      }
+      const taken = await take(ctx, doc.list, 'reply');
+      if (taken.length && onTaken) await onTaken(ctx, taken, null);
+      /* their results go back at once when this was the last report planned */
+      if (taken.length && i === out.length - 1) {
+        const more = await results();
+        if (more) out.push(more);
+      }
     }
     return sent;
   }
 
-  return { okUrl, okSecret, sign, config, post, connect, ping, disconnect, flush };
+  return { CMDS, LEVELS, okUrl, okSecret, sign, newSecret, config, post, connect, ping, disconnect, setCommands, isPost, fromPost, refuse, take, recent, sweep, flush };
 })();

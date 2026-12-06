@@ -226,6 +226,20 @@ export const failLog = table('aegis_fail_log', {
   byAt: index('idx_aegis_fail_log_at').on(t.at),
 }));
 
+/* Commands from the owner's mother bot (engines/system.js mother): the id refuses a replay; reported = the result went back. */
+export const motherCmds = table('aegis_mother_cmds', {
+  id: text('id').primaryKey(),
+  at: integer('at').notNull(),
+  via: text('via').notNull().default(''),
+  cmd: text('cmd').notNull().default(''),
+  status: text('status').notNull().default(''),
+  result: text('result').notNull().default(''),
+  reported: integer('reported').notNull().default(0),
+}, (t) => ({
+  byAt: index('idx_aegis_mother_cmds_at').on(t.at),
+  todo: index('idx_aegis_mother_cmds_todo').on(t.reported, t.at),
+}));
+
 /* Sensitive actions (append-only: no code path deletes from it). */
 export const audit = table('aegis_audit', {
   id: integer('id').primaryKey({ autoIncrement: true }),

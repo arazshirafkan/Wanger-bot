@@ -125,7 +125,13 @@ Features that can't be built for free on this platform, or only partly, are list
   day), `chat` (Aegis added to / removed from / refused by a chat: id and type), `broadcast` (a finished
   broadcast's numbers), `error` (source and code, at most one per 5 minutes). Counts and ids only, never names,
   message text or secrets. Reports go out after the update's own work, at most 3 per update; a failure is
-  remembered and shown on the screen, never in the way. One way only: the mother bot can't command Aegis.
+  remembered and shown on the screen, never in the way.
+- **🛰 Commands from the mother bot** (Dec 6): off until the owner switches them on (👁 questions: ping, status,
+  errors, a message to the owner; 🎛 control: shut down / activate, pause / resume timed work, suspend / resume a
+  chat). Signed with the same secret, either in the mother bot's answer to any report (Aegis polls at most once a
+  minute when it has nothing else to send) or at once as an `aegis.cmd.…` post in the clock channel. Fresh within
+  5 minutes, each id once, every command audited and control commands told to the owner; results go back in a
+  `result` report. «🎲 Make one for me» makes the secret. Protocol and an example receiver: docs/MOTHER_BOT.md.
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.
