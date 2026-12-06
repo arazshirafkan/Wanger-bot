@@ -353,5 +353,18 @@
   "x_a_case": "Capitals and small caps by turns",
   "x_v_double_sb": "Double-struck vowels · sans bold",
   "x_v_circle_b": "Circled vowels · bold",
-  "x_w_super": "Up and down (superscript)"
+  "x_w_super": "Up and down (superscript)",
+  "yl_title": "🍉 <b>Yalda night fortune</b>",
+  "yl_title_k": "🏺 <b>The jug fortune of Yalda night</b>",
+  "yl_tonight": "🎉 Tonight is Yalda night — happy Yalda!",
+  "yl_days": "🗓 {n} days until Yalda night.",
+  "yl_kuzeh_how": "<i>An old custom of Yalda night and Chaharshanbe Suri: everyone makes a wish and drops a token into a jug; as each token is drawn a dobeyti is recited, and that poem is the fortune of its owner.</i>",
+  "yl_hafez_title": "📜 {user}, your Yalda Hafez — ghazal {n}:",
+  "yl_kuzeh_title": "🏺 {user}, your token came out with this dobeyti of Baba Taher ({n}):",
+  "yl_wish": "🍉 May your Yalda be long with joy, warm with company and sweet as a pomegranate.",
+  "btn_yl_again": "🍉 Another Yalda fal",
+  "btn_yl_kuzeh": "🏺 Jug fortune",
+  "btn_yl_kuzeh_again": "🏺 Draw again",
+  "btn_yl_hafez": "📜 Yalda Hafez",
+  "yl_intro": "<i>{text}</i>"
 }

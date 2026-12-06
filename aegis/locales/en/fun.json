@@ -870,5 +870,8 @@
   "wx_k_snow_showers": "Snow showers",
   "wx_k_storm": "Thunderstorm",
   "wx_k_hail": "Thunderstorm with hail",
-  "wx_k_unknown": "Unsettled"
+  "wx_k_unknown": "Unsettled",
+  "n_yalda": "Yalda night fortune",
+  "d_yalda": "Hafez for the longest night of the year, as Iranian families read him on Yalda, and the jug fortune with a dobeyti of Baba Taher (/yalda, /yalda 1–495 for a chosen ghazal, /kuzeh for the jug).",
+  "usage_yalda": "Use: /yalda, or /yalda 1–495 for a chosen ghazal; /kuzeh for the jug fortune, or /kuzeh 1–366 for a chosen dobeyti"
 }

@@ -2,5 +2,7 @@
   "ask": "aegis sabes|aegis, sabes|aegis, ¿sabes|aegis ¿sabes|aegis tú sabes",
   "mafia": "mafia|jugar a la mafia",
   "currency": "tipo de cambio|divisas|precio del oro|precio del dólar",
-  "weather": "clima|el tiempo|tiempo en|pronóstico del tiempo"
+  "weather": "clima|el tiempo|tiempo en|pronóstico del tiempo",
+  "yalda": "fal de yalda|adivinación de yalda",
+  "kuzeh": "adivinación del cántaro"
 }

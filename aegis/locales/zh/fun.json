@@ -870,5 +870,8 @@
   "wx_k_snow_showers": "阵雪",
   "wx_k_storm": "雷暴",
   "wx_k_hail": "雷暴伴冰雹",
-  "wx_k_unknown": "多变"
+  "wx_k_unknown": "多变",
+  "n_yalda": "雅尔达之夜占卜",
+  "d_yalda": "一年中最长的夜晚读哈菲兹，正如伊朗家庭在雅尔达之夜所做；还有用巴巴·塔希尔双行诗的陶罐占卜（/yalda，/yalda 1–495 指定一首加扎勒，/kuzeh 陶罐占卜）。",
+  "usage_yalda": "用法：/yalda，或 /yalda 1–495 指定一首加扎勒；/kuzeh 陶罐占卜，或 /kuzeh 1–366 指定一首双行诗"
 }

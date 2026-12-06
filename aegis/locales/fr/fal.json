@@ -353,5 +353,18 @@
   "x_a_case": "Capitales et petites capitales en alternance",
   "x_v_double_sb": "Voyelles ajourées · sans gras",
   "x_v_circle_b": "Voyelles cerclées · gras",
-  "x_w_super": "Haut et bas (exposant)"
+  "x_w_super": "Haut et bas (exposant)",
+  "yl_title": "🍉 <b>Divination de la nuit de Yalda</b>",
+  "yl_title_k": "🏺 <b>La cruche de la nuit de Yalda</b>",
+  "yl_tonight": "🎉 C'est ce soir la nuit de Yalda — bonne fête !",
+  "yl_days": "🗓 Plus que {n} jours avant la nuit de Yalda.",
+  "yl_kuzeh_how": "<i>Une vieille coutume de la nuit de Yalda et de Chaharshanbe Suri : chacun fait un vœu et glisse un objet dans une cruche ; quand un objet est tiré, on récite un dobeyti, et ce poème est l'oracle de son propriétaire.</i>",
+  "yl_hafez_title": "📜 {user}, votre Hafez de Yalda — ghazal {n} :",
+  "yl_kuzeh_title": "🏺 {user}, votre objet est sorti avec ce dobeyti de Baba Taher ({n}) :",
+  "yl_wish": "🍉 Que votre Yalda soit longue de joie, chaleureuse d'amitié et douce comme une grenade.",
+  "btn_yl_again": "🍉 Un autre fal de Yalda",
+  "btn_yl_kuzeh": "🏺 La cruche",
+  "btn_yl_kuzeh_again": "🏺 Tirer encore",
+  "btn_yl_hafez": "📜 Hafez de Yalda",
+  "yl_intro": "<i>{text}</i>"
 }

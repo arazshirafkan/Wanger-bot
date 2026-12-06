@@ -66,6 +66,7 @@ export const FEATURES = [
   { code: 'hafez', cat: 'fal', emoji: '📜', cmds: ['hafez'], def: '1,a,30,10,0', args: true },
   { code: 'khayyam', cat: 'fal', emoji: '🍷', cmds: ['khayyam'], def: '1,a,30,10,0', args: true },
   { code: 'babataher', cat: 'fal', emoji: '🏔', cmds: ['babataher'], def: '1,a,30,10,0', args: true },
+  { code: 'yalda', cat: 'fal', emoji: '🍉', cmds: ['yalda', 'kuzeh'], def: '1,a,30,10,0', args: true },
   { code: 'tarot', cat: 'fal', emoji: '🃏', cmds: ['tarot'], def: '1,a,30,10,0', args: true },
   { code: 'horo', cat: 'fal', emoji: '✨', cmds: ['horoscope', 'horo'], def: '1,a,30,10,0', args: true },
   { code: 'abjad', cat: 'fal', emoji: '🧮', cmds: ['abjad', 'numerology'], def: '1,a,30,10,0', args: true },
@@ -881,7 +882,9 @@ export const fal = (() => {
     return out;
   }
 
-  return { ghazal, HAFEZ_COUNT, CARDS, draw, answer, image, suitOf, SIGNS, ELEMENTS, signOf, range, horoscope, numerology, reduce, symbols };
+  /* days from a Jalali month and day to Yalda night (the evening of 30 Azar): 0 on the day itself, -1 when past or more than two months away */
+  const toYalda = (m, d) => (m === 9 && d <= 30 ? 30 - d : (m === 8 ? 60 - d : -1));
+  return { ghazal, HAFEZ_COUNT, CARDS, draw, answer, image, suitOf, SIGNS, ELEMENTS, signOf, range, horoscope, numerology, reduce, symbols, toYalda };
 })();
 
 /* ---------- symbolic hours and the meaning of numbers ---------- */

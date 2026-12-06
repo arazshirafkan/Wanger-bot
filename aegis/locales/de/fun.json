@@ -95,5 +95,8 @@
   "wx_k_snow_showers": "Schneeschauer",
   "wx_k_storm": "Gewitter",
   "wx_k_hail": "Gewitter mit Hagel",
-  "wx_k_unknown": "Wechselhaft"
+  "wx_k_unknown": "Wechselhaft",
+  "n_yalda": "Orakel der Yalda-Nacht",
+  "d_yalda": "Hafis für die längste Nacht des Jahres, wie iranische Familien ihn an Yalda lesen, und das Krug-Orakel mit einem Dobeyti von Baba Taher (/yalda, /yalda 1–495 für ein bestimmtes Ghasel, /kuzeh für den Krug).",
+  "usage_yalda": "So geht's: /yalda oder /yalda 1–495 für ein bestimmtes Ghasel; /kuzeh für das Krug-Orakel oder /kuzeh 1–366 für ein bestimmtes Dobeyti"
 }

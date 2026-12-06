@@ -95,5 +95,8 @@
   "wx_k_snow_showers": "Qor yogʻishi",
   "wx_k_storm": "Momaqaldiroq",
   "wx_k_hail": "Doʻl bilan momaqaldiroq",
-  "wx_k_unknown": "Oʻzgaruvchan"
+  "wx_k_unknown": "Oʻzgaruvchan",
+  "n_yalda": "Yaldo kechasi foli",
+  "d_yalda": "Yilning eng uzun kechasi uchun Hofiz — eronlik oilalar Yaldoda shunday oʻqiydi — va Bobo Tohir dubaytisi bilan koʻza foli (/yalda, tanlangan gʻazal uchun /yalda 1–495, koʻza uchun /kuzeh).",
+  "usage_yalda": "Foydalanish: /yalda yoki tanlangan gʻazal uchun /yalda 1–495; koʻza foli uchun /kuzeh yoki tanlangan dubayti uchun /kuzeh 1–366"
 }

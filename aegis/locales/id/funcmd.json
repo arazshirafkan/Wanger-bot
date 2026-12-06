@@ -2,5 +2,7 @@
   "ask": "aegis tahu|aegis, tahu|aegis tahukah kamu|aegis kamu tahu|aegis, kamu tahu",
   "mafia": "mafia|main mafia",
   "currency": "kurs mata uang|nilai tukar|harga emas",
-  "weather": "cuaca|cuaca di|prakiraan cuaca"
+  "weather": "cuaca|cuaca di|prakiraan cuaca",
+  "yalda": "ramalan yalda|fal yalda",
+  "kuzeh": "ramalan kendi"
 }

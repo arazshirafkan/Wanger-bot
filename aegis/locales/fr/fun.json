@@ -870,5 +870,8 @@
   "wx_k_snow_showers": "Averses de neige",
   "wx_k_storm": "Orage",
   "wx_k_hail": "Orage avec grêle",
-  "wx_k_unknown": "Variable"
+  "wx_k_unknown": "Variable",
+  "n_yalda": "Divination de la nuit de Yalda",
+  "d_yalda": "Hafez pour la nuit la plus longue de l'année, comme le lisent les familles iraniennes à Yalda, et la divination de la cruche avec un dobeyti de Baba Taher (/yalda, /yalda 1–495 pour un ghazal choisi, /kuzeh pour la cruche).",
+  "usage_yalda": "Utilisation : /yalda, ou /yalda 1–495 pour un ghazal choisi ; /kuzeh pour la divination de la cruche, ou /kuzeh 1–366 pour un dobeyti choisi"
 }

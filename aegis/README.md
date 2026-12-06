@@ -269,6 +269,11 @@ the other languages) — words only as the whole message, or with valid argument
   - **🍷 /khayyam** and **🏔 /babataher** — a quatrain of Khayyam (all 178) or a dobeyti of Baba
     Taher (all 366), from Ganjoor (public domain), with an **interpretation written for every poem**
     (in Persian), a link to Ganjoor and «another». `/khayyam 30` or `/babataher 249` opens a chosen one.
+  - **🍉 /yalda** — the Yalda night fortune (after the release): Hafez as Iranian families read him on
+    the longest night, framed for Yalda (a line about the night and its customs, the ghazal with its
+    interpretation, a Yalda wish), and **🏺 /kuzeh** («فال کوزه») — the jug fortune, a dobeyti of Baba
+    Taher as the custom has it. From 20 Aban it counts the days to Yalda; on 30 Azar it says tonight is
+    the night. It works all year; the bare word «یلدا» is not a command (it is also a girl's name).
   - **Birth readings**: **🗓 /birthmonth** (character, love, work, strengths and weaknesses, lucky
     colour, stone, day and number of a sign — from a sign, a Persian or Gregorian month, a birth date
     or the saved birthday, or 12 month buttons); **🐉 /chinese** (the animal and element of a birth

@@ -1,0 +1,15 @@
+{
+  "yl_title": "🍉 <b>Yalda gecesi falı</b>",
+  "yl_title_k": "🏺 <b>Yalda gecesinin testi falı</b>",
+  "yl_tonight": "🎉 Bu gece Yalda gecesi — Yalda'nız kutlu olsun!",
+  "yl_days": "🗓 Yalda gecesine {n} gün kaldı.",
+  "yl_kuzeh_how": "<i>Yalda gecesi ve Çarşamba Suri'nin eski bir geleneği: herkes bir dilek tutup testiye bir eşya atar; her eşya çekildiğinde bir dübeyti okunur ve o şiir eşyanın sahibinin falıdır.</i>",
+  "yl_hafez_title": "📜 {user}, Yalda Hafız falın — {n}. gazel:",
+  "yl_kuzeh_title": "🏺 {user}, eşyan Baba Tahir'in bu dübeytisiyle çıktı ({n}):",
+  "yl_wish": "🍉 Yalda'nız neşeyle uzun, sevdiklerinizle sıcak ve nar gibi tatlı olsun.",
+  "btn_yl_again": "🍉 Bir Yalda falı daha",
+  "btn_yl_kuzeh": "🏺 Testi falı",
+  "btn_yl_kuzeh_again": "🏺 Yeniden çek",
+  "btn_yl_hafez": "📜 Yalda Hafızı",
+  "yl_intro": "<i>{text}</i>"
+}

@@ -11,11 +11,11 @@ import * as schema from '../tgcloud/schema.js';
 import { APP_URL, BC_BATCH, BC_CHUNK, JOIN_CACHE_SEC, MAX_JOIN_CHANNELS, OWNER_ID, PHASE, VERSION } from '../tgcloud/lib/config.js';
 import { LATEST } from '../tgcloud/lib/core/migrations.js';
 import { COMMANDS_REV, DESC_REV } from '../tgcloud/lib/core/commands.js';
-import { num } from '../tgcloud/lib/i18n/index.js';
-import { fmtTime, localMinutes, TZ_OFFSETS } from '../tgcloud/lib/core/clock.js';
+import { num, t } from '../tgcloud/lib/i18n/index.js';
+import { dateOf, fmtTime, localMinutes, toJalali, tzOf, TZ_OFFSETS } from '../tgcloud/lib/core/clock.js';
 import { utf8Bytes, utf8Text } from '../tgcloud/lib/core/util.js';
 import { decodeImage, encodeJpeg, qr } from '../tgcloud/lib/core/image.js';
-import { culture, puzzles } from '../tgcloud/lib/engines/fun.js';
+import { culture, fal, puzzles } from '../tgcloud/lib/engines/fun.js';
 import fs from 'node:fs';
 import { createHash, createHmac } from 'node:crypto';
 import { Buffer } from 'node:buffer';
@@ -4967,7 +4967,7 @@ mock.addFile('p9_m', fixture('base420.jpg'));
 mock.addFile('p9_s', fixture('base420.jpg'));
 const mediaEndpoint = (await import('../tgcloud/endpoints/media.js')).default;
 
-await scenario('phase 9 — 🎮 the Fun panel: 106 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
+await scenario('phase 9 — 🎮 the Fun panel: 107 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
   tick(600);
   iota = mock.addChat({ id: IOTA, type: 'supergroup', title: 'Iota', count: 15, botRights: { can_manage_chat: true, can_change_info: true, can_delete_messages: true,
     can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_promote_members: true } });
@@ -4986,7 +4986,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 106 features in fifteen groups, 
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 103 of 106/);
+  assert.match(olgaScreen().plain, /On: 104 of 107/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 15);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -4999,7 +4999,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 106 features in fifteen groups, 
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 102 of 106/);
+  assert.match(olgaScreen().plain, /On: 103 of 107/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5502,7 +5502,7 @@ await scenario('phase 9 — 🌤 the weather: a place now and for three days (Op
   down = false;
   tick(130); /* outFetch leaves a failing host alone for two minutes */
   /* Persian, in private: right to left, Persian digits and commas */
-  const mah = { id: 800000498, is_bot: false, first_name: 'ماه', language_code: 'fa' };
+  const mah = { id: 800000480, is_bot: false, first_name: 'ماه', language_code: 'fa' };
   faUsers.add(mah.id);
   await onboard(mah, 'fa');
   const fam = lastSentTo(await dm(mah, 'آب و هوای تهران'), mah.id);
@@ -5528,7 +5528,7 @@ await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Ha
   assert.match(menu.params.text, /^🔮 <b>Fortune telling<\/b>/);
   for (const c of ['/hafez', '/tarot', '/horoscope', '/abjad', '/coffee', '/fortune']) assert.ok(menu.params.text.includes(c), c);
   const mm = midOf(menu);
-  assert.deepEqual(dataOf(mock.get(IOTA, mm)), ['fn:f:hafez', 'fn:f:khayyam', 'fn:f:babataher', 'fn:f:tarot:1', 'fn:f:tarot:3', 'fn:f:horo:p', 'fn:f:abjad', 'fn:f:coffee', 'fn:f:fortune', 'fn:f:weekly:p', 'fn:f:universe', 'fn:f:lovefal', 'fn:f:jobfal', 'fn:f:birthmonth',
+  assert.deepEqual(dataOf(mock.get(IOTA, mm)), ['fn:f:hafez', 'fn:f:khayyam', 'fn:f:babataher', 'fn:f:yalda', 'fn:f:tarot:1', 'fn:f:tarot:3', 'fn:f:horo:p', 'fn:f:abjad', 'fn:f:coffee', 'fn:f:fortune', 'fn:f:weekly:p', 'fn:f:universe', 'fn:f:lovefal', 'fn:f:jobfal', 'fn:f:birthmonth',
     'fn:f:chinese', 'fn:f:lifepath', 'fn:f:weekday', 'fn:f:cards', 'fn:f:runes', 'fn:f:iching', 'fn:f:tas', 'fn:f:lenormand',
     'fn:f:quran', 'fn:f:tasbih', 'fn:f:anbia']);
   /* Hafez: a chosen ghazal, the poem folded in an expandable quote, the interpretation, Ganjoor */
@@ -5760,7 +5760,7 @@ await scenario('🕰 symbolic hours and 🔢 number meanings — the time now, a
   /* /fun lists the category with its menu */
   tick(61);
   const funl = await at(P9.ivy, '/fun');
-  assert.ok(funl.includes('🕰 Symbolic hours — /clock (7)') && funl.includes('🔢 Number meanings — /number (1)') && funl.includes('🔮 Fortune telling — /fal (24)'), funl);
+  assert.ok(funl.includes('🕰 Symbolic hours — /clock (7)') && funl.includes('🔢 Number meanings — /number (1)') && funl.includes('🔮 Fortune telling — /fal (25)'), funl);
   /* Persian, in private */
   const bahar = { id: 800000498, is_bot: false, first_name: 'بهار', language_code: 'fa' };
   faUsers.add(bahar.id);
@@ -5927,6 +5927,61 @@ await scenario('🍷 poetry readings — a quatrain of Khayyam and a dobeyti of 
   const pm = async (text) => lastSentTo(await dm(roya, text), roya.id).params.text;
   assert.match(await pm('فال خیام ۳۰'), /^‏🍷 ⁨رویا⁩، فال خیام تو — رباعی ۳۰:\n‏<blockquote>‏خاکی/);
   assert.match(await pm('فال بابا طاهر'), /^‏🏔 ⁨رویا⁩، فال باباطاهر تو — دوبیتی [۰-۹]+:\n‏<blockquote>‏/);
+});
+
+await scenario('🍉 Yalda night — Hafez for the longest night, the jug fortune with a dobeyti of Baba Taher, the days to Yalda; in the /fal menu; Persian in private', async () => {
+  tick(600);
+  iSet('fun_rate', '0');
+  const toY = (lang, tz) => {
+    const d = dateOf(Math.floor(Date.now() / 1000), tzOf(tz || 'auto', lang));
+    const [, m, dd] = toJalali(d.y, d.m, d.d);
+    return fal.toYalda(m, dd);
+  };
+  const days = toY('en', iVal('tz'));
+  const when = days === 0 ? ['🎉 Tonight is Yalda night — happy Yalda!'] : (days > 0 && days <= 40 ? [`🗓 ${days} days until Yalda night.`] : []);
+  const y = toChat(await imsg(P9.kit, '/yalda 255'), IOTA)[0];
+  assert.ok(y.result.ok, JSON.stringify(y.result));
+  const lines = y.params.text.split('\n');
+  const w = when.length;
+  assert.deepEqual(lines.slice(0, 1 + w), ['🍉 <b>Yalda night fortune</b>', ...when]);
+  assert.ok(t('en', 'fallist.yalda_intro').split('\n').map((x) => `<i>${x.replace(/'/g, '&#39;')}</i>`).includes(lines[1 + w].replace(/'/g, '&#39;')), `a line about Yalda: ${lines[1 + w]}`);
+  assert.equal(lines[2 + w], '');
+  assert.match(lines.slice(3 + w).join('\n'), /^📜 ⁨Kit⁩, your Yalda Hafez — ghazal 255:\n‏<blockquote expandable>‏/);
+  assert.ok(y.params.text.includes('کنعان') && y.params.text.includes('💡 <b>Interpretation</b> (in Persian):'), 'the ghazal and its interpretation');
+  assert.equal(lines.at(-1), '🍉 May your Yalda be long with joy, warm with company and sweet as a pomegranate.');
+  assert.deepEqual(dataOf(mock.get(IOTA, midOf(y))), ['fn:f:yalda', 'fn:f:yalda:k', 'https://ganjoor.net/hafez/ghazal/sh255']);
+  /* the jug, for whoever presses */
+  const k = toChat((await gpress(P9.lux, IOTA, 'fn:f:yalda:k', midOf(y))).calls, IOTA)[0];
+  assert.match(k.params.text, /^🏺 <b>The jug fortune of Yalda night<\/b>\n/);
+  assert.ok(k.params.text.includes('<i>An old custom of Yalda night and Chaharshanbe Suri:'));
+  assert.match(k.params.text, /🏺 ⁨Lux⁩, your token came out with this dobeyti of Baba Taher \(\d+\):\n‏<blockquote>‏/);
+  const kd = dataOf(mock.get(IOTA, midOf(k)));
+  assert.deepEqual(kd.slice(0, 2), ['fn:f:yalda:k', 'fn:f:yalda']);
+  assert.match(kd[2], /^https:\/\/ganjoor\.net\/babataher\/2beytiha\/sh\d+$/);
+  /* a chosen dobeyti; numbers out of range */
+  const d = toChat(await imsg(P9.nia, '/kuzeh 249'), IOTA)[0];
+  assert.match(d.params.text, /\(249\):\n‏<blockquote>‏درخت غم به جانم کرده ریشه/);
+  const usage = 'Use: /yalda, or /yalda 1–495 for a chosen ghazal; /kuzeh for the jug fortune, or /kuzeh 1–366 for a chosen dobeyti';
+  assert.equal(inIota(await imsg(P9.ivy, '/yalda 496'))[0], usage);
+  assert.equal(inIota(await imsg(P9.ivy, '/kuzeh 367'))[0], usage);
+  /* Yalda is also a girl's name: the word alone is chat */
+  assert.deepEqual(inIota(await imsg(P9.ivy, 'یلدا')), []);
+  /* Persian, in private: the words, the days in Persian digits, every line right to left */
+  const shab = { id: 800000481, is_bot: false, first_name: 'شب', language_code: 'fa' };
+  faUsers.add(shab.id);
+  await onboard(shab, 'fa');
+  const fd = toY('fa');
+  const fy = lastSentTo(await dm(shab, 'فال شب یلدا'), shab.id).params.text;
+  assert.match(fy, /^‏🍉 <b>فال شب یلدا<\/b>\n/);
+  if (fd === 0) assert.ok(fy.includes('‏🎉 امشب شب یلداست — یلدایتان مبارک!'));
+  else if (fd > 0 && fd <= 40) assert.ok(fy.includes(`‏🗓 ${num('fa', fd)} روز تا شب یلدا مانده.`), fy.slice(0, 200));
+  else assert.ok(!fy.includes('🗓'));
+  assert.match(fy, /‏📜 ⁨شب⁩، فال یلدایی حافظ تو — غزل [۰-۹]+:\n‏<blockquote expandable>/);
+  assert.ok(fy.endsWith('‏🍉 یلدایتان پر از شادی، گرم از جمع عزیزان و شیرین مثل انار.'));
+  tick(31);
+  const fk = lastSentTo(await dm(shab, 'فال کوزه'), shab.id).params.text;
+  assert.match(fk, /^‏🏺 <b>فال کوزهٔ شب یلدا<\/b>\n/);
+  assert.match(fk, /‏🏺 ⁨شب⁩، نشانهٔ تو با این دوبیتی باباطاهر بیرون آمد \([۰-۹]+\):\n‏<blockquote>/);
 });
 
 await scenario('🗣 /echo («بگو») and who may use each fun group — everyone, special members (chosen by the owner and admins with /special), the owner and admins only', async () => {

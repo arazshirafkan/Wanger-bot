@@ -15,7 +15,7 @@
  *
  * callback_data: fn:<game>:c:<i> quick click · fn:<game>:a accept · fn:<game>:x cancel (the challenger)
  *   · fn:<game>:r|p|s rock-paper-scissors · fn:<game>:t:<cell> tic-tac-toe
- *   · fn:f:<code>[:<arg>] run a fortune command (tarot 1|3, horo <sign 0–11>) · fn:f:horo:p the sign buttons
+ *   · fn:f:<code>[:<arg>] run a fortune command (tarot 1|3, horo <sign 0–11>, yalda k = the jug fortune) · fn:f:horo:p the sign buttons
  *   · fn:d:<a|b|e…> the decision helper's answers so far (only the one who asked)
  *   · fn:<game>:q a clue (crime case, who am I) · fn:<game>:g:<i> an accusation · fn:<game>:d:<square> a dig for the treasure
  *   · fn:<game>:h:<i> a hangman letter · fn:mm:<sequence>:<taps> the memory test · fn:gn:<answers> the genie · fn:er:<node> the escape room
@@ -23,6 +23,7 @@
  *   · fn:r:<m|u|b>[:g|l|a:<page>|p:<r|g<i>|l<i>|a<i>>] film, music and book recommendations (menu, lists, a pick), for the one who asked
  *   · fn:t:<page>[:<part>] a page of /font (combo, mix, tg, uni, look, mark, fa, frame, extra), for the one who asked
  *   · fn:<game>:mj|ml|ms|mx · fn:<game>:mn:<round>:<player> · fn:<game>:mv:<round>:<player|0> Mafia (see its section)
+ *   · fn:cu:r|p|s:<currency> prices (refresh, pick, keep) · fn:wx:r|i|s:<place id> the weather (refresh, another place, keep as my city); in a group, the asker only
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
@@ -61,7 +62,7 @@ const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new R
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
 const GROUP_ONLY = new Set(['mafia', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
-const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal' };
+const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal', kuzeh: 'yalda' };
 const MENUS = new Set(['fun', 'fal']);
 /* not features: an admin marks or unmarks a fun special member (a reply, an id or @username) */
 const MANAGE = new Set(['special', 'unspecial']);
@@ -302,6 +303,15 @@ function prepare(parsed, message, lang, s) {
       if (!a.length) return {};
       if (text.length > 60) return { bad: true };
       return recFind(lang, REC_KIND[parsed.code], text) || { none: text };
+    }
+    case 'yalda': {
+      /* /yalda: Hafez for Yalda night; /kuzeh, «فال کوزه» or the button (k): the jug fortune, a dobeyti of Baba Taher */
+      const kuzeh = parsed.sub === 'kuzeh' || (a.length === 1 && a[0] === 'k');
+      if (!a.length || (a.length === 1 && a[0] === 'k')) return { kuzeh };
+      const n = toInt(asciiDigits(text));
+      const max = kuzeh ? fun.poems.count('babataher') : fun.fal.HAFEZ_COUNT;
+      if (n !== null) return n >= 1 && n <= max ? { n, kuzeh } : { bad: true };
+      return parsed.slash ? { kuzeh } : { bad: true };
     }
     case 'khayyam':
     case 'babataher': {
@@ -650,6 +660,8 @@ async function run(ctx, x) {
       return say(ctx, chatId, s, t(lang, 'fun.quote', { text: esc(fun.pick(list(lang, 'quote'))) }), null, 'fun-quote', r);
     case 'hafez':
       return hafez(ctx, x);
+    case 'yalda':
+      return yalda(ctx, x);
     case 'khayyam':
     case 'babataher':
       return poemReading(ctx, x);
@@ -776,9 +788,9 @@ function falMenu(lang, s, priv) {
   return { text: lines.join('\n'), rows };
 }
 
-function hafezText(lang, from, g) {
+function hafezText(lang, from, g, title = 'fal.hafez_title') {
   const verses = g.v.map(([a, b]) => `\u200F${esc(a)}\n\u200F${esc(b)}`).join('\n\n');
-  return [t(lang, 'fal.hafez_title', { user: nameOf(from), n: num(lang, g.n) }), `\u200F<blockquote expandable>${verses}</blockquote>`,
+  return [t(lang, title, { user: nameOf(from), n: num(lang, g.n) }), `\u200F<blockquote expandable>${verses}</blockquote>`,
     t(lang, 'fal.hafez_meaning'), `\u200F${esc(g.f)}`, '', t(lang, 'fal.hafez_note')].join('\n');
 }
 
@@ -790,9 +802,9 @@ async function hafez(ctx, x) {
 }
 
 /* Khayyam / Baba Taher: one quatrain (or dobeyti) with its interpretation, like the Hafez reading. */
-function poemText(lang, from, code, p) {
+function poemText(lang, from, code, p, title = `fal.${code}_title`) {
   const verses = p.v.map(([a, b]) => `\u200F${esc(a)}\n\u200F${esc(b)}`).join('\n');
-  return [t(lang, `fal.${code}_title`, { user: nameOf(from), n: num(lang, p.n) }), `\u200F<blockquote>${verses}</blockquote>`,
+  return [t(lang, title, { user: nameOf(from), n: num(lang, p.n) }), `\u200F<blockquote>${verses}</blockquote>`,
     t(lang, 'fal.hafez_meaning'), `\u200F${esc(p.f)}`, '', t(lang, `fal.${code}_note`)].join('\n');
 }
 
@@ -802,6 +814,32 @@ async function poemReading(ctx, x) {
   const p = fun.poems.poem(code, pre.n || fun.randInt(1, fun.poems.count(code)));
   const rows = [[btn(t(lang, `fal.btn_${code}_again`), `fn:f:${code}`), urlBtn(t(lang, 'fal.btn_ganjoor'), p.url)]];
   return say(ctx, chatId, s, poemText(lang, message.from, code, p), rows, `fun-${code}`, reply(message));
+}
+
+/* 🍉 Yalda night (the eve of 1 Dey, the longest night): Hafez, as families read him that night, or the jug fortune
+ * (fal-e kuzeh: a token drawn from a jug while a dobeyti is recited; here a dobeyti of Baba Taher). Works all year;
+ * from 20 Aban it counts the days, and on 30 Azar it says tonight is the night. */
+function yaldaWhen(lang, s) {
+  const j = todayIn('j', s, lang);
+  const days = fun.fal.toYalda(j.m, j.d);
+  if (days === 0) return t(lang, 'fal.yl_tonight');
+  return days > 0 && days <= 40 ? t(lang, 'fal.yl_days', { n: num(lang, days) }) : '';
+}
+
+async function yalda(ctx, x) {
+  const { chatId, s, lang, pre, message } = x;
+  const when = yaldaWhen(lang, s);
+  const intro = t(lang, pre.kuzeh ? 'fal.yl_kuzeh_how' : 'fal.yl_intro', { text: esc(fun.pick(flist(lang, 'yalda_intro'))) });
+  const head = [t(lang, pre.kuzeh ? 'fal.yl_title_k' : 'fal.yl_title'), ...(when ? [when] : []), intro, ''];
+  const tail = ['', t(lang, 'fal.yl_wish')];
+  if (pre.kuzeh) {
+    const p = fun.poems.poem('babataher', pre.n || fun.randInt(1, fun.poems.count('babataher')));
+    const rows = [[btn(t(lang, 'fal.btn_yl_kuzeh_again'), 'fn:f:yalda:k'), btn(t(lang, 'fal.btn_yl_hafez'), 'fn:f:yalda')], [urlBtn(t(lang, 'fal.btn_ganjoor'), p.url)]];
+    return say(ctx, chatId, s, [...head, poemText(lang, message.from, 'babataher', p, 'fal.yl_kuzeh_title'), ...tail].join('\n'), rows, 'fun-yalda', reply(message));
+  }
+  const g = fun.fal.ghazal(pre.n || fun.randInt(1, fun.fal.HAFEZ_COUNT));
+  const rows = [[btn(t(lang, 'fal.btn_yl_again'), 'fn:f:yalda'), btn(t(lang, 'fal.btn_yl_kuzeh'), 'fn:f:yalda:k')], [urlBtn(t(lang, 'fal.btn_ganjoor'), `https://ganjoor.net/hafez/ghazal/sh${g.n}`)]];
+  return say(ctx, chatId, s, [...head, hafezText(lang, message.from, g, 'fal.yl_hafez_title'), ...tail].join('\n'), rows, 'fun-yalda', reply(message));
 }
 
 /* A card's name and meaning in the language: { name, meaning } (a reversed card has its own meaning). */
@@ -2311,7 +2349,7 @@ async function fontPage(ctx, cq, parts) {
 
 /* A button of a fortune: runs the command for whoever pressed it, as if they had typed it. */
 const BUTTON_ARGS = { tarot: ['1', '3'], horo: [...Array(12).keys()].map(String), weekly: [...Array(12).keys()].map(String), birthmonth: [...Array(12).keys()].map(String), cards: ['1', '3'], runes: ['1', '3'],
-  lenormand: ['1', '3'] };
+  lenormand: ['1', '3'], yalda: ['k'] };
 async function falButton(ctx, cq, parts) {
   const code = parts[2];
   const f = fun.byCode(code);

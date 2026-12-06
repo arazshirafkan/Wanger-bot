@@ -129,8 +129,8 @@ test('the PDF check: JavaScript with an automatic action, hidden names, compress
 });
 
 test('fun rules: settings, stable picks, sums, scrambles, the anti-paste marks, duels, birthdays, the Persian calendar', () => {
-  assert.equal(fun.FEATURES.length, 106);
-  assert.equal(new Set(fun.CODES).size, 106);
+  assert.equal(fun.FEATURES.length, 107);
+  assert.equal(new Set(fun.CODES).size, 107);
   assert.ok(fun.FEATURES.every((f) => fun.validConf(f.def)), 'every default is valid');
   assert.ok(!fun.validConf('1,a,7,20,0') && !fun.validConf('1,x,10,20,0') && !fun.validConf('1,a,10,20'));
   const c = fun.conf({ fx_dice: '0,d,60,5,2' }, 'dice');
@@ -274,4 +274,19 @@ test('weather: places kept small, Open-Meteo read, WMO codes named, a saved city
   assert.equal(W.saved(''), null);
   assert.equal(W.saved('{"n":"x"}'), null);
   assert.equal(W.saved('not json'), null);
+});
+
+test('yalda: the days to the evening of 30 Azar, and /yalda, /kuzeh and «فال کوزه» read', () => {
+  const y = fun.fal.toYalda;
+  assert.equal(y(9, 30), 0, 'the night itself');
+  assert.equal(y(9, 15), 15);
+  assert.equal(y(8, 20), 40);
+  assert.equal(y(8, 1), 59);
+  assert.equal(y(10, 1), -1, 'past: 1 Dey is the morning after');
+  assert.equal(y(7, 30), -1);
+  assert.deepEqual([funCommand('/yalda').code, funCommand('/yalda').sub], ['yalda', 'yalda']);
+  assert.deepEqual([funCommand('/kuzeh').code, funCommand('/kuzeh').sub], ['yalda', 'kuzeh']);
+  assert.deepEqual([funCommand('فال کوزه').code, funCommand('فال کوزه').sub], ['yalda', 'kuzeh']);
+  assert.equal(funCommand('فال شب یلدا ۱۲').code, 'yalda');
+  assert.equal(funCommand('یلدا'), null, 'Yalda is also a name: the word alone is not a command');
 });

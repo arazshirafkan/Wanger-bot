@@ -1,0 +1,15 @@
+{
+  "yl_title": "🍉 <b>Yaldo kechasi foli</b>",
+  "yl_title_k": "🏺 <b>Yaldo kechasining koʻza foli</b>",
+  "yl_tonight": "🎉 Bugun Yaldo kechasi — bayramingiz muborak!",
+  "yl_days": "🗓 Yaldo kechasigacha {n} kun qoldi.",
+  "yl_kuzeh_how": "<i>Yaldo kechasi va Chorshanba-suriyning qadimiy odati: har kim niyat qilib, koʻzaga biror buyum tashlaydi; buyum chiqarilganda bir dubayti oʻqiladi va oʻsha sheʼr buyum egasining foli boʻladi.</i>",
+  "yl_hafez_title": "📜 {user}, Yaldo uchun Hofiz foling — {n}-gʻazal:",
+  "yl_kuzeh_title": "🏺 {user}, buyuming Bobo Tohirning shu dubaytisi bilan chiqdi ({n}):",
+  "yl_wish": "🍉 Yaldongiz quvonchga toʻla, yaqinlar davrasida iliq va anordek shirin boʻlsin.",
+  "btn_yl_again": "🍉 Yana bir Yaldo foli",
+  "btn_yl_kuzeh": "🏺 Koʻza foli",
+  "btn_yl_kuzeh_again": "🏺 Yana chiqarish",
+  "btn_yl_hafez": "📜 Yaldo Hofizi",
+  "yl_intro": "<i>{text}</i>"
+}

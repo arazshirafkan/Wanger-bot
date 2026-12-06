@@ -95,5 +95,8 @@
   "wx_k_snow_showers": "Chubascos de nieve",
   "wx_k_storm": "Tormenta",
   "wx_k_hail": "Tormenta con granizo",
-  "wx_k_unknown": "Variable"
+  "wx_k_unknown": "Variable",
+  "n_yalda": "Fal de la noche de Yalda",
+  "d_yalda": "Hafez para la noche más larga del año, como lo leen las familias iraníes en Yalda, y la adivinación del cántaro con un dobeyti de Baba Taher (/yalda, /yalda 1–495 para un gazal concreto, /kuzeh para el cántaro).",
+  "usage_yalda": "Uso: /yalda, o /yalda 1–495 para un gazal concreto; /kuzeh para la adivinación del cántaro, o /kuzeh 1–366 para un dobeyti concreto"
 }

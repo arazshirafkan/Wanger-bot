@@ -1,0 +1,15 @@
+{
+  "yl_title": "🍉 <b>Fal da noite de Yalda</b>",
+  "yl_title_k": "🏺 <b>O cântaro da noite de Yalda</b>",
+  "yl_tonight": "🎉 Hoje é a noite de Yalda — feliz Yalda!",
+  "yl_days": "🗓 Faltam {n} dias para a noite de Yalda.",
+  "yl_kuzeh_how": "<i>Um velho costume da noite de Yalda e do Chaharshanbe Suri: cada um faz um pedido e põe um objeto num cântaro; a cada objeto tirado recita-se um dobeyti, e esse poema é o presságio do seu dono.</i>",
+  "yl_hafez_title": "📜 {user}, seu Hafez de Yalda — gazal {n}:",
+  "yl_kuzeh_title": "🏺 {user}, seu objeto saiu com este dobeyti de Baba Taher ({n}):",
+  "yl_wish": "🍉 Que seu Yalda seja longo em alegria, quente na companhia de quem você ama e doce como uma romã.",
+  "btn_yl_again": "🍉 Outro fal de Yalda",
+  "btn_yl_kuzeh": "🏺 O cântaro",
+  "btn_yl_kuzeh_again": "🏺 Tirar de novo",
+  "btn_yl_hafez": "📜 Hafez de Yalda",
+  "yl_intro": "<i>{text}</i>"
+}

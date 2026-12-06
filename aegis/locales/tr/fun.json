@@ -95,5 +95,8 @@
   "wx_k_snow_showers": "Kar sağanağı",
   "wx_k_storm": "Gök gürültülü fırtına",
   "wx_k_hail": "Dolu ile fırtına",
-  "wx_k_unknown": "Değişken"
+  "wx_k_unknown": "Değişken",
+  "n_yalda": "Yalda gecesi falı",
+  "d_yalda": "Yılın en uzun gecesi için Hafız — İranlı aileler Yalda'da onu böyle okur — ve Baba Tahir dübeytisiyle testi falı (/yalda, seçilmiş gazel için /yalda 1–495, testi için /kuzeh).",
+  "usage_yalda": "Kullanım: /yalda ya da seçilmiş gazel için /yalda 1–495; testi falı için /kuzeh ya da seçilmiş dübeyti için /kuzeh 1–366"
 }

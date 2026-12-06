@@ -353,5 +353,18 @@
   "x_a_case": "大写与小型大写交替",
   "x_v_double_sb": "元音双线 · 无衬线粗体",
   "x_v_circle_b": "元音圆圈 · 粗体",
-  "x_w_super": "上下错落（上标）"
+  "x_w_super": "上下错落（上标）",
+  "yl_title": "🍉 <b>雅尔达之夜占卜</b>",
+  "yl_title_k": "🏺 <b>雅尔达之夜的陶罐占卜</b>",
+  "yl_tonight": "🎉 今晚就是雅尔达之夜——节日快乐！",
+  "yl_days": "🗓 距离雅尔达之夜还有 {n} 天。",
+  "yl_kuzeh_how": "<i>雅尔达之夜和火节（Chaharshanbe Suri）的古老习俗：每人许个愿，把一件信物投进陶罐；每取出一件信物，就吟诵一首双行诗，那首诗便是信物主人的签。</i>",
+  "yl_hafez_title": "📜 {user}，你的雅尔达哈菲兹——第 {n} 首加扎勒：",
+  "yl_kuzeh_title": "🏺 {user}，你的信物伴着巴巴·塔希尔的这首双行诗出来了（{n}）：",
+  "yl_wish": "🍉 愿你的雅尔达长夜充满欢乐，亲友相伴，甜如石榴。",
+  "btn_yl_again": "🍉 再占一次",
+  "btn_yl_kuzeh": "🏺 陶罐占卜",
+  "btn_yl_kuzeh_again": "🏺 再取一次",
+  "btn_yl_hafez": "📜 雅尔达哈菲兹",
+  "yl_intro": "<i>{text}</i>"
 }

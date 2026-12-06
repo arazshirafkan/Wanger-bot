@@ -2,5 +2,7 @@
   "ask": "aegis weißt du|aegis, weißt du|aegis weisst du|aegis, weisst du",
   "mafia": "mafia|mafia spielen",
   "currency": "wechselkurse|wechselkurs|devisenkurse|goldpreis",
-  "weather": "wetter|wetter in|wettervorhersage"
+  "weather": "wetter|wetter in|wettervorhersage",
+  "yalda": "yalda orakel|yalda-orakel",
+  "kuzeh": "krug-orakel|krug orakel"
 }

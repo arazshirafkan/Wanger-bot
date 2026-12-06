@@ -1,0 +1,15 @@
+{
+  "yl_title": "🍉 <b>Orakel der Yalda-Nacht</b>",
+  "yl_title_k": "🏺 <b>Das Krug-Orakel der Yalda-Nacht</b>",
+  "yl_tonight": "🎉 Heute ist Yalda-Nacht — frohes Yalda!",
+  "yl_days": "🗓 Noch {n} Tage bis zur Yalda-Nacht.",
+  "yl_kuzeh_how": "<i>Ein alter Brauch der Yalda-Nacht und von Tschaharschanbe Suri: Jeder wünscht sich etwas und legt ein Pfand in einen Krug; wird ein Pfand gezogen, trägt man ein Dobeyti vor, und dieses Gedicht ist das Orakel seines Besitzers.</i>",
+  "yl_hafez_title": "📜 {user}, dein Yalda-Hafis — Ghasel {n}:",
+  "yl_kuzeh_title": "🏺 {user}, dein Pfand kam mit diesem Dobeyti von Baba Taher heraus ({n}):",
+  "yl_wish": "🍉 Möge dein Yalda lang an Freude sein, warm im Kreis deiner Lieben und süß wie ein Granatapfel.",
+  "btn_yl_again": "🍉 Noch ein Yalda-Orakel",
+  "btn_yl_kuzeh": "🏺 Krug-Orakel",
+  "btn_yl_kuzeh_again": "🏺 Noch einmal ziehen",
+  "btn_yl_hafez": "📜 Yalda-Hafis",
+  "yl_intro": "<i>{text}</i>"
+}

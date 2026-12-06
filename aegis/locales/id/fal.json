@@ -1,0 +1,15 @@
+{
+  "yl_title": "🍉 <b>Ramalan malam Yalda</b>",
+  "yl_title_k": "🏺 <b>Ramalan kendi malam Yalda</b>",
+  "yl_tonight": "🎉 Malam ini malam Yalda — selamat Yalda!",
+  "yl_days": "🗓 {n} hari lagi menuju malam Yalda.",
+  "yl_kuzeh_how": "<i>Tradisi lama malam Yalda dan Chaharshanbe Suri: setiap orang membuat permohonan dan memasukkan sebuah benda ke dalam kendi; setiap kali benda diambil, sebuah dobeyti dibacakan, dan puisi itulah ramalan pemiliknya.</i>",
+  "yl_hafez_title": "📜 {user}, Hafez Yalda Anda — gazal {n}:",
+  "yl_kuzeh_title": "🏺 {user}, benda Anda keluar bersama dobeyti Baba Taher ini ({n}):",
+  "yl_wish": "🍉 Semoga Yalda Anda panjang dalam bahagia, hangat bersama orang terkasih, dan manis seperti delima.",
+  "btn_yl_again": "🍉 Ramalan Yalda lagi",
+  "btn_yl_kuzeh": "🏺 Ramalan kendi",
+  "btn_yl_kuzeh_again": "🏺 Ambil lagi",
+  "btn_yl_hafez": "📜 Hafez Yalda",
+  "yl_intro": "<i>{text}</i>"
+}

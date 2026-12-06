@@ -2,5 +2,7 @@
   "ask": "aegis bilasanmi|aegis, bilasanmi|aegis bilasizmi|aegis, bilasizmi",
   "mafia": "mafiya|mafiya oʻyini",
   "currency": "valyuta kursi|valyuta kurslari|oltin narxi",
-  "weather": "ob-havo|ob havo|ob-havo maʼlumoti"
+  "weather": "ob-havo|ob havo|ob-havo maʼlumoti",
+  "yalda": "yaldo foli|yalda foli",
+  "kuzeh": "koʻza foli"
 }

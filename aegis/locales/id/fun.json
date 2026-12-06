@@ -95,5 +95,8 @@
   "wx_k_snow_showers": "Salju sesaat",
   "wx_k_storm": "Badai petir",
   "wx_k_hail": "Badai petir dengan hujan es",
-  "wx_k_unknown": "Berubah-ubah"
+  "wx_k_unknown": "Berubah-ubah",
+  "n_yalda": "Ramalan malam Yalda",
+  "d_yalda": "Hafez untuk malam terpanjang dalam setahun, seperti dibaca keluarga Iran pada malam Yalda, dan ramalan kendi dengan dobeyti Baba Taher (/yalda, /yalda 1–495 untuk gazal pilihan, /kuzeh untuk kendi).",
+  "usage_yalda": "Cara pakai: /yalda, atau /yalda 1–495 untuk gazal pilihan; /kuzeh untuk ramalan kendi, atau /kuzeh 1–366 untuk dobeyti pilihan"
 }
