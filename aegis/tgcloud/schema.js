@@ -227,6 +227,22 @@ export const failLog = table('aegis_fail_log', {
 }));
 
 /* Stars paid to the bot (support: once or monthly) — engines/system.js stars; charge = telegram_payment_charge_id. */
+/* Telegram gifts Aegis sent to contest winners (sendGift, paid from the bot's Stars): ok = 1 sent, 0 refused (error). */
+export const gifts = table('aegis_gifts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  chatId: integer('chat_id').notNull(),
+  contestId: integer('contest_id').notNull(),
+  userId: integer('user_id').notNull(),
+  giftId: text('gift_id').notNull(),
+  stars: integer('stars').notNull().default(0),
+  ok: integer('ok').notNull().default(0),
+  error: text('error'),
+}, (t) => ({
+  byAt: index('idx_aegis_gifts_at').on(t.at),
+  once: uniqueIndex('idx_aegis_gifts_once').on(t.contestId, t.userId),
+}));
+
 export const payments = table('aegis_payments', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   at: integer('at').notNull(),
@@ -238,6 +254,7 @@ export const payments = table('aegis_payments', {
   recurring: integer('recurring').notNull().default(0), /* a monthly renewal (not the first payment) */
   canceled: integer('canceled').notNull().default(0), /* the renewal was stopped (by the owner here) */
   refunded: integer('refunded').notNull().default(0),
+  badge: integer('badge').notNull().default(0), /* the supporter chose to show 💫 in /me and /top (renewals inherit it) */
 }, (t) => ({
   byAt: index('idx_aegis_payments_at').on(t.at),
   byCharge: uniqueIndex('idx_aegis_payments_charge').on(t.charge),
@@ -1043,6 +1060,8 @@ export const contests = table('aegis_contests', {
   createdBy: integer('created_by').notNull().default(0),
   at: integer('at').notNull(),
   endedAt: integer('ended_at').notNull().default(0),
+  giftId: text('gift_id'), /* a Telegram gift for each winner, paid from the bot's Stars (only the bot's owner attaches one) */
+  giftStars: integer('gift_stars').notNull().default(0),
 }, (t) => ({
   byChat: index('idx_aegis_contests_chat').on(t.chatId, t.status, t.at),
   due: index('idx_aegis_contests_due').on(t.endsAt).where(sql`status = 'running'`),

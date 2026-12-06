@@ -362,6 +362,9 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Paid channel links | ⭐ 10, 25, 50, 100, 250, 500, 1000 or 2500 every 30 days, named «Aegis ⭐ <price>»; the Settings level is needed, like other links. |
 | Paid posts | ⭐ 5 to 2500, offered for a photo or a video; the caption stays visible above the blurred preview. |
 | Suggested posts | The minimum (none, 10, 50, 100, 250, 500, 1000 Stars) applies to suggestions in the channel's direct messages; no price counts as below it; TON prices are not compared. |
+| 💫 Supporter badge | Opt-in by the supporter (a payment is private); shown while a monthly support is paid and not refunded (a stopped renewal counts until its month ends); in /me as a badge and in /top after the name. |
+| 🎁 Contest gifts | Off by default; only the bot's owner (`AEGIS_OWNER_ID`) can attach one, since it spends the bot's Stars; one gift for each winner, the same gift for all; choices are the 8 cheapest prices Telegram offers (premium-only and sold-out left out); publishing waits until the balance covers every winner; each winner at most once per contest. |
+| Stars in the mother bot's reports | Sums and counts only (support on/off, 30-day Stars and payments, monthly supporters, all-time total). |
 
 ## After the release — 13 languages
 

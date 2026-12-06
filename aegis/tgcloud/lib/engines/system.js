@@ -694,7 +694,15 @@ export const mother = (() => {
       new_users_24h: await count(sql`SELECT count(*) AS n FROM aegis_users WHERE started = 1 AND started_at >= ${now - 86400}`),
       active_users_24h: await count(sql`SELECT count(*) AS n FROM aegis_users WHERE started = 1 AND last_seen >= ${now - 86400}`),
       late_jobs: lateTotal(await queues(now)),
+      ...(await starCounts(ctx, now)),
     };
+  }
+
+  /* ⭐ Stars paid to Aegis (support): sums and counts only, never who paid. */
+  async function starCounts(ctx, now) {
+    const cfg = await stars.config(ctx);
+    const tot = await stars.totals(now);
+    return { stars_support_on: cfg.on, stars_30d: tot.s30, stars_payments_30d: tot.n30, stars_monthly_supporters: tot.monthly, stars_total: cfg.total };
   }
 
   /* ----- commands ----- */
@@ -906,7 +914,7 @@ export const stars = (() => {
     const s = await kv.all(ctx);
     const set = AMOUNT_SETS.includes(s.don_amounts) ? s.don_amounts : AMOUNT_SETS[1];
     const month = s.don_month !== undefined && s.don_month !== null && MONTHLY.includes(Number(s.don_month)) ? Number(s.don_month) : 100;
-    return { on: s.don_on === '1', set, amounts: set.split(',').map(Number), month, total: toInt(s.stars_total) || 0 };
+    return { on: s.don_on === '1', set, amounts: set.split(',').map(Number), month, total: toInt(s.stars_total) || 0, gifts: s.gift_on === '1' };
   }
 
   /* What the owner offers now: null when this payment may go ahead, else why not. */
@@ -938,9 +946,13 @@ export const stars = (() => {
   /* A successful_payment: the new row's id, or 0 when it was recorded before. */
   async function record(ctx, userId, p) {
     const sub = /^sub:/.test(String(p.invoice_payload || ''));
-    const r = await db.run(sql`INSERT INTO aegis_payments (at, user_id, kind, amount, charge, sub_until, recurring)
-      VALUES (${nowSec()}, ${userId}, ${sub ? 'month' : 'once'}, ${Number(p.total_amount) || 0}, ${String(p.telegram_payment_charge_id)},
-        ${Number(p.subscription_expiration_date) || 0}, ${p.is_recurring && !p.is_first_recurring ? 1 : 0})
+    const now = nowSec();
+    /* a renewal keeps the supporter's choice about the 💫 badge */
+    const prev = sub ? await db.get(sql`SELECT badge FROM aegis_payments WHERE user_id = ${userId} AND at >= ${now - 64 * 86400} AND kind = 'month'
+      ORDER BY at DESC LIMIT 1`) : null;
+    const r = await db.run(sql`INSERT INTO aegis_payments (at, user_id, kind, amount, charge, sub_until, recurring, badge)
+      VALUES (${now}, ${userId}, ${sub ? 'month' : 'once'}, ${Number(p.total_amount) || 0}, ${String(p.telegram_payment_charge_id)},
+        ${Number(p.subscription_expiration_date) || 0}, ${p.is_recurring && !p.is_first_recurring ? 1 : 0}, ${prev && Number(prev.badge) ? 1 : 0})
       ON CONFLICT(charge) DO NOTHING RETURNING id`);
     const id = r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
     if (id) await kv.incr(ctx, 'stars_total', Number(p.total_amount) || 0);
@@ -964,6 +976,71 @@ export const stars = (() => {
     const subs = await db.get(sql`SELECT count(*) AS n FROM (SELECT DISTINCT user_id FROM aegis_payments
       WHERE at >= ${now - 32 * 86400} AND kind = 'month' AND sub_until > ${now} AND refunded = 0 AND canceled = 0)`);
     return { n30: Number(m.n), s30: Number(m.s), monthly: Number(subs.n) };
+  }
+
+  /* A member's live monthly support: {badge} or null (refunded or past its month: none). */
+  async function supporter(userId, now) {
+    const r = await db.get(sql`SELECT max(badge) AS badge, count(*) AS n FROM aegis_payments
+      WHERE user_id = ${userId} AND at >= ${now - 32 * 86400} AND kind = 'month' AND sub_until > ${now} AND refunded = 0`);
+    return r && Number(r.n) ? { badge: !!Number(r.badge) } : null;
+  }
+  /* Shows or hides the 💫 badge on the member's live monthly payments; gives the new state. */
+  async function setBadge(userId, on, now) {
+    await db.run(sql`UPDATE aegis_payments SET badge = ${on ? 1 : 0} WHERE user_id = ${userId} AND at >= ${now - 32 * 86400} AND kind = 'month'`);
+    return on;
+  }
+  /* Everyone who shows the 💫 badge now (monthly supporters are few: one query for a whole card or leaderboard). */
+  async function badged(now) {
+    const rows = await db.all(sql`SELECT DISTINCT user_id FROM aegis_payments
+      WHERE at >= ${now - 32 * 86400} AND kind = 'month' AND sub_until > ${now} AND refunded = 0 AND badge = 1 LIMIT 1000`);
+    return new Set(rows.map((r) => Number(r.user_id)));
+  }
+
+  /* ----- 🎁 Telegram gifts for contest winners (sendGift: paid from the bot's own Stars; the receiver can't turn them into Stars) ----- */
+  const GIFT_CHOICES = 8;
+
+  async function setGifts(ctx, actorId, on) {
+    await kv.set(ctx, 'gift_on', on ? '1' : '0');
+    await audit.log(actorId, 'system.stars_gifts', { details: { on } });
+  }
+
+  /* The gifts Aegis can send now (getAvailableGifts), cheapest first, one per price: [{id, stars, emoji}]. */
+  async function giftChoices(ctx) {
+    const r = await tryCall(ctx, 'getAvailableGifts', {}, 'gifts-list');
+    const all = (r && Array.isArray(r.gifts) ? r.gifts : []).filter((g) => g && g.id && !g.is_premium && Number(g.star_count) > 0
+      && (g.remaining_count === undefined || Number(g.remaining_count) > 0)
+      && (g.personal_remaining_count === undefined || Number(g.personal_remaining_count) > 0));
+    all.sort((a, b) => Number(a.star_count) - Number(b.star_count));
+    const out = [];
+    for (const g of all) {
+      if (out.length >= GIFT_CHOICES) break;
+      if (out.some((x) => x.stars === Number(g.star_count))) continue;
+      out.push({ id: String(g.id), stars: Number(g.star_count), emoji: (g.sticker && g.sticker.emoji) || '🎁' });
+    }
+    return out;
+  }
+
+  /* A contest's gift to one winner, at most once per contest and winner: null when sent, else why not. */
+  async function sendPrize(ctx, contest, userId, text) {
+    const ins = await db.run(sql`INSERT INTO aegis_gifts (at, chat_id, contest_id, user_id, gift_id, stars)
+      VALUES (${nowSec()}, ${Number(contest.chat_id)}, ${Number(contest.id)}, ${userId}, ${String(contest.gift_id)}, ${Number(contest.gift_stars) || 0})
+      ON CONFLICT(contest_id, user_id) DO NOTHING RETURNING id`);
+    const id = ins.rows && ins.rows[0] ? Number(ins.rows[0].id) : 0;
+    if (!id) return 'already';
+    try {
+      await call(ctx, 'sendGift', { user_id: userId, gift_id: String(contest.gift_id), text: [...String(text || '')].slice(0, 128).join('') }, 'contest-gift');
+    } catch (err) {
+      const why = describeError(err);
+      await db.run(sql`UPDATE aegis_gifts SET error = ${why.slice(0, 300)} WHERE id = ${id}`);
+      return why;
+    }
+    await db.run(sql`UPDATE aegis_gifts SET ok = 1 WHERE id = ${id}`);
+    return null;
+  }
+
+  async function giftTotals(now) {
+    const r = await db.get(sql`SELECT count(*) AS n, coalesce(sum(stars), 0) AS s FROM aegis_gifts WHERE at >= ${now - 30 * 86400} AND ok = 1`);
+    return { n30: Number(r.n), s30: Number(r.s) };
   }
 
   /* The bot's balance as Telegram reports it (getMyStarBalance), or null. */
@@ -996,5 +1073,6 @@ export const stars = (() => {
     return null;
   }
 
-  return { AMOUNT_SETS, MONTHLY, config, check, setFlag, nextAmounts, nextMonthly, record, get, byCharge, recent, markRefunded, totals, balance, refund, renewal };
+  return { AMOUNT_SETS, MONTHLY, config, check, setFlag, nextAmounts, nextMonthly, record, get, byCharge, recent, markRefunded, totals, supporter, setBadge, badged,
+    setGifts, giftChoices, sendPrize, giftTotals, balance, refund, renewal };
 })();

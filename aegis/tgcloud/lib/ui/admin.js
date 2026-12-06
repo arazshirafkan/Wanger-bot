@@ -1146,13 +1146,16 @@ async function starsScreen(ctx, user, place, offset = 0, notice = '') {
   const month = cfg.month ? t(lang, 'stars.offer_month', { n: num(lang, cfg.month) }) : t(lang, 'stars.offer_no_month');
   lines.push(t(lang, 'stars.offer', { amounts: cfg.amounts.map((a) => num(lang, a)).join(' · '), month }));
   if (cfg.on) lines.push(t(lang, 'stars.share', { link: `<code>https://t.me/${esc((await me(ctx)).username)}?start=support</code>` }));
+  const gt = await stars.giftTotals(nowSec());
+  lines.push('', t(lang, cfg.gifts ? 'stars.gifts_on' : 'stars.gifts_off', { n: num(lang, gt.n30), s: num(lang, gt.s30) }));
   lines.push('');
   if (shown.length) {
     lines.push(t(lang, 'stars.recent'));
     for (let k = 0; k < shown.length; k += 1) lines.push(payLine(lang, shown[k], offset + k + 1, await users.displayName(Number(shown[k].user_id))));
   } else lines.push(t(lang, 'stars.none'));
   lines.push('', t(lang, 'stars.note'));
-  const kb = [[btn(t(lang, cfg.on ? 'stars.btn_off' : 'stars.btn_on'), 'sa:p:t')], [btn(t(lang, 'stars.btn_amounts'), 'sa:p:a'), btn(t(lang, 'stars.btn_monthly'), 'sa:p:m')]];
+  const kb = [[btn(t(lang, cfg.on ? 'stars.btn_off' : 'stars.btn_on'), 'sa:p:t')], [btn(t(lang, 'stars.btn_amounts'), 'sa:p:a'), btn(t(lang, 'stars.btn_monthly'), 'sa:p:m')],
+    [btn(t(lang, cfg.gifts ? 'stars.btn_gifts_off' : 'stars.btn_gifts_on'), 'sa:p:g')]];
   for (let k = 0; k < shown.length; k += 4) kb.push(shown.slice(k, k + 4).map((r, j) => btn(String(offset + k + j + 1), `sa:p:i:${r.id}`)));
   const nav = [];
   if (offset > 0) nav.push(btn(t(lang, 'sa.btn_newest'), 'sa:p'));
@@ -1196,6 +1199,11 @@ async function starsCallback(ctx, user, parts, place) {
     await stars.nextAmounts(ctx, user.user_id);
     return starsScreen(ctx, user, place);
   }
+  if (a === 'g') {
+    const cfg = await stars.config(ctx);
+    await stars.setGifts(ctx, user.user_id, !cfg.gifts);
+    return starsScreen(ctx, user, place, 0, t(lang, cfg.gifts ? 'stars.gifts_turned_off' : 'stars.gifts_turned_on'));
+  }
   if (a === 'm') {
     await stars.nextMonthly(ctx, user.user_id);
     return starsScreen(ctx, user, place);
@@ -1230,12 +1238,33 @@ export async function supportScreen(ctx, user, place = null) {
   if (cfg.month) lines.push('', t(lang, 'stars.support_month', { n: num(lang, cfg.month) }));
   const kb = [cfg.amounts.map((n) => btn(`⭐ ${num(lang, n)}`, `dn:o:${n}`))];
   if (cfg.month) kb.push([btn(t(lang, 'stars.btn_month', { n: num(lang, cfg.month) }), 'dn:m')]);
+  const sup = await stars.supporter(user.user_id, nowSec());
+  if (sup) {
+    lines.push('', t(lang, sup.badge ? 'stars.badge_on' : 'stars.badge_off'));
+    kb.push([btn(t(lang, sup.badge ? 'stars.btn_badge_hide' : 'stars.btn_badge_show'), 'dn:b')]);
+  }
   kb.push([btn(t(lang, 'common.back'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'support');
 }
 
+/* dn:b — a monthly supporter shows or hides the 💫 badge in groups' /me and /top (their choice: a payment is private). */
+async function badgeToggle(ctx, user, place) {
+  const lang = user.lang;
+  const now = nowSec();
+  const sup = await stars.supporter(user.user_id, now);
+  if (!sup) {
+    await answer(ctx, t(lang, 'stars.badge_none'), true);
+    return null;
+  }
+  const on = await stars.setBadge(user.user_id, !sup.badge, now);
+  await answer(ctx);
+  return screen(ctx, user.user_id, place, t(lang, on ? 'stars.badge_on' : 'stars.badge_off'),
+    [[btn(t(lang, on ? 'stars.btn_badge_hide' : 'stars.btn_badge_show'), 'dn:b')], [btn(t(lang, 'common.back'), 'mm')]], 'support-badge');
+}
+
 export async function supportCallback(ctx, user, parts, place) {
   const lang = user.lang;
+  if (parts[1] === 'b') return badgeToggle(ctx, user, place);
   const cfg = await stars.config(ctx);
   if (!cfg.on) {
     await answer(ctx, t(lang, 'stars.support_closed'), true);
@@ -1290,7 +1319,10 @@ export async function paid(ctx, user, message) {
   const month = /^sub:/.test(String(p.invoice_payload || ''));
   await audit.log(user.user_id, 'system.stars_paid', { details: { id, amount: Number(p.total_amount), month } });
   const renewal = !!(p.is_recurring && !p.is_first_recurring);
-  if (!renewal) await send(ctx, user.user_id, t(user.lang, month ? 'stars.thanks_month' : 'stars.thanks', { n: num(user.lang, Number(p.total_amount)) }), [[btn(t(user.lang, 'common.back'), 'mm')]], 'stars-thanks');
+  if (!renewal) {
+    const kb = month ? [[btn(t(user.lang, 'stars.btn_badge_show'), 'dn:b')], [btn(t(user.lang, 'common.back'), 'mm')]] : [[btn(t(user.lang, 'common.back'), 'mm')]];
+    await send(ctx, user.user_id, t(user.lang, month ? 'stars.thanks_month' : 'stars.thanks', { n: num(user.lang, Number(p.total_amount)) }), kb, 'stars-thanks');
+  }
   const key = renewal ? 'stars.owner_renewed' : (month ? 'stars.owner_month' : 'stars.owner_paid');
   await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: t(ol, key, { n: num(ol, Number(p.total_amount)), user: who }), parse_mode: 'HTML',
     reply_markup: { inline_keyboard: [[btn(t(ol, 'stars.btn'), `sa:p:i:${id}`)]] } }, 'stars-owner-told');

@@ -126,5 +126,6 @@
   "security_shared": "la liste noire partagée a signalé {target}",
   "chat_copy": "a copié les réglages d’une autre discussion ({key})",
   "stats_weekly": "a envoyé le rapport hebdomadaire aux admins",
-  "chat_tagall": "a mentionné les membres ayant écrit cette semaine"
+  "chat_tagall": "a mentionné les membres ayant écrit cette semaine",
+  "contest_gifts": "a envoyé les cadeaux du concours"
 }

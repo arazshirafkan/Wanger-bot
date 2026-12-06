@@ -18,7 +18,8 @@
 // invite links (create / edit / revoke, needs can_invite_users; approval and a member limit can't be
 // combined), copyMessages (skips missing ids), guard-bot join request queries, banChatSenderChat,
 // declineSuggestedPost, getFileContent (files registered with addFile); Stars: subscription links, sendPaidMedia,
-// invoices and invoice links (XTR only), answerPreCheckoutQuery, refunds, getMyStarBalance (state.starBalance), editUserStarSubscription.
+// invoices and invoice links (XTR only), answerPreCheckoutQuery, refunds, getMyStarBalance (state.starBalance), editUserStarSubscription,
+// getAvailableGifts / sendGift (state.availableGifts; paid from state.starBalance).
 import { Buffer } from 'node:buffer';
 import http from 'node:http';
 
@@ -448,6 +449,21 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       return ok(true);
     },
     getMyStarBalance: () => ok({ amount: state.starBalance || 0 }),
+    /* gifts (state.availableGifts): paid from the bot's balance; a user in state.giftRefused can't receive one */
+    getAvailableGifts: () => ok({ gifts: state.availableGifts || [] }),
+    sendGift: (p) => {
+      const uid = Number(p.user_id || 0);
+      if (!uid && !p.chat_id) return err(400, 'Bad Request: user_id or chat_id is required');
+      const g = (state.availableGifts || []).find((x) => x.id === p.gift_id);
+      if (!g) return err(400, 'Bad Request: STARGIFT_INVALID');
+      if (p.text && [...p.text].length > 128) return err(400, 'Bad Request: gift text is too long');
+      if (state.giftRefused && state.giftRefused.has(uid)) return err(400, 'Bad Request: USER_ID_INVALID');
+      if ((state.starBalance || 0) < g.star_count) return err(400, 'Bad Request: BALANCE_TOO_LOW');
+      state.starBalance -= g.star_count;
+      state.giftsSent = state.giftsSent || [];
+      state.giftsSent.push(p);
+      return ok(true);
+    },
     editUserStarSubscription: (p) => {
       if (!p.user_id || !p.telegram_payment_charge_id || typeof p.is_canceled !== 'boolean') return err(400, 'Bad Request: user_id, telegram_payment_charge_id and is_canceled are required');
       state.subscriptionEdits = state.subscriptionEdits || [];

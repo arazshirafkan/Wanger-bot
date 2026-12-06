@@ -13,7 +13,7 @@
  * sweep() (at most once a minute): contests whose time is up are ended and their winners announced;
  *   polls past their end are marked closed (Telegram closes them itself).
  */
-import { APPEAL_MAX, CONTEST_ENTRIES_MAX, NOTIFY_ADMINS_MAX, QUESTION_GAP_SEC, QUESTION_MAX, TOP_N } from '../config.js';
+import { APPEAL_MAX, CONTEST_ENTRIES_MAX, NOTIFY_ADMINS_MAX, OWNER_ID, QUESTION_GAP_SEC, QUESTION_MAX, TOP_N } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, call, me, send, tryCall, urlBtn } from '../core/tg.js';
 import { asciiDigits, localMinutes, tzOf } from '../core/clock.js';
@@ -21,6 +21,7 @@ import { contentOf } from '../core/content.js';
 import { autoEmoji, earned, isThanks, levelOf, pointsFor } from '../core/levels.js';
 import { esc, fullName, iso, isoMinute, normalizeWord, nowSec, short, toInt } from '../core/util.js';
 import { appeals, badges, contests, polls, questions, stats } from '../engines/social.js';
+import { stars } from '../engines/system.js';
 import * as chats from '../engines/chats.js';
 import * as logs from '../engines/logs.js';
 import * as posts from '../engines/posts.js';
@@ -175,6 +176,8 @@ export async function card(lang, chat, userId, name) {
   const owned = await badges.of(c, userId);
   const defs = new Map((await badges.defs(c)).map((d) => [`c${d.id}`, d]));
   const shown = owned.map((b) => (defs.has(b.code) ? `${defs.get(b.code).emoji} ${esc(defs.get(b.code).name)}` : `${autoEmoji(b.code)} ${t(lang, `soc.b_${b.code}`)}`));
+  /* a monthly supporter of Aegis who chose to show it (ui/admin.js badgeToggle) */
+  if ((await stars.badged(nowSec())).has(Number(userId))) shown.unshift(t(lang, 'soc.b_aegis_supporter'));
   return [t(lang, 'soc.card_title', { user: iso(name), title: iso(chat.title || '', 40) }),
     t(lang, 'soc.card_level', { level: num(lang, lvl), points: num(lang, Number(m.points)), next: num(lang, next) }),
     t(lang, 'soc.card_rank', { rank: num(lang, await stats.rank(c, Number(m.points))) }),
@@ -188,9 +191,11 @@ export async function leaderboard(lang, chat, s) {
   const lines = [t(lang, by === 'points' ? 'soc.top_points' : 'soc.top_messages', { title: iso(chat.title || '', 40) })];
   if (!rows.length) lines.push(t(lang, 'soc.top_none'));
   const medal = ['🥇', '🥈', '🥉'];
+  const badged = rows.length ? await stars.badged(nowSec()) : new Set();
   for (const [i, r] of rows.entries()) {
     const value = by === 'points' ? t(lang, 'soc.top_pts', { n: num(lang, Number(r.points)), level: num(lang, levelOf(r.points)) }) : num(lang, Number(r.messages));
-    lines.push(`${medal[i] || `${num(lang, i + 1)}.`} ${iso(await users.displayName(Number(r.user_id)), 32)} — ${value}`);
+    const mark = badged.has(Number(r.user_id)) ? ' 💫' : '';
+    lines.push(`${medal[i] || `${num(lang, i + 1)}.`} ${iso(await users.displayName(Number(r.user_id)), 32)}${mark} — ${value}`);
   }
   return lines.join('\n');
 }
@@ -243,6 +248,7 @@ export function contestText(lang, chat, row) {
   const lines = [t(lang, `soc.ct_head_${row.kind}`, { title: iso(row.title, 120) })];
   if (row.kind === 'quiz') lines.push(t(lang, 'soc.ct_question', { question: iso(row.question || '', 300) }));
   lines.push(t(lang, `soc.ct_rule_${row.kind}`, { n: num(lang, Number(row.winners)) }));
+  if (row.gift_id) lines.push(t(lang, 'soc.ct_gift_line', { n: num(lang, Number(row.gift_stars)) }));
   lines.push(t(lang, 'soc.ct_ends', { time: dur(lang, Math.max(60, Number(row.ends_at) - nowSec())) }));
   return lines.join('\n');
 }
@@ -257,6 +263,31 @@ export async function publishContest(ctx, chat, row) {
   return contests.start(row.id, m.message_id);
 }
 
+/*
+ * 🎁 The contest's Telegram gift to each winner (sendGift, from the bot's Stars), while the owner keeps gifts on; each winner
+ * at most once (aegis_gifts). The owner is told what was spent and what Telegram refused. Gives how many were sent.
+ */
+async function givePrizes(ctx, chat, row, winners) {
+  const on = (await stars.config(ctx)).gifts;
+  let sent = 0;
+  const refused = [];
+  if (on) {
+    for (const id of winners) {
+      const why = await stars.sendPrize(ctx, row, Number(id), `🏆 ${row.title}`);
+      if (!why) sent += 1;
+      else if (why !== 'already') refused.push(why);
+    }
+  }
+  const owner = await users.get(OWNER_ID);
+  const ol = (owner && owner.lang) || 'en';
+  const lines = [t(ol, 'stars.gift_owner', { n: num(ol, sent), stars: num(ol, sent * Number(row.gift_stars)), title: iso(row.title, 60), chat: iso(chat.title || '', 40) })];
+  if (!on) lines.push(t(ol, 'stars.gift_owner_off'));
+  if (refused.length) lines.push(t(ol, 'stars.gift_owner_refused', { n: num(ol, refused.length), error: esc(refused[0]) }));
+  await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: lines.join('\n'), parse_mode: 'HTML' }, 'contest-gift-owner');
+  await audit.log(0, 'contest.gifts', { chatId: chat.chat_id, details: { id: Number(row.id), sent, refused: refused.length, stars: sent * Number(row.gift_stars) } });
+  return sent;
+}
+
 /* Ends a contest once and announces the winners (raffle: drawn; activity: the most messages; quiz: given). */
 export async function endContest(ctx, chat, row, byId, given = null, message = null) {
   let winners = given || [];
@@ -267,9 +298,13 @@ export async function endContest(ctx, chat, row, byId, given = null, message = n
   const names = [];
   for (const id of winners) names.push(iso(await users.displayName(id), 32));
   const n = await contests.entries(row.id);
-  const text = winners.length
+  let text = winners.length
     ? t(lang, 'soc.ct_winners', { title: iso(row.title, 120), list: names.join(t(lang, 'common.sep')), n: num(lang, n) })
     : t(lang, 'soc.ct_no_winner', { title: iso(row.title, 120), n: num(lang, n) });
+  if (row.gift_id && winners.length && !ctx.quiet) {
+    const sent = await givePrizes(ctx, chat, row, winners);
+    text += `\n${t(lang, sent === winners.length ? 'soc.ct_gifts_sent' : 'soc.ct_gifts_some', { n: num(lang, sent), all: num(lang, winners.length) })}`;
+  }
   const at = message ? reply(message) : (Number(row.msg_id) ? { reply_parameters: { message_id: Number(row.msg_id), allow_sending_without_reply: true } } : {});
   if (!ctx.quiet) await send(ctx, chat.chat_id, text, null, 'contest-end', at);
   if (Number(row.msg_id) && row.kind === 'raffle') {

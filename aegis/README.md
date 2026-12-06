@@ -150,6 +150,14 @@ Features that can't be built for free on this platform, or only partly, are list
     blurred preview and pay to open it.
   - **A minimum price for suggested posts** (channel panel → ✉️ direct messages): a suggestion offering fewer
     Stars, or none, is declined with the price in the comment; a price in TON is left to the admins.
+  - **💫 Supporter badge** (opt-in): a monthly supporter can show 💫 next to their name in groups' /me and /top
+    («💫 Show my badge» after paying, or on the support screen); renewals keep the choice; off again any time.
+  - **🎁 Contest gifts** (/staff → ⭐ → 🎁, off by default): the bot's owner — only the owner, as it spends the bot's
+    Stars — can attach a Telegram gift to a contest in a group's panel (cheapest first, from `getAvailableGifts`;
+    premium-only and sold-out gifts are left out). Publishing is refused while the balance can't pay every winner.
+    When it ends each winner gets the gift once (`sendGift`; the receiver can't turn it into Stars); the group sees
+    how many were sent and the owner what was spent and what Telegram refused (`aegis_gifts`).
+  - The mother bot's `daily` report and `status` command also carry the Stars sums (never who paid).
 - `engines/invites.js` is now the `invites` namespace of `engines/channels.js` (the module limit), which made room
   for the `pre_checkout_query` handler.
 - **🔒⚙️ Forced-join channels that were never set up** (Dec 6): a channel Aegis checks memberships in (it is an admin

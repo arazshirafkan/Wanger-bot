@@ -30,7 +30,7 @@ A receiver must check the signature and refuse old timestamps.
 | kind | payload |
 |---|---|
 | `ping` | `{hello, commands}`. Sent when the owner tests the link; `commands` is `off`, `read` or `all`. |
-| `daily` | Counts: users, groups, channels, registered, shutdown, errors_24h, new_users_24h, active_users_24h, late_jobs. |
+| `daily` | Counts: users, groups, channels, registered, shutdown, errors_24h, new_users_24h, active_users_24h, late_jobs; ⭐ Stars paid to Aegis: stars_support_on, stars_30d, stars_payments_30d, stars_monthly_supporters, stars_total (sums only, never who paid). |
 | `chat` | `{event: added/removed/refused, chat_id, type}`. |
 | `broadcast` | A finished broadcast's counts. |
 | `error` | `{source, code, update_id}`. At most one every 5 minutes, and never the message text. |

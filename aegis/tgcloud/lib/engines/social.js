@@ -202,7 +202,7 @@ async function update(id, fields) {
   const cur = await get(id);
   const next = { ...cur, ...fields };
   await db.run(sql`UPDATE aegis_contests SET title = ${next.title}, winners = ${next.winners}, ends_at = ${next.ends_at}, question = ${next.question},
-    answer = ${next.answer} WHERE id = ${id}`);
+    answer = ${next.answer}, gift_id = ${next.gift_id || null}, gift_stars = ${Number(next.gift_stars) || 0} WHERE id = ${id}`);
 }
 
 async function start(id, msgId) {

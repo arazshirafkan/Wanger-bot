@@ -8,7 +8,7 @@
  *   g:c:pt:bn                   new badge (input)        g:c:pt:bd:<id>[:y]   remove a badge → confirm
  *   g:c:pt:ba:<id>              award a badge (input: the member)         g:c:pt:r[:y]   reset all points → confirm
  *   g:c:ct                      contests                 g:c:ct:n:<kind>      new contest (inputs)
- *   g:c:ct:d:<id>:t|w|go|x      a draft: duration, winners, publish, discard
+ *   g:c:ct:d:<id>:t|w|g|go|x    a draft: duration, winners, 🎁 a gift for each winner (the bot's owner only), publish, discard
  *   g:c:ct:i:<id>[:e|:ey|:c]    a contest: end now → confirm, cancel
  *   g:c:pl                      polls                    g:c:pl:n             new poll (inputs)
  *   g:c:pl:o:<a|m|q|t|c:<i>>    the draft's options: anonymous, multiple, quiz, time, the right answer
@@ -16,7 +16,7 @@
  * Pending inputs: soc_input { chat, key, id?, step?, data? } — badge, award, contest, poll.
  */
 import { InputFile } from 'sdk';
-import { BADGE_NAME_MAX, CONTEST_ANSWER_MAX, CONTEST_TITLE_MAX, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_QUESTION_MAX } from '../config.js';
+import { BADGE_NAME_MAX, CONTEST_ANSWER_MAX, CONTEST_TITLE_MAX, OWNER_ID, POLL_OPTION_MAX, POLL_OPTIONS_MAX, POLL_QUESTION_MAX } from '../config.js';
 import * as audit from '../core/audit.js';
 import { csv, esc, iso, isoMinute, normalizeWord, nowSec, parseJson, short, toInt, utf8Bytes } from '../core/util.js';
 import { healthScore, levelOf } from '../core/levels.js';
@@ -24,6 +24,7 @@ import * as state from '../core/state.js';
 import { answer, appBtn, appUrl, btn, call, describeError, screen, send, tryCall } from '../core/tg.js';
 import * as admins from '../engines/admins.js';
 import { appeals, badges, contests, polls, questions, stats } from '../engines/social.js';
+import { stars } from '../engines/system.js';
 import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';
 import { dur, num, t } from '../i18n/index.js';
@@ -207,6 +208,15 @@ async function draftScreen(ctx, user, g, row, place) {
   const p = `g:${c}:ct:d:${row.id}`;
   const kb = [[btn(t(lang, 'soc.btn_ct_time', { time: dur(lang, d) }), `${p}:t`)]];
   if (row.kind !== 'quiz') kb.push([btn(t(lang, 'soc.btn_ct_winners', { n: num(lang, Number(row.winners)) }), `${p}:w`)]);
+  /* 🎁 a Telegram gift for each winner: the bot's owner only (it is paid from the bot's Stars), while gifts are on in /staff → ⭐ */
+  if (user.user_id === OWNER_ID && (await stars.config(ctx)).gifts) {
+    const each = Number(row.gift_stars);
+    if (row.gift_id) {
+      const bal = await stars.balance(ctx);
+      lines.push(t(lang, 'stars.ct_gift_draft', { n: num(lang, each), total: num(lang, each * Number(row.winners)), balance: bal === null ? '—' : num(lang, bal) }));
+    }
+    kb.push([btn(t(lang, 'stars.btn_ct_gift', { v: row.gift_id ? `⭐ ${num(lang, each)}` : t(lang, 'common.off') }), `${p}:g`)]);
+  }
   kb.push([btn(t(lang, 'soc.btn_ct_publish'), `${p}:go`), btn(t(lang, 'post.btn_discard'), `${p}:x`)]);
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'contest-draft');
 }
@@ -268,11 +278,29 @@ async function contestsAction(ctx, user, g, parts, place) {
     const act = parts[5];
     if (act === 't') await contests.update(row.id, { ends_at: DURS[(DURS.indexOf(Number(row.ends_at)) + 1) % DURS.length] });
     if (act === 'w') await contests.update(row.id, { winners: WINNERS[(WINNERS.indexOf(Number(row.winners)) + 1) % WINNERS.length] });
+    if (act === 'g' && user.user_id === OWNER_ID && (await stars.config(ctx)).gifts) {
+      const list = await stars.giftChoices(ctx);
+      const next = list[list.findIndex((x) => x.id === row.gift_id) + 1] || null; /* none → the cheapest → … → the dearest → none */
+      await contests.update(row.id, { gift_id: next ? next.id : null, gift_stars: next ? next.stars : 0 });
+      if (!list.length) await answer(ctx, t(lang, 'stars.ct_gift_none'), true);
+    }
     if (act === 'x') {
       await contests.finish(row.id, [], 'cancelled');
       return contestsScreen(ctx, user, g, place);
     }
     if (act === 'go') {
+      if (row.gift_id) {
+        /* gifts switched off meanwhile: the contest goes out without them; too few Stars for every winner: not yet */
+        if (!(await stars.config(ctx)).gifts) await contests.update(row.id, { gift_id: null, gift_stars: 0 });
+        else {
+          const cost = Number(row.gift_stars) * Number(row.winners);
+          const bal = await stars.balance(ctx);
+          if (bal !== null && bal < cost) {
+            await answer(ctx, t(lang, 'stars.ct_gift_short', { n: num(lang, cost), balance: num(lang, bal) }), true);
+            return draftScreen(ctx, user, g, row, place);
+          }
+        }
+      }
       await contests.update(row.id, { ends_at: nowSec() + Number(row.ends_at) });
       const ok = await publishContest(ctx, g.chat, await contests.get(row.id));
       return contestsScreen(ctx, user, g, place, t(lang, ok ? 'soc.ct_published' : 'soc.ct_failed'));
