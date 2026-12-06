@@ -127,6 +127,11 @@ export function parseMultipart(body, contentType) {
   return out;
 }
 
+/* Telegram's icons for forum topics (getForumTopicIconStickers): 30 here, so the picker has two pages. */
+const TOPIC_ICON_EMOJI = ['📰', '💡', '⚡️', '🎙', '🔝', '🗣', '🆒', '❗️', '📝', '📆', '📁', '🔎', '📣', '🔥', '❤️', '❓', '📈', '📉', '💎', '💰', '💸', '🪙', '💱', '⁉️', '🎮', '💻', '📱', '🚗', '🏠', '💘'];
+export const TOPIC_ICONS = TOPIC_ICON_EMOJI.map((emoji, i) => ({ file_id: `icon-${i}`, file_unique_id: `u-icon-${i}`, type: 'custom_emoji', width: 512, height: 512,
+  is_animated: false, is_video: false, emoji, custom_emoji_id: String(5312016608254762256n + BigInt(i)), set_name: 'Topics' }));
+
 export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
   const bot = { id: botId, is_bot: true, first_name: 'Aegis', username: botUsername };
   const state = {
@@ -899,10 +904,20 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
     }),
     editForumTopic: (p) => topicCall(p, (c, tp) => {
       if (!tp) return err(400, 'Bad Request: TOPIC_ID_INVALID');
-      if (p.name === tp.name) return err(400, 'Bad Request: TOPIC_NOT_MODIFIED');
-      tp.name = p.name;
+      if (p.name === undefined && p.icon_custom_emoji_id === undefined) return err(400, 'Bad Request: TOPIC_NOT_MODIFIED');
+      if (p.icon_custom_emoji_id !== undefined) {
+        const icon = String(p.icon_custom_emoji_id);
+        if (icon && !TOPIC_ICONS.some((s) => s.custom_emoji_id === icon)) return err(400, 'Bad Request: ICON_EMOJI_INVALID');
+        if (p.name === undefined && icon === (tp.icon || '')) return err(400, 'Bad Request: TOPIC_NOT_MODIFIED');
+        tp.icon = icon;
+      }
+      if (p.name !== undefined) {
+        if (p.name === tp.name) return err(400, 'Bad Request: TOPIC_NOT_MODIFIED');
+        tp.name = p.name;
+      }
       return ok(true);
     }),
+    getForumTopicIconStickers: () => ok(TOPIC_ICONS),
     closeForumTopic: (p) => topicCall(p, (c, tp) => (tp ? ((tp.closed = true), ok(true)) : err(400, 'Bad Request: TOPIC_ID_INVALID'))),
     reopenForumTopic: (p) => topicCall(p, (c, tp) => (tp ? ((tp.closed = false), ok(true)) : err(400, 'Bad Request: TOPIC_ID_INVALID'))),
     deleteForumTopic: (p) => topicCall(p, (c, tp) => (tp ? (c.topics.delete(Number(p.message_thread_id)), ok(true)) : err(400, 'Bad Request: TOPIC_ID_INVALID'))),

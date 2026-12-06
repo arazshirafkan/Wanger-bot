@@ -31,5 +31,12 @@
   "gone": "This topic no longer exists.",
   "name_prompt": "Send the topic's name (up to {max} characters).",
   "created": "➕ Topic {name} created.",
-  "renamed": "✏️ Renamed."
+  "renamed": "✏️ Renamed.",
+  "btn_icon": "🎨 Icon",
+  "icon_title": "🎨 <b>Icon of {name}</b>",
+  "icon_intro": "Telegram's icons for topics — page {page} of {pages}. A button shows the icon's plain emoji; the topic gets Telegram's own picture.",
+  "btn_icon_none": "✖️ No icon (Telegram's default)",
+  "icon_set": "🎨 Icon changed.",
+  "icon_removed": "🎨 Icon removed — Telegram's default is back.",
+  "icon_empty": "Telegram gave no icons for topics just now. Try again later."
 }

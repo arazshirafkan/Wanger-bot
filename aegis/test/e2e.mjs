@@ -5,7 +5,7 @@
 // Run: npm run test:e2e
 import assert from 'node:assert/strict';
 import { stubFetch } from './sdk/fetch.mjs';
-import { createMockTelegram, parseHtml } from './mock-telegram.mjs';
+import { createMockTelegram, parseHtml, TOPIC_ICONS } from './mock-telegram.mjs';
 import { rawDatabase, setupDatabase } from './sdk/db.mjs';
 import * as schema from '../tgcloud/schema.js';
 import { APP_URL, BC_BATCH, BC_CHUNK, JOIN_CACHE_SEC, MAX_JOIN_CHANNELS, OWNER_ID, PHASE, VERSION } from '../tgcloud/lib/config.js';
@@ -3530,6 +3530,30 @@ await scenario('phase 6 — 🗂 topics: create, read-only for members, rename, 
   const rn = await olgaSays('News');
   assert.equal(sent(rn, 'editForumTopic')[0].params.name, 'News');
   assert.match(sent(rn).pop().params.text, /Renamed\./);
+  /* 🎨 the icon: Telegram's set, 24 to a page; the pick goes to editForumTopic; «not modified» is fine; none = Telegram's default */
+  await olga(Z(`T:t:${tid}:ic`));
+  assert.match(olgaScreen().plain, /^🎨 Icon of \u2068News\u2069\n\nTelegram's icons for topics — page 1 of 2\./);
+  const picks = (m) => dataOf(m).filter((d) => d.includes(':is:'));
+  assert.equal(picks(olgaScreen()).length, 25, '24 icons and «no icon»');
+  assert.deepEqual(olgaScreen().markup.inline_keyboard[0].map((b) => b.text), TOPIC_ICONS.slice(0, 6).map((x) => x.emoji), 'six to a row, the plain emoji');
+  assert.ok(dataOf(olgaScreen()).includes(Z(`T:t:${tid}:ic:1`)));
+  await olga(Z(`T:t:${tid}:ic:1`));
+  assert.match(olgaScreen().plain, /page 2 of 2/);
+  assert.equal(picks(olgaScreen()).length, 7);
+  assert.ok(dataOf(olgaScreen()).includes(Z(`T:t:${tid}:ic:0`)));
+  const fire = TOPIC_ICONS[27].custom_emoji_id;
+  const pick = await olga(Z(`T:t:${tid}:is:${fire}`));
+  assert.deepEqual(sent(pick.calls, 'editForumTopic')[0].params, { chat_id: ZETA, message_thread_id: tid, icon_custom_emoji_id: fire });
+  assert.equal(zeta.topics.get(tid).icon, fire);
+  assert.equal(zeta.topics.get(tid).name, 'News', 'the name stays');
+  assert.match(olgaScreen().plain, /^🎨 Icon changed\.\n\n💬 \u2068News\u2069/);
+  await olga(Z(`T:t:${tid}:is:${fire}`));
+  assert.match(olgaScreen().plain, /^🎨 Icon changed\./, 'the same icon again: Telegram\'s «not modified» is not an error');
+  await olga(Z(`T:t:${tid}:is:0`));
+  assert.equal(zeta.topics.get(tid).icon, '');
+  assert.match(olgaScreen().plain, /^🎨 Icon removed — Telegram's default is back\./);
+  await olga(Z(`T:t:${tid}:is:123`));
+  assert.match(olgaScreen().plain, /ICON_EMOJI_INVALID/, 'Telegram\'s answer is shown');
   await zmsg(Q.abe, null, { message_thread_id: 4242, is_topic_message: true, forum_topic_created: { name: 'Seen elsewhere', icon_color: 1 } });
   await olga(Z('T'));
   assert.match(olgaScreen().plain, /🔒 \u2068News\u2069/);

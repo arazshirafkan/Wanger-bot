@@ -1,14 +1,16 @@
 /*
  * The panel's 🗂 Topics section, for forum supergroups. The Bot API can't list a forum's topics, so
  * Aegis shows the ones it has seen (created, renamed, closed, or written in since it joined) and the
- * ones made here. Create, rename, close / reopen, delete (asks first), read-only for members (Aegis
- * deletes their messages there), and the General topic: close / reopen, hide / show.
+ * ones made here. Create, rename, change the icon (Telegram's set for topics: getForumTopicIconStickers,
+ * a page of 24 at a time; the buttons show each icon's plain emoji), close / reopen, delete (asks first),
+ * read-only for members (Aegis deletes their messages there), and the General topic: close / reopen, hide / show.
  * Viewing needs View; changes need Settings and Aegis's «Manage topics» right.
  *
  * callback_data (chat id c, topic id i):
  *   g:c:T                  topics                 g:c:T:n            new topic (input)
  *   g:c:T:t:i              one topic              g:c:T:t:i:<r|c|o|ro|d|dy>   rename (input), close, reopen,
  *                                                                    read-only, delete → confirm
+ *   g:c:T:t:i:ic:<page>    icon picker            g:c:T:t:i:is:<custom emoji id | 0 = none>   set the icon
  *   g:c:T:g:<c|o|h|u>      General: close, reopen, hide, show
  * Pending input: topic_input { chat, thread (0 = new) }.
  */
@@ -18,7 +20,7 @@ import { answer, btn, call, describeError, screen, send, tryCall } from '../core
 import { iso, normalizeWord, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as gd from '../engines/groupdata.js';
-import { t } from '../i18n/index.js';
+import { num, t } from '../i18n/index.js';
 import { back, guard, needLevel, pairs, removeKeyboard } from './guard.js';
 
 const { L } = admins;
@@ -66,10 +68,44 @@ async function topicScreen(ctx, user, g, tp, place, notice = '') {
   lines.push(t(lang, 'topics.topic_title', { name: iso(tp.name, 60) }), '');
   lines.push(t(lang, Number(tp.closed) ? 'topics.closed' : 'topics.open'));
   lines.push(t(lang, Number(tp.readonly) ? 'topics.readonly_on' : 'topics.readonly_off'));
-  const kb = [[btn(t(lang, 'topics.btn_rename'), `${p}:r`), btn(t(lang, Number(tp.closed) ? 'topics.btn_reopen' : 'topics.btn_close'), `${p}:${Number(tp.closed) ? 'o' : 'c'}`)],
-    [btn(t(lang, Number(tp.readonly) ? 'topics.btn_readonly_off' : 'topics.btn_readonly_on'), `${p}:ro`), btn(t(lang, 'topics.btn_delete'), `${p}:d`)],
+  const kb = [[btn(t(lang, 'topics.btn_rename'), `${p}:r`), btn(t(lang, 'topics.btn_icon'), `${p}:ic`)],
+    [btn(t(lang, Number(tp.closed) ? 'topics.btn_reopen' : 'topics.btn_close'), `${p}:${Number(tp.closed) ? 'o' : 'c'}`), btn(t(lang, Number(tp.readonly) ? 'topics.btn_readonly_off' : 'topics.btn_readonly_on'), `${p}:ro`)],
+    [btn(t(lang, 'topics.btn_delete'), `${p}:d`)],
     back(lang, `g:${c}:T`)];
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'panel-topic');
+}
+
+/* Telegram's icons for topics, 24 to a page (6 × 4); a button carries the icon's custom emoji id. */
+const ICON_PAGE = 24;
+async function iconScreen(ctx, user, g, tp, place, page) {
+  const lang = user.lang;
+  const p = `g:${g.chat.chat_id}:T:t:${tp.thread_id}`;
+  const all = await tryCall(ctx, 'getForumTopicIconStickers', {}, 'topic-icons');
+  const icons = (Array.isArray(all) ? all : []).filter((s) => s && /^\d{1,24}$/.test(String(s.custom_emoji_id || '')));
+  if (!icons.length) return topicScreen(ctx, user, g, tp, place, t(lang, 'topics.icon_empty'));
+  const pages = Math.ceil(icons.length / ICON_PAGE);
+  const at = Math.min(Math.max(0, page || 0), pages - 1);
+  const shown = icons.slice(at * ICON_PAGE, (at + 1) * ICON_PAGE);
+  const kb = [];
+  for (let i = 0; i < shown.length; i += 6) kb.push(shown.slice(i, i + 6).map((s) => btn(s.emoji || '🔹', `${p}:is:${s.custom_emoji_id}`)));
+  const nav = [];
+  if (at > 0) nav.push(btn('◀️', `${p}:ic:${at - 1}`));
+  if (at + 1 < pages) nav.push(btn('▶️', `${p}:ic:${at + 1}`));
+  if (nav.length) kb.push(nav);
+  kb.push([btn(t(lang, 'topics.btn_icon_none'), `${p}:is:0`)], back(lang, p));
+  const text = [t(lang, 'topics.icon_title', { name: iso(tp.name, 60) }), '', t(lang, 'topics.icon_intro', { page: num(lang, at + 1), pages: num(lang, pages) })];
+  return screen(ctx, user.user_id, place, text.join('\n'), kb, 'topic-icons');
+}
+
+/* Sets (or, with «0», removes) a topic's icon; Telegram's «not modified» counts as done. Gives a notice. */
+async function setIcon(ctx, lang, c, thread, id) {
+  const none = id === '0';
+  try {
+    await call(ctx, 'editForumTopic', { chat_id: c, message_thread_id: thread, icon_custom_emoji_id: none ? '' : id }, 'topics-icon');
+  } catch (err) {
+    if (!/NOT_MODIFIED/i.test(String((err && err.description) || (err && err.message) || ''))) return t(lang, 'chat.tg_error', { error: describeError(err) });
+  }
+  return t(lang, none ? 'topics.icon_removed' : 'topics.icon_set');
 }
 
 /* A topics API call; gives an error notice or ''. */
@@ -95,6 +131,8 @@ export async function callback(ctx, user, g, parts, place) {
     if (!action) return topicScreen(ctx, user, g, tp, place);
     if (!(await needLevel(ctx, user, g, L.settings))) return null;
     const id = Number(tp.thread_id);
+    if (action === 'ic') return iconScreen(ctx, user, g, tp, place, toInt(parts[6]) || 0);
+    if (action === 'is' && /^\d{1,24}$/.test(String(parts[6] || ''))) return topicScreen(ctx, user, g, tp, place, await setIcon(ctx, lang, c, id, String(parts[6])));
     if (action === 'ro') {
       await gd.setTopicReadonly(c, id, !Number(tp.readonly));
       return topicScreen(ctx, user, g, await gd.topic(c, id), place);

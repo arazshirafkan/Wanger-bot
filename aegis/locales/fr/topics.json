@@ -31,5 +31,12 @@
   "gone": "Ce sujet n'existe plus.",
   "name_prompt": "Envoyez le nom du sujet ({max} caractères au plus).",
   "created": "➕ Sujet {name} créé.",
-  "renamed": "✏️ Renommé."
+  "renamed": "✏️ Renommé.",
+  "btn_icon": "🎨 Icône",
+  "icon_title": "🎨 <b>Icône de {name}</b>",
+  "icon_intro": "Les icônes de Telegram pour les sujets — page {page} sur {pages}. Un bouton montre l'émoji simple de l'icône ; le sujet reçoit l'image de Telegram.",
+  "btn_icon_none": "✖️ Pas d'icône (celle de Telegram par défaut)",
+  "icon_set": "🎨 Icône changée.",
+  "icon_removed": "🎨 Icône retirée — celle de Telegram par défaut revient.",
+  "icon_empty": "Telegram n'a donné aucune icône de sujet pour l'instant. Réessayez plus tard."
 }

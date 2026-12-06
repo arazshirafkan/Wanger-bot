@@ -530,9 +530,10 @@ Extras on the same screen:
   leaves, admin changes, name changes), **🔗 linked channel** posts kept / unpinned / deleted.
 
 **🗂 Topics** (panel → 🗂 Topics, forum groups) — Telegram can't list a forum's topics to a bot, so
-Aegis shows the ones it has seen or made: create, rename, close / reopen, delete (asks first),
-**read-only for members** (Aegis deletes their messages there), and General: close / reopen,
-hide / show.
+Aegis shows the ones it has seen or made: create, rename, **🎨 icon** (Telegram's own set for topics,
+24 to a page; the buttons show each icon's plain emoji, the topic gets Telegram's picture; «no icon»
+brings back the default), close / reopen, delete (asks first), **read-only for members** (Aegis
+deletes their messages there), and General: close / reopen, hide / show (Telegram gives General no icon).
 
 **Timing**: the night lock, scheduled cleanup and self-destructing messages are checked once a minute —
 on time while the outside clock ticks (⏱, see «After the release»), otherwise on the first update Aegis
