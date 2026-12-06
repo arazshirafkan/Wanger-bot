@@ -50,7 +50,7 @@ const NEED = {
   '': 'viewer', x: 'viewer', c: 'viewer', 'c:f': 'viewer', 'c:q': 'viewer', 'c:i': 'viewer', 'c:r': 'support',
   'c:s': 'manager', 'c:sy': 'manager', 'c:u': 'manager', 'c:l': 'manager', 'c:ly': 'manager', 'c:b': 'manager', 'c:m': 'manager',
   s: 'owner', l: 'support', 'l:x': 'manager', k: 'support', 'k:v': 'support', 'k:n': 'manager', g: 'owner',
-  v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
+  v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', f: 'viewer', 'f:x': 'manager', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
 };
 const needOf = (parts) => NEED[`${parts[1] || ''}:${parts[2] || ''}`] || NEED[parts[1] || ''] || 'owner';
 const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner', sa_wakechat: 'owner', sa_mother_url: 'owner', sa_mother_secret: 'owner' };
@@ -534,8 +534,60 @@ async function errorsScreen(ctx, user, level, before, place) {
   if (before > 0) nav.push(btn(t(lang, 'sa.btn_newest'), 'sa:e'));
   if (list.length === ADMIN_PAGE) nav.push(btn(t(lang, 'sa.btn_older'), `sa:e:${list[list.length - 1].id}`));
   if (nav.length) kb.push(nav);
+  kb.push([btn(t(lang, 'sa.btn_fails'), 'sa:f')]);
   kb.push(home(lang));
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-errors');
+}
+
+/*
+ * 🌐 The failure log (aegis_fail_log, core/dedupe.js): Telegram's refusals and failures (api), outside sites
+ * (net), slow calls (slow) and updates Telegram had to deliver again after a platform error (webhook) — kept
+ * with no time limit; counts, the busiest sources and the newest entries; the whole log as a CSV file.
+ */
+const FAIL_KINDS = ['api', 'net', 'slow', 'webhook'];
+async function failsScreen(ctx, user, level, before, place) {
+  const lang = user.lang;
+  const now = nowSec();
+  const sum = async (since) => {
+    const r = await db.all(sql`SELECT kind, sum(n) AS n FROM aegis_fail_log WHERE at >= ${since} GROUP BY kind`);
+    const m = Object.fromEntries(r.map((x) => [x.kind, Number(x.n)]));
+    return FAIL_KINDS.map((k) => `${t(lang, `sa.fail_kind_${k}`)} ${num(lang, m[k] || 0)}`).join(' · ');
+  };
+  const b = before > 0 ? before : 9007199254740991;
+  const list = await db.all(sql`SELECT * FROM aegis_fail_log WHERE id < ${b} ORDER BY id DESC LIMIT ${ADMIN_PAGE}`);
+  const top = await db.all(sql`SELECT kind, source, code, sum(n) AS n FROM aegis_fail_log WHERE at >= ${now - 7 * 86400} GROUP BY kind, source, code ORDER BY n DESC LIMIT 5`);
+  const total = await db.get(sql`SELECT count(*) AS rows, min(at) AS first FROM aegis_fail_log`);
+  const lines = [t(lang, 'sa.fails_title'), '', t(lang, 'sa.fails_explain'), ''];
+  lines.push(t(lang, 'sa.fails_h24', { list: await sum(now - 86400) }), t(lang, 'sa.fails_d7', { list: await sum(now - 7 * 86400) }));
+  lines.push(t(lang, 'sa.fails_kept', { n: num(lang, Number(total.rows) || 0), since: Number(total.first) ? isoMinute(total.first) : '—' }));
+  if (top.length) lines.push(t(lang, 'sa.fails_top', { list: top.map((r) => `<code>${esc(r.kind)} ${esc(short(r.source, 40))} ${esc(r.code)}</code> ×${num(lang, Number(r.n))}`).join(' · ') }));
+  lines.push('');
+  if (!list.length) lines.push(t(lang, 'sa.fails_empty'));
+  for (const r of list) {
+    lines.push(t(lang, 'sa.fails_item', { at: isoMinute(r.at), kind: t(lang, `sa.fail_kind_${FAIL_KINDS.includes(r.kind) ? r.kind : 'api'}`),
+      source: `<code>${esc(short(r.source, 40))}</code>`, code: `<code>${esc(r.code || '—')}</code>`, n: Number(r.n) > 1 ? ` ×${num(lang, Number(r.n))}` : '',
+      ms: Number(r.ms) >= 1000 ? ` · ${num(lang, Math.round(Number(r.ms) / 100) / 10)} s` : '' }));
+    if (r.message) lines.push(`${mark(lang)}   ${esc(short(r.message, 110))}`);
+  }
+  const kb = [];
+  const nav = [];
+  if (before > 0) nav.push(btn(t(lang, 'sa.btn_newest'), 'sa:f'));
+  if (list.length === ADMIN_PAGE) nav.push(btn(t(lang, 'sa.btn_older'), `sa:f:${list[list.length - 1].id}`));
+  if (nav.length) kb.push(nav);
+  const row = [btn(t(lang, 'common.refresh'), 'sa:f')];
+  if (staff.can(level, 'manager')) row.push(btn(t(lang, 'sa.btn_fails_csv'), 'sa:f:x'));
+  kb.push(row, [btn(t(lang, 'sa.btn_errors'), 'sa:e')], home(lang));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-fails');
+}
+
+async function failsCsv(ctx, user) {
+  const list = await db.all(sql`SELECT * FROM aegis_fail_log ORDER BY id DESC LIMIT ${EXPORT_MAX_ROWS}`);
+  const rows = [['id', 'time_utc', 'kind', 'source', 'code', 'times', 'ms', 'chat_id', 'update_id', 'message']];
+  for (const r of list) rows.push([r.id, isoMinute(r.at), r.kind, r.source, r.code, r.n, r.ms, r.chat_id, r.update_id, r.message]);
+  const ok = await tryCall(ctx, 'sendDocument', { chat_id: user.user_id, document: new InputFile(utf8Bytes(csv(rows)), 'aegis-failures.csv', { type: 'text/csv' }),
+    caption: t(user.lang, 'sa.fails_csv_caption', { n: num(user.lang, list.length) }) }, 'sa-fails-csv');
+  await answer(ctx, t(user.lang, ok ? 'sa.file_sent' : 'sa.file_failed'));
+  return null;
 }
 
 async function errorScreen(ctx, user, id, place) {
@@ -768,6 +820,10 @@ export async function callback(ctx, user, parts, place) {
   if (section === 'e') {
     if (parts[2] === 'i') return errorScreen(ctx, user, toInt(parts[3]) || 0, place);
     return errorsScreen(ctx, user, level, toInt(parts[2]) || 0, place);
+  }
+  if (section === 'f') {
+    if (parts[2] === 'x') return failsCsv(ctx, user);
+    return failsScreen(ctx, user, level, toInt(parts[2]) || 0, place);
   }
   if (section === 'b') return backupsCallback(ctx, user, parts, place);
   if (section === 'q') return queuesCallback(ctx, user, level, parts, place);

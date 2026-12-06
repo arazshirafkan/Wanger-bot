@@ -335,5 +335,20 @@
   "mother_remove_q": "Unlink the mother bot? Aegis stops sending reports and forgets the address and the secret.",
   "mother_removed": "🗑 Unlinked.",
   "ai_saved_warn": "✅ Connected (model {model}). The test question got no answer just now — {message} — usually Google's free limit for the minute or the day; it answers again once that resets.",
-  "ai_last_err": "Last try, {ago} ago: {error}"
+  "ai_last_err": "Last try, {ago} ago: {error}",
+  "btn_fails": "🌐 Telegram and outside sites",
+  "fails_title": "🌐 <b>Failures outside Aegis</b>",
+  "fails_explain": "<i>Kept with no time limit (only the oldest beyond 100,000 rows go). 📮 Telegram: a Bot API call refused or failed (a 5xx is Telegram's or the platform's side). 🌍 Sites: Gemini, Wikimedia, alquran.cloud or the mother bot failed or was unreachable. 🐢 Slow: a call that took too long — that site is then skipped for a few minutes. 📦 Redelivered: Telegram sent an update again because the platform answered it with an error (such as «502 Bad Gateway») or too late.</i>",
+  "fails_h24": "24 h: {list}",
+  "fails_d7": "7 days: {list}",
+  "fails_kept": "Kept: {n} rows, since {since} UTC",
+  "fails_top": "Most often (7 days): {list}",
+  "fails_empty": "Nothing has failed yet. ✅",
+  "fails_item": "• {at} · {kind} · {source} · {code}{n}{ms}",
+  "btn_fails_csv": "📄 As a file (CSV)",
+  "fails_csv_caption": "🌐 Failures outside Aegis: the newest {n} rows (times in UTC).",
+  "fail_kind_api": "📮 Telegram",
+  "fail_kind_net": "🌍 Sites",
+  "fail_kind_slow": "🐢 Slow",
+  "fail_kind_webhook": "📦 Redelivered"
 }

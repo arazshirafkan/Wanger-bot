@@ -10,7 +10,8 @@
  * test's anti-paste marks, rock-paper-scissors and tic-tac-toe rules, birthday input; then the font
  * styles (fonts) and the fortune-telling helpers (fal: Hafez, tarot, zodiac, numerology, coffee).
  */
-import { db, fetch } from 'sdk';
+import { db } from 'sdk';
+import { outFetch } from '../core/dedupe.js';
 import { sql } from 'sdk/db';
 import { LANGS } from '../config.js';
 import { inflateRaw, unbase64 } from '../core/files.js';
@@ -1104,7 +1105,7 @@ export const faith = (() => {
     tr: 'tr.diyanet', uz: 'uz.sodik' }; /* Arabic: the verse itself is the text; Ukrainian: none there, so English */
   async function translation(surah, ayah, lang) {
     try {
-      const res = await fetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/${EDITION[lang] || EDITION.en}`);
+      const res = await outFetch(`https://api.alquran.cloud/v1/ayah/${surah}:${ayah}/${EDITION[lang] || EDITION.en}`, {}, { source: 'quran', slowMs: 4000 });
       if (!res || !res.ok) return null;
       const j = await res.json();
       const text = j && j.data && j.data.text;
@@ -1531,8 +1532,8 @@ export const ai = (() => {
   async function call(key, path, body = null) {
     let res;
     try {
-      res = await fetch(BASE + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}) });
+      res = await outFetch(BASE + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}) }, { source: 'gemini', slowMs: 20000, breakSec: 60 });
     } catch (e) {
       return { status: 0, ok: false, data: { error: { message: String((e && e.message) || e).slice(0, 200) } } };
     }

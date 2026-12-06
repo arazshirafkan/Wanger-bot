@@ -335,5 +335,20 @@
   "mother_remove_q": "Délier le bot mère ? Aegis cesse d'envoyer des rapports et oublie l'adresse et le secret.",
   "mother_removed": "🗑 Délié.",
   "ai_saved_warn": "✅ Connecté (modèle {model}). La question de test n’a pas eu de réponse à l’instant — {message} — c’est en général la limite gratuite de Google pour la minute ou la journée ; les réponses reviennent quand elle se renouvelle.",
-  "ai_last_err": "Dernier essai, il y a {ago} : {error}"
+  "ai_last_err": "Dernier essai, il y a {ago} : {error}",
+  "btn_fails": "🌐 Telegram et sites externes",
+  "fails_title": "🌐 <b>Pannes hors d’Aegis</b>",
+  "fails_explain": "<i>Gardées sans limite de durée (seules les plus anciennes au-delà de 100 000 lignes partent). 📮 Telegram : un appel Bot API refusé ou en échec (un 5xx vient de Telegram ou de la plateforme). 🌍 Sites : Gemini, Wikimedia, alquran.cloud ou le bot mère ont échoué ou étaient injoignables. 🐢 Lent : un appel trop long — ce site est ensuite évité quelques minutes. 📦 Renvoyé : Telegram a renvoyé une mise à jour parce que la plateforme y a répondu par une erreur (comme « 502 Bad Gateway ») ou trop tard.</i>",
+  "fails_h24": "24 h : {list}",
+  "fails_d7": "7 jours : {list}",
+  "fails_kept": "Gardé : {n} lignes, depuis le {since} UTC",
+  "fails_top": "Les plus fréquentes (7 jours) : {list}",
+  "fails_empty": "Rien n’a encore échoué. ✅",
+  "fails_item": "• {at} · {kind} · {source} · {code}{n}{ms}",
+  "btn_fails_csv": "📄 En fichier (CSV)",
+  "fails_csv_caption": "🌐 Pannes hors d’Aegis : les {n} lignes les plus récentes (heures en UTC).",
+  "fail_kind_api": "📮 Telegram",
+  "fail_kind_net": "🌍 Sites",
+  "fail_kind_slow": "🐢 Lent",
+  "fail_kind_webhook": "📦 Renvoyé"
 }

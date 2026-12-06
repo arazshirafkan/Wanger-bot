@@ -204,6 +204,28 @@ export const pressLog = table('aegis_press_log', {
   byAt: index('idx_aegis_press_log_at').on(t.at),
 }));
 
+/*
+ * Every failure outside Aegis's own code, kept with no time limit (only the oldest beyond FAIL_KEEP_ROWS go):
+ * kind «api» (a Bot API call refused or failed: 4xx, 429, 5xx, no answer), «net» (an outside site: 5xx, 429,
+ * unreachable), «slow» (a call that took too long), «webhook» (Telegram couldn't deliver an update to the
+ * platform — e.g. «502 Bad Gateway» — read from getWebhookInfo). The same failure within a minute is one row
+ * with n counting it. ms: how long the call took. No message text of users is kept.
+ */
+export const failLog = table('aegis_fail_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  kind: text('kind').notNull(),
+  source: text('source').notNull().default(''),
+  code: text('code').notNull().default(''),
+  message: text('message').notNull().default(''),
+  ms: integer('ms').notNull().default(0),
+  chatId: integer('chat_id').notNull().default(0),
+  updateId: integer('update_id').notNull().default(0),
+  n: integer('n').notNull().default(1),
+}, (t) => ({
+  byAt: index('idx_aegis_fail_log_at').on(t.at),
+}));
+
 /* Sensitive actions (append-only: no code path deletes from it). */
 export const audit = table('aegis_audit', {
   id: integer('id').primaryKey({ autoIncrement: true }),

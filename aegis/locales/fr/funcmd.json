@@ -109,7 +109,7 @@
   "treasure": "chasse au trésor",
   "codebreak": "chasse au code|casse le code",
   "whois": "qui est qui",
-  "ask": "bot tu sais|bot sais-tu",
+  "ask": "aegis tu sais|aegis, tu sais|aegis sais-tu|aegis, sais-tu|aegis est-ce que tu sais",
   "notag": "ne me mentionne pas",
   "tagme": "mentionne-moi",
   "bell": "cloche symbolique"

@@ -8,6 +8,7 @@ import { sql } from 'sdk/db';
 import { markBlocked } from '../engines/users.js';
 import { APP_URL, OWNER_ID } from '../config.js';
 import * as kv from './kv.js';
+import { BENIGN_API, logFail } from './dedupe.js';
 
 const nowSecT = () => Math.floor(Date.now() / 1000);
 
@@ -35,18 +36,29 @@ export async function call(ctx, method, params, view) {
   if (params.chat_id !== undefined) entry.chat = params.chat_id;
   if (params.text !== undefined) entry.text = params.text;
   ctx.trace.push(entry);
+  const t0 = Date.now();
   try {
     const r = await api[method](params);
     entry.ok = true;
     if (r && r.message_id) entry.mid = r.message_id;
+    const ms = Date.now() - t0;
+    if (ms > SLOW_API_MS) await logFail({ kind: 'slow', source: method, code: 'ok', message: `${ms} ms`, ms, chatId: chatOf(params), updateId: ctx.updateId });
     return r;
   } catch (err) {
     entry.ok = false;
     entry.err = describeError(err);
-    if (isForbidden(err) && typeof params.chat_id === 'number' && params.chat_id > 0) await markBlocked(params.chat_id);
+    const blocked = isForbidden(err) && typeof params.chat_id === 'number' && params.chat_id > 0;
+    if (blocked) await markBlocked(params.chat_id);
+    /* every failure is kept (aegis_fail_log), except the answers that are part of normal work */
+    if (!blocked && !BENIGN_API.test(entry.err)) {
+      await logFail({ kind: 'api', source: method, code: isApiError(err) ? String(err.code) : 'no answer', message: entry.err, ms: Date.now() - t0,
+        chatId: chatOf(params), updateId: ctx.updateId });
+    }
     throw err;
   }
 }
+const SLOW_API_MS = 5000;
+const chatOf = (p) => (typeof p.chat_id === 'number' ? p.chat_id : 0);
 
 /* Like call(), but a failure is logged and gives null. */
 export async function tryCall(ctx, method, params, view) {
@@ -111,11 +123,12 @@ export const appBtn = (text, url) => ({ text, web_app: { url } });
  */
 export async function me(ctx) {
   const s = await kv.all(ctx);
-  if (s.bot_id && s.bot_username) return { id: Number(s.bot_id), username: s.bot_username };
+  if (s.bot_id && s.bot_username && s.bot_name !== undefined) return { id: Number(s.bot_id), username: s.bot_username, name: s.bot_name || '' };
   const r = await call(ctx, 'getMe', {}, 'me');
   await kv.set(ctx, 'bot_id', r.id);
   await kv.set(ctx, 'bot_username', r.username);
-  return { id: r.id, username: r.username };
+  await kv.set(ctx, 'bot_name', r.first_name || '');
+  return { id: r.id, username: r.username, name: r.first_name || '' };
 }
 
 /* The Mini App's URL: APP_URL from config, else https://app<bot id>.tgcloud.ai/. */

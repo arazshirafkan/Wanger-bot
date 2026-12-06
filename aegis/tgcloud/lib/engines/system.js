@@ -20,7 +20,8 @@
  * - globalBackup: the bot-wide configuration file and its validated restore.
  * - mother: signed reports to the owner's mother bot (the wanger-news protocol).
  */
-import { db, fetch } from 'sdk';
+import { db } from 'sdk';
+import { outFetch } from '../core/dedupe.js';
 import { sql } from 'sdk/db';
 import {
   GLOBAL_BACKUP_MAX, LATE_SEC, MAX_JOIN_CHANNELS, MOTHER_ERROR_EVERY_SEC, MOTHER_PER_UPDATE, OWNER_ID, PHASE, RESTORE_STEP, SEAL_MAX_ROWS, SEALS_PER_RUN, STAFF_MAX, SUSPEND_MAX,
@@ -593,17 +594,18 @@ export const mother = (() => {
   }
 
   /* One signed POST: null when the mother bot answered 2xx, else why not ('HTTP 401', 'unreachable (TypeError)'). */
-  async function post(url, secret, kind, payload) {
+  async function post(url, secret, kind, payload, { force = false } = {}) {
     const at = nowSec();
     const body = JSON.stringify({ bot: 'aegis', version: VERSION, kind, sent_at: new Date(at * 1000).toISOString(), payload });
     const ts = String(at);
     try {
-      const res = await fetch(url, {
+      const res = await outFetch(url, {
         method: 'POST', body,
         headers: { 'Content-Type': 'application/json', 'User-Agent': `aegis/${VERSION}`, 'X-Wanger-Timestamp': ts, 'X-Wanger-Signature': sign(secret, ts, body), 'X-Wanger-Event': kind },
-      });
+      }, { source: 'mother', slowMs: 3000, breakSec: 300, force });
       return res.ok ? null : `HTTP ${res.status}`;
     } catch (err) {
+      if (err && err.skipped) return 'skipped (slow or failing a moment ago)';
       return `unreachable (${String((err && err.name) || 'Error').slice(0, 40)})`;
     }
   }
@@ -630,7 +632,7 @@ export const mother = (() => {
   async function ping(ctx) {
     const c = await config(ctx);
     if (!c.on) return 'off';
-    const problem = await post(c.url, c.secret, 'ping', { hello: 'aegis' });
+    const problem = await post(c.url, c.secret, 'ping', { hello: 'aegis' }, { force: true });
     await remember(ctx, problem);
     return problem;
   }

@@ -118,6 +118,8 @@ function wordMap(ns) {
 export const aliasCommand = (text) => wordMap('alias').get(normalizeWord(text)) || null;
 export const modCommand = (text) => wordMap('modcmd').get(normalizeWord(text)) || null;
 export const wordCommand = (ns, text) => wordMap(ns).get(normalizeWord(text)) || null;
+/* Every word (normalized) that stands for `cmd` in the namespace, in all languages. */
+export const wordsOf = (ns, cmd) => [...wordMap(ns)].filter(([, c]) => c === cmd).map(([w]) => w);
 
 /* The language's own name ("فارسی", "English", …) for the picker. */
 export const langName = (lang) => DICTS[lang]['lang.name'];

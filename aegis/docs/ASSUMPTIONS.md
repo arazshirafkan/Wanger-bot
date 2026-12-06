@@ -275,6 +275,22 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
   (or owner) with approval off; with approval on, or with Settings level only, the post goes for approval. A post by
   anyone but the owner is signed by default (text and captions only — stickers, polls and dice can't carry it). The
   owner is told when it is published, not when it waits, and not about a post the owner approved or wrote.
+- **«Ask the bot» by the bot's name** (Dec 6, the owner's request): «ایجیس میدونی …» replaces «ربات میدونی …»; in
+  every language the bot's name plus «do you know» (Aegis do you know, Эгида ты знаешь, Aegis你知道, إيجيس هل تعرف …,
+  a comma after the name allowed); the bot's @username or its Telegram name at the start counts as the name; a
+  Chinese question may follow the name without a space. «ربات میدونی» is now an ordinary message.
+- **The failure log** (Dec 6, «keep every error from now on»): `aegis_fail_log` keeps every failed Bot API call
+  (except answers that are part of normal work: «not modified», «query too old», a member who blocked the bot,
+  «message to delete not found»), every outside site that failed, answered 5xx/429 or was slow, and every update
+  Telegram delivered again. No time limit; beyond 100,000 rows the oldest go. The same failure within a minute is
+  one row with a count. /staff → 🧯 → 🌐 shows it; the CSV holds the newest 5,000 rows. The platform answers
+  getWebhookInfo with 403 «restricted», so Telegram's own delivery errors (a 502 from the platform) are seen
+  only as the redelivery that follows them; `npx tgcloud webhook` shows the last one.
+- **Slow outside sites**: the platform's fetch can't be cut short (no timers, no AbortController, a `timeout`
+  option is ignored — checked live). So each call is timed; a 5xx, an unreachable site or a call over twice its
+  limit (Gemini 40 s, the mother bot 6 s, the others 8–10 s; a 429 from Wikimedia too) makes Aegis skip that host
+  for 1–5 minutes and use the fallback at once (no translation, the upright tarot picture, «no answer» for
+  Gemini, the mother bot's report kept for later). The owner's own test of the mother bot always tries.
 - **My chats** (the owner's request): two parts, owner and admin; levels and what they allow are explained there;
   enforcement is unchanged (every screen re-checks the level live; group commands follow Telegram rights).
 - **Buttons pressed outside a private message** (found in production: presses on an *inline message* come with

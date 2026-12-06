@@ -25,7 +25,8 @@
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
-import { fetch, InputFile } from 'sdk';
+import { InputFile } from 'sdk';
+import { outFetch } from '../core/dedupe.js';
 import { AI_DAILY_MAX, AI_QUESTION_MAX, LIST_MAX_ENTRIES } from '../config.js';
 import * as audit from '../core/audit.js';
 import * as errors from '../core/errors.js';
@@ -42,7 +43,7 @@ import * as msglog from '../engines/msglog.js';
 import * as settings from '../engines/settings.js';
 import { stats } from '../engines/social.js';
 import * as users from '../engines/users.js';
-import { LANGS, dur, isRtl, num, pickLang, t, wordCommand } from '../i18n/index.js';
+import { LANGS, dur, isRtl, num, pickLang, t, wordCommand, wordsOf } from '../i18n/index.js';
 import { isAdmin } from './enforce.js';
 import { back, needLevel, pairs } from './guard.js';
 import { toggle } from './panel_channel.js';
@@ -138,7 +139,44 @@ async function reward(chatId, s, userId, n, lang) {
  * Gives true when the message was a fun command (handled, or ignored on purpose).
  * press: set when a button runs the command ({ answered }); its notices become the button's alert.
  */
+/*
+ * «Ask the bot» is called by the bot's name: «Aegis», «ایجیس» … are in the funcmd words; here the bot's
+ * @username or its Telegram name at the start stands for «Aegis» too, and a name written without a space
+ * before the verb (Chinese: «Aegis你知道…») is split. Only when that makes an «ask» command.
+ */
+const NAME_END = /^[\s,\u060C\uFF0C:\uFF1A]/;
+let CJK_ASK = null;
+async function byBotName(ctx, message) {
+  const text = String(message.text || '');
+  if (!text || text[0] === '/' || text.length > 600) return message;
+  const low = text.toLowerCase();
+  let out = null;
+  if (message.chat && message.chat.type !== 'private' && /^[@\p{L}]/u.test(text)) {
+    const bot = await me(ctx).catch(() => null);
+    for (const nm of bot ? [`@${bot.username}`, bot.name] : []) {
+      const n = String(nm || '').toLowerCase();
+      if (n.length >= 2 && low.startsWith(n) && NAME_END.test(text.slice(n.length)) && n !== 'aegis') {
+        out = `Aegis${text.slice(n.length)}`;
+        break;
+      }
+    }
+  }
+  const base = out || text;
+  const lowBase = base.toLowerCase();
+  if (!CJK_ASK) CJK_ASK = wordsOf('funcmd', 'ask').filter((w) => /[\u3000-\u9FFF]$/.test(w));
+  for (const w of CJK_ASK) {
+    if (lowBase.startsWith(w) && base.length > w.length && !/\s/.test(base[w.length])) {
+      out = `${base.slice(0, w.length)} ${base.slice(w.length)}`;
+      break;
+    }
+  }
+  if (!out || out === text) return message;
+  const p = parseCommand(out);
+  return p && p.code === 'ask' ? { ...message, text: out } : message;
+}
+
 export async function command(ctx, message, privUser = null, press = null) {
+  message = await byBotName(ctx, message);
   const parsed = parseCommand(message.text);
   const from = message.from;
   if (!parsed || !from || from.is_bot || message.sender_chat) return false;
@@ -797,7 +835,7 @@ async function reversedPhoto(card) {
   const cache = parseJson(await kv.get('tarot_rev'), {}) || {};
   if (cache[card]) return { photo: cache[card], cached: true };
   try {
-    const res = await fetch(fun.fal.image(card), { headers: { 'User-Agent': 'AegisBot/1.0 (Telegram group bot; tarot card picture)' } });
+    const res = await outFetch(fun.fal.image(card), { headers: { 'User-Agent': 'AegisBot/1.0 (Telegram group bot; tarot card picture)' } }, { source: 'tarot', slowMs: 4000, rate: true });
     if (!res.ok) return null;
     const chunks = [];
     let size = 0;
@@ -1943,7 +1981,7 @@ async function specialTarget(ctx, message, parsed, chatId) {
 }
 
 /*
- * «مسخره بازی روشن» / «ربات میدونی خاموش» (or /whois on, /know off) in the group: the chat's admins switch
+ * «مسخره بازی روشن» / «ایجیس میدونی خاموش» (or /whois on, /know off) in the group: the chat's admins switch
  * «مسخره بازی» (Settings access), only its owner «از ربات بپرس» — the same rule as the panel. Others get no answer.
  */
 const SWITCHABLE = new Set(['whois', 'ask']);
@@ -2831,7 +2869,7 @@ export function aiHtml(text) {
 const AI_SYSTEM = 'You are Aegis, a helpful assistant answering a question in a Telegram group. Answer accurately and briefly (at most about 150 words), '
   + 'in the same language as the question. Use plain sentences; short lists are fine; no tables. If you are not sure, say so.';
 
-/* «ربات میدونی …» / /know: the question goes to Gemini with the bot owner's key; the answer comes back as a reply. */
+/* «ایجیس میدونی …» (the bot's name in any language) / /know: the question goes to Gemini with the bot owner's key; the answer comes back as a reply. */
 async function askAi(ctx, x) {
   const { message, chatId, s, lang, pre } = x;
   const r = reply(message);

@@ -2627,7 +2627,7 @@ await scenario('🤡 «مسخره‌بازی»: off by default; on, «کی …؟
 await scenario('🤖 «از ربات بپرس»: only the group\'s owner switches it; without a key it says so; the owner connects Gemini from the management panel (the key\'s message is deleted); answers with sources; limits and errors', async () => {
   const F = (x) => `g:${DELTA}:fn:${x}`;
   const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
-  const Q1 = 'ربات میدونی رونالدو چندتا گل زده';
+  const Q1 = 'ایجیس میدونی رونالدو چندتا گل زده';
   assert.equal(toChat(await dmsg(P5.joe, Q1), DELTA).length, 0, 'off by default: no answer');
   /* an admin who isn't the owner can't switch it */
   const abePanel = midOf(sent(await dm(Q.abe, '/config'))[0]);
@@ -2681,7 +2681,17 @@ await scenario('🤖 «از ربات بپرس»: only the group\'s owner switche
   assert.deepEqual(body.tools, [{ google_search: {} }]);
   assert.match(body.system_instruction.parts[0].text, /same language as the question/);
   /* the member's cooldown; then the errors */
-  assert.match(toChat(await dmsg(P5.joe, 'ربات میدونی پایتخت فرانسه کجاست'), DELTA)[0].params.text, /Wait|wait/);
+  assert.match(toChat(await dmsg(P5.joe, 'Aegis, do you know the capital of France?'), DELTA)[0].params.text, /Wait|wait/);
+  /* called by the bot's name in any language, its @username, or Chinese without a space; «ربات میدونی» is no longer the name */
+  const asked = () => JSON.parse(net.filter(([u]) => u.includes(':generateContent')).at(-1)[1].body).contents[0].parts[0].text;
+  for (const [said, q] of [['@aegis_test_bot میدونی پایتخت فرانسه کجاست', 'پایتخت فرانسه کجاست'], ['Aegis你知道北京在哪里吗', '北京在哪里吗'],
+    ['Эгида, ты знаешь столицу Франции?', 'столицу Франции?'], ['Aegis weißt du wie spät es ist?', 'wie spät es ist?'], ['ایجیس، میدونی چرا آسمون آبیه؟', 'چرا آسمون آبیه؟']]) {
+    tick(31);
+    assert.ok(toChat(await dmsg(P5.joe, said), DELTA).some((x) => /Answer for/.test(x.params.text || '')), said);
+    assert.equal(asked(), q, said);
+  }
+  tick(31);
+  assert.equal(toChat(await dmsg(P5.joe, 'ربات میدونی پایتخت فرانسه کجاست'), DELTA).length, 0, 'the old words are just a message now');
   mode = 'quota';
   tick(31);
   assert.match(toChat(await dmsg(P5.joe, Q1), DELTA)[0].params.text, /free limit is used up/);
@@ -4892,6 +4902,8 @@ await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Ha
   const upright = { w: 20, h: 30, data: new Uint8Array(20 * 30 * 4) };
   for (let y = 0; y < 30; y += 1) for (let x = 0; x < 20; x += 1) upright.data.set(y < 10 ? [250, 20, 20, 255] : [20, 20, 250, 255], (y * 20 + x) * 4);
   const cardJpeg = encodeJpeg(upright, 95);
+  /* earlier random reversed cards found no network here, so Wikimedia is being skipped for a while: not for this check */
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'net_skip_%'").run();
   const fetched = [];
   stubFetch(async (url, opts) => {
     fetched.push([String(url), opts]);
@@ -5204,6 +5216,12 @@ await scenario('📖 religious readings — istikhara with the Quran (verse, tra
   const an = toChat(await imsg(P9.ivy, '/prophets'), IOTA)[0];
   assert.match(an.params.text, /^🌟 ⁨Ivy⁩, the prophets' fortune:\n\n<b>Prophet [^<]+<\/b>\n.+\n\n<i>An old folk custom/);
   assert.deepEqual(dataOf(mock.get(IOTA, midOf(an))), ['fn:f:anbia']);
+  /* after its 503 the site is skipped for two minutes (the reading comes at once, without a translation) */
+  let tried = 0;
+  stubFetch(async () => { tried += 1; return { ok: true, status: 200, json: async () => ({}) }; });
+  assert.ok(inIota(await imsg(P9.ivy, '/istikhara'))[0].includes("The translation can't be loaded right now"));
+  assert.equal(tried, 0, 'not asked again');
+  tick(121);
   /* Persian, in private */
   stubFetch(async (url) => ({ ok: true, status: 200, json: async () => ({ code: 200, data: { text: String(url).includes('fa.makarem') ? 'ترجمهٔ آزمایشی <آیه>' : 'x' } }) }));
   const leila = { id: 800000495, is_bot: false, first_name: 'لیلا', language_code: 'fa' };
@@ -5898,7 +5916,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۵/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۷۶/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -6702,6 +6720,69 @@ await scenario('🛰 the mother bot: linked from /staff, every report signed lik
   assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'system.mother_set'") && row("SELECT id FROM aegis_audit WHERE action = 'system.mother_removed'"));
   stubFetch(null);
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'mother_%'").run();
+});
+
+await scenario('🌐 the failure log: Telegram refusals and 5xx, an update Telegram had to send again, an outside site that fails or is slow (then skipped a while) — kept with no time limit, shown in /staff, exported as CSV', async () => {
+  rawDatabase().prepare('DELETE FROM aegis_fail_log').run();
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'net_skip_%'").run();
+  const fl = () => rows('SELECT * FROM aegis_fail_log ORDER BY id');
+  /* a Bot API call the platform answered with 502: kept; the same one within a minute only counts */
+  mock.state.failNext.set('sendMessage', { code: 502, description: 'Bad Gateway' });
+  await dm(U.ali, '/help');
+  mock.state.failNext.set('sendMessage', { code: 502, description: 'Bad Gateway' });
+  await dm(U.ali, '/help');
+  const api = fl().filter((r) => r.kind === 'api' && r.source === 'sendMessage');
+  assert.equal(api.length, 1, JSON.stringify(fl()));
+  assert.deepEqual([api[0].code, Number(api[0].n)], ['502', 2]);
+  const apiRows = () => fl().filter((r) => r.kind === 'api').length;
+  const before = apiRows();
+  assert.match(api[0].message, /Bad Gateway/);
+  /* answers that are part of normal work are not failures */
+  mock.state.failNext.set('answerCallbackQuery', { code: 400, description: 'Bad Request: query is too old and response timeout expired or query ID is invalid' });
+  const hm = midOf(sent(await dm(U.ali, '/start'))[0]);
+  await press(U.ali, 'hp', hm);
+  assert.equal(apiRows(), before, '«query is too old» is not kept');
+  /* Telegram sends an update again: the platform's answer to the first delivery was an error or too late */
+  const payload = { message_id: msgId++, from: U.ali, chat: { id: U.ali.id, type: 'private' }, date: 0, text: '/help' };
+  await run(H.message, payload, { updateId: 999777 });
+  tick(20);
+  await run(H.message, payload, { updateId: 999777 });
+  const wh = fl().find((r) => r.kind === 'webhook');
+  assert.equal(wh.code, 'redelivered');
+  assert.match(wh.message, /update 999777 came again 20 s after the first delivery/);
+  /* an outside site: a 503 is kept and the site is skipped for two minutes (no second wait); a slow answer is kept too */
+  const { outFetch } = await import('../tgcloud/lib/core/dedupe.js');
+  let calls = 0;
+  stubFetch(async () => { calls += 1; return { ok: false, status: 503, statusText: 'Service Unavailable', json: async () => ({}) }; });
+  assert.equal((await outFetch('https://api.alquran.cloud/v1/a', {}, { source: 'quran' })).status, 503);
+  await assert.rejects(outFetch('https://api.alquran.cloud/v1/b', {}, { source: 'quran' }), /skipped/);
+  assert.equal(calls, 1, 'skipped: the fallback runs at once');
+  assert.equal((await outFetch('https://api.alquran.cloud/v1/b', {}, { source: 'quran', force: true })).status, 503, 'force tries anyway');
+  tick(121);
+  stubFetch(async () => { calls += 1; tick(7); return { ok: true, status: 200, json: async () => ({}) }; });
+  assert.equal((await outFetch('https://api.alquran.cloud/v1/c', {}, { source: 'quran', slowMs: 5000 })).status, 200);
+  stubFetch(async () => Promise.reject(new TypeError('fetch failed')));
+  await assert.rejects(outFetch('https://mother.example.org/r', {}, { source: 'mother' }), /fetch failed/);
+  stubFetch(null);
+  const net = fl().filter((r) => r.kind !== 'api' && r.kind !== 'webhook').map((r) => [r.kind, r.source, r.code]);
+  assert.deepEqual(net, [['net', 'quran:api.alquran.cloud', '503'], ['slow', 'quran:api.alquran.cloud', '200'], ['net', 'mother:mother.example.org', 'unreachable']]);
+  assert.equal(Number(fl().find((r) => r.kind === 'slow').ms), 7000);
+  assert.equal(Number(fl().find((r) => r.kind === 'net').n), 2, 'the forced retry counted on the same row');
+  /* /staff → errors → 🌐: counts, the newest entries; the whole log as a file */
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  await press(U.owner, 'sa:e', own);
+  assert.ok(kb(mock.get(OWNER_ID, own)).some((b) => b.callback_data === 'sa:f'));
+  await press(U.owner, 'sa:f', own);
+  const plain = mock.get(OWNER_ID, own).plain;
+  assert.match(plain, /خطاهای بیرون از Aegis/);
+  assert.match(plain, /sendMessage · 502 ×۲/);
+  assert.match(plain, /quran:api\.alquran\.cloud · 200 · ۷ s/);
+  assert.match(plain, /update 999777 came again/);
+  const file = await press(U.owner, 'sa:f:x', own);
+  const doc = sent(file.calls, 'sendDocument')[0];
+  assert.equal(doc.params.document.filename, 'aegis-failures.csv');
+  assert.match(utf8Text(doc.params.document.bytes), /^id,time_utc,kind,source,code,times,ms,chat_id,update_id,message\r?\n/);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'net_skip_%'").run();
 });
 
 await scenario('every language renders the main screens; no unexpected console errors', async () => {

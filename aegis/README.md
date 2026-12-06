@@ -79,7 +79,7 @@ Features that can't be built for free on this platform, or only partly, are list
   «چه کسی», «کدوم یکی», «کدومشون» … count as «کی», and so do who-words of the 13 languages. In a quiet group
   (too few writers this week) the admins, then the asker, stand in. Admins switch it in the group itself with
   «مسخره بازی روشن» / «مسخره بازی خاموش» (/whois on|off); both fun sections have a quick switch on the fun panel.
-- **🤖 «از ربات بپرس» (Ask the bot)** — fun → Text, off by default: «ربات میدونی …» (or /know …) sends the
+- **🤖 «از ربات بپرس» (Ask the bot)** — fun → Text, off by default: «ایجیس میدونی …» — the bot's name in any language («Aegis do you know», «Aegis знаешь», its @username …) — (or /know …) sends the
   question to Google's Gemini (with Google Search for fresh facts) and replies with the answer and its sources.
   **Only the group's owner** can switch or tune it. It works once the bot's owner connects a key: management panel
   (/staff) → 🤖 Gemini → 🔑 Send a key — the message with the key is deleted at once, the key is checked and the
@@ -88,7 +88,12 @@ Features that can't be built for free on this platform, or only partly, are list
   bot's database (not in backups, copies or screens beyond its first and last 4 characters). The key is found
   inside whatever was pasted (quotes, «key:», invisible characters); up to four free Flash models are tried; a key
   that is only out of its free quota right now is saved with a warning; the 🤖 screen shows why the last key was
-  refused. The group's owner can also switch it in the group: «ربات میدونی روشن» / «ربات میدونی خاموش» (/know on|off).
+  refused. The group's owner can also switch it in the group: «ایجیس میدونی روشن» / «ایجیس میدونی خاموش» (/know on|off).
+- **🌐 The failure log** — /staff → 🧯 Errors → 🌐: every Bot API call Telegram refused or failed (with its code — a
+  5xx is Telegram's or the platform's side), every outside site that failed or was slow, every update Telegram had
+  to send again after a platform error; counts for 24 h and 7 days, the most frequent, the newest, a CSV file. Kept
+  with no time limit (the newest 100,000 rows). A slow or failing site is skipped for a few minutes so members
+  don't wait for it again.
 - **My chats in two parts**: 👑 where you're the owner, and 🛡 where you're an admin — with your Aegis level
   (from the rights the owner gave you in Telegram, or a level the owner set) and what each level allows; 🔄
   re-checks admin lists Aegis hasn't read for 10 minutes. Someone who owns nothing lands on the admin part.

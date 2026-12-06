@@ -335,5 +335,20 @@
   "mother_remove_q": "断开母机器人？Aegis 将停止发送报告，并忘记地址和密钥。",
   "mother_removed": "🗑 已断开。",
   "ai_saved_warn": "✅ 已连接（模型 {model}）。测试问题刚才没有得到回答——{message}——通常是谷歌每分钟或每天的免费额度用完了；额度恢复后就会回答。",
-  "ai_last_err": "上次尝试（{ago}前）：{error}"
+  "ai_last_err": "上次尝试（{ago}前）：{error}",
+  "btn_fails": "🌐 Telegram 与外部网站",
+  "fails_title": "🌐 <b>Aegis 之外的故障</b>",
+  "fails_explain": "<i>不限时间保存（只有超出 100,000 行的最旧记录会删除）。📮 Telegram：Bot API 调用被拒绝或失败（5xx 是 Telegram 或平台一方的问题）。🌍 网站：Gemini、维基媒体、alquran.cloud 或母机器人出错或无法连接。🐢 缓慢：调用耗时过长——之后几分钟会跳过该网站。📦 重发：平台对某个更新返回了错误（如「502 Bad Gateway」）或回应太慢，Telegram 又发了一次。</i>",
+  "fails_h24": "24 小时：{list}",
+  "fails_d7": "7 天：{list}",
+  "fails_kept": "已保存：{n} 行，自 {since} UTC 起",
+  "fails_top": "最常见（7 天）：{list}",
+  "fails_empty": "还没有任何故障。✅",
+  "fails_item": "• {at} · {kind} · {source} · {code}{n}{ms}",
+  "btn_fails_csv": "📄 导出文件（CSV）",
+  "fails_csv_caption": "🌐 Aegis 之外的故障：最新 {n} 行（时间为 UTC）。",
+  "fail_kind_api": "📮 Telegram",
+  "fail_kind_net": "🌍 网站",
+  "fail_kind_slow": "🐢 缓慢",
+  "fail_kind_webhook": "📦 重发"
 }

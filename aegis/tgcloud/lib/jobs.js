@@ -81,6 +81,7 @@ async function housekeeping(ctx) {
   ctx.gc = {
     updates: await dedupe.sweep(now, UPDATE_KEEP_SEC),
     presses: await dedupe.sweepPresses(now),
+    fails: await dedupe.sweepFails(),
     states: await state.sweep(now),
     staleCounts: await chats.refreshStaleCounts(ctx, 3, 1500),
     adminActions: await adminActions.sweep(now, BETRAY_KEEP_SEC),
