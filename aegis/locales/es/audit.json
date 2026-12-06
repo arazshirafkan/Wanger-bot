@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Modo auditoría — {title}</b>",
+  "body": "En el modo auditoría Aegis registra e informa las sanciones que decidiría por su cuenta — escalones de advertencia, la lista negra al entrar alguien, la antitraición — pero no las ejecuta. Los comandos y las acciones del panel de los administradores siguen funcionando. Úsalo para probar ajustes con seguridad.",
+  "state_on": "Estado: ACTIVADO — las sanciones automáticas solo se informan.",
+  "state_off": "Estado: DESACTIVADO — las sanciones automáticas se ejecutan.",
+  "btn_on": "🕵️ Activar el modo auditoría",
+  "btn_off": "✅ Desactivar el modo auditoría",
+  "creator_on": "⚠️ {name} ACTIVÓ el modo auditoría en {title}: las sanciones automáticas ahora solo se informan."
+}

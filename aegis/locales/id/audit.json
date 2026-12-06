@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Mode audit — {title}</b>",
+  "body": "Dalam mode audit Aegis mencatat dan melaporkan hukuman yang akan diputuskannya sendiri — tahapan peringatan, daftar hitam saat seseorang bergabung, anti-pengkhianatan — tetapi tidak menjalankannya. Perintah dan tindakan panel oleh admin tetap berfungsi. Gunakan untuk mencoba pengaturan dengan aman.",
+  "state_on": "Status: AKTIF — hukuman otomatis hanya dilaporkan.",
+  "state_off": "Status: MATI — hukuman otomatis dijalankan.",
+  "btn_on": "🕵️ Nyalakan mode audit",
+  "btn_off": "✅ Matikan mode audit",
+  "creator_on": "⚠️ {name} MENYALAKAN mode audit di {title}: hukuman otomatis sekarang hanya dilaporkan."
+}

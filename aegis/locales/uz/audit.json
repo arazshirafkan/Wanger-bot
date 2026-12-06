@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Audit rejimi — {title}</b>",
+  "body": "Audit rejimida Aegis oʻzi qaror qiladigan jazolarni — ogohlantirish bosqichlari, kimdir qoʻshilganda qora roʻyxat, xiyonatga qarshi himoya — yozib boradi va xabar beradi, lekin ijro etmaydi. Adminlarning buyruqlari va panel amallari odatdagidek ishlaydi. Sozlamalarni xavfsiz sinash uchun foydalaning.",
+  "state_on": "Holat: YOQILGAN — avtomatik jazolar haqida faqat xabar beriladi.",
+  "state_off": "Holat: OʻCHIRILGAN — avtomatik jazolar ijro etiladi.",
+  "btn_on": "🕵️ Audit rejimini yoqish",
+  "btn_off": "✅ Audit rejimini oʻchirish",
+  "creator_on": "⚠️ {name} {title} da audit rejimini YOQDI: avtomatik jazolar haqida endi faqat xabar beriladi."
+}

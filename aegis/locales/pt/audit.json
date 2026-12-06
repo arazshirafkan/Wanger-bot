@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Modo auditoria — {title}</b>",
+  "body": "No modo auditoria o Aegis registra e relata as punições que decidiria sozinho — etapas de advertência, a lista negra quando alguém entra, a antitraição — mas não as executa. Comandos e ações do painel dos administradores continuam funcionando. Use-o para testar configurações com segurança.",
+  "state_on": "Estado: LIGADO — as punições automáticas são só relatadas.",
+  "state_off": "Estado: DESLIGADO — as punições automáticas são executadas.",
+  "btn_on": "🕵️ Ligar o modo auditoria",
+  "btn_off": "✅ Desligar o modo auditoria",
+  "creator_on": "⚠️ {name} LIGOU o modo auditoria em {title}: as punições automáticas agora são só relatadas."
+}

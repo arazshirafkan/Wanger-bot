@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Denetim modu — {title}</b>",
+  "body": "Denetim modunda Aegis kendi başına karar vereceği cezaları — uyarı aşamaları, biri katıldığında kara liste, ihanete karşı koruma — kaydeder ve bildirir ama uygulamaz. Yöneticilerin komutları ve panel işlemleri çalışmaya devam eder. Ayarları güvenle denemek için kullan.",
+  "state_on": "Durum: AÇIK — otomatik cezalar yalnızca bildirilir.",
+  "state_off": "Durum: KAPALI — otomatik cezalar uygulanır.",
+  "btn_on": "🕵️ Denetim modunu aç",
+  "btn_off": "✅ Denetim modunu kapat",
+  "creator_on": "⚠️ {name}, {title} içinde denetim modunu AÇTI: otomatik cezalar artık yalnızca bildiriliyor."
+}

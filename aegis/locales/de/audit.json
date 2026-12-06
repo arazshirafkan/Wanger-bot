@@ -1,0 +1,9 @@
+{
+  "title": "🕵️ <b>Prüfmodus — {title}</b>",
+  "body": "Im Prüfmodus protokolliert und meldet Aegis die Strafen, die es von selbst verhängen würde — Verwarnungsstufen, die schwarze Liste beim Beitritt, Anti-Verrat —, führt sie aber nicht aus. Befehle und Panel-Aktionen von Admins funktionieren weiter. Nutze ihn, um Einstellungen gefahrlos auszuprobieren.",
+  "state_on": "Status: AN — automatische Strafen werden nur gemeldet.",
+  "state_off": "Status: AUS — automatische Strafen werden ausgeführt.",
+  "btn_on": "🕵️ Prüfmodus einschalten",
+  "btn_off": "✅ Prüfmodus ausschalten",
+  "creator_on": "⚠️ {name} hat in {title} den Prüfmodus EINGESCHALTET: Automatische Strafen werden jetzt nur gemeldet."
+}
