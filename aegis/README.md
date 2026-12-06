@@ -244,6 +244,7 @@ the other languages) — words only as the whole message, or with valid argument
   carries invisible marks and doesn't count), /trivia (a Telegram quiz; the first right answer
   wins), /click (tap the right emoji first; one wrong tap and you're out).
 - **⚔️ Duels**: /rps (against Aegis, or a challenge with hidden picks) and /ttt (tic-tac-toe).
+- **🌃 Mafia** (/mafia, 5–15 players): a lobby in the group; secret roles — mafia (1 to 4 by the number of players), a doctor, a detective, citizens — and night moves by buttons in Aegis's private chat (players must have pressed Start there; whoever Aegis can't reach is left out and named); day votes in the group. Phases end when everyone has acted or on the clock (night ≈ 90 s, day ≈ 150 s, a little later when the clock's minute hasn't come yet); the town wins with no mafia left, the mafia when they are as many as the rest, a draw after 10 rounds. Winners get the feature's points.
   Duels must be accepted; one game of each kind runs at a time; games end lazily when their time is up.
 - **🔮 Fortune telling** — /fal (or «فال») opens a menu with a button for each reading; a button
   reads for whoever presses it, with that member's own limits. For fun only, and each reading says so.

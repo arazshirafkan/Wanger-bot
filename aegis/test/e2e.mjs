@@ -4986,7 +4986,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 100 of 103/);
+  assert.match(olgaScreen().plain, /On: 101 of 104/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 14);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -4999,7 +4999,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 99 of 103/);
+  assert.match(olgaScreen().plain, /On: 100 of 104/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5197,6 +5197,119 @@ await scenario('phase 9 — ⚔️ duels: rock-paper-scissors against Aegis and 
   assert.match(edits(fin.calls)[0].params.text, new RegExp(`❌ \\u2068Ivy\\u2069 vs ⭕ \\u2068Jay\\u2069\\n🏆 \\u2068Ivy\\u2069 wins!\\n⭐ \\+2 points`));
   assert.ok(dataOf(mock.get(IOTA, m3)).every((d) => d === 'nop'), 'the finished board can\'t be played');
   assert.equal((await gpress(P9.jay, IOTA, 'nop', m3)).toast, '');
+});
+
+await scenario('phase 9 — 🌃 Mafia: a lobby of players Aegis can reach in private, secret roles there, night moves by buttons, day votes in the group, the clock ends a phase; the town wins and gets points', async () => {
+  tick(600);
+  iSet('fun_rate', '0');
+  for (const u of [P9.kit, P9.lux]) await onboard(u, 'en');
+  const open = await imsg(P9.ivy, '/mafia');
+  const g = lastGame('mafia');
+  const lm = midOf(toChat(open, IOTA)[0]);
+  assert.equal(toChat(open, IOTA)[0].params.text, `🌃 <b>Mafia</b> — ${n('Ivy')} is gathering players (5–15).\nPress «Join». Roles are secret and come in Aegis's private chat, so open it and press Start first.\n\nPlayers (1): ${n('Ivy')}\n⏳ The lobby closes in 10 min.`);
+  assert.deepEqual(dataOf(mock.get(IOTA, lm)), [`fn:${g.id}:mj`, `fn:${g.id}:ml`, `fn:${g.id}:ms`, `fn:${g.id}:mx`, `https://t.me/${mock.bot.username}`]);
+  assert.equal((await gpress(P9.nia, IOTA, `fn:${g.id}:mj`, lm)).toast, 'Open Aegis\'s private chat and press Start first — your secret role is sent there. Then press Join again.', 'roles go to private chats');
+  assert.match((await gpress(P9.ivy, IOTA, `fn:${g.id}:mj`, lm)).toast, /^You're already in/);
+  for (const u of [P9.jay, P9.kit, Q.olga]) assert.equal((await gpress(u, IOTA, `fn:${g.id}:mj`, lm)).toast, `You're in (${[P9.jay, P9.kit, Q.olga].indexOf(u) + 2} players).`);
+  const few = await gpress(P9.ivy, IOTA, `fn:${g.id}:ms`, lm);
+  assert.ok(few.alert);
+  assert.equal(few.toast, 'At least 5 players are needed (4 now).');
+  assert.equal((await gpress(P9.jay, IOTA, `fn:${g.id}:ms`, lm)).toast, 'Only the one who opened the game or an admin can do that.');
+  for (const u of [Q.abe, P9.lux]) await gpress(u, IOTA, `fn:${g.id}:mj`, lm);
+  assert.match(mock.get(IOTA, lm).plain, /Players \(6\): ⁨Ivy⁩, ⁨Jay⁩, ⁨Kit⁩, ⁨Olga⁩, ⁨Abe⁩, ⁨Lux⁩/);
+  /* Lux blocked Aegis meanwhile: left out at the start, the game goes on with five */
+  mock.state.blocked.add(P9.lux.id);
+  const go = await gpress(P9.ivy, IOTA, `fn:${g.id}:ms`, lm);
+  mock.state.blocked.delete(P9.lux.id);
+  const players = [P9.ivy, P9.jay, P9.kit, Q.olga, Q.abe];
+  const names = players.map((u) => n(u.first_name)).join(', ');
+  assert.equal(edits(go.calls)[0].params.text, `🌃 <b>Mafia</b> begins with 5 players: 1 mafia, a doctor, a detective and 2 citizens.\nEveryone got their role in Aegis's private chat. Players: ${names}\n\n⚠️ Aegis couldn't write to ${n('Lux')} in private, so they are out. They need to open Aegis's private chat and press Start.`);
+  const st = JSON.parse(lastGame('mafia').state);
+  assert.equal(st.phase, 'night');
+  const of = (r) => players.filter((u) => st.roles[u.id] === r);
+  const [maf] = of('m');
+  const [doc] = of('d');
+  const [det] = of('k');
+  const [c1, c2] = of('c');
+  assert.ok(maf && doc && det && c1 && c2 && !st.roles[P9.lux.id], JSON.stringify(st.roles));
+  const dmsOf = (calls, u) => sent(calls).filter((c) => c.params.chat_id === u.id);
+  assert.equal(dmsOf(go.calls, maf)[0].params.text, `🕵️ <b>Mafia</b> in ${n('Iota')}: you are <b>Mafia</b>. Each night your team chooses a victim here; by day, blend in. Your team: ${n(maf.first_name)}.`);
+  assert.match(dmsOf(go.calls, doc)[0].params.text, /you are the <b>Doctor<\/b>/);
+  assert.match(dmsOf(go.calls, det)[0].params.text, /you are the <b>Detective<\/b>/);
+  for (const c of [c1, c2]) assert.equal(dmsOf(go.calls, c).length, 1, 'a citizen gets the role and no night buttons');
+  assert.equal(dmsOf(go.calls, P9.lux).length, 0);
+  assert.equal(inIota(go.calls)[0], `🌙 <b>Night 1</b> — the town sleeps. Mafia, doctor and detective: choose in Aegis's private chat (about 1 min 30 s).\nAlive (5): ${names}`);
+  const nightMsg = (calls, u) => dmsOf(calls, u).find((c) => c.params.reply_markup);
+  const mm = nightMsg(go.calls, maf);
+  assert.deepEqual(dataOf({ markup: mm.params.reply_markup }).sort(), players.filter((u) => u !== maf).map((u) => `fn:${g.id}:mn:1:${u.id}`).sort(), 'the mafia choose among the others');
+  assert.ok(!dataOf({ markup: nightMsg(go.calls, det).params.reply_markup }).includes(`fn:${g.id}:mn:1:${det.id}`), 'the detective does not check themselves');
+  assert.ok(dataOf({ markup: nightMsg(go.calls, doc).params.reply_markup }).includes(`fn:${g.id}:mn:1:${doc.id}`), 'the doctor may protect themselves');
+  assert.equal(inIota(await imsg(Q.abe, '/mafia'))[0], 'A game of this kind is already running here.');
+  /* night 1: the mafia choose c1, the detective finds the mafia, the doctor saves c1 */
+  assert.equal((await press(c1, `fn:${g.id}:mn:1:${c2.id}`, midOf(dmsOf(go.calls, c1)[0]))).toast, 'That\'s not open now.', 'a citizen has no night move');
+  assert.equal((await press(maf, `fn:${g.id}:mn:1:${c1.id}`, midOf(mm))).toast, `✅ Your choice: ${n(c1.first_name)}.`);
+  assert.equal((await press(maf, `fn:${g.id}:mn:1:${c2.id}`, midOf(mm))).toast, 'You already chose tonight.');
+  const chk = await press(det, `fn:${g.id}:mn:1:${maf.id}`, midOf(nightMsg(go.calls, det)));
+  assert.ok(chk.alert);
+  assert.equal(chk.toast, `🔎 ${n(maf.first_name)} is Mafia!`);
+  assert.match(edits(chk.calls)[0].params.text, /\n\n🔎 ⁨\w+⁩ is <b>Mafia<\/b>!$/, 'the answer stays in the private chat');
+  assert.equal(inIota(chk.calls).length, 0, 'the night goes on until everyone has moved');
+  const save = await press(doc, `fn:${g.id}:mn:1:${c1.id}`, midOf(nightMsg(go.calls, doc)));
+  assert.equal(inIota(save.calls)[0], '☀️ <b>Day 1</b>. Nobody died tonight.');
+  const vote1 = toChat(save.calls, IOTA)[1];
+  assert.equal(vote1.params.text, `🗳 <b>Day 1</b>: talk, then vote — who is Mafia? The most votes is out (a tie, or as many «skip» votes: nobody). About 2 min 30 s.\nAlive (5): ${names}`);
+  const v1 = midOf(vote1);
+  assert.deepEqual(dataOf(mock.get(IOTA, v1)), [...players.map((u) => `fn:${g.id}:mv:1:${u.id}`), `fn:${g.id}:mv:1:0`, `fn:${g.id}:mx`]);
+  /* day 1: one vote and one skip — at the end of the time (the sweep), nobody is out */
+  assert.equal((await gpress(P9.nia, IOTA, `fn:${g.id}:mv:1:${maf.id}`, v1)).toast, 'You\'re not playing (or you\'re out).');
+  assert.equal((await gpress(c1, IOTA, `fn:${g.id}:mv:1:${c1.id}`, v1)).toast, 'Not yourself.');
+  assert.equal((await gpress(c1, IOTA, `fn:${g.id}:mv:0:${maf.id}`, v1)).toast, 'That\'s not open now.', 'an old button does nothing');
+  assert.equal((await gpress(c1, IOTA, `fn:${g.id}:mv:1:${maf.id}`, v1)).toast, `Your vote: ${n(maf.first_name)}.`);
+  const sk = await gpress(c2, IOTA, `fn:${g.id}:mv:1:0`, v1);
+  assert.equal(sk.toast, 'Your vote: skip.');
+  assert.match(edits(sk.calls)[0].params.text, new RegExp(`\\n\\nVotes \\(2 of 5\\): (\\u2068${maf.first_name}\\u2069 ×1 · skip ×1|skip ×1 · \\u2068${maf.first_name}\\u2069 ×1)$`));
+  tick(151);
+  const sw = await imsg(P9.nia, 'is the game still on?');
+  assert.deepEqual(inIota(sw).slice(0, 2), ['⚖️ No decision — nobody is out.', `🌙 <b>Night 2</b> — the town sleeps. Mafia, doctor and detective: choose in Aegis's private chat (about 1 min 30 s).\nAlive (5): ${names}`]);
+  assert.deepEqual(dataOf(mock.get(IOTA, v1)), [], 'the day\'s vote is closed');
+  /* night 2: the mafia choose the doctor, nobody protects; a late press ends the night */
+  const m2 = nightMsg(sw, maf);
+  await press(maf, `fn:${g.id}:mn:2:${doc.id}`, midOf(m2));
+  tick(91);
+  const late = await press(det, `fn:${g.id}:mn:2:${c1.id}`, midOf(nightMsg(sw, det)));
+  assert.equal(late.toast, 'That\'s not open now.');
+  assert.equal(inIota(late.calls)[0], `☀️ <b>Day 2</b>. ${n(doc.first_name)} was killed tonight. Role: 🩺 Doctor.`);
+  const v2 = midOf(toChat(late.calls, IOTA)[1]);
+  assert.equal(dataOf(mock.get(IOTA, v2)).length, 6, 'four alive, skip, end');
+  assert.equal((await gpress(doc, IOTA, `fn:${g.id}:mv:2:${maf.id}`, v2)).toast, 'You\'re not playing (or you\'re out).', 'the dead don\'t vote');
+  /* day 2: the town votes the mafia out — everyone voted, so the day ends at once */
+  const before = Object.fromEntries(players.map((u) => [u.id, memberStat9(u) || 0]));
+  for (const u of [det, c1, c2]) await gpress(u, IOTA, `fn:${g.id}:mv:2:${maf.id}`, v2);
+  const fin = await gpress(maf, IOTA, `fn:${g.id}:mv:2:${c1.id}`, v2);
+  const end = inIota(fin.calls)[0];
+  assert.ok(end.startsWith(`⚖️ The town voted out ${n(maf.first_name)}. Role: 🕵️ Mafia.\n\n🏁 <b>The town wins!</b> No mafia is left.\n\nRoles:\n`), end);
+  assert.ok(end.includes(`🕵️ Mafia — ${n(maf.first_name)} ✝`) && end.includes(`🩺 Doctor — ${n(doc.first_name)} ✝`) && end.includes(`🔎 Detective — ${n(det.first_name)}\n`), end);
+  assert.ok(end.endsWith('\n\n🎁 +5 points to each winner.'), end);
+  for (const u of [doc, det, c1, c2]) assert.equal(memberStat9(u), before[u.id] + 5, `${u.first_name} won`);
+  assert.equal(memberStat9(maf) || 0, before[maf.id]);
+  assert.equal(lastGame('mafia').status, 'ended');
+  assert.deepEqual(dataOf(mock.get(IOTA, v2)), []);
+  assert.equal((await gpress(c1, IOTA, `fn:${g.id}:mv:2:${maf.id}`, v2)).toast, 'This game is over.');
+  /* a lobby cancelled by an admin; a lobby nobody started closes on the clock */
+  const l2 = await imsg(P9.jay, '/mafia');
+  const g2 = lastGame('mafia');
+  const lm2 = midOf(toChat(l2, IOTA)[0]);
+  assert.match(mock.get(IOTA, lm2).plain, /Players \(1\): ⁨Jay⁩/);
+  assert.equal((await gpress(P9.kit, IOTA, `fn:${g2.id}:mx`, lm2)).toast, 'Only the one who opened the game or an admin can do that.');
+  const cx = await gpress(Q.olga, IOTA, `fn:${g2.id}:mx`, lm2);
+  assert.equal(edits(cx.calls)[0].params.text, '✖️ The Mafia game was cancelled.');
+  assert.equal(lastGame('mafia').status, 'expired');
+  const l3 = await imsg(P9.kit, '/mafia');
+  const g3 = lastGame('mafia');
+  tick(601);
+  const sw3 = await imsg(P9.nia, 'anyone for mafia?');
+  assert.equal(edits(sw3).find((c) => c.params.message_id === midOf(toChat(l3, IOTA)[0])).params.text, '⏰ The Mafia lobby closed — the game didn\'t start.');
+  assert.equal(row('SELECT status FROM aegis_fun_games WHERE id = ?', g3.id).status, 'expired');
 });
 
 await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Hafez with its interpretation, tarot (photo, three cards, yes/no), horoscope, name numbers, coffee, fonts; Persian in private', async () => {
@@ -6278,7 +6391,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   }
   assert.equal(kvVal('shutdown'), '0');
   assert.equal(kvVal('g_fun'), undefined);
-  assert.match(sent(await dm(U.ali, '/staff'))[0].params.text, /سلام|خوش/);
+  assert.match(toChat(await dm(U.ali, '/staff'), U.ali.id)[0].params.text, /سلام|خوش/);
 });
 
 await scenario('phase 10 — 👮 the bot team: added by id or forward, told in private with /staff in their menu; every press re-checks the level; owner-only parts refused; removed = no access', async () => {

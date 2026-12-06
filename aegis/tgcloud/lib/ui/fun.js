@@ -22,6 +22,7 @@
  *   · fn:dl:i|c|y|n the dream journal (private) · fn:q:<test>[:<answers>] · fn:q:m:<self|spirit> a questionnaire (only the one who asked) · fn:m / fn:k:<A's answers>[:j|:<id>:<answers>] /match, /knowme
  *   · fn:r:<m|u|b>[:g|l|a:<page>|p:<r|g<i>|l<i>|a<i>>] film, music and book recommendations (menu, lists, a pick), for the one who asked
  *   · fn:t:<page>[:<part>] a page of /font (combo, mix, tg, uni, look, mark, fa, frame, extra), for the one who asked
+ *   · fn:<game>:mj|ml|ms|mx · fn:<game>:mn:<round>:<player> · fn:<game>:mv:<round>:<player|0> Mafia (see its section)
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
@@ -58,7 +59,7 @@ const inline = (lang, key, vars) => t(lang, key, vars).replace(RLM, '');
 const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.replace(RLM, '').trim()).filter(Boolean);
 const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), ''));
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
+const GROUP_ONLY = new Set(['mafia', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
 const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal' };
 const MENUS = new Set(['fun', 'fal']);
@@ -2243,6 +2244,7 @@ async function greetBirthdays(ctx, chat, s, { clock = false } = {}) {
 async function startGame(ctx, x) {
   const { message, chatId, s, lang, parsed, pre } = x;
   const kind = parsed.code;
+  if (kind === 'mafia') return mafiaLobby(ctx, x);
   const r = reply(message);
   const from = message.from;
   const ttl = fun.GAME_TIME[kind];
@@ -2557,6 +2559,7 @@ export async function callback(ctx, cq, parts) {
   const u = await users.get(from.id);
   const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
   const g = await fun.game(toInt(parts[1]));
+  if (g && g.kind === 'mafia' && /^m[jlsxnv]$/.test(parts[2] || '')) return mafiaButton(ctx, cq, g, parts);
   if (!g || g.status !== 'running' || Number(g.ends_at) <= nowSec()) return answer(ctx, t(lang0, 'fun.game_over'), true);
   const chatId = Number(g.chat_id);
   const chat = chatId < 0 ? await chats.get(chatId) : null;
@@ -2717,6 +2720,10 @@ export async function callback(ctx, cq, parts) {
 /* Timed endings, on the side of updates. */
 export async function sweep(ctx) {
   for (const g of await fun.dueGames(nowSec())) {
+    if (g.kind === 'mafia') {
+      await mafiaDue(ctx, g);
+      continue;
+    }
     if (!(await fun.endGame(g.id, 'expired'))) continue;
     const chatId = Number(g.chat_id);
     const chat = chatId < 0 ? await chats.get(chatId) : null;
@@ -2762,6 +2769,334 @@ export async function sweep(ctx) {
     if (!Number(chat.registered) || chat.type === 'channel' || !flag(s, 'fun_on')) await fun.setFunDue(chat.chat_id, 0);
     else await greetBirthdays(ctx, chat, s, { clock: true });
   }
+}
+
+/* ========== mafia: a party game on the clock ========== */
+/*
+ * /mafia opens a lobby in the group: Join / Leave / Start / Cancel, 5–15 players who have pressed Start in Aegis's
+ * private chat (their roles come there). Start (whoever opened it, or an admin): players Aegis can no longer reach in
+ * private are left out (sendChatAction: nothing is shown to them); roles are dealt — mafia (1 for 5–6 players, 2 for
+ * 7–9, 3 for 10–12, 4 for 13–15), a doctor, a detective, citizens — and sent in private (the mafia learn their team).
+ * Night (MF.night): by buttons in private the mafia vote for a victim (most votes; a tie: one of them at random), the
+ * doctor protects someone (themselves too), the detective checks someone (answered at once). Day (MF.day): the victim,
+ * unless protected, is announced with their role; everyone alive votes in the group (most votes is out; a tie, or as
+ * many «skip» votes: nobody). A phase ends when everyone has acted, or at its time (the sweep — within a minute while
+ * the clock ticks; otherwise with the next update). The town wins with no mafia left; the mafia when they are as many
+ * as the rest; after MF.rounds rounds, a draw. Roles are shown at the end; the winners get the game's reward points.
+ * Buttons carry the round, so an old one does nothing.
+ * callback_data fn:<id>:mj join · ml leave · ms start · mx cancel / end (the host or an admin)
+ *   · mn:<round>:<player> a night move (private) · mv:<round>:<player | 0 = skip> a day vote.
+ */
+const MF = { min: 5, max: 15, lobby: 600, night: 90, day: 150, rounds: 10 };
+const mafiaCount = (n) => (n >= 13 ? 4 : n >= 10 ? 3 : n >= 7 ? 2 : 1);
+const MF_ROLES = ['m', 'd', 'k', 'c'];
+const mfPlain = (st, id) => (st.players.find((p) => Number(p.id) === Number(id)) || {}).name || String(id);
+const mfName = (st, id) => iso(mfPlain(st, id), 24);
+const mfAlive = (st) => st.players.filter((p) => st.alive[p.id]).map((p) => Number(p.id));
+const mfList = (lang, st, ids) => (ids.length ? ids.map((id) => mfName(st, id)).join(t(lang, 'common.sep')) : '—');
+const mfPlace = (g) => ({ chat_id: Number(g.chat_id), message_id: Number(g.msg_id) });
+const plainOf = (text) => String(text).replace(RLM, '').replace(/<[^>]+>/g, '').slice(0, 190);
+async function mfReachable(userId) {
+  const u = await users.get(userId);
+  return !!(u && Number(u.started) && !Number(u.blocked));
+}
+async function mfLangOf(userId, fallback) {
+  const u = await users.get(userId);
+  return u && Number(u.lang_set) ? u.lang : fallback;
+}
+/* the most chosen id (a tie: one of them at random) */
+function mostChosen(ids) {
+  const n = {};
+  for (const id of ids) n[id] = (n[id] || 0) + 1;
+  const top = Math.max(...Object.values(n));
+  return Number(fun.pick(Object.keys(n).filter((id) => n[id] === top)));
+}
+function mfWinner(st) {
+  const alive = mfAlive(st);
+  const m = alive.filter((id) => st.roles[id] === 'm').length;
+  if (!m) return 'town';
+  return m >= alive.length - m ? 'mafia' : null;
+}
+/* Changes a game's state (re-read and tried again when another press changed it meanwhile). fn gives the next state or null. */
+async function mfUpdate(g, fn, opts = {}) {
+  let cur = g;
+  for (let i = 0; i < 3; i += 1) {
+    const next = fn(fun.stateOf(cur));
+    if (!next) return null;
+    if (await fun.saveState(cur, next, opts)) return next;
+    cur = await fun.game(g.id);
+    if (!cur || cur.status !== 'running') return null;
+  }
+  return null;
+}
+
+function mfLobbyText(lang, st, left) {
+  return t(lang, 'fun.mf_lobby', { host: iso(st.host, 24), min: num(lang, MF.min), max: num(lang, MF.max), n: num(lang, st.players.length),
+    list: mfList(lang, st, st.players.map((p) => p.id)), time: dur(lang, Math.max(60, left)) });
+}
+async function mfLobbyRows(ctx, lang, id) {
+  const rows = [[btn(t(lang, 'fun.btn_mf_join'), `fn:${id}:mj`), btn(t(lang, 'fun.btn_mf_leave'), `fn:${id}:ml`)],
+    [btn(t(lang, 'fun.btn_mf_start'), `fn:${id}:ms`), btn(t(lang, 'fun.btn_mf_cancel'), `fn:${id}:mx`)]];
+  const bot = await me(ctx).catch(() => null);
+  if (bot && bot.username) rows.push([urlBtn(t(lang, 'fun.btn_mf_open'), `https://t.me/${bot.username}`)]);
+  return rows;
+}
+
+/* /mafia: the lobby (whoever opens it joins at once when Aegis can write to them). */
+async function mafiaLobby(ctx, x) {
+  const { message, chatId, s, lang } = x;
+  const from = message.from;
+  const cur = await fun.runningOf(chatId, 'mafia');
+  if (cur && Number(cur.ends_at) <= nowSec()) await mafiaDue(ctx, cur);
+  const st = { phase: 'lobby', round: 0, host: short(fullName(from), 24), players: [], roles: {}, alive: {}, acts: {}, votes: {} };
+  if (await mfReachable(from.id)) st.players.push({ id: from.id, name: short(fullName(from), 24) });
+  const id = await fun.startGame(chatId, 'mafia', { state: st, byId: from.id, ttl: MF.lobby });
+  if (!id) return say(ctx, chatId, s, t(lang, 'fun.game_busy'), null, 'fun-busy', reply(message));
+  await users.remember(from);
+  /* not say(): the game's messages must not delete themselves (fun_clean) while it runs */
+  const m = await send(ctx, chatId, mfLobbyText(lang, st, MF.lobby), await mfLobbyRows(ctx, lang, id), 'fun-mafia', reply(message));
+  if (m) await fun.setMsg(id, m.message_id);
+  else await fun.endGame(id, 'expired');
+  return m;
+}
+
+/* Deals the roles and starts the first night (the lobby's Start). */
+async function mfStart(ctx, g, chat, lang) {
+  const st = fun.stateOf(g);
+  const ok = [];
+  const out = [];
+  for (const p of st.players) ((await tryCall(ctx, 'sendChatAction', { chat_id: Number(p.id), action: 'typing' }, 'mafia-reach')) ? ok : out).push(p);
+  const dropped = out.length ? t(lang, 'fun.mf_dropped', { list: mfList(lang, st, out.map((p) => p.id)) }) : '';
+  if (ok.length < MF.min) {
+    const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' ? { ...cur, players: cur.players.filter((p) => !out.some((o) => o.id === p.id)) } : null));
+    if (next) await edit(ctx, mfPlace(g), `${dropped ? `${dropped}\n\n` : ''}${mfLobbyText(lang, next, Number(g.ends_at) - nowSec())}`, await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
+    return answer(ctx, plainOf(t(lang, 'fun.mf_few', { min: num(lang, MF.min), n: num(lang, ok.length) })), true);
+  }
+  const order = [...ok].sort(() => Math.random() - 0.5);
+  const k = mafiaCount(order.length);
+  const roles = {};
+  order.forEach((p, i) => { roles[p.id] = i < k ? 'm' : i === k ? 'd' : i === k + 1 ? 'k' : 'c'; });
+  const alive = Object.fromEntries(ok.map((p) => [p.id, 1]));
+  const next = { ...st, phase: 'night', round: 1, players: ok, roles, alive, acts: {}, votes: {} };
+  if (!(await fun.saveState(g, next, { endsAt: nowSec() + MF.night }))) return answer(ctx);
+  await answer(ctx);
+  const ids = ok.map((p) => Number(p.id));
+  await edit(ctx, mfPlace(g), `${t(lang, 'fun.mf_started', { n: num(lang, ok.length), mafia: num(lang, k), citizens: num(lang, ok.length - k - 2), list: mfList(lang, next, ids) })}${dropped ? `\n\n${dropped}` : ''}`,
+    null, 'fun-mafia-start');
+  const title = iso(chat ? chat.title || '' : '', 40);
+  const team = ids.filter((id) => roles[id] === 'm');
+  for (const id of ids) {
+    const pl = await mfLangOf(id, lang);
+    await send(ctx, id, t(pl, `fun.mf_role_${roles[id]}`, { chat: title, team: mfList(pl, next, team) }), null, 'mafia-role');
+  }
+  return mfNight(ctx, g, next, lang, chat);
+}
+
+/* A night: the group is told, the mafia, doctor and detective get their buttons in private. */
+async function mfNight(ctx, g, st, lang, chat) {
+  const chatId = Number(g.chat_id);
+  const alive = mfAlive(st);
+  await send(ctx, chatId, t(lang, 'fun.mf_night', { r: num(lang, st.round), time: dur(lang, MF.night), n: num(lang, alive.length), list: mfList(lang, st, alive) }), null, 'fun-mafia-night');
+  const title = iso(chat ? chat.title || '' : '', 40);
+  for (const id of alive) {
+    const role = st.roles[id];
+    if (role === 'c') continue;
+    const targets = alive.filter((x) => (role === 'm' ? st.roles[x] !== 'm' : role === 'k' ? x !== id : true));
+    const rows = pairs(targets.map((x) => btn(short(mfPlain(st, x), 20), `fn:${g.id}:mn:${st.round}:${x}`)));
+    const pl = await mfLangOf(id, lang);
+    await send(ctx, id, t(pl, `fun.mf_n_${role}`, { r: num(pl, st.round), chat: title }), rows, 'mafia-night');
+  }
+}
+
+/* Everyone with a night move has made it. */
+function nightDone(st) {
+  const alive = mfAlive(st);
+  const acts = st.acts || {};
+  const m = alive.filter((id) => st.roles[id] === 'm');
+  return m.every((id) => (acts.m || {})[id]) && (!alive.some((id) => st.roles[id] === 'd') || acts.d) && (!alive.some((id) => st.roles[id] === 'k') || acts.k);
+}
+
+/* The night is over: the victim (unless protected), then the day's vote or the end. */
+async function mfNightEnd(ctx, g) {
+  const st = fun.stateOf(g);
+  if (st.phase !== 'night') return;
+  const chatId = Number(g.chat_id);
+  const chat = await chats.get(chatId);
+  const lang = chat ? chat.lang : 'en';
+  const picks = Object.values((st.acts || {}).m || {}).map(Number).filter((id) => st.alive[id] && st.roles[id] !== 'm');
+  const victim = picks.length ? mostChosen(picks) : 0;
+  const killed = victim && Number((st.acts || {}).d || 0) !== victim ? victim : 0;
+  const alive = { ...st.alive };
+  if (killed) delete alive[killed];
+  const next = { ...st, alive, phase: 'day', acts: {}, votes: {} };
+  const win = mfWinner(next);
+  if (!(await fun.saveState(g, win ? { ...next, phase: 'over' } : next, { endsAt: nowSec() + MF.day }))) return;
+  const morning = killed ? t(lang, 'fun.mf_morning_kill', { r: num(lang, st.round), name: mfName(st, killed), role: t(lang, `fun.mf_r_${st.roles[killed]}`) })
+    : t(lang, 'fun.mf_morning_safe', { r: num(lang, st.round) });
+  if (win) return mfEnd(ctx, g, next, chat, lang, win, morning);
+  await send(ctx, chatId, morning, null, 'fun-mafia-morning');
+  const m = await send(ctx, chatId, mfVoteText(lang, next), mfVoteRows(lang, g.id, next), 'fun-mafia-vote');
+  if (m) await fun.setMsg(g.id, m.message_id);
+}
+
+function mfVoteText(lang, st) {
+  const alive = mfAlive(st);
+  const lines = [t(lang, 'fun.mf_vote', { r: num(lang, st.round), time: dur(lang, MF.day), n: num(lang, alive.length), list: mfList(lang, st, alive) })];
+  const votes = Object.entries(st.votes || {}).filter(([v]) => st.alive[v]);
+  if (votes.length) {
+    const n = {};
+    for (const [, x] of votes) n[x] = (n[x] || 0) + 1;
+    const list = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([x, c]) => `${Number(x) ? mfName(st, x) : t(lang, 'fun.mf_skip_name')} ×${num(lang, c)}`);
+    lines.push('', t(lang, 'fun.mf_tally', { n: num(lang, votes.length), all: num(lang, alive.length), list: list.join(' · ') }));
+  }
+  return lines.join('\n');
+}
+function mfVoteRows(lang, id, st) {
+  const rows = pairs(mfAlive(st).map((x) => btn(short(mfPlain(st, x), 20), `fn:${id}:mv:${st.round}:${x}`)));
+  rows.push([btn(t(lang, 'fun.btn_mf_skip'), `fn:${id}:mv:${st.round}:0`), btn(t(lang, 'fun.btn_mf_end'), `fn:${id}:mx`)]);
+  return rows;
+}
+
+/* The day is over: the most voted is out (unless a tie or as many skips), then the next night or the end. */
+async function mfDayEnd(ctx, g) {
+  const st = fun.stateOf(g);
+  if (st.phase !== 'day') return;
+  const chatId = Number(g.chat_id);
+  const chat = await chats.get(chatId);
+  const lang = chat ? chat.lang : 'en';
+  const n = {};
+  for (const [v, x] of Object.entries(st.votes || {})) if (st.alive[v]) n[x] = (n[x] || 0) + 1;
+  const ranked = Object.entries(n).filter(([x]) => Number(x)).sort((a, b) => b[1] - a[1]);
+  const skips = n[0] || 0;
+  const out = ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) && ranked[0][1] > skips ? Number(ranked[0][0]) : 0;
+  const alive = { ...st.alive };
+  if (out) delete alive[out];
+  const next = { ...st, alive, phase: 'night', round: Number(st.round) + 1, acts: {}, votes: {} };
+  const win = mfWinner(next) || (next.round > MF.rounds ? 'draw' : null);
+  if (!(await fun.saveState(g, win ? { ...next, phase: 'over' } : next, { endsAt: nowSec() + MF.night }))) return;
+  if (Number(g.msg_id)) await edit(ctx, mfPlace(g), mfVoteText(lang, st), null, 'fun-mafia-vote-end');
+  const verdict = out ? t(lang, 'fun.mf_out', { name: mfName(st, out), role: t(lang, `fun.mf_r_${st.roles[out]}`) }) : t(lang, 'fun.mf_no_out');
+  if (win) return mfEnd(ctx, g, next, chat, lang, win, verdict);
+  await send(ctx, chatId, verdict, null, 'fun-mafia-verdict');
+  return mfNight(ctx, g, next, lang, chat);
+}
+
+/* The end: who won, every role, the reward points. */
+async function mfEnd(ctx, g, st, chat, lang, win, before = '', by = null) {
+  if (!(await fun.endGame(g.id, 'ended'))) return;
+  const chatId = Number(g.chat_id);
+  const lines = before ? [before, ''] : [];
+  lines.push(by ? t(lang, 'fun.mf_ended', { user: by }) : t(lang, win === 'town' ? 'fun.mf_win_town' : win === 'mafia' ? 'fun.mf_win_mafia' : 'fun.mf_draw', { n: num(lang, MF.rounds) }));
+  const roles = st.players.map((p) => `${t(lang, `fun.mf_r_${st.roles[p.id]}`)} — ${mfName(st, p.id)}${st.alive[p.id] ? '' : ' ✝'}`);
+  if (roles.length) lines.push('', t(lang, 'fun.mf_roles', { list: roles.join('\n') }));
+  const winners = win === 'town' || win === 'mafia' ? st.players.map((p) => Number(p.id)).filter((id) => (st.roles[id] === 'm') === (win === 'mafia')) : [];
+  const s = chat ? await settings.all(ctx, chatId) : null;
+  const n = fun.conf(s, 'mafia').reward;
+  if (winners.length && s && n && flag(s, 'pts_on') && flag(s, 'fun_reward')) {
+    for (const id of winners) await stats.adjust(chatId, id, n);
+    lines.push('', t(lang, 'fun.mf_reward', { n: num(lang, n) }));
+  }
+  /* ended by hand during a day: its vote closes (a vote that ended on its own was closed already) */
+  if (by && Number(g.msg_id) && st.phase === 'day') await tryCall(ctx, 'editMessageReplyMarkup', { ...mfPlace(g), reply_markup: { inline_keyboard: [] } }, 'fun-mafia-close');
+  await send(ctx, chatId, lines.join('\n'), null, 'fun-mafia-end');
+}
+
+/* A phase whose time is up (the sweep, or a press or /mafia that finds it): the lobby closes, a night or a day ends. */
+async function mafiaDue(ctx, g) {
+  const st = fun.stateOf(g);
+  if (st.phase === 'night') return mfNightEnd(ctx, g);
+  if (st.phase === 'day') return mfDayEnd(ctx, g);
+  if (!(await fun.endGame(g.id, 'expired'))) return;
+  if (st.phase === 'lobby' && Number(g.msg_id)) {
+    const chat = await chats.get(Number(g.chat_id));
+    await edit(ctx, mfPlace(g), t(chat ? chat.lang : 'en', 'fun.mf_lobby_timeout'), null, 'fun-mafia-timeout');
+  }
+}
+
+/* The game's buttons (fn:<id>:m…). */
+async function mafiaButton(ctx, cq, g, parts) {
+  const from = cq.from;
+  const u = await users.get(from.id);
+  const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
+  const no = (key, vars) => answer(ctx, plainOf(t(lang0, `fun.${key}`, vars)), true);
+  if (g.status !== 'running') return no('game_over');
+  if (Number(g.ends_at) <= nowSec()) {
+    await mafiaDue(ctx, g);
+    return no('mf_not_now');
+  }
+  const chatId = Number(g.chat_id);
+  const chat = await chats.get(chatId);
+  const lang = chat ? chat.lang : lang0;
+  const st = fun.stateOf(g);
+  const act = parts[2];
+  const isHost = async () => from.id === Number(g.by_id) || (await isAdmin(chatId, from.id));
+  if (act === 'mx') {
+    if (!(await isHost())) return no('mf_not_host');
+    await answer(ctx);
+    if (st.phase === 'lobby') {
+      if (await fun.endGame(g.id, 'expired')) await edit(ctx, mfPlace(g), t(lang, 'fun.mf_cancelled'), null, 'fun-mafia-cancel');
+      return null;
+    }
+    return mfEnd(ctx, g, st, chat, lang, null, '', nameOf(from));
+  }
+  if (st.phase === 'lobby') {
+    if (act === 'ms') {
+      if (!(await isHost())) return no('mf_not_host');
+      if (st.players.length < MF.min) return no('mf_few', { min: num(lang0, MF.min), n: num(lang0, st.players.length) });
+      return mfStart(ctx, g, chat, lang);
+    }
+    if (act === 'mj') {
+      if (st.players.some((p) => Number(p.id) === from.id)) return no('mf_in_already', { n: num(lang0, st.players.length) });
+      if (st.players.length >= MF.max) return no('mf_full', { n: num(lang0, MF.max) });
+      if (!(await mfReachable(from.id))) return no('mf_need_pm');
+      await users.remember(from);
+      const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' && cur.players.length < MF.max && !cur.players.some((p) => Number(p.id) === from.id)
+        ? { ...cur, players: [...cur.players, { id: from.id, name: short(fullName(from), 24) }] } : null));
+      if (!next) return answer(ctx);
+      await answer(ctx, plainOf(t(lang0, 'fun.mf_joined', { n: num(lang0, next.players.length) })));
+      return edit(ctx, mfPlace(g), mfLobbyText(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
+    }
+    if (act === 'ml') {
+      const next = await mfUpdate(g, (cur) => (cur.players.some((p) => Number(p.id) === from.id) ? { ...cur, players: cur.players.filter((p) => Number(p.id) !== from.id) } : null));
+      if (!next) return answer(ctx);
+      await answer(ctx, plainOf(t(lang0, 'fun.mf_left')));
+      return edit(ctx, mfPlace(g), mfLobbyText(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
+    }
+    return answer(ctx);
+  }
+  const round = toInt(parts[3]);
+  const target = toInt(parts[4]);
+  if (round !== Number(st.round) || target === null) return no('mf_not_now');
+  if (!st.alive[from.id]) return no('mf_not_player');
+  if (act === 'mn') {
+    const role = st.roles[from.id];
+    if (st.phase !== 'night' || role === 'c' || !st.alive[target]) return no('mf_not_now');
+    if ((role === 'm' && st.roles[target] === 'm') || (role === 'k' && target === from.id)) return no('mf_not_now');
+    const acts = st.acts || {};
+    if (role === 'm' ? (acts.m || {})[from.id] : acts[role]) return no('mf_already');
+    const next = await mfUpdate(g, (cur) => {
+      const a = cur.acts || {};
+      if (cur.phase !== 'night' || Number(cur.round) !== round || (role === 'm' ? (a.m || {})[from.id] : a[role])) return null;
+      return { ...cur, acts: role === 'm' ? { ...a, m: { ...(a.m || {}), [from.id]: target } } : { ...a, [role]: target } };
+    });
+    if (!next) return answer(ctx);
+    const pl = lang0;
+    const text = role === 'k' ? t(pl, next.roles[target] === 'm' ? 'fun.mf_check_m' : 'fun.mf_check_c', { name: mfName(next, target) }) : t(pl, 'fun.mf_chosen', { name: mfName(next, target) });
+    await answer(ctx, plainOf(text), role === 'k');
+    if (cq.message) await edit(ctx, { chat_id: from.id, message_id: cq.message.message_id }, `${cq.message.text ? `${esc(cq.message.text)}\n\n` : ''}${text}`, null, 'mafia-night-done');
+    if (nightDone(next)) return mfNightEnd(ctx, await fun.game(g.id));
+    return null;
+  }
+  if (act === 'mv') {
+    if (st.phase !== 'day' || (target && !st.alive[target])) return no('mf_not_now');
+    if (target === from.id) return no('mf_not_self');
+    const next = await mfUpdate(g, (cur) => (cur.phase === 'day' && Number(cur.round) === round ? { ...cur, votes: { ...(cur.votes || {}), [from.id]: target } } : null));
+    if (!next) return answer(ctx);
+    await answer(ctx, plainOf(t(lang0, 'fun.mf_voted', { name: target ? mfName(next, target) : t(lang0, 'fun.mf_skip_name') })));
+    if (mfAlive(next).every((id) => (next.votes || {})[id] !== undefined)) return mfDayEnd(ctx, await fun.game(g.id));
+    return edit(ctx, mfPlace(g), mfVoteText(lang, next), mfVoteRows(lang, g.id, next), 'fun-mafia-vote');
+  }
+  return answer(ctx);
 }
 
 /* ========== panelFun: the 🎮 Fun section of a group's panel ========== */

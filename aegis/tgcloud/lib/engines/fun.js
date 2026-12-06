@@ -1,5 +1,5 @@
 /*
- * Fun features (Phase 9, fortune telling and fonts added after the release): the 36 features and their settings, the anti-abuse limits (a cooldown and a
+ * Fun features (Phase 9, fortune telling, fonts and Mafia added after the release): the features and their settings, the anti-abuse limits (a cooldown and a
  * daily limit per member and feature, a limit per minute for the whole chat), running games,
  * birthdays, the picks of the day, and the media tools' jobs and sticker packs.
  *
@@ -61,6 +61,7 @@ export const FEATURES = [
   { code: 'click', cat: 'games', emoji: '⚡', cmds: ['click'], def: '1,a,60,10,1', game: true },
   { code: 'rps', cat: 'duel', emoji: '✊', cmds: ['rps'], def: '1,a,30,20,1', game: true },
   { code: 'ttt', cat: 'duel', emoji: '❌', cmds: ['ttt'], def: '1,a,60,10,2', game: true },
+  { code: 'mafia', cat: 'games', emoji: '🌃', cmds: ['mafia'], def: '1,a,300,5,5', game: true },
   { code: 'hafez', cat: 'fal', emoji: '📜', cmds: ['hafez'], def: '1,a,30,10,0', args: true },
   { code: 'khayyam', cat: 'fal', emoji: '🍷', cmds: ['khayyam'], def: '1,a,30,10,0', args: true },
   { code: 'babataher', cat: 'fal', emoji: '🏔', cmds: ['babataher'], def: '1,a,30,10,0', args: true },
@@ -144,7 +145,7 @@ export function catMode(s, cat) {
 export const isSpecial = (chatId, userId) => lists.has(chatId, 'fun', String(userId));
 /* how long a game waits for its answer (seconds) */
 export const GAME_TIME = { guess: 600, math: 180, scramble: 180, typing: 180, trivia: 600, click: 120, rps: 600, ttt: 600, cipher: 180, hangman: 600, emojimovie: 300,
-  flags: 120, riddle: 300, story: 3600, case: 900, whoami: 300, treasure: 600, codebreak: 900 };
+  flags: 120, riddle: 300, story: 3600, case: 900, whoami: 300, treasure: 600, codebreak: 900, mafia: 600 };
 
 export function conf(s, code) {
   const [on, who, cd, daily, reward] = String((s && s[`fx_${code}`]) || DEFAULTS[`fx_${code}`] || '0,a,0,0,0').split(',');
@@ -208,12 +209,16 @@ export async function setMsg(id, msgId) {
   await db.run(sql`UPDATE aegis_fun_games SET msg_id = ${msgId} WHERE id = ${id}`);
 }
 
-/* Saves a new state, only if nobody changed it meanwhile (the old state string must match). */
-export async function saveState(g, state, { extend = 0 } = {}) {
-  const r = await db.run(sql`UPDATE aegis_fun_games SET state = ${JSON.stringify(state)}, ends_at = ends_at + ${extend}
+/* Saves a new state, only if nobody changed it meanwhile (the old state string must match); endsAt: a new end time (Mafia's phases). */
+export async function saveState(g, state, { extend = 0, endsAt = 0 } = {}) {
+  const r = await db.run(sql`UPDATE aegis_fun_games SET state = ${JSON.stringify(state)},
+    ends_at = CASE WHEN ${endsAt} > 0 THEN ${endsAt} ELSE ends_at + ${extend} END
     WHERE id = ${g.id} AND status = 'running' AND state = ${g.state}`);
   return r.rowsAffected > 0;
 }
+
+/* The running game of a kind in a chat, even past its time (Mafia: a phase whose time is up moves on before a new game). */
+export const runningOf = (chatId, kind) => db.get(sql`SELECT * FROM aegis_fun_games WHERE chat_id = ${chatId} AND status = 'running' AND kind = ${kind} LIMIT 1`);
 
 /* Ends a game once. Gives true for the one call that ended it. */
 export async function endGame(id, status = 'ended', winner = 0) {

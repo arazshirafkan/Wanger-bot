@@ -831,6 +831,7 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
     sendChatAction: (p) => {
       if (!['typing', 'upload_photo', 'record_video', 'upload_video', 'record_voice', 'upload_voice', 'upload_document', 'choose_sticker', 'find_location', 'record_video_note', 'upload_video_note'].includes(p.action)) return err(400, 'Bad Request: wrong parameter action in request');
       if (Number(p.chat_id) < 0 && !chat(p.chat_id)) return err(400, 'Bad Request: chat not found');
+      if (Number(p.chat_id) > 0 && reachable(p.chat_id)) return reachable(p.chat_id);
       return ok(true);
     },
     deleteMessage: (p) => {

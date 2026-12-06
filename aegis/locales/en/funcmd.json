@@ -112,5 +112,6 @@
   "ask": "aegis do you know|aegis, do you know|hey aegis|aegis tell me",
   "notag": "dont tag me|don't tag me|do not tag me",
   "tagme": "tag me",
-  "bell": "symbolic bell"
+  "bell": "symbolic bell",
+  "mafia": "mafia|play mafia"
 }

@@ -112,5 +112,6 @@
   "ask": "aegis tu sais|aegis, tu sais|aegis sais-tu|aegis, sais-tu|aegis est-ce que tu sais",
   "notag": "ne me mentionne pas",
   "tagme": "mentionne-moi",
-  "bell": "cloche symbolique"
+  "bell": "cloche symbolique",
+  "mafia": "mafia|jouer à la mafia"
 }
