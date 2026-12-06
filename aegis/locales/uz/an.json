@@ -1,0 +1,17 @@
+{
+  "title": "📈 <b>Tahlil — {title}</b>",
+  "health": "💚 <b>Salomatlik: {score}/100 ({grade})</b>",
+  "part": "• {name}: {got}/{max}",
+  "p_growth": "Oʻsish (7 kun)",
+  "p_engagement": "Faollik (14 kun)",
+  "p_activity": "Nashrlar (14 kun)",
+  "p_safety": "Xavfsizlik",
+  "members": "👥 Obunachilar: {n}",
+  "flow": "🚪 7 kun: +{j7} −{l7} · 30 kun: +{j30} −{l30}",
+  "posts": "📝 14 kun: {days} kunda {n} ta post · ❤️ {reactions} reaksiya · 💬 {comments} izoh · har bir post uchun har 1 000 obunachiga {per}",
+  "best_hour": "🕐 Postlar eng yaxshi soat {hour} da chiqadi ({tz})",
+  "top": "Eng yaxshi postlar (30 kun):",
+  "top_line": "• {link} — ❤️ {reactions} · 💬 {comments}",
+  "note": "Koʻrishlar botlarga berilmaydi; reaksiyalar Telegram hisoblagichlaridan, izohlar muhokama guruhidan olinadi — Aegis qoʻshilgandan beri.",
+  "btn_csv": "📄 Kunlar (CSV)"
+}

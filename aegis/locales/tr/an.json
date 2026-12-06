@@ -1,0 +1,17 @@
+{
+  "title": "📈 <b>Analiz — {title}</b>",
+  "health": "💚 <b>Sağlık: {score}/100 ({grade})</b>",
+  "part": "• {name}: {got}/{max}",
+  "p_growth": "Büyüme (7 gün)",
+  "p_engagement": "Etkileşim (14 gün)",
+  "p_activity": "Paylaşım (14 gün)",
+  "p_safety": "Güvenlik",
+  "members": "👥 Aboneler: {n}",
+  "flow": "🚪 7 gün: +{j7} −{l7} · 30 gün: +{j30} −{l30}",
+  "posts": "📝 14 gün: {days} günde {n} gönderi · ❤️ {reactions} tepki · 💬 {comments} yorum · gönderi başına her 1.000 aboneye {per}",
+  "best_hour": "🕐 Gönderiler en iyi saat {hour} civarında gidiyor ({tz})",
+  "top": "En iyi gönderiler (30 gün):",
+  "top_line": "• {link} — ❤️ {reactions} · 💬 {comments}",
+  "note": "Görüntülenmeler botlara açık değil; tepkiler Telegram'ın sayaçlarından, yorumlar tartışma grubundan gelir — Aegis eklendiğinden beri.",
+  "btn_csv": "📄 Günler (CSV)"
+}

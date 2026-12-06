@@ -1,0 +1,12 @@
+{
+  "warn": "verwarnen|verwarnung",
+  "unwarn": "verwarnung aufheben|verwarnung löschen",
+  "warns": "verwarnungen",
+  "mute": "stummschalten|stumm",
+  "unmute": "stumm aufheben|stummschaltung aufheben",
+  "restrict": "einschränken",
+  "unrestrict": "einschränkung aufheben",
+  "kick": "kicken|rauswerfen",
+  "ban": "bannen|sperren",
+  "unban": "entbannen|entsperren"
+}

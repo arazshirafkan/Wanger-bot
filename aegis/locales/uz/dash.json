@@ -1,0 +1,20 @@
+{
+  "title": "📊 <b>Kanallaringiz</b>",
+  "none": "Hozircha Aegis orqali kanal boshqarmaysiz.",
+  "line": "📢 <b>{title}</b>{marks}\n   👥 {members} · bugun +{joins} −{leaves} · 📥 {requests} · 📝 {waiting} · 🚨 {alerts}",
+  "legend": "👥 obunachilar · 📥 kutayotgan soʻrovlar · 📝 kutayotgan postlar · 🚨 24 soatdagi ogohlantirishlar · 🆘 inqiroz · ⚠️ Aegisda huquq yetishmaydi",
+  "btn_xpost": "✍️ Bir necha kanalga post",
+  "xp_title": "✍️ <b>Bir necha kanalga post</b>",
+  "xp_intro": "{max} tagacha kanal tanlang. Toʻliq ruxsatingiz bor joyda post chop etiladi; boshqalarida esa oʻsha kanal tasdiqlovchilariga yuboriladi.",
+  "xp_chosen": "Tanlangan: {n}",
+  "btn_xp_write": "✍️ Post yozish",
+  "xp_max": "Koʻpi bilan {max} ta kanal.",
+  "xp_prompt": "{n} ta kanal uchun postni yuboring.",
+  "xp_done_title": "✍️ <b>Yuborildi</b>",
+  "xp_published": "✅ {title}: chop etildi",
+  "xp_pending": "📨 {title}: tasdiqlashga yuborildi",
+  "xp_failed": "⚠️ {title}: chop etib boʻlmadi",
+  "xp_no_access": "🚫 {title}: endi ruxsatingiz yoʻq",
+  "btn_back_dash": "📊 Kanallar paneli",
+  "health": "   💚 Salomatlik {score}/100 ({grade})"
+}

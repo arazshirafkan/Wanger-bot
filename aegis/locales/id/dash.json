@@ -1,0 +1,20 @@
+{
+  "title": "📊 <b>Saluran Anda</b>",
+  "none": "Anda belum mengelola saluran dengan Aegis.",
+  "line": "📢 <b>{title}</b>{marks}\n   👥 {members} · hari ini +{joins} −{leaves} · 📥 {requests} · 📝 {waiting} · 🚨 {alerts}",
+  "legend": "👥 pelanggan · 📥 permintaan bergabung menunggu · 📝 postingan menunggu · 🚨 peringatan dalam 24 jam · 🆘 krisis · ⚠️ Aegis kurang izin",
+  "btn_xpost": "✍️ Posting ke beberapa saluran",
+  "xp_title": "✍️ <b>Posting ke beberapa saluran</b>",
+  "xp_intro": "Pilih hingga {max} saluran. Di saluran tempat Anda punya akses Penuh, postingan langsung terbit; di saluran lain postingan dikirim ke pemberi persetujuan saluran itu.",
+  "xp_chosen": "Dipilih: {n}",
+  "btn_xp_write": "✍️ Tulis postingan",
+  "xp_max": "Maksimal {max} saluran.",
+  "xp_prompt": "Kirim postingan untuk {n} saluran.",
+  "xp_done_title": "✍️ <b>Terkirim</b>",
+  "xp_published": "✅ {title}: terbit",
+  "xp_pending": "📨 {title}: dikirim untuk persetujuan",
+  "xp_failed": "⚠️ {title}: tidak bisa diterbitkan",
+  "xp_no_access": "🚫 {title}: Anda tidak lagi punya akses",
+  "btn_back_dash": "📊 Dasbor saluran",
+  "health": "   💚 Kesehatan {score}/100 ({grade})"
+}

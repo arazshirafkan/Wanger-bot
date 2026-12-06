@@ -1,0 +1,6 @@
+{
+  "lockdown": "acil kilit",
+  "readonly": "salt okunur|sadece okuma",
+  "fban": "fedban",
+  "unfban": "unfedban"
+}

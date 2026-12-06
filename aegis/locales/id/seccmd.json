@@ -1,0 +1,6 @@
+{
+  "lockdown": "kunci darurat",
+  "readonly": "hanya baca|mode hanya baca",
+  "fban": "fedban",
+  "unfban": "unfedban"
+}

@@ -1,0 +1,10 @@
+{
+  "save": "not kaydet",
+  "get": "notu göster",
+  "notes": "notlar",
+  "clear": "notu sil",
+  "filter": "filtre ekle",
+  "stop": "filtreyi kaldır",
+  "filters": "filtreler",
+  "tagall": "herkesi etiketle|aktifleri etiketle"
+}

@@ -1,0 +1,6 @@
+{
+  "lockdown": "bloqueio de emergência|bloqueio total",
+  "readonly": "somente leitura|só leitura",
+  "fban": "fedban",
+  "unfban": "unfedban"
+}

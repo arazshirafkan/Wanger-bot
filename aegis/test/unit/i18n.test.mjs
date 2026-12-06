@@ -367,6 +367,32 @@ test('Persian and English command aliases both work, whatever the language', () 
   assert.equal(parseCommand('راهنما', { aliases: false }), null);
   assert.equal(parseCommand('/cancel', { aliases: false }), 'cancel');
   assert.equal(parseCommand('a long sentence that mentions help somewhere inside it, more than forty characters'), null);
+  assert.equal(aliasCommand('ayuda'), 'help');
+  assert.equal(aliasCommand('مساعدة'), 'help');
+  assert.equal(aliasCommand('Sprache'), 'language');
+});
+
+/*
+ * Typed command words of every language share one map per namespace, and the group's parsers run
+ * one namespace after another, so a word may stand for one command only, across all of them —
+ * otherwise one language's word silently shadows another command.
+ */
+test('typed command words never stand for two different commands', () => {
+  const norm = (w) => w.replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[‌‍ـ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const seen = new Map();
+  for (const ns of ['alias', 'modcmd', 'seccmd', 'advcmd', 'soccmd', 'qacmd', 'funcmd', 'mediacmd', 'notecmd']) {
+    for (const lang of LANGS) {
+      for (const [key, value] of Object.entries(dicts[lang])) {
+        if (!key.startsWith(`${ns}.`)) continue;
+        for (const word of value.split('|').map(norm).filter(Boolean)) {
+          const was = seen.get(word);
+          assert.ok(!was || was.key === key, `«${word}» (${lang} ${key}) is already ${was && was.key} (${was && was.lang})`);
+          if (!was) seen.set(word, { key, lang });
+          if (/^(modcmd|seccmd|advcmd|mediacmd|notecmd)\./.test(key)) assert.ok(word.split(' ').length <= 3, `${lang} ${key}: «${word}» — group words are read from the first three words only`);
+        }
+      }
+    }
+  }
 });
 
 test('Telegram language codes map to our languages', () => {

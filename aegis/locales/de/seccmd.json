@@ -1,0 +1,6 @@
+{
+  "lockdown": "notsperre|notfall sperre",
+  "readonly": "nur lesen|nur-lesen-modus",
+  "fban": "fedban",
+  "unfban": "unfedban"
+}

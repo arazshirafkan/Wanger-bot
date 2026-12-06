@@ -1,0 +1,12 @@
+{
+  "warn": "ogohlantirish",
+  "unwarn": "ogohlantirishni olish|ogohlantirishni bekor qilish",
+  "warns": "ogohlantirishlar",
+  "mute": "ovozsiz|jim qil",
+  "unmute": "ovozni yoqish|ovoz ber",
+  "restrict": "cheklash",
+  "unrestrict": "cheklovni olish",
+  "kick": "haydash|chiqarib yubor",
+  "ban": "bloklash|ban",
+  "unban": "blokdan chiqarish|unban"
+}

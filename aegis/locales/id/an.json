@@ -1,0 +1,17 @@
+{
+  "title": "📈 <b>Analitik — {title}</b>",
+  "health": "💚 <b>Kesehatan: {score}/100 ({grade})</b>",
+  "part": "• {name}: {got}/{max}",
+  "p_growth": "Pertumbuhan (7 hari)",
+  "p_engagement": "Interaksi (14 hari)",
+  "p_activity": "Posting (14 hari)",
+  "p_safety": "Keamanan",
+  "members": "👥 Pelanggan: {n}",
+  "flow": "🚪 7 hari: +{j7} −{l7} · 30 hari: +{j30} −{l30}",
+  "posts": "📝 14 hari: {n} postingan dalam {days} hari · ❤️ {reactions} reaksi · 💬 {comments} komentar · {per} per postingan per 1.000 pelanggan",
+  "best_hour": "🕐 Postingan paling bagus pada pukul {hour} ({tz})",
+  "top": "Postingan terbaik (30 hari):",
+  "top_line": "• {link} — ❤️ {reactions} · 💬 {comments}",
+  "note": "Jumlah tayangan tidak tersedia untuk bot; reaksi berasal dari hitungan Telegram dan komentar dari grup diskusi, sejak Aegis ditambahkan.",
+  "btn_csv": "📄 Harian (CSV)"
+}

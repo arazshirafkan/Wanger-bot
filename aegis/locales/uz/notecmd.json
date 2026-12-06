@@ -1,0 +1,10 @@
+{
+  "save": "eslatmani saqlash",
+  "get": "eslatmani koʻrsat",
+  "notes": "eslatmalar",
+  "clear": "eslatmani oʻchirish",
+  "filter": "filtr qoʻshish",
+  "stop": "filtrni oʻchirish",
+  "filters": "filtrlar",
+  "tagall": "hammani belgilash|faollarni belgilash"
+}

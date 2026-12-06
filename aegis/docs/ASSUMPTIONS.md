@@ -14,7 +14,7 @@ renames a feature from the instructions.
 | Forced-join cache | A passed check is trusted for 5 minutes; a failed one is never cached. |
 | Broadcast queue | One broadcast runs (or is paused) at a time; others wait as "queued" and start in order. The owner is not a recipient (they see the preview). |
 | Broadcast buttons | Link (URL) buttons only, typed as `Text - link`, `\|` between buttons in a row; at most 8 rows × 4. |
-| Command aliases | Every command also works as a plain word in fa, en, ru, zh and fr (Persian and English always, in every chat). The eight languages added after the release have no command words of their own: new words could set off commands in ordinary chat, so Persian and English words and `/commands` are used there. |
+| Command aliases | Every command also works as a plain word in every language (Persian and English always, in every chat). The eight languages added after the release have their own words for the private menu, moderation, security, member commands, notes, questions and media tools — two words where one common word could start an ordinary sentence. A unit test fails if one word stands for two different commands in any language, or if a group word is longer than the three words the parsers read. |
 
 ## Phase 2
 

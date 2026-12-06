@@ -1,0 +1,13 @@
+{
+  "start": "mulai|menu",
+  "help": "bantuan",
+  "language": "bahasa",
+  "panel": "panel kontrol",
+  "cancel": "batal",
+  "config": "pengaturan",
+  "status": "status",
+  "shutdown": "matikan",
+  "activate": "aktifkan",
+  "appeal": "banding",
+  "staff": "tim"
+}

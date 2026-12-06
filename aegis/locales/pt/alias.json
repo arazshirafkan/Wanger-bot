@@ -1,0 +1,13 @@
+{
+  "start": "iniciar",
+  "help": "ajuda",
+  "language": "idioma",
+  "panel": "painel",
+  "cancel": "cancelar",
+  "config": "configurações|ajustes",
+  "status": "situação",
+  "shutdown": "desligar",
+  "activate": "ativar|ligar",
+  "appeal": "recorrer|recurso",
+  "staff": "equipe"
+}

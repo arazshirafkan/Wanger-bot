@@ -1,0 +1,13 @@
+{
+  "start": "boshlash|menyu",
+  "help": "yordam",
+  "language": "til",
+  "panel": "boshqaruv paneli",
+  "cancel": "bekor qilish",
+  "config": "sozlamalar",
+  "status": "holat",
+  "shutdown": "oʻchirish",
+  "activate": "yoqish",
+  "appeal": "eʼtiroz",
+  "staff": "jamoa"
+}

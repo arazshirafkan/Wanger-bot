@@ -1,0 +1,13 @@
+{
+  "start": "başlat",
+  "help": "yardım",
+  "language": "dil",
+  "panel": "yönetim paneli",
+  "cancel": "iptal",
+  "config": "ayarlar",
+  "status": "durum",
+  "shutdown": "kapat",
+  "activate": "etkinleştir",
+  "appeal": "itiraz",
+  "staff": "ekip"
+}

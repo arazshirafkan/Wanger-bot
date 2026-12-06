@@ -1,0 +1,12 @@
+{
+  "warn": "peringatkan|beri peringatan",
+  "unwarn": "cabut peringatan|hapus peringatan",
+  "warns": "daftar peringatan",
+  "mute": "bisukan",
+  "unmute": "buka bisu|batal bisu",
+  "restrict": "batasi",
+  "unrestrict": "cabut batasan",
+  "kick": "tendang|keluarkan",
+  "ban": "blokir|banned",
+  "unban": "buka blokir|unbanned"
+}

@@ -1,0 +1,10 @@
+{
+  "save": "notiz speichern",
+  "get": "notiz zeigen",
+  "notes": "notizen",
+  "clear": "notiz löschen",
+  "filter": "filter hinzufügen",
+  "stop": "filter entfernen",
+  "filters": "alle filter",
+  "tagall": "alle markieren|aktive markieren"
+}

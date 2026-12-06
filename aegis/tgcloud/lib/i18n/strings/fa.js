@@ -3712,7 +3712,7 @@ export default {
   "media.working": "⏳ در حال انجام…",
   "mediacmd.gif": "گیف کن|ساخت گیف",
   "mediacmd.ocr": "خواندن متن",
-  "mediacmd.pdf": "بررسی پی دی اف|بررسی pdf",
+  "mediacmd.pdf": "بررسی پی‌دی‌اف|بررسی pdf",
   "mediacmd.qr": "کیوآر|ساخت کیوآر",
   "mediacmd.readqr": "خواندن کیوآر",
   "mediacmd.sticker": "استیکر کن|ساخت استیکر",

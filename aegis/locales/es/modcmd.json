@@ -1,0 +1,12 @@
+{
+  "warn": "advertir|advertencia",
+  "unwarn": "quitar advertencia",
+  "warns": "advertencias",
+  "mute": "silenciar",
+  "unmute": "quitar silencio|desilenciar",
+  "restrict": "restringir",
+  "unrestrict": "quitar restricción|quitar restricciones",
+  "kick": "expulsar|echar",
+  "ban": "banear|vetar",
+  "unban": "desbanear|quitar veto"
+}

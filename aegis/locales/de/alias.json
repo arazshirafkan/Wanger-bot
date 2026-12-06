@@ -1,0 +1,13 @@
+{
+  "start": "menü",
+  "help": "hilfe",
+  "language": "sprache",
+  "panel": "verwaltung",
+  "cancel": "abbrechen",
+  "config": "einstellungen",
+  "status": "zustand",
+  "shutdown": "ausschalten",
+  "activate": "einschalten|aktivieren",
+  "appeal": "einspruch",
+  "staff": "bot team"
+}

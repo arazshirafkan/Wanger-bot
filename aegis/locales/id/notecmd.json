@@ -1,0 +1,10 @@
+{
+  "save": "simpan catatan",
+  "get": "lihat catatan",
+  "notes": "daftar catatan",
+  "clear": "hapus catatan",
+  "filter": "tambah filter",
+  "stop": "hapus filter",
+  "filters": "daftar filter",
+  "tagall": "tag semua|tag aktif"
+}

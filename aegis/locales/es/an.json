@@ -1,0 +1,17 @@
+{
+  "title": "📈 <b>Analítica — {title}</b>",
+  "health": "💚 <b>Salud: {score}/100 ({grade})</b>",
+  "part": "• {name}: {got}/{max}",
+  "p_growth": "Crecimiento (7 días)",
+  "p_engagement": "Interacción (14 días)",
+  "p_activity": "Publicación (14 días)",
+  "p_safety": "Seguridad",
+  "members": "👥 Suscriptores: {n}",
+  "flow": "🚪 7 días: +{j7} −{l7} · 30 días: +{j30} −{l30}",
+  "posts": "📝 14 días: {n} publicaciones en {days} días · ❤️ {reactions} reacciones · 💬 {comments} comentarios · {per} por publicación por cada 1.000 suscriptores",
+  "best_hour": "🕐 Las publicaciones funcionan mejor a las {hour} ({tz})",
+  "top": "Mejores publicaciones (30 días):",
+  "top_line": "• {link} — ❤️ {reactions} · 💬 {comments}",
+  "note": "Las vistas no están disponibles para los bots; las reacciones vienen de los contadores de Telegram y los comentarios del grupo de debate, desde que se añadió Aegis.",
+  "btn_csv": "📄 Días (CSV)"
+}

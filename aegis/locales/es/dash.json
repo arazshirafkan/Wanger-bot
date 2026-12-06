@@ -1,0 +1,20 @@
+{
+  "title": "📊 <b>Tus canales</b>",
+  "none": "Todavía no gestionas ningún canal con Aegis.",
+  "line": "📢 <b>{title}</b>{marks}\n   👥 {members} · hoy +{joins} −{leaves} · 📥 {requests} · 📝 {waiting} · 🚨 {alerts}",
+  "legend": "👥 suscriptores · 📥 solicitudes pendientes · 📝 publicaciones pendientes · 🚨 alertas en 24 h · 🆘 crisis · ⚠️ a Aegis le faltan permisos",
+  "btn_xpost": "✍️ Publicar en varios canales",
+  "xp_title": "✍️ <b>Publicar en varios canales</b>",
+  "xp_intro": "Elige hasta {max} canales. Donde tengas acceso Completo se publica; en los demás va a los aprobadores de ese canal.",
+  "xp_chosen": "Elegidos: {n}",
+  "btn_xp_write": "✍️ Escribir la publicación",
+  "xp_max": "Como máximo {max} canales.",
+  "xp_prompt": "Envía la publicación para los {n} canales.",
+  "xp_done_title": "✍️ <b>Enviado</b>",
+  "xp_published": "✅ {title}: publicado",
+  "xp_pending": "📨 {title}: enviado para aprobación",
+  "xp_failed": "⚠️ {title}: no se pudo publicar",
+  "xp_no_access": "🚫 {title}: ya no tienes acceso",
+  "btn_back_dash": "📊 Panel de canales",
+  "health": "   💚 Salud {score}/100 ({grade})"
+}

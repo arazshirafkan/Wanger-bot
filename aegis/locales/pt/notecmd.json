@@ -1,0 +1,10 @@
+{
+  "save": "salvar nota",
+  "get": "ver nota",
+  "notes": "notas",
+  "clear": "apagar nota",
+  "filter": "adicionar filtro",
+  "stop": "remover filtro",
+  "filters": "filtros",
+  "tagall": "marcar todos|marcar ativos"
+}

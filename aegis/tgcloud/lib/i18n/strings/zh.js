@@ -2441,7 +2441,7 @@ export default {
   "funcmd.cipher": "密码破译|破解密码",
   "funcmd.click": "快速点击",
   "funcmd.clock": "时间寓意|寓意时间",
-  "funcmd.codebreak": "破解密码",
+  "funcmd.codebreak": "猜密码|四位密码",
   "funcmd.coffee": "咖啡占卜|咖啡杯占卜",
   "funcmd.coin": "抛硬币",
   "funcmd.couple": "今日情侣",

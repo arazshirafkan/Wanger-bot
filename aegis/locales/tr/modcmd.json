@@ -1,0 +1,12 @@
+{
+  "warn": "uyar|uyarı ver",
+  "unwarn": "uyarıyı kaldır|uyarı kaldır",
+  "warns": "uyarılar",
+  "mute": "sustur",
+  "unmute": "susturmayı kaldır|sesini aç",
+  "restrict": "kısıtla",
+  "unrestrict": "kısıtlamayı kaldır",
+  "kick": "gruptan at|tekmele",
+  "ban": "yasakla|banla",
+  "unban": "yasağı kaldır|banı kaldır"
+}

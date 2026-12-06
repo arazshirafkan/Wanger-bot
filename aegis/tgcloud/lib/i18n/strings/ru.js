@@ -325,7 +325,7 @@ export default {
   "advcmd.report": "жалоба|репорт",
   "advcmd.rules": "правила",
   "alias.activate": "включить",
-  "alias.appeal": "обжаловать|жалоба",
+  "alias.appeal": "обжаловать|апелляция",
   "alias.cancel": "отмена",
   "alias.config": "настройки",
   "alias.help": "помощь|справка",
