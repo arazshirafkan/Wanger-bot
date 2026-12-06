@@ -128,6 +128,7 @@ export const FEATURES = [
   { code: 'repeat', cat: 'hours', emoji: '🔂', cmds: ['repeat'], def: '1,a,10,20,0', args: true },
   { code: 'number', cat: 'numbers', emoji: '🔢', cmds: ['number', 'num'], def: '1,a,10,20,0', args: true },
   { code: 'currency', cat: 'info', emoji: '💱', cmds: ['currency', 'rates'], def: '1,a,30,10,0', args: true },
+  { code: 'weather', cat: 'info', emoji: '🌤', cmds: ['weather'], def: '1,a,30,10,0', args: true },
 ];
 export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream', 'info'];
 export const CODES = FEATURES.map((f) => f.code);
@@ -1810,3 +1811,85 @@ export const prices = (() => {
 
   return { LANG_CUR, CHOICES, LIST, CRYPTO, IR_GOLD, KNOWN, FLAG, SYM, iran, world, baseOf, convert, table, round, amountOf, fromTgju, fromFawaz, fromEr, tehranTs };
 })();
+
+/* ---------- 🌤 the weather: Open-Meteo (free, no key; CC BY 4.0, credited under every forecast) ---------- */
+
+export const weather = (() => {
+  const GEO = 'https://geocoding-api.open-meteo.com/v1';
+  /* a place, kept small (it is what a member's saved city holds): { id, n name, a region, c country, lat, lon } */
+  function placeOf(r) {
+    if (!r || !r.name || !Number.isFinite(Number(r.latitude)) || !Number.isFinite(Number(r.longitude))) return null;
+    const cut = (v) => String(v || '').slice(0, 60);
+    return { id: Number(r.id) || 0, n: cut(r.name), a: cut(r.admin1), c: cut(r.country), lat: Math.round(Number(r.latitude) * 1e4) / 1e4, lon: Math.round(Number(r.longitude) * 1e4) / 1e4 };
+  }
+  async function getJson(url) {
+    const res = await outFetch(url, {}, { source: 'weather', slowMs: 4000 });
+    return res && res.ok ? res.json() : null;
+  }
+  /* places with that name, the biggest first ([] when none; null when the service can't be reached) */
+  async function search(name, lang, count = 4) {
+    try {
+      const j = await getJson(`${GEO}/search?name=${encodeURIComponent(name)}&count=${count}&language=${lang}&format=json`);
+      return j ? (j.results || []).map(placeOf).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  }
+  async function byId(id, lang) {
+    try {
+      return placeOf(await getJson(`${GEO}/get?id=${Number(id)}&language=${lang}`));
+    } catch {
+      return null;
+    }
+  }
+  const hm = (iso) => {
+    const m = /T(\d\d:\d\d)/.exec(String(iso || ''));
+    return m ? m[1] : '';
+  };
+  const at = (list, i) => (Array.isArray(list) && list[i] !== null && list[i] !== undefined && Number.isFinite(Number(list[i])) ? Number(list[i]) : null);
+  /* Open-Meteo's answer, kept small: now (in the place's own time) and up to three days */
+  function readForecast(j) {
+    const c = j && j.current;
+    const d = j && j.daily;
+    if (!c || !d || !Array.isArray(d.time) || !Number.isFinite(Number(c.temperature_2m))) return null;
+    const days = d.time.slice(0, 3).map((date, i) => ({ code: at(d.weather_code, i), max: at(d.temperature_2m_max, i), min: at(d.temperature_2m_min, i),
+      rain: at(d.precipitation_probability_max, i), sunrise: hm(d.sunrise && d.sunrise[i]), sunset: hm(d.sunset && d.sunset[i]) })).filter((x) => x.max !== null && x.min !== null);
+    return { time: hm(c.time), temp: Number(c.temperature_2m), feels: at([c.apparent_temperature], 0), hum: at([c.relative_humidity_2m], 0), wind: at([c.wind_speed_10m], 0),
+      code: at([c.weather_code], 0), day: Number(c.is_day) !== 0, days };
+  }
+  async function forecast(p) {
+    try {
+      return readForecast(await getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3`));
+    } catch {
+      return null;
+    }
+  }
+  /* a WMO weather code → one of our descriptions (KINDS) and its emoji */
+  function sky(code, day = true) {
+    const c = code === null || code === undefined || code === '' ? -1 : Number(code);
+    if (c === 0) return { k: 'clear', e: day ? '☀️' : '🌙' };
+    if (c === 1) return { k: 'mostly_clear', e: day ? '🌤' : '🌙' };
+    if (c === 2) return { k: 'partly', e: '⛅' };
+    if (c === 3) return { k: 'overcast', e: '☁️' };
+    if (c === 45 || c === 48) return { k: 'fog', e: '🌫' };
+    if (c >= 51 && c <= 55) return { k: 'drizzle', e: '🌦' };
+    if ([56, 57, 66, 67].includes(c)) return { k: 'freezing', e: '🧊' };
+    if (c === 61 || c === 63) return { k: 'rain', e: '🌧' };
+    if (c === 65) return { k: 'heavy_rain', e: '🌧' };
+    if ([71, 73, 77].includes(c)) return { k: 'snow', e: '🌨' };
+    if (c === 75) return { k: 'heavy_snow', e: '❄️' };
+    if (c >= 80 && c <= 82) return { k: 'showers', e: '🌦' };
+    if (c === 85 || c === 86) return { k: 'snow_showers', e: '🌨' };
+    if (c === 95) return { k: 'storm', e: '⛈' };
+    if (c === 96 || c === 99) return { k: 'hail', e: '⛈' };
+    return { k: 'unknown', e: '🌡' };
+  }
+  const KINDS = ['clear', 'mostly_clear', 'partly', 'overcast', 'fog', 'drizzle', 'freezing', 'rain', 'heavy_rain', 'snow', 'heavy_snow', 'showers', 'snow_showers', 'storm', 'hail', 'unknown'];
+  /* a saved city (users.city), checked */
+  const saved = (raw) => {
+    const p = parseJson(raw);
+    return p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)) && p.n ? p : null;
+  };
+  return { search, byId, forecast, readForecast, sky, KINDS, placeOf, saved };
+})();
+

@@ -129,8 +129,8 @@ test('the PDF check: JavaScript with an automatic action, hidden names, compress
 });
 
 test('fun rules: settings, stable picks, sums, scrambles, the anti-paste marks, duels, birthdays, the Persian calendar', () => {
-  assert.equal(fun.FEATURES.length, 105);
-  assert.equal(new Set(fun.CODES).size, 105);
+  assert.equal(fun.FEATURES.length, 106);
+  assert.equal(new Set(fun.CODES).size, 106);
   assert.ok(fun.FEATURES.every((f) => fun.validConf(f.def)), 'every default is valid');
   assert.ok(!fun.validConf('1,a,7,20,0') && !fun.validConf('1,x,10,20,0') && !fun.validConf('1,a,10,20'));
   const c = fun.conf({ fx_dice: '0,d,60,5,2' }, 'dice');
@@ -244,3 +244,34 @@ test('prices: tgju and the daily rates read, converted, rounded; amounts as type
   assert.ok(P.CHOICES.every((c) => P.FLAG[c]) && P.KNOWN.every((c) => P.FLAG[c]), 'every currency has a flag');
 });
 
+
+test('weather: places kept small, Open-Meteo read, WMO codes named, a saved city checked', () => {
+  const W = fun.weather;
+  assert.deepEqual(W.placeOf({ id: 112931, name: 'Tehran', latitude: 35.694389, longitude: 51.421509, admin1: 'Tehran', country: 'Iran', population: 7153309 }),
+    { id: 112931, n: 'Tehran', a: 'Tehran', c: 'Iran', lat: 35.6944, lon: 51.4215 });
+  assert.equal(W.placeOf({ id: 1, name: 'Nowhere' }), null, 'no coordinates, no place');
+  assert.equal(W.placeOf(null), null);
+  assert.equal(W.placeOf({ id: 2, name: 'x'.repeat(200), latitude: 1, longitude: 2 }).n.length, 60);
+  const f = W.readForecast({
+    current: { time: '2026-12-06T21:45', temperature_2m: 7.4, apparent_temperature: 4.1, relative_humidity_2m: 52, weather_code: 3, wind_speed_10m: 11.2, is_day: 0 },
+    daily: { time: ['2026-12-06', '2026-12-07', '2026-12-08'], weather_code: [3, 61, null], temperature_2m_max: [12.1, 9.8, 10.2], temperature_2m_min: [3.2, 4.4, 2.9],
+      precipitation_probability_max: [5, 80, null], sunrise: ['2026-12-06T06:57', '2026-12-07T06:58', '2026-12-08T06:59'], sunset: ['2026-12-06T16:51', '2026-12-07T16:51', '2026-12-08T16:51'] },
+  });
+  assert.deepEqual({ ...f, days: f.days.length }, { time: '21:45', temp: 7.4, feels: 4.1, hum: 52, wind: 11.2, code: 3, day: false, days: 3 });
+  assert.deepEqual(f.days[0], { code: 3, max: 12.1, min: 3.2, rain: 5, sunrise: '06:57', sunset: '16:51' });
+  assert.equal(f.days[1].rain, 80);
+  assert.equal(f.days[2].code, null);
+  assert.equal(f.days[2].rain, null);
+  assert.equal(W.readForecast({ current: {}, daily: { time: [] } }), null, 'no temperature, no forecast');
+  assert.equal(W.readForecast(null), null);
+  assert.deepEqual(W.sky(0, true), { k: 'clear', e: '☀️' });
+  assert.deepEqual(W.sky(0, false), { k: 'clear', e: '🌙' });
+  const kinds = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99].map((c) => W.sky(c).k);
+  assert.deepEqual([...new Set(kinds)].sort(), W.KINDS.filter((k) => k !== 'unknown').sort(), 'every WMO code has a description, every description a code');
+  assert.equal(W.sky(null).k, 'unknown', 'a missing code is not «clear»');
+  assert.equal(W.sky(42).k, 'unknown');
+  assert.deepEqual(W.saved('{"id":5,"n":"Shiraz","a":"Fars","c":"Iran","lat":29.6,"lon":52.5}'), { id: 5, n: 'Shiraz', a: 'Fars', c: 'Iran', lat: 29.6, lon: 52.5 });
+  assert.equal(W.saved(''), null);
+  assert.equal(W.saved('{"n":"x"}'), null);
+  assert.equal(W.saved('not json'), null);
+});

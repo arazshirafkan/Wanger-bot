@@ -1,5 +1,6 @@
 {
   "ask": "aegis bilasanmi|aegis, bilasanmi|aegis bilasizmi|aegis, bilasizmi",
   "mafia": "mafiya|mafiya oʻyini",
-  "currency": "valyuta kursi|valyuta kurslari|oltin narxi"
+  "currency": "valyuta kursi|valyuta kurslari|oltin narxi",
+  "weather": "ob-havo|ob havo|ob-havo maʼlumoti"
 }

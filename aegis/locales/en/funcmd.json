@@ -114,5 +114,6 @@
   "tagme": "tag me",
   "bell": "symbolic bell",
   "mafia": "mafia|play mafia",
-  "currency": "currency|exchange rates|currency rates|gold price"
+  "currency": "currency|exchange rates|currency rates|gold price",
+  "weather": "weather|weather in|forecast|weather forecast"
 }

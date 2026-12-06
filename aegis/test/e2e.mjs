@@ -4967,7 +4967,7 @@ mock.addFile('p9_m', fixture('base420.jpg'));
 mock.addFile('p9_s', fixture('base420.jpg'));
 const mediaEndpoint = (await import('../tgcloud/endpoints/media.js')).default;
 
-await scenario('phase 9 — 🎮 the Fun panel: 105 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
+await scenario('phase 9 — 🎮 the Fun panel: 106 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
   tick(600);
   iota = mock.addChat({ id: IOTA, type: 'supergroup', title: 'Iota', count: 15, botRights: { can_manage_chat: true, can_change_info: true, can_delete_messages: true,
     can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_promote_members: true } });
@@ -4986,7 +4986,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 105 features in fifteen groups, 
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 102 of 105/);
+  assert.match(olgaScreen().plain, /On: 103 of 106/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 15);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -4999,7 +4999,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 105 features in fifteen groups, 
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 101 of 105/);
+  assert.match(olgaScreen().plain, /On: 102 of 106/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5405,6 +5405,119 @@ await scenario('phase 9 — 💱 prices: the member\'s currency (their choice, e
   assert.equal((await gpress(P9.nia, IOTA, 'fn:cu:r:usd', gmid)).toast, 'Prices are turned off in this group.');
   iSet('fx_currency', '1,a,30,10,0');
   down = false;
+  stubFetch(null);
+});
+
+await scenario('phase 9 — 🌤 the weather: a place now and for three days (Open-Meteo), other places of that name as buttons, a city to keep, quiet for chat it doesn\'t know; in a group only the asker presses', async () => {
+  tick(600);
+  iSet('fun_rate', '0');
+  const PLACES = {
+    london: [{ id: 2643743, name: 'London', latitude: 51.50853, longitude: -0.12574, admin1: 'England', country: 'United Kingdom' },
+      { id: 6058560, name: 'London', latitude: 42.98339, longitude: -81.23304, admin1: 'Ontario', country: 'Canada' },
+      { id: 4298960, name: 'London', latitude: 37.12898, longitude: -84.08326, admin1: 'Kentucky', country: 'United States' }],
+    paris: [{ id: 2988507, name: 'Paris', latitude: 48.85341, longitude: 2.3488, admin1: 'Île-de-France', country: 'France' }],
+    'تهران': [{ id: 112931, name: 'تهران', latitude: 35.69439, longitude: 51.42151, admin1: 'استان تهران', country: 'ایران' },
+      { id: 6683528, name: 'تهران', latitude: 35.75, longitude: 51.5148, admin1: 'استان تهران', country: 'ایران' }],
+  };
+  const byId = Object.fromEntries(Object.values(PLACES).flat().map((p) => [p.id, p]));
+  const FORECAST = {
+    current: { time: '2026-12-06T21:45', temperature_2m: 7.4, apparent_temperature: 4.1, relative_humidity_2m: 52, weather_code: 3, wind_speed_10m: 11.2, is_day: 0 },
+    daily: { time: ['2026-12-06', '2026-12-07', '2026-12-08'], weather_code: [3, 61, 71], temperature_2m_max: [12.1, 9.8, 1.2], temperature_2m_min: [3.2, 4.4, -2.6],
+      precipitation_probability_max: [0, 80, 45], sunrise: ['2026-12-06T06:57', '2026-12-07T06:58', '2026-12-08T06:59'], sunset: ['2026-12-06T16:51', '2026-12-07T16:51', '2026-12-08T16:51'] },
+  };
+  const urls = [];
+  let down = false;
+  stubFetch(async (url) => {
+    urls.push(url);
+    const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+    if (down) return { ok: false, status: 503, statusText: 'down', json: async () => ({}) };
+    const [, host, route, qs] = /^https:\/\/([^/]+)(\/[^?]*)\?(.*)$/.exec(url); /* no URL in the isolate */
+    const q = Object.fromEntries(qs.split('&').map((kv) => kv.split('=').map(decodeURIComponent)));
+    if (host === 'geocoding-api.open-meteo.com' && route === '/v1/search') {
+      const list = PLACES[q.name.toLowerCase()];
+      return ok(list ? { results: list.slice(0, Number(q.count)) } : { generationtime_ms: 0.4 });
+    }
+    if (host === 'geocoding-api.open-meteo.com' && route === '/v1/get') return byId[q.id] ? ok(byId[q.id]) : { ok: false, status: 404, json: async () => ({}) };
+    if (host === 'api.open-meteo.com' && route === '/v1/forecast') return ok(FORECAST);
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+  /* no place and no saved city: how to use it */
+  assert.equal(toChat(await dm(P9.ivy, '/weather'), P9.ivy.id)[0].params.text,
+    'Send /weather and a place, like /weather Tehran. Press «📌 My city» under a forecast and /weather alone will show it.');
+  assert.equal(urls.length, 0);
+  /* a place: now, the sun, three days; the biggest London first, the others as buttons */
+  tick(31);
+  const a = toChat(await dm(P9.ivy, '/weather London'), P9.ivy.id)[0];
+  assert.equal(a.params.text, [
+    '🌤 <b>Weather — ⁨London, England, United Kingdom⁩</b>',
+    'Now: ☁️ Overcast, <b>7°C</b> (feels like 4°C)',
+    '💧 Humidity 52% · 💨 Wind 11 km/h',
+    '🌅 Sunrise 06:57 · 🌇 Sunset 16:51',
+    '',
+    '📅 Today: ☁️ Overcast, 3° … 12°',
+    '📅 Tomorrow: 🌧 Rain, 4° … 10° · ☔ 80%',
+    '📅 Day after tomorrow: 🌨 Snow, -3° … 1° · ☔ 45%',
+    '',
+    '📡 Open-Meteo · local time 21:45'].join('\n'));
+  const mid = midOf(a);
+  assert.deepEqual(dataOf(mock.get(P9.ivy.id, mid)), ['fn:wx:r:2643743', 'fn:wx:s:2643743', 'fn:wx:i:6058560', 'fn:wx:i:4298960']);
+  assert.deepEqual(kb(mock.get(P9.ivy.id, mid)).map((b) => b.text), ['🔄 Refresh', '📌 My city', '📍 London, Ontario, Canada', '📍 London, Kentucky, United States']);
+  assert.match(urls[0], /^https:\/\/geocoding-api\.open-meteo\.com\/v1\/search\?name=London&count=4&language=en&format=json$/);
+  assert.match(urls[1], /^https:\/\/api\.open-meteo\.com\/v1\/forecast\?latitude=51\.5085&longitude=-0\.1257&/);
+  /* the London in Canada, then kept as her city */
+  await press(P9.ivy, 'fn:wx:i:6058560', mid);
+  assert.match(mock.get(P9.ivy.id, mid).text, /^🌤 <b>Weather — ⁨London, Ontario, Canada⁩<\/b>\nNow:/);
+  assert.deepEqual(dataOf(mock.get(P9.ivy.id, mid)), ['fn:wx:r:6058560', 'fn:wx:s:6058560'], 'no other places once one is chosen');
+  const kept = await press(P9.ivy, 'fn:wx:s:6058560', mid);
+  assert.ok(kept.alert);
+  assert.equal(kept.toast, '📌 Saved: London, Ontario, Canada. Now /weather alone shows it.');
+  assert.deepEqual(JSON.parse(row('SELECT city FROM aegis_users WHERE user_id = ?', P9.ivy.id).city),
+    { id: 6058560, n: 'London', a: 'Ontario', c: 'Canada', lat: 42.9834, lon: -81.233 });
+  tick(31);
+  assert.match(toChat(await dm(P9.ivy, '/weather'), P9.ivy.id)[0].params.text, /^🌤 <b>Weather — ⁨London, Ontario, Canada⁩<\/b>/, 'her city');
+  assert.ok(urls.at(-1).includes('latitude=42.9834&longitude=-81.233&'), 'straight to the forecast, no search');
+  /* a place nobody knows: the slash command says so; the word stays quiet */
+  tick(31);
+  assert.equal(toChat(await dm(P9.ivy, '/weather Xyzzyville'), P9.ivy.id)[0].params.text,
+    '🔎 No place called «Xyzzyville» was found. Try another spelling or a bigger place nearby.');
+  tick(31);
+  assert.deepEqual(inIota(await imsg(P9.jay, 'weather is lovely')), [], 'ordinary chat');
+  tick(31);
+  assert.deepEqual(inIota(await imsg(P9.jay, 'weather is so lovely today friends')), [], 'a sentence is not a place');
+  /* in the group: Nia asks, only Nia presses; her city is hers wherever she keeps it */
+  tick(31);
+  const g = toChat(await imsg(P9.nia, 'weather in Paris'), IOTA)[0];
+  assert.match(g.params.text, /^🌤 <b>Weather — ⁨Paris, Île-de-France, France⁩<\/b>/);
+  const gmid = midOf(g);
+  const jay = await gpress(P9.jay, IOTA, 'fn:wx:r:2988507', gmid);
+  assert.ok(jay.alert);
+  assert.equal(jay.toast, 'These buttons are for the member who asked.');
+  const nia = await gpress(P9.nia, IOTA, 'fn:wx:s:2988507', gmid);
+  assert.equal(nia.toast, '📌 Saved: Paris, Île-de-France, France. Now /weather alone shows it.');
+  assert.equal(JSON.parse(row('SELECT city FROM aegis_users WHERE user_id = ?', P9.nia.id).city).n, 'Paris');
+  /* the service is down */
+  tick(31);
+  down = true;
+  assert.equal(inIota(await imsg(P9.kit, '/weather Paris'))[0], '⚠️ The weather service can\'t be reached right now. Try again in a few minutes.');
+  down = false;
+  tick(130); /* outFetch leaves a failing host alone for two minutes */
+  /* Persian, in private: right to left, Persian digits and commas */
+  const mah = { id: 800000498, is_bot: false, first_name: 'ماه', language_code: 'fa' };
+  faUsers.add(mah.id);
+  await onboard(mah, 'fa');
+  const fam = lastSentTo(await dm(mah, 'آب و هوای تهران'), mah.id);
+  assert.deepEqual(dataOf(mock.get(mah.id, midOf(fam))), ['fn:wx:r:112931', 'fn:wx:s:112931'], 'a district with the same name is not offered twice');
+  const fa = fam.params.text.split('\n');
+  assert.equal(fa[0], '‏🌤 <b>آب‌وهوا — ⁨تهران، استان تهران، ایران⁩</b>');
+  assert.equal(fa[1], '‏الان: ☁️ ابری، <b>۷°C</b> (دمای محسوس ۴°C)');
+  assert.equal(fa[3], '‏🌅 طلوع ۰۶:۵۷ · 🌇 غروب ۱۶:۵۱');
+  assert.equal(fa[7], '\u200F📅 پس‌فردا: 🌨 برف، -۳° تا ۱° · ☔ ۴۵٪');
+  /* switched off in the group: the word and the buttons do nothing */
+  iSet('fx_weather', '0,a,30,10,0');
+  tick(31);
+  assert.deepEqual(inIota(await imsg(P9.nia, 'weather in Paris')), []);
+  assert.equal((await gpress(P9.nia, IOTA, 'fn:wx:r:2988507', gmid)).toast, 'The weather is turned off in this group.');
+  iSet('fx_weather', '1,a,30,10,0');
   stubFetch(null);
 });
 

@@ -1,5 +1,6 @@
 {
   "ask": "aegis biliyor musun|aegis, biliyor musun|aegis bilir misin|aegis, bilir misin",
   "mafia": "mafya|mafya oyna",
-  "currency": "döviz|döviz kuru|döviz kurları|altın fiyatı"
+  "currency": "döviz|döviz kuru|döviz kurları|altın fiyatı",
+  "weather": "hava durumu|hava tahmini"
 }

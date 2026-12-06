@@ -373,6 +373,10 @@ function prepare(parsed, message, lang, s) {
       const n = fun.numbers.parseNumber(asciiDigits(text).replace(/[:.٫]/g, ''));
       return n ? { num: n } : { bad: true };
     }
+    case 'weather': {
+      if (!a.length) return {};
+      return text.length <= 60 && a.length <= (parsed.slash ? 5 : 3) ? { q: text } : { bad: true }; /* a word: a short place name, not a sentence */
+    }
     case 'currency': {
       if (!a.length) return {};
       if (text.length > 40) return { bad: true };
@@ -715,6 +719,8 @@ async function run(ctx, x) {
       return faithReading(ctx, x);
     case 'currency':
       return pricesReply(ctx, x);
+    case 'weather':
+      return weatherReply(ctx, x);
     case 'truth':
     case 'dare':
       return say(ctx, chatId, s, t(lang, `fun.${code}`, { user: pre.target ? nameOf(pre.target) : me, text: esc(fun.pick(list(lang, code))) }), null, `fun-${code}`, r);
@@ -1030,6 +1036,86 @@ async function pricesButton(ctx, cq, parts) {
   await edit(ctx, place, view.text, view.rows, 'fun-currency');
   if (op !== 's') return answer(ctx);
   return answer(ctx, t(lang, priv ? 'fun.cu_saved' : 'fun.cu_here_only', { cur: curName(lang, code) }).replace(RLM, ''), !priv);
+}
+
+/* ---------- 🌤 the weather ---------- */
+
+const W = fun.weather;
+const placeName = (p, lang) => [p.n, p.a && p.a !== p.n ? p.a : '', p.c].filter(Boolean).join(isRtl(lang) ? '، ' : ', ');
+
+/* Now and three days at a place: { text, rows }; others = more places of the same name, as buttons */
+async function weatherView(lang, place, others = []) {
+  const f = await W.forecast(place);
+  if (!f) return { text: t(lang, 'fun.wx_down'), rows: null };
+  const deg = (v) => num(lang, Math.round(v));
+  const now = W.sky(f.code, f.day);
+  const lines = [t(lang, 'fun.wx_title', { place: iso(placeName(place, lang), 120) }),
+    t(lang, 'fun.wx_now', { e: now.e, sky: inline(lang, `fun.wx_k_${now.k}`), temp: deg(f.temp), feels: deg(f.feels === null ? f.temp : f.feels) })];
+  if (f.hum !== null && f.wind !== null) lines.push(t(lang, 'fun.wx_air', { hum: deg(f.hum), wind: deg(f.wind) }));
+  if (f.days[0] && f.days[0].sunrise && f.days[0].sunset) lines.push(t(lang, 'fun.wx_sun', { rise: digitsIn(lang, f.days[0].sunrise), set: digitsIn(lang, f.days[0].sunset) }));
+  lines.push('');
+  f.days.forEach((d, i) => {
+    const k = W.sky(d.code);
+    lines.push(t(lang, 'fun.wx_day', { day: inline(lang, `fun.wx_d${i}`), e: k.e, sky: inline(lang, `fun.wx_k_${k.k}`), min: deg(d.min), max: deg(d.max),
+      rain: d.rain ? ` · ${inline(lang, 'fun.wx_rain', { n: num(lang, d.rain) })}` : '' }));
+  });
+  lines.push('', t(lang, 'fun.wx_src', { time: digitsIn(lang, f.time) }));
+  const rows = place.id ? [[btn(t(lang, 'fun.btn_wx_refresh'), `fn:wx:r:${place.id}`), btn(t(lang, 'fun.btn_wx_save'), `fn:wx:s:${place.id}`)]] : [];
+  const seen = new Set([placeName(place, lang)]); /* parts of a city often carry its name: one button per name */
+  for (const o of others) {
+    const name = placeName(o, lang);
+    if (!o.id || seen.has(name) || seen.size > 3) continue;
+    seen.add(name);
+    rows.push([btn(`📍 ${short(name, 56)}`, `fn:wx:i:${o.id}`)]);
+  }
+  return { text: lines.join('\n'), rows };
+}
+
+/* /weather <place>, or the member's saved city. A word with a place nobody knows stays quiet (it may be ordinary chat). */
+async function weatherReply(ctx, x) {
+  const { chatId, s, lang, message, pre, parsed } = x;
+  const r = reply(message);
+  let place;
+  let others = [];
+  if (pre.q) {
+    const found = await W.search(pre.q, lang);
+    if (found === null) return say(ctx, chatId, s, t(lang, 'fun.wx_down'), null, 'fun-weather', r);
+    if (!found.length) return parsed.slash ? say(ctx, chatId, s, t(lang, 'fun.wx_not_found', { q: esc(short(pre.q, 40)) }), null, 'fun-weather', r) : null;
+    [place, ...others] = found;
+  } else {
+    place = W.saved((await users.get(message.from.id) || {}).city);
+    if (!place) return say(ctx, chatId, s, t(lang, 'fun.usage_weather'), null, 'fun-weather', r);
+  }
+  const view = await weatherView(lang, place, others);
+  return say(ctx, chatId, s, view.text, view.rows, 'fun-weather', r);
+}
+
+/* fn:wx:r:<id> refreshes · fn:wx:i:<id> shows another place of that name · fn:wx:s:<id> saves the place as the member's city. In a group only the asker presses. */
+async function weatherButton(ctx, cq, parts) {
+  const msg = cq.message;
+  const [, , op, raw] = parts;
+  const id = toInt(raw);
+  if (!msg || msg.chat.type === 'channel' || !['r', 'i', 's'].includes(op) || !id || id <= 0) return answer(ctx);
+  const u = await users.get(cq.from.id);
+  let lang = u && Number(u.lang_set) ? u.lang : pickLang(cq.from.language_code);
+  if (msg.chat.type !== 'private') {
+    const chat = await chats.get(msg.chat.id);
+    if (!chat || !Number(chat.registered)) return answer(ctx);
+    const s = await settings.all(ctx, chat.chat_id);
+    if (!flag(s, 'fun_on') || !fun.conf(s, 'weather').on) return answer(ctx, t(lang, 'fun.wx_off'), true);
+    const asker = msg.reply_to_message && msg.reply_to_message.from;
+    if (asker && asker.id !== cq.from.id) return answer(ctx, t(lang, 'fun.cu_not_yours'), true);
+    lang = chat.lang;
+  }
+  const place = await W.byId(id, lang);
+  if (!place) return answer(ctx, t(lang, 'fun.wx_down').replace(RLM, ''), true);
+  if (op === 's') {
+    await users.setCity(cq.from.id, place);
+    return answer(ctx, t(lang, 'fun.wx_saved', { place: placeName(place, lang) }).replace(RLM, ''), true);
+  }
+  const view = await weatherView(lang, place);
+  await edit(ctx, { chat_id: msg.chat.id, message_id: msg.message_id }, view.text, view.rows, 'fun-weather');
+  return answer(ctx);
 }
 
 /* ---------- religious readings ---------- */
@@ -2662,6 +2748,7 @@ export async function callback(ctx, cq, parts) {
   if (parts[1] === 'm' || parts[1] === 'k') return pairButton(ctx, cq, parts);
   if (parts[1] === 't') return fontPage(ctx, cq, parts);
   if (parts[1] === 'cu') return pricesButton(ctx, cq, parts);
+  if (parts[1] === 'wx') return weatherButton(ctx, cq, parts);
   const from = cq.from;
   const u = await users.get(from.id);
   const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);

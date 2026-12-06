@@ -1,5 +1,6 @@
 {
   "ask": "aegis tahu|aegis, tahu|aegis tahukah kamu|aegis kamu tahu|aegis, kamu tahu",
   "mafia": "mafia|main mafia",
-  "currency": "kurs mata uang|nilai tukar|harga emas"
+  "currency": "kurs mata uang|nilai tukar|harga emas",
+  "weather": "cuaca|cuaca di|prakiraan cuaca"
 }

@@ -31,6 +31,7 @@ export const users = table('aegis_users', {
   firstSeen: integer('first_seen').notNull().default(0),
   lastSeen: integer('last_seen').notNull().default(0),
   currency: text('currency').notNull().default(''), /* 💱 the currency chosen for prices ('' = the language's) */
+  city: text('city').notNull().default(''), /* 🌤 the place saved for /weather: JSON { id, n, a, c, lat, lon } ('' = none) */
 }, (t) => ({
   reachable: index('idx_aegis_users_reachable').on(t.userId).where(sql`started = 1 AND blocked = 0`),
   startedAt: index('idx_aegis_users_started_at').on(t.startedAt).where(sql`started = 1`),

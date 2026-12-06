@@ -60,6 +60,11 @@ export async function setCurrency(userId, code) {
   await db.run(sql`UPDATE aegis_users SET currency = ${code} WHERE user_id = ${userId}`);
 }
 
+/* 🌤 the place a member saved for /weather (JSON from fun.weather.placeOf) */
+export async function setCity(userId, place) {
+  await db.run(sql`UPDATE aegis_users SET city = ${JSON.stringify(place)} WHERE user_id = ${userId}`);
+}
+
 export async function markBlocked(userId) {
   await db.run(sql`UPDATE aegis_users SET blocked = 1, blocked_at = ${nowSec()} WHERE user_id = ${userId} AND blocked = 0`);
 }
