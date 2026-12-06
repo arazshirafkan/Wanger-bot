@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openSource, openImages, concatSources, blankSource, sniffKind, type AnimSource } from '../engine/anim/source';
 import { EFFECTS, TEXT_ANIMS, type EffectKind, type TextAnim } from '../engine/effects';
-import { DECORS, DECOR_DEFAULT_COLOR, type DecorKind } from '../engine/decor';
+import { DECORS, DECOR_DEFAULT_COLOR, DECOR_WITH_TEXT, OCCASIONS, type DecorKind } from '../engine/decor';
 import { memeLayer, type TextLayer } from '../engine/text';
 import { canCutoutVideo, CUTOUT } from '../engine/anim/cutout';
 import { defaultClip, clampClip, planFrames, outputMs, SPEEDS, type Clip, type Plan } from '../engine/anim/timeline';
@@ -31,6 +31,28 @@ const DEFAULT_MS: Record<Tab, number> = { telegram: TELEGRAM.video.maxDurationMs
 const ENGINE_TARGET: Record<Tab, AnimTarget> = { telegram: 'telegram', whatsapp: 'whatsapp', gif: 'gif', convert: 'webp' };
 const PREVIEW = 300; // css px
 const sec = (ms: number) => Math.round(ms / 100) / 10;
+
+/** Phase 7: the sentence sent in the chat (`?t=` URL-safe base64 of UTF-8), for a text sticker. */
+function textParam(): string | null {
+  const v = new URLSearchParams(location.search).get('t');
+  if (!v) return null;
+  try {
+    const bin = atob(v.replace(/-/g, '+').replace(/_/g, '/'));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))).trim().slice(0, 200) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** One-tap looks for a text sticker (font, colours, outline / box, animation). */
+const TEXT_PRESETS: { key: string; patch: Partial<TextLayer> }[] = [
+  { key: 'tp_pop', patch: { font: 'lalezar', color: '#ff3b6b', stroke: '#ffffff', strokeWidth: 6, box: '', anim: 'pop', shadow: true } },
+  { key: 'tp_type', patch: { font: 'lalezar', color: '#ffffff', stroke: '#6f42f5', strokeWidth: 8, box: '', anim: 'typewriter', shadow: true } },
+  { key: 'tp_wave', patch: { font: 'vazirmatn', color: '#3bc9f5', stroke: '#0b2a4a', strokeWidth: 6, box: '', anim: 'wave', shadow: true } },
+  { key: 'tp_neon', patch: { font: 'lalezar', color: '#b2f2bb', stroke: '#2b8a3e', strokeWidth: 5, box: '', anim: 'blink', shadow: true } },
+  { key: 'tp_box', patch: { font: 'vazirmatn', color: '#ffffff', stroke: '', strokeWidth: 0, box: '#6f42f5', anim: 'pop', shadow: false } },
+  { key: 'tp_classic', patch: { font: 'vazirmatn', color: '#ffffff', stroke: '#000000', strokeWidth: 8, box: '', anim: 'none', shadow: true } },
+];
 
 export type AnimMode = 'clip' | 'still' | 'slideshow' | 'join' | 'text' | 'meme';
 
@@ -93,7 +115,7 @@ export default function AnimStudio(p: AnimProps) {
           const d = newAnimDoc(clampClip(defaultClip(s.durationMs, DEFAULT_MS[tab]), s.durationMs, MAX_MS[tab]), !!p.round);
           if (p.round || tab === 'whatsapp' || p.emoji) d.crop = squareCrop(s);
           if (p.mode === 'still') d.effect = { kind: 'bounce', strength: 1 };
-          if (p.mode === 'text') d.texts = [{ id: 't1', text: p.t('text_anim_sample'), font: 'lalezar', size: 92, color: '#ff3b6b', stroke: '#ffffff', strokeWidth: 6, shadow: true, x: 0.5, y: 0.5, rotation: 0, anim: 'typewriter', maxWidth: 0.9 }];
+          if (p.mode === 'text') d.texts = [{ id: 't1', text: textParam() || p.t('text_anim_sample'), font: 'lalezar', size: 92, color: '#ff3b6b', stroke: '#ffffff', strokeWidth: 6, shadow: true, x: 0.5, y: 0.5, rotation: 0, anim: 'typewriter', maxWidth: 0.9 }];
           if (p.mode === 'meme') d.texts = [memeLayer(p.t('meme_top_sample'), 'top'), memeLayer(p.t('meme_bottom_sample'), 'bottom')];
           return d;
         });
@@ -323,12 +345,12 @@ function AnimEditor({ src, doc, setDoc, tab, t, lang, info, slideMs, setSlideMs,
       <div className="panel">
         <span>{t('tab_decor')}</span>
         <div className="row wrap">
-          {DECORS.map((k: DecorKind) => <button key={k} className={(decor?.kind || 'none') === k ? 'on' : ''} onClick={() => setDoc({ ...doc, decor: k === 'none' ? null : { kind: k, color: decor && decor.kind === k ? decor.color : DECOR_DEFAULT_COLOR[k], text: decor?.text || '' } })}>{t(`decor_${k}` as never)}</button>)}
+          {DECORS.map((k: DecorKind) => <button key={k} className={(decor?.kind || 'none') === k ? 'on' : ''} onClick={() => { const next = { ...doc, decor: k === 'none' ? null : { kind: k, color: decor && decor.kind === k ? decor.color : DECOR_DEFAULT_COLOR[k], text: (OCCASIONS as readonly string[]).includes(k) && decor?.kind !== k ? t(`occ_${k}` as never) : decor?.text || '' } }; setDoc(next); void loadFont('vazirmatn').then(() => setDoc({ ...next })); }}>{t(`decor_${k}` as never)}</button>)}
         </div>
         {decor && (
           <div className="row">
             <input type="color" value={decor.color} onChange={(e) => setDoc({ ...doc, decor: { ...decor, color: e.target.value } })} aria-label={t('text_color')} />
-            {['bubble', 'thought', 'banner', 'polaroid', 'burst'].includes(decor.kind) && <input dir="auto" placeholder={t('decor_text')} value={decor.text} onChange={(e) => setDoc({ ...doc, decor: { ...decor, text: e.target.value } })} />}
+            {DECOR_WITH_TEXT.includes(decor.kind) && <input dir="auto" placeholder={t('decor_text')} value={decor.text} onChange={(e) => setDoc({ ...doc, decor: { ...decor, text: e.target.value } })} />}
           </div>
         )}
       </div>
@@ -339,6 +361,9 @@ function AnimEditor({ src, doc, setDoc, tab, t, lang, info, slideMs, setSlideMs,
         </div>
         {text && (
           <>
+            {src.kind === 'blank' && (
+              <div className="row wrap presets">{TEXT_PRESETS.map((pr) => <button key={pr.key} onClick={() => setText(pr.patch)}>{t(pr.key as never)}</button>)}</div>
+            )}
             <textarea dir="auto" rows={2} placeholder={t('text_placeholder')} value={text.text} onChange={(e) => setText({ text: e.target.value })} />
             <div className="row">
               <select value={text.font} onChange={(e) => setText({ font: e.target.value as FontKey })}>{(Object.keys(FONTS) as FontKey[]).map((f) => <option key={f} value={f}>{FONTS[f].family.replace('WS ', '')}</option>)}</select>

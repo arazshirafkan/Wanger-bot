@@ -153,3 +153,24 @@ Local baseline green in Chromium (SPIKE_REPORT §10). On the phones:
 10. ☐ (1.1 design) Install the 1.1 test APK over 1.0 (it updates in place, packs kept). The list shows
     the gradient header with counts; animated packs play in their cards; «پک تازه» opens a sheet;
     a pack opens with a slide; tapping a sticker shows it large; dark mode follows the phone.
+
+## Phase 7 — growth (one phone, a second account, a test group)
+
+1. ☐ BotFather: `/setinline` for @Wanger_Motionbot (placeholder e.g. «جست‌وجوی استیکر…»). In any chat
+   type `@Wanger_Motionbot` → your stickers appear; `@Wanger_Motionbot 🐱` filters; after the first
+   use, `/menu` shows «🔎 استیکرهایم در هر چت».
+2. ☐ A fresh account: `/start` → the quick start with three steps. `/admin` → 📊 → «📈 قیف کاربرها»
+   counts it. Turn on «اولین استیکر بدون عضویت» → the fresh account (not a member) makes a sticker
+   without joining, then gets the join request.
+3. ☐ Send the bot a sentence → «✍️ ساخت استیکر متنی» opens the Studio with the sentence; try the six
+   looks; save to a pack.
+4. ☐ Studio → static editor → «قالب» → Nowruz / Yalda / Ramadan / birthday / football: the greeting
+   appears and can be edited; also in the animated studio (decorations move).
+5. ☐ Send a sticker → «⬇️ دریافت فایل استیکر»; a pack screen → «📦 دانلود همه (ZIP)».
+6. ☐ Add the bot to a test group: hello message; as admin reply `/grouppack تست` to a sticker; the
+   second account replies `/add` to a sticker (added) and to a photo (button → Studio → «👥 پک گروه» →
+   saved; the group is told); `/pack` shows the link.
+7. ☐ `/admin` → ⚙️ → «🏆 چالش‌ها» → «➕ چالش تازه» (title + days) → «📣 اعلام در کانال انتشار» → the
+   second account enters a gallery pack → «🏁 پایان» → winners get Pro + a message → results post.
+8. ☐ (after adding the Cloudflare keys) Studio → «✨ با هوش مصنوعی» → a Persian sentence → a picture,
+   cut out in the editor.

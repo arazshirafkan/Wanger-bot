@@ -8,11 +8,12 @@ import { TELEGRAM, WHATSAPP, OUTPUT, SIZE_TARGETING } from '../lib/core/limits.j
 import { TRANSFER } from '../lib/studio/transfer.js';
 import { BOT_USERNAME } from '../lib/config.js';
 
-const FLAGS = ['studio', 'video', 'gif_studio', 'convert', 'whatsapp', 'emoji', 'anim_bg'];
+const FLAGS = ['studio', 'video', 'gif_studio', 'convert', 'whatsapp', 'emoji', 'anim_bg', 'text_sticker', 'ai'];
 
 export default function (input, ctx) {
   return runEndpoint('studio_boot', input, ctx, {}, async (app) => {
     const u = app.user;
+    app.stats.count('funnel.studio');
     const packs = (await app.packs.list(u.tg_id, 0, 50)).map((p) => ({ id: p.id, title: p.title, count: p.sticker_count, name: p.tg_name, kind: p.kind === 'emoji' ? 'emoji' : 'sticker' }));
     const wa = app.flag('whatsapp') || app.role === 'owner'
       ? (await app.whatsapp.list(u.tg_id, 0, 50)).map((p) => ({ id: p.id, title: p.title, publisher: p.publisher || '', kind: p.kind, count: p.sticker_count, tray: !!p.tray_file_id }))
@@ -21,6 +22,7 @@ export default function (input, ctx) {
     const day = dayKey(app.clock.now());
     const left = async (f) => (quotas[f] === Infinity ? -1 : Math.max(0, quotas[f] - (await users.usage(u.tg_id, day, f))));
     const flags = Object.fromEntries(FLAGS.map((f) => [f, app.flag(f) || app.role === 'owner']));
+    flags.ai = await app.ai.ready(); // Phase 7: only when the provider's keys are set too
     return {
       user: { id: u.tg_id, first_name: u.first_name || '', username: u.username || '', lang: app.lang },
       role: app.role,

@@ -8,6 +8,8 @@
 // Ownership: every job/upload query includes the caller's id from the verified init data.
 import { transfer as tdb } from '../db/transfer.js';
 import { packs as pdb } from '../db/packs.js';
+import { groups as gdb } from '../db/growth.js';
+import { users } from '../db/users.js';
 import { UserError, randomId } from '../core/util.js';
 import { toBase64, fromBase64, sha256Hex, concatBytes } from '../core/bytes.js';
 import { UPLOAD_KINDS, sniffImage } from '../core/validate.js';
@@ -156,8 +158,8 @@ export function createTransfer(app) {
 
 /** Which actions each upload kind allows. */
 export const ACTIONS = Object.freeze({
-  telegram_static: ['add', 'new', 'send'],
-  telegram_video: ['add', 'new', 'send'],
+  telegram_static: ['add', 'new', 'send', 'gadd'],
+  telegram_video: ['add', 'new', 'send', 'gadd'],
   emoji_static: ['add', 'new'],
   emoji_video: ['add', 'new'],
   animation: ['send'],
@@ -261,6 +263,16 @@ async function waAct(app, user, bytes, kind, o) {
   return { action: o.action, packId: pack.id, count: after.sticker_count, needTray: !after.tray_file_id, left };
 }
 
+const MEMBER = new Set(['creator', 'administrator', 'member']);
+async function isGroupMember(app, chatId, userId) {
+  try {
+    const m = await app.tg.getChatMember(chatId, userId);
+    return MEMBER.has(m.status) || (m.status === 'restricted' && m.is_member !== false);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Checks the target first, then uploadStickerFile, then add / create / send. `emoji`: the file is
  * a 100×100 custom emoji, which goes only into custom emoji sets (and regular stickers never do).
@@ -270,7 +282,18 @@ async function act(app, user, bytes, format, stickerFormat, o, emoji = false) {
   // nothing reaches Telegram unless the target is valid and the caller's own
   let target = null;
   let title = null;
-  if (o.action === 'add') {
+  let group = null;
+  if (o.action === 'gadd' && !emoji) {
+    // Phase 7: a group's pack — the uploader must be in that group; the pack's creator owns the set
+    group = await gdb.byPack(Number(o.packId));
+    target = group ? await pdb.get(group.pack_id) : null;
+    const owner = group ? await users.get(group.created_by) : null;
+    if (!group || !target || !owner) throw new UserError('grp.err.gone');
+    if (!(await isGroupMember(app, group.chat_id, user.tg_id))) throw new UserError('grp.err.not_member');
+    if (target.sticker_count >= maxStickers(target)) throw new UserError('err.set_full');
+    await app.packs.checkQuota(owner.tg_id, 'sticker_add');
+    group.owner = owner;
+  } else if (o.action === 'add') {
     target = await pdb.getOwned(Number(o.packId), user.tg_id);
     if (!target) throw new UserError('pk.err.gone');
     if (emoji !== (target.kind === 'emoji')) throw new UserError(emoji ? 'pk.err.not_emoji_set' : 'pk.err.emoji_set');
@@ -281,10 +304,11 @@ async function act(app, user, bytes, format, stickerFormat, o, emoji = false) {
     if (!title) throw new UserError('pk.err.title', { max: TELEGRAM.set.titleMaxChars });
     await app.packs.checkQuota(user.tg_id, 'pack_create');
   } else if (o.action !== 'send') throw new UserError('studio.err.bad_input');
+  const uploader = group ? group.owner : user;
   let file;
   try {
     file = await app.tg.call('uploadStickerFile', {
-      user_id: user.tg_id,
+      user_id: uploader.tg_id,
       sticker: new InputFile(bytes, `sticker.${format}`, { type: MIME[format] }),
       sticker_format: stickerFormat,
     }, 'sticker_upload');
@@ -296,12 +320,25 @@ async function act(app, user, bytes, format, stickerFormat, o, emoji = false) {
   const si = { file_id: file.file_id, file_unique_id: file.file_unique_id, format: stickerFormat, emojis };
   if (o.action === 'send') {
     await app.tg.sticker(user.tg_id, file.file_id, null, 'studio_sticker');
+    await app.packs.noteMade(user.tg_id);
     return { action: 'send' };
   }
   if (o.action === 'new') {
     const pack = await app.packs.create(user, title, si, 'made', { emoji, repaint: !!o.repaint });
     if (!o.quiet) await app.tg.send(user.tg_id, { text: app.t('studio.n_new_pack', { title: pack.title, link: packUrl(pack) }) }, 'studio_done');
     return { action: 'new', packId: pack.id, name: pack.tg_name, count: 1 };
+  }
+  if (group) {
+    const pack = target;
+    await app.packs.add(group.owner, pack, si, 'made');
+    await gdb.bump(group.chat_id);
+    app.stats.count('group.add');
+    try {
+      await app.tg.send(group.chat_id, { text: app.t('grp.added_by', { name: String(user.first_name || '').slice(0, 32), title: pack.title, n: pack.sticker_count }) }, 'group_added');
+    } catch {
+      // the bot may have been removed from the group; the sticker is in the pack anyway
+    }
+    return { action: 'gadd', packId: pack.id, name: pack.tg_name, count: pack.sticker_count };
   }
   if (o.action === 'add') {
     const pack = target;

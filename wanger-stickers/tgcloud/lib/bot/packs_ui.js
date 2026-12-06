@@ -47,7 +47,7 @@ export async function packView(app, pack) {
     [btn(app.tp('pk.btn_browse'), 'pk', 'it', pack.id, 0)],
     emoji ? [btn(app.tp('pk.btn_rename'), 'pk', 'ren', pack.id)] : [btn(app.tp('pk.btn_rename'), 'pk', 'ren', pack.id), btn(app.tp('pk.btn_thumb'), 'pk', 'thumb', pack.id)],
     ...(emoji ? [] : [[btn(app.tp('pk.btn_copy'), 'pk', 'copy', pack.id), btn(app.tp('pk.btn_dup'), 'pk', 'dup', pack.id), btn(app.tp('pk.btn_merge'), 'pk', 'merge', pack.id)]]),
-    [btn(app.tp('pk.btn_export'), 'pk', 'exp', pack.id)],
+    [btn(app.tp('pk.btn_export'), 'pk', 'exp', pack.id), ...(app.flag('downloads') ? [btn(app.tp('pk.btn_zip'), 'pk', 'zip', pack.id)] : [])],
   ];
   if (app.flag('studio')) rows.splice(2, 0, [{ text: app.tp(emoji ? 'pk.btn_studio_emoji' : 'pk.btn_studio_add'), web_app: { url: `${APP_URL}?mode=${emoji ? 'emoji' : 'sticker'}&pack=${pack.id}` } }]);
   let pubLine = '';
@@ -147,6 +147,7 @@ export async function onSticker(app, message) {
   if (app.flag('studio') && (!(s.is_animated || s.is_video) || app.flag('video') || app.flag('gif_studio'))) rows.push([btn(app.tp('st.btn_edit'), 'st', 'edit')]);
   const foreign = s.set_name && !String(s.set_name).toLowerCase().endsWith(`_by_${BOT_USERNAME.toLowerCase()}`);
   if (foreign && app.flag('pack_import')) rows.push([btn(app.tp('st.btn_import_set'), 'st', 'imp')]);
+  if (app.flag('downloads')) rows.push([btn(app.tp('st.btn_file'), 'st', 'file')]);
   rows.push([btn(app.tp('common.cancel'), 'm', 'home')]);
   await app.tg.send(chat, { text: app.t(foreign ? 'st.pick_foreign' : 'st.pick'), keyboard: markup(rows) }, 'sticker_pick');
   return 'sticker_pick';

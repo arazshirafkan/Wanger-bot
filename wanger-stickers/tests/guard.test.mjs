@@ -16,6 +16,7 @@ import { roleOf, can } from '../tgcloud/lib/core/roles.js';
 import { postKeyboard } from '../tgcloud/lib/packs/publish.js';
 import { FEATURES, SETTING_RANGES, QUOTA_FEATURES } from '../tgcloud/lib/config.js';
 import { ROUTES } from '../tgcloud/lib/bot/router.js';
+import { FUNNEL } from '../tgcloud/lib/admin/panel.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
@@ -28,7 +29,7 @@ test('fa and en have exactly the same keys and the same {vars}', () => {
 });
 
 test('every text key written in the code exists (literal keys and the dynamic families)', () => {
-  const NS = /^(common|lang|gate|menu|help|acct|feature|dm|cmd|media|st|pk|imp|cp|dup|mg|op|err|pub|adm|set|flag|gm|bc|pc|pq|alert|wa|studio|gl|pt|pay|ai)\./;
+  const NS = /^(common|lang|gate|menu|help|acct|feature|dm|cmd|media|st|pk|imp|cp|dup|mg|op|err|pub|adm|set|flag|gm|bc|pc|pq|alert|wa|studio|gl|pt|pay|ai|qs|txt|inl|dl|ch|grp|fun)\./;
   const missing = new Set();
   for (const f of code.filter((f) => !f.includes(`${path.sep}i18n${path.sep}`))) {
     const src = fs.readFileSync(f, 'utf8');
@@ -59,6 +60,7 @@ test('every text key written in the code exists (literal keys and the dynamic fa
     ...['spam', 'sexual', 'hate', 'violence', 'copyright', 'other'].map((r) => `gl.reason.${r}`),
     ...['pack_created', 'share_open', 'published', 'like_received', 'referral', 'boost', 'pro_week', 'admin', 'other'].map((r) => `pt.reason.${r}`),
     ...['restore', 'remove', 'ban'].map((a) => `gl.done_${a}`),
+    ...FUNNEL.map((m) => `fun.${m}`),
   ];
   for (const k of families) if (!(k in fa)) missing.add(k);
   assert.deepEqual([...missing], []);

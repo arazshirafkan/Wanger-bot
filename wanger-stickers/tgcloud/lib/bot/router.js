@@ -9,6 +9,7 @@
 //   m:*  menu         l:set  language     fj:check  gate        dm:*  delete my data
 //   st:* a sticker the user sent          pk:* packs  imp:* import  cp:* copy  mg:* merge  op:* bulk ops
 //   w:*  WhatsApp packs (lib/bot/wa_ui.js)   g:* gallery  pt:* points  pay:* Pro (lib/bot/community_ui.js)
+//   ch:* challenges, st:file, pk:zip (lib/bot/growth_ui.js; Phase 7)
 //   pb:* publishing (creator)             pr:* review (owner + reviewers)
 //   a:*  admin panel (owner; a:home and a:q/a:qv also reviewers)
 import { decode, parseArgs } from '../core/codec.js';
@@ -20,11 +21,12 @@ import * as packsUi from './packs_ui.js';
 import * as publishUi from './publish_ui.js';
 import * as waUi from './wa_ui.js';
 import * as communityUi from './community_ui.js';
+import * as growthUi from './growth_ui.js';
 import * as panel from '../admin/panel.js';
 import * as channelsUi from '../admin/channels_ui.js';
 import * as broadcastUi from '../admin/broadcast_ui.js';
 import * as publishAdmin from '../admin/publish_ui.js';
-import { OWNER_ID, T, LANGS, APP_URL } from '../config.js';
+import { OWNER_ID, T, LANGS, APP_URL, BOT_USERNAME } from '../config.js';
 import { markup } from '../core/codec.js';
 import { tp } from '../i18n/index.js';
 
@@ -57,13 +59,14 @@ export const ROUTES = Object.freeze({
   ...publishUi.routes,
   ...waUi.routes,
   ...communityUi.routes,
+  ...growthUi.routes,
   ...panel.routes,
   ...channelsUi.routes,
   ...broadcastUi.routes,
   ...publishAdmin.routes,
 });
 
-const STEP_HANDLERS = [packsUi.onStep, waUi.onWaStep, publishUi.onReviewStep, panel.onAdminStep, channelsUi.onChannelStep, broadcastUi.onBroadcastStep, publishAdmin.onPublishAdminStep];
+const STEP_HANDLERS = [packsUi.onStep, waUi.onWaStep, publishUi.onReviewStep, panel.onAdminStep, growthUi.onGrowthStep, channelsUi.onChannelStep, broadcastUi.onBroadcastStep, publishAdmin.onPublishAdminStep];
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -155,6 +158,7 @@ async function setLanguage(app, lang, cq) {
   app.user.lang = lang;
   await app.setUser(app.user);
   await show(app, cq, { text: app.t('lang.set') }, 'lang_set');
+  if (first) app.stats.count('funnel.lang');
   if (!first) {
     await send(app, menuView(app), 'menu');
     return { toast: app.tp('lang.set') };
@@ -180,6 +184,20 @@ async function startCommand(app, payload) {
   }
   if (/^pub_\d{1,12}$/.test(p)) app.stats.count('pub.deeplink');
   if (/^pack_[A-Za-z0-9]{10}$/.test(p) && app.flag('share')) return packsUi.onSharedPack(app, p.slice(5));
+  if (p === 'ch' && app.flag('challenge')) {
+    await send(app, await growthUi.challengeView(app), 'challenge');
+    return 'challenge';
+  }
+  const gj = /^gj_([A-Za-z0-9]{6,24})_(\d{1,12})$/.exec(p);
+  if (gj && app.flag('groups')) {
+    try {
+      return await growthUi.onGroupJob(app, gj[1], Number(gj[2]));
+    } catch (e) {
+      if (!(e instanceof UserError)) throw e;
+      await send(app, { text: app.t(e.key, e.vars) }, 'group_job_gone');
+      return 'group_job_gone';
+    }
+  }
   await send(app, menuView(app), 'menu');
   return 'start';
 }
@@ -263,15 +281,19 @@ async function handleMessage(app, message, { resumed = false } = {}) {
 
   if (message.sticker) return packsUi.onSticker(app, message);
   if (message.photo || message.video || message.animation || message.video_note || message.document) return packsUi.onOtherMedia(app, message);
+  // Phase 7: a plain sentence becomes a text-sticker offer
+  if (!resumed && text && (await growthUi.textOffer(app, text))) return 'text_offer';
   await send(app, menuView(app), 'menu');
   return resumed ? 'resumed_text' : 'text';
 }
 
 /** @param {any} app @param {any} message */
 export async function onMessage(app, message) {
+  if (message && message.chat && (message.chat.type === 'group' || message.chat.type === 'supergroup')) return onGroup(app, message);
   if (!message || !message.chat || message.chat.type !== 'private' || !message.from || message.from.is_bot) return 'ignored';
   const row = await app.account.ensureAccount(message.from);
   await app.setUser(row);
+  if (row.is_new) app.stats.count('funnel.new');
   // a payment is recorded whatever else is going on (maintenance, gate, steps): the money moved
   if (message.successful_payment) return `payment:${await app.stars.paid(row.tg_id, message.successful_payment)}`;
   const isOwner = row.tg_id === OWNER_ID;
@@ -304,6 +326,23 @@ export async function onMessage(app, message) {
     if (!(await gateOrPass(app, pending))) return 'gated';
   }
   return handleMessage(app, message);
+}
+
+/** Group chats (Phase 7 group packs): only our commands; errors become a short reply. */
+async function onGroup(app, message) {
+  if (!message.from || message.from.is_bot) return 'ignored';
+  const text = typeof message.text === 'string' ? message.text : '';
+  const cmd = parseCommand(text);
+  // `/add@OtherBot` is another bot's command
+  const to = /^\/[a-z_]+@([A-Za-z0-9_]+)/i.exec(text.trim());
+  if (!cmd || (to && to[1].toLowerCase() !== BOT_USERNAME.toLowerCase()) || app.settings.get('maintenance.on')) return 'ignored';
+  try {
+    return await growthUi.onGroupMessage(app, message, cmd);
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    await app.tg.call('sendMessage', { chat_id: message.chat.id, text: app.t(e.key, e.vars), parse_mode: 'HTML', reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } }, 'group_error');
+    return `group_error:${e.key}`;
+  }
 }
 
 /* ------------------------------------------------------------------ callbacks */
@@ -368,6 +407,9 @@ export async function onMyChatMember(app, upd) {
   if (upd.chat.type === 'private') {
     if (upd.from && !upd.from.is_bot) await users.markBlocked(upd.from.id, status === 'kicked');
     return status === 'kicked' ? 'blocked' : 'unblocked';
+  }
+  if ((upd.chat.type === 'group' || upd.chat.type === 'supergroup') && ['member', 'administrator'].includes(status) && (!upd.old_chat_member || ['left', 'kicked'].includes(upd.old_chat_member.status))) {
+    return (await growthUi.onAddedToGroup(app, upd.chat)) ? 'group_added' : 'group_ignored';
   }
   const g = await app.gate.onBotStatusChange(upd.chat, upd.new_chat_member);
   const p = await app.publish.onBotStatusChange(upd.chat, upd.new_chat_member);

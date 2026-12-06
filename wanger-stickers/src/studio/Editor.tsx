@@ -3,7 +3,7 @@
 // adjustments, text layers you can drag). Every change goes through History (undo / redo).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { StickerDoc, Shape, Stroke } from '../engine/render';
-import { DECORS, DECOR_DEFAULT_COLOR, type DecorKind } from '../engine/decor';
+import { DECORS, DECOR_DEFAULT_COLOR, DECOR_WITH_TEXT, OCCASIONS, type DecorKind } from '../engine/decor';
 import { renderSticker } from '../engine/render';
 import { removeBackground, type ModelKind } from '../engine/segment';
 import { History } from '../engine/history';
@@ -358,13 +358,13 @@ export default function Editor({ doc, t, onNext, autoRemove, startTab, onChange 
         <section className="panel">
           <div className="row wrap">
             {DECORS.map((k: DecorKind) => (
-              <button key={k} className={(doc.decor?.kind || 'none') === k ? 'on' : ''} onClick={() => change(() => { doc.decor = k === 'none' ? null : { kind: k, color: doc.decor?.color && doc.decor.kind === k ? doc.decor.color : DECOR_DEFAULT_COLOR[k], text: doc.decor?.text || '' }; })}>{t(`decor_${k}` as never)}</button>
+              <button key={k} className={(doc.decor?.kind || 'none') === k ? 'on' : ''} onClick={() => change(() => { doc.decor = k === 'none' ? null : { kind: k, color: doc.decor?.color && doc.decor.kind === k ? doc.decor.color : DECOR_DEFAULT_COLOR[k], text: (OCCASIONS as readonly string[]).includes(k) && doc.decor?.kind !== k ? t(`occ_${k}` as never) : doc.decor?.text || '' }; void loadFont('vazirmatn').then(rerender); })}>{t(`decor_${k}` as never)}</button>
             ))}
           </div>
           {doc.decor && (
             <>
               <label>{t('text_color')}<input type="color" value={doc.decor.color} onChange={(e) => change(() => { doc.decor = { ...doc.decor!, color: e.target.value }; })} /></label>
-              {['bubble', 'thought', 'banner', 'polaroid', 'burst'].includes(doc.decor.kind) && (
+              {DECOR_WITH_TEXT.includes(doc.decor.kind) && (
                 <textarea dir="auto" rows={1} placeholder={t('decor_text')} value={doc.decor.text} onFocus={() => history.push(doc)} onChange={(e) => { doc.decor = { ...doc.decor!, text: e.target.value }; void loadFont('vazirmatn').then(rerender); rerender(); }} />
               )}
             </>

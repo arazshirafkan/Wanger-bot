@@ -50,7 +50,7 @@ export interface Boot {
   packs: { id: number; title: string; count: number; name: string; kind?: 'sticker' | 'emoji' }[];
   wa: WaPack[];
   androidApp?: boolean; // the owner set the Android app's APK: the ZIP guide in the chat offers it
-  flags: { studio: boolean; video: boolean; gif_studio: boolean; convert: boolean; whatsapp: boolean; emoji?: boolean; anim_bg?: boolean };
+  flags: { studio: boolean; video: boolean; gif_studio: boolean; convert: boolean; whatsapp: boolean; emoji?: boolean; anim_bg?: boolean; text_sticker?: boolean; ai?: boolean };
   quota: { pack_create: number; sticker_add: number; media_send: number; wa_export: number };
   limits: {
     static: { side: number; maxBytes: number };
@@ -80,7 +80,7 @@ export async function downloadJob(job: string, onProgress?: (p: number) => void)
 }
 
 export interface SaveTarget {
-  action: 'add' | 'new' | 'send' | 'file' | 'wa_add' | 'wa_new' | 'wa_tray';
+  action: 'add' | 'new' | 'send' | 'file' | 'wa_add' | 'wa_new' | 'wa_tray' | 'gadd';
   packId?: number;
   title?: string;
   publisher?: string;

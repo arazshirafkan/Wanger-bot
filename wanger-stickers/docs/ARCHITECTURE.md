@@ -128,6 +128,15 @@ In a browser: `npm run engine:local` (encoders + validators + ffprobe) and `npm 
 `android` checks the app against the bot (numbers, provider contract, fixtures, the APK flow); the app's
 own 40 tests run with `cd android && ./gradlew testDebugUnitTest`.
 
+## Growth (Phase 7)
+
+`lib/bot/growth_ui.js` (inline answers, the text offer, downloads, challenges for users and the
+owner, group-chat commands) with SQL in `lib/db/growth.js`; `handlers/inline_query.js`. Group chats
+reach `router.onGroup` (commands only, `/cmd@OtherBot` ignored). The funnel screen and the starter
+pack live in `admin/panel.js`; the quick start in `bot/ui.js`. Group-pack Studio saves are the
+`gadd` action in `studio/transfer.js`. AI: `lib/ai/provider.js` (Cloudflare) + `endpoints/ai_generate.js`;
+Studio `AiScreen.tsx`. Occasion templates: `src/engine/decor.ts` (`OCCASIONS`).
+
 ## Android companion app (Phase 6)
 
 `android/` is a separate Gradle project. The bot's WhatsApp ZIP is its only input: `PackReader`

@@ -27,6 +27,7 @@ export const users = table('users', {
   referrer_id: integer('referrer_id'),
   pack_counter: integer('pack_counter').notNull().default(0), // n in ws_<id>_<n>_by_<bot>, never reused
   publish_banned: integer('publish_banned').notNull().default(0),
+  first_made_at: integer('first_made_at').notNull().default(0), // Phase 7: first sticker / pack / file made (funnel, gate.first_free)
 }, (t) => ({
   activeIdx: index('idx_users_active').on(t.last_active_at),
   joinedIdx: index('idx_users_joined').on(t.joined_at),
@@ -162,6 +163,42 @@ export const payments = table('payments', {
   chargeIdx: uniqueIndex('uidx_payments_charge').on(t.charge_id),
   userIdx: index('idx_payments_user').on(t.tg_id, t.id),
 }));
+
+/** Phase 7: a group's shared sticker pack (one per group; the pack row belongs to its creator). */
+export const group_packs = table('group_packs', {
+  chat_id: integer('chat_id').primaryKey(),
+  pack_id: integer('pack_id').notNull(),
+  created_by: integer('created_by').notNull(),
+  title: text('title'),
+  added: integer('added').notNull().default(0),
+  created_at: integer('created_at').notNull(),
+}, (t) => ({
+  packIdx: index('idx_group_packs_pack').on(t.pack_id),
+}));
+
+/** Phase 7: owner-run sticker challenges (one open at a time); entries are gallery packs, votes are likes. */
+export const challenges = table('challenges', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  title: text('title').notNull(),
+  status: text('status').notNull().default('open'), // open | closed
+  prize_days: integer('prize_days').notNull().default(7),
+  created_at: integer('created_at').notNull(),
+  ends_at: integer('ends_at').notNull(),
+  closed_at: integer('closed_at'),
+  winners: text('winners'), // JSON [{ pack_id, tg_id, likes }]
+}, (t) => ({
+  statusIdx: index('idx_challenges_status').on(t.status, t.id),
+}));
+
+export const challenge_entries = table('challenge_entries', {
+  challenge_id: integer('challenge_id').notNull(),
+  pack_id: integer('pack_id').notNull(),
+  tg_id: integer('tg_id').notNull(),
+  at: integer('at').notNull(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.challenge_id, t.pack_id] }),
+  userIdx: index('idx_entries_user').on(t.challenge_id, t.tg_id),
+})).withoutRowid();
 
 /** Phase 4: who opened a pack's share link (one row per person: the "people" count). */
 export const share_visits = table('share_visits', {

@@ -35,6 +35,8 @@ export const users = {
   setPublishBanned: (id, flag) => db.run(sql`UPDATE users SET publish_banned = ${flag ? 1 : 0} WHERE tg_id = ${id}`).then((r) => r.rowsAffected),
   /** Next pack number for this user (atomic). */
   /** The person who invited this user (set once, only for a new user; Phase 5 points). */
+  /** Phase 7: the first thing this user made (once). Returns true the first time. */
+  markFirstMade: (id, now) => db.run(sql`UPDATE users SET first_made_at = ${now} WHERE tg_id = ${id} AND first_made_at = 0`).then((r) => r.rowsAffected > 0),
   setReferrer: (id, ref) => db.run(sql`UPDATE users SET referrer_id = ${ref} WHERE tg_id = ${id} AND referrer_id IS NULL AND tg_id != ${ref}`),
   /** Atomic spend: only when the balance covers it. Returns the new balance or null. */
   spendPoints: (id, cost) => db.run(sql`UPDATE users SET points = points - ${cost} WHERE tg_id = ${id} AND points >= ${cost} RETURNING points`).then((r) => (first(r) ? first(r).points : null)),

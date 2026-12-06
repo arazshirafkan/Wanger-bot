@@ -11,6 +11,8 @@ import { TELEGRAM } from '../core/limits.js';
 import { BOT_USERNAME } from '../config.js';
 
 const SET = TELEGRAM.set;
+/** Usage that means the user made something (Phase 7 funnel). */
+const MADE = new Set(['pack_create', 'sticker_add', 'media_send', 'wa_export']);
 const DEFAULT_EMOJI = '⭐';
 
 /** A Sticker (from a message or a set) → what we store and pass as InputSticker. */
@@ -44,7 +46,26 @@ export function createPacks(app, account) {
     const used = await users.usage(userId, dayKey(clock.now()), feature);
     if (used + n > quotas[feature]) throw new UserError('err.quota', { limit: quotas[feature] });
   }
-  const countUsage = (userId, feature, n = 1) => users.addUsage(userId, dayKey(clock.now()), feature, n);
+  /** Counts a successful action; the first thing a user makes is marked once (funnel, gate.first_free). */
+  async function countUsage(userId, feature, n = 1) {
+    await users.addUsage(userId, dayKey(clock.now()), feature, n);
+    if (MADE.has(feature) && app.user && app.user.tg_id === userId && !app.user.first_made_at) await firstMade(userId);
+  }
+
+  async function firstMade(userId) {
+    const now = clock.now();
+    if (!(await users.markFirstMade(userId, now))) return;
+    app.user.first_made_at = now;
+    app.stats.count('funnel.first_made');
+    // gate.first_free: the first sticker was free; now ask, once, for the channels
+    if (app.settings.get('gate.first_free') && app.role !== 'owner') {
+      const v = await app.gate.check(app.user, { useCache: false });
+      if (!v.passed) {
+        const g = app.gate.view(app.lang, v.missing);
+        await tg.send(userId, { text: `${app.t('gate.after_first')}\n\n${g.text}`, keyboard: g.keyboard }, 'gate_after_first');
+      }
+    }
+  }
 
   /** Re-reads the set from Telegram and rewrites the mirror. Returns the items, or null if the set is gone. */
   async function sync(pack) {
@@ -110,6 +131,10 @@ export function createPacks(app, account) {
     itemOf,
     checkQuota,
     countUsage,
+    /** Marks the user's first creation (a sticker sent to the chat counts too). */
+    noteMade: async (userId) => {
+      if (app.user && app.user.tg_id === userId && !app.user.first_made_at) await firstMade(userId);
+    },
     creditReferrer,
     get: (id) => pdb.get(Number(id)),
     list: (userId, offset, n) => pdb.listByUser(userId, offset, n),

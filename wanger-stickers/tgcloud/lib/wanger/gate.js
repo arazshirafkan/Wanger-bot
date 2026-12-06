@@ -69,6 +69,8 @@ export function createGate(app) {
      */
     async check(user, { useCache = true } = {}) {
       if (user.tg_id === OWNER_ID || !settings.get('gate.enabled')) return { passed: true, missing: [], broken: [] };
+      // Phase 7 (owner setting): value before the join request — a new user makes the first sticker freely
+      if (settings.get('gate.first_free') && !user.first_made_at) return { passed: true, missing: [], broken: [], free: true };
       const now = clock.now();
       if (useCache) {
         const pass = await gateDb.getPass(user.tg_id);

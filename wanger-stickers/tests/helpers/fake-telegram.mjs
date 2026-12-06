@@ -61,8 +61,13 @@ export function createFakeTelegram({ now = () => Math.floor(Date.now() / 1000) }
   function sticker({ animated = false, video = false, type = 'regular', set = null, emoji = '😀', w = 512, h = 512 } = {}) {
     const n = nextFile++;
     const s = { file_id: `STK${n}`, file_unique_id: `UQ${n}abcdef`, type, width: w, height: h, is_animated: animated, is_video: video, emoji, ...(set ? { set_name: set } : {}) };
-    files.set(s.file_id, { sticker: s });
+    files.set(s.file_id, { sticker: s, bytes: stickerBytes(n, animated, video) });
     return s;
+  }
+  /** A few header bytes standing in for the sticker file (WebP / TGS / WebM). */
+  function stickerBytes(n, animated, video) {
+    const head = animated ? [0x1f, 0x8b, 8, 0] : video ? [0x1a, 0x45, 0xdf, 0xa3] : [...Buffer.from('RIFF'), 20, 0, 0, 0, ...Buffer.from('WEBPVP8L')];
+    return new Uint8Array([...head, n & 255, (n >> 8) & 255, 1, 2, 3]);
   }
   const setOf = (name, m) => {
     const s = sets.get(String(name || '').toLowerCase());
@@ -80,7 +85,7 @@ export function createFakeTelegram({ now = () => Math.floor(Date.now() / 1000) }
     if (src.sticker.type && src.sticker.type !== 'regular') fail(400, 'Bad Request: STICKER_FILE_INVALID', m);
     const fid = `${src.sticker.file_unique_id}_IN_${set.name}`;
     const s = { file_id: fid, file_unique_id: src.sticker.file_unique_id, type: 'regular', width: 512, height: 512, is_animated: fmt === 'animated', is_video: fmt === 'video', emoji: inp.emoji_list[0], set_name: set.name };
-    files.set(fid, { sticker: s });
+    files.set(fid, { sticker: s, bytes: src.bytes || stickerBytes(0, fmt === 'animated', fmt === 'video') });
     return { ...s, emoji_list: inp.emoji_list, keywords: inp.keywords || [] };
   }
   const findInSet = (fileId, m) => {
@@ -253,6 +258,18 @@ export function createFakeTelegram({ now = () => Math.floor(Date.now() / 1000) }
       return true;
     },
     editUserStarSubscription: () => true,
+    /** Inline mode: at most 50 results, unique ids, cached stickers must exist. */
+    answerInlineQuery(p, m) {
+      if (!p.inline_query_id || !Array.isArray(p.results) || p.results.length > 50) fail(400, 'Bad Request: RESULTS_TOO_MUCH', m);
+      const ids = new Set();
+      for (const r of p.results) {
+        if (!r.id || Buffer.byteLength(String(r.id)) > 64 || ids.has(r.id)) fail(400, 'Bad Request: RESULT_ID_DUPLICATE', m);
+        ids.add(r.id);
+        if (r.type === 'sticker' && !files.has(r.sticker_file_id)) fail(400, 'Bad Request: wrong file identifier', m);
+      }
+      if (p.button && (!p.button.text || (p.button.start_parameter && !/^[A-Za-z0-9_-]{1,64}$/.test(p.button.start_parameter)))) fail(400, 'Bad Request: BUTTON_INVALID', m);
+      return true;
+    },
     getChat(p, m) {
       const c = findChannel(p.chat_id);
       if (!c) fail(400, 'Bad Request: chat not found', m);

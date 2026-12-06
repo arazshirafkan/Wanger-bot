@@ -97,11 +97,13 @@ test('the owner panel works: stats, settings, flags, maintenance, user ban/pro/p
   await h.tap(OWNER, data);
   await h.send(OWNER, '120');
   assert.equal(JSON.parse(h.one("SELECT value FROM settings WHERE key = 'gate.cache_sec'").value), 120);
-  // a flag for an unbuilt feature can't be turned on
+  // every feature is built now (Phase 7): the AI flag turns on, but the AI stays hidden without its keys
   await h.press(OWNER, 'a:flags');
-  const studio = h.lastButtons(OWNER).find((b) => /AI|هوش/.test(b.text)).callback_data;
-  const r = await h.tap(OWNER, studio);
-  assert.equal(r.result, 'refused:adm.err.not_built');
+  const ai = h.lastButtons(OWNER).find((b) => /AI|هوش/.test(b.text)).callback_data;
+  assert.equal((await h.tap(OWNER, ai)).result, 'ok');
+  assert.equal(JSON.parse(h.one("SELECT value FROM settings WHERE key = 'flags.ai'").value), true);
+  await h.tap(OWNER, ai);
+  assert.equal(JSON.parse(h.one("SELECT value FROM settings WHERE key = 'flags.ai'").value), false);
   // maintenance on → users get the maintenance text, the owner doesn't
   await h.press(OWNER, 'a:maint');
   const mark = h.mark();

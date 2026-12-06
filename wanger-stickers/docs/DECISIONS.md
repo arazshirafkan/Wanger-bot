@@ -416,6 +416,37 @@ provider and its key), HubAccountProvider (no hub exists).
 - The core (`PackReader`, `PackStore`, the provider, `WhatsApp.kt`) is unchanged, so WhatsApp's side
   and its tests are untouched.
 
+## D32 — Phase 7: growth features (Kimi, 2026-11-23: "همشون اضافه کن")
+
+- **Funnel** counters live in `stats_daily` (`funnel.*` + existing `gate.*`, `pack.created`, …);
+  percentages are against new users. The probe on 2026-11-23 showed 3 users and no packs: the bot
+  needs launching more than features.
+- **First sticker before joining** is a switch (default off — the forced join is Kimi's growth
+  model): `gate.check` passes while `users.first_made_at = 0`; the first creation (pack, sticker,
+  sent sticker, file, WhatsApp export) sets it and sends the join request once.
+- **Inline mode** answers without the gate (it only shows stickers and brings people to the bot);
+  results are `cached sticker`s by file_id, own packs first, then gallery packs; `is_personal`.
+  BotFather `/setinline` is Kimi's step; the menu button appears only after an inline query proves
+  it is on (`boot.inline_seen`).
+- **Group packs**: one per group; the set belongs to the admin who made it (Telegram sets have one
+  owner), so members' stickers count against that admin's daily sticker quota. Members must have
+  started the bot (Telegram refuses unknown users) and passed the gate. Photos can't be processed on
+  the server, so `/add` on a photo makes a Studio job and a private deep link; the Studio saves with
+  action `gadd`, which re-checks group membership with getChatMember.
+- **Challenges** are owner-run and manual (no scheduler): votes are gallery likes (already one per
+  person and moderated); ending is a button; prizes are Pro days, never money; channel posts happen
+  only when the owner presses (at most once per press).
+- **AI**: Cloudflare Workers AI because its free daily allowance needs no card and one account gives
+  both translation (m2m100) and image generation (FLUX.1 schnell). Only the typed sentence leaves
+  the bot. Keys are 🔑 secrets; without them the AI tile never shows.
+
+## D33 — Other platforms (research only)
+
+See docs/PLATFORMS.md. Proposed order: Bale bot (largest Iranian audience; needs a Bale token and a
+host outside tgcloud), then cheap exports (Signal, Discord, GIPHY transparent GIF), then LINE
+Creators (sellable). Rubika / Eitaa wait for documented sticker APIs; iMessage waits for the Apple
+account decision.
+
 ## Q — Questions for Kimi before Phase 1 (answered on 2026-11-12, see §A)
 
 1. **CLI token**: set `WangerStickers_BOT_TGCLOUD_TOKEN` (BotFather → the bot → Serverless → CLI

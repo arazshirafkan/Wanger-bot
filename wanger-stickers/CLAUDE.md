@@ -20,7 +20,10 @@ accounts (Apple developer account, payment provider setup) — list those in the
 
 Current state: **Phases 0–5 built and deployed (Phases 3–5 on 2026-11-14); Phase 6 (Android
 companion app, `android/`) built on Kimi's go-ahead ("اره شروع کن", 2026-11-14) and its bot side
-deployed.** Waiting on Kimi: the Pro price in Stars, an AI provider + key (image generation, character
-studio), the Android signing decision (Google Play $25 or her own key — android/README.md), iOS
+deployed; Phase 7 (growth: funnel, first sticker before joining, quick start, text → sticker,
+inline, downloads, group packs, challenges, occasion templates, AI behind Cloudflare keys) built and
+deployed 2026-12-06; platforms research in docs/PLATFORMS.md.** Waiting on Kimi: BotFather `/setinline`,
+the Cloudflare keys for AI (image generation; the character studio still waits), the Pro price in
+Stars, the Android signing decision (Google Play $25 or her own key — android/README.md), iOS
 (Apple developer account), where the Wanger mother bot / hub runs, the device checks.
 Device checks (docs/QA.md) are Kimi's to run on her phones.

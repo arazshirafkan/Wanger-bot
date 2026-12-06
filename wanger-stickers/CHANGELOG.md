@@ -1,5 +1,36 @@
 # Changelog
 
+## Phase 7 — growth (2026-12-06)
+
+Kimi: "add all of them" (the improvement list of 2026-11-23) + research other platforms.
+
+- **Funnel** (`/admin` → 📊 → «📈 قیف کاربرها»): new users → language → join request → joined →
+  Studio → first sticker → pack → share / inline / text offer / group pack / challenge, 30 days.
+- **"First sticker before joining"** (owner switch on the funnel screen, off by default): a new user
+  makes one sticker freely; right after it the bot asks once for the channels, then the gate is back.
+- **Quick start** for people who haven't made anything: 3 steps, «🎨 اولین استیکرم را بساز»,
+  «✍️ استیکر از یک جمله», and an owner-set **starter pack** button (⚙️ → «🎁 پک نمونه»).
+- **Text → sticker**: a plain sentence in the chat gets a button that opens the Studio's text mode
+  with that sentence and six one-tap looks (pop, typewriter, wave, neon, box, classic).
+- **Inline mode** (`@Wanger_Motionbot 🐱` in any chat): the user's own stickers first, then gallery
+  stickers; a menu button appears once inline mode is on in BotFather.
+- **Downloads**: «⬇️ دریافت فایل استیکر» on any sent sticker; «📦 دانلود همه (ZIP)» on a pack
+  (ZIPs of 60 with an emoji list).
+- **Group packs**: add the bot to a group → an admin replies `/grouppack` to a sticker → members
+  reply `/add` to stickers (added at once) or photos (finished in the Studio, saved to the group's
+  pack; the group is told). Members must have started the bot and joined the channels.
+- **Challenges** (⚙️ → «🏆 چالش‌ها»): title + days → announce in the publish channel → users enter a
+  gallery pack → ranking by gallery likes → «🏁 پایان» gives the top three Pro days (setting) and a
+  message → results post. A «🏆 چالش این هفته» menu button while one is open.
+- **Occasion templates** in both editors: Nowruz, Yalda, Ramadan, birthday, football — vector art
+  with a greeting ribbon (filled in, editable), animated in GIF / video stickers.
+- **AI stickers** («✨ با هوش مصنوعی» in the Studio): Cloudflare Workers AI (free daily allowance)
+  translates a Persian sentence and draws a sticker-style picture; the editor cuts it out. Hidden
+  until Kimi adds `CF_ACCOUNT_ID` + `CF_AI_TOKEN` in 🔑 and turns on the AI flag; quota 5/day.
+- **Platforms research**: docs/PLATFORMS.md (Bale, Signal, Discord, GIPHY/Instagram, LINE, …).
+- Schema (additive): `users.first_made_at`, tables `group_packs`, `challenges`,
+  `challenge_entries`. New handler `inline_query`; endpoint `ai_generate`. Tests: 112.
+
 ## Android app 1.1 — new design (2026-11-19)
 
 - Rebuilt in **Jetpack Compose + Material 3** with the **Vazirmatn** typeface: gradient header with

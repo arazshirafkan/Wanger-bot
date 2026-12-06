@@ -66,8 +66,18 @@ async function statsView(app) {
       gate_blocked: m['gate.blocked'] || 0, gate_pass: m['gate.pass'] || 0,
       top: { __html: top },
     }),
-    keyboard: markup([[btn(app.tp('common.refresh'), 'a', 'st')], [back(app)]]),
+    keyboard: markup([[btn(app.tp('adm.btn_funnel'), 'a', 'fun')], [btn(app.tp('common.refresh'), 'a', 'st')], [back(app)]]),
   };
+}
+
+/** Phase 7: where new users go in the last 30 days (counters in stats_daily). */
+export const FUNNEL = Object.freeze(['funnel.new', 'funnel.lang', 'gate.blocked', 'gate.pass', 'funnel.studio', 'funnel.first_made', 'pack.created', 'share.open', 'inline.query', 'text.offer', 'group.add', 'challenge.entry']);
+async function funnelView(app) {
+  const m = Object.fromEntries((await system.statsSince(dayKey(app.clock.now() - 30 * 86400))).map((r) => [r.metric, Number(r.n) || 0]));
+  const base = m['funnel.new'] || 0;
+  const pct = (v) => (base ? ` (${Math.round((v * 100) / base)}%)` : '');
+  const lines = FUNNEL.map((k) => `• ${app.tp(`fun.${k}`)}: <b>${m[k] || 0}</b>${k.startsWith('funnel.') || k === 'gate.pass' ? pct(m[k] || 0) : ''}`).join('\n');
+  return { text: app.t('adm.funnel_text', { lines: { __html: lines }, gate: app.tp(app.settings.get('gate.first_free') ? 'adm.first_free_on' : 'adm.first_free_off') }), keyboard: markup([[btn(app.tp(app.settings.get('gate.first_free') ? 'adm.btn_first_free_off' : 'adm.btn_first_free_on'), 'a', 'ffree')], [btn(app.tp('common.refresh'), 'a', 'fun')], [back(app, 'st')]]) };
 }
 
 /* ---------------- users ---------------- */
@@ -108,6 +118,7 @@ function settingsView(app) {
   rows.push([btn(app.tp('adm.flags'), 'a', 'flags'), btn(app.tp('adm.texts'), 'a', 'texts')]);
   rows.push([btn(app.tp(app.settings.get('maintenance.on') ? 'adm.maint_off' : 'adm.maint_on'), 'a', 'maint')]);
   rows.push([btn(app.tp('adm.storage'), 'a', 'stor'), btn(app.tp('adm.apk'), 'a', 'apk')]);
+  rows.push([btn(app.tp('adm.starter'), 'a', 'starter'), btn(app.tp('adm.challenges'), 'a', 'chl')]);
   rows.push([back(app)]);
   return { text: app.t('adm.settings_text', { quotas: QUOTA_FEATURES.map((f) => `${app.tp(`feature.${f}`)}: ${app.settings.get(`quota.${f}`)}`).join('، ') }), keyboard: markup(rows) };
 }
@@ -271,6 +282,15 @@ export const routes = {
     }),
   },
 
+  'a:starter': { args: [], perm: 'admin', run: owner(async (app) => { await app.state.set(app.user.tg_id, 'a_starter', {}); await app.tg.send(app.user.tg_id, { text: app.t('adm.ask_starter', { value: String(app.settings.get('start.pack') || '—') }) }, 'ask_starter'); }) },
+  'a:fun': { args: [], perm: 'admin', run: owner(async (app, _a, cq) => show(app, cq, await funnelView(app), 'admin_funnel')) },
+  'a:ffree': {
+    args: [], perm: 'admin',
+    run: owner(async (app, _a, cq) => {
+      await app.settings.set(app.user.tg_id, 'gate.first_free', !app.settings.get('gate.first_free'));
+      await show(app, cq, await funnelView(app), 'admin_funnel');
+    }),
+  },
   'a:apk': { args: [], perm: 'admin', run: owner(async (app, _a, cq) => show(app, cq, apkView(app), 'admin_apk')) },
   'a:apkset': { args: [], perm: 'admin', run: owner(async (app) => { await app.state.set(app.user.tg_id, 'a_apk', {}); await app.tg.send(app.user.tg_id, { text: app.t('adm.ask_apk') }, 'ask_apk'); }) },
   'a:apktest': {
@@ -322,7 +342,7 @@ export const routes = {
 };
 
 /** Features whose code exists (a flag can be turned on). */
-const BUILT = new Set(['packs', 'pack_import', 'pack_publish', 'studio', 'gif_studio', 'convert', 'whatsapp', 'video', 'wastickers', 'gif_zip', 'emoji', 'share', 'anim_bg', 'points', 'gallery', 'payments']);
+const BUILT = new Set(['packs', 'pack_import', 'pack_publish', 'studio', 'gif_studio', 'convert', 'whatsapp', 'video', 'wastickers', 'gif_zip', 'emoji', 'share', 'anim_bg', 'points', 'gallery', 'payments', 'inline', 'text_sticker', 'groups', 'challenge', 'downloads', 'ai']);
 
 /**
  * A channel the owner typed or forwarded: forwarded post, @username, t.me link or numeric id
@@ -454,6 +474,23 @@ export async function onAdminStep(app, step, payload, message) {
       await app.settings.set(me, 'android.apk', { file_id: d.file_id, name: truncate(name || 'WangerStickers.apk', 64), size: Number(d.file_size) || 0, at: app.clock.now() });
       return done(apkView(app));
     }
+    case 'a_starter': {
+      assertOwner(app);
+      if (text === '-') {
+        await app.settings.set(me, 'start.pack', '');
+        return done(settingsView(app));
+      }
+      // a sticker from the pack, its t.me/addstickers link, or its short name
+      const name = message.sticker ? message.sticker.set_name : (/(?:addstickers\/)?([A-Za-z][A-Za-z0-9_]{0,63})\s*$/.exec(text) || [])[1];
+      if (!name) throw new UserError('adm.err.starter');
+      try {
+        await app.tg.call('getStickerSet', { name }, 'inspect');
+      } catch {
+        throw new UserError('adm.err.starter');
+      }
+      await app.settings.set(me, 'start.pack', name);
+      return done(settingsView(app));
+    }
     case 'a_secset': {
       assertOwner(app);
       const m = /^([A-Z][A-Z0-9_]{1,40})\s+(\S[\s\S]{0,2000})$/.exec(text);
@@ -469,4 +506,4 @@ export async function onAdminStep(app, step, payload, message) {
   }
 }
 
-export const ADMIN_STEPS = Object.freeze(['a_us', 'a_uban', 'a_upro', 'a_upts', 'a_umsg', 'a_setv', 'a_text', 'a_storage', 'a_secset', 'a_apk']);
+export const ADMIN_STEPS = Object.freeze(['a_us', 'a_uban', 'a_upro', 'a_upts', 'a_umsg', 'a_setv', 'a_text', 'a_storage', 'a_secset', 'a_apk', 'a_starter', 'a_chl']);

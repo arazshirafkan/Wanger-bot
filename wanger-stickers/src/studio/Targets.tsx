@@ -20,8 +20,23 @@ function EmojiChips({ hint, max, onPick }: { hint?: string; max: number; onPick:
 
 type T = ReturnType<typeof makeT>;
 
+/** Phase 7: opened from a group's /add (`?gpack=<id>&gt=<title, URL-safe base64>`): that group's pack is a target. */
+export const GROUP: { id: number; title: string } | null = (() => {
+  const q = new URLSearchParams(location.search);
+  const id = Number(q.get('gpack')) || 0;
+  if (!id) return null;
+  let title = '';
+  try {
+    const bin = atob(String(q.get('gt') || '').replace(/-/g, '+').replace(/_/g, '/'));
+    title = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  } catch {
+    title = '';
+  }
+  return { id, title };
+})();
+
 export interface TgChoice {
-  action: 'add' | 'new' | 'send';
+  action: 'add' | 'new' | 'send' | 'gadd';
   packId?: number;
   title?: string;
   emojis: string;
@@ -41,11 +56,12 @@ export function TelegramChoice({ info, t, lang, value, onChange, allowSend = tru
   const packs = packsOf(info, kind);
   if (kind === 'emoji') allowSend = false;
   const key = value.action === 'add' ? `p${value.packId}` : value.action;
-  const pick = (k: string) => onChange(k === 'new' ? { ...value, action: 'new' } : k === 'send' ? { ...value, action: 'send' } : { ...value, action: 'add', packId: Number(k.slice(1)) });
+  const pick = (k: string) => onChange(k === 'gadd' && GROUP ? { ...value, action: 'gadd', packId: GROUP.id } : k === 'new' ? { ...value, action: 'new' } : k === 'send' ? { ...value, action: 'send' } : { ...value, action: 'add', packId: Number(k.slice(1)) });
   return (
     <>
       <fieldset>
         <legend>{t('save_to_pack')}</legend>
+        {GROUP && kind === 'sticker' && <label className="opt"><input type="radio" name="tgt" checked={key === 'gadd'} onChange={() => pick('gadd')} />{t('save_group', { title: GROUP.title })}</label>}
         {packs.map((p) => {
           const full = p.count >= max;
           return (
@@ -68,6 +84,7 @@ export function TelegramChoice({ info, t, lang, value, onChange, allowSend = tru
 
 export const tgChoiceReady = (c: TgChoice) => c.action !== 'new' || !!(c.title || '').trim();
 export const defaultTgChoice = (info: Boot, kind: TgKind = 'sticker', packId?: number | null): TgChoice => {
+  if (GROUP && kind === 'sticker') return { action: 'gadd', packId: GROUP.id, emojis: '😀' };
   const free = packsOf(info, kind).filter((p) => p.count < maxOf(info, kind));
   const want = packId ? free.find((p) => p.id === packId) : null;
   const pick = want || free[0];
@@ -122,7 +139,7 @@ export function WhatsAppChoice({ info, t, lang, kind, value, onChange, hint }: {
 /** Uploads one Telegram sticker (static or video) to the chosen target. */
 export async function saveTelegram(info: Boot, bytes: Uint8Array, kind: UploadKind, format: UploadFormat, c: TgChoice, onProgress?: (p: number) => void, quiet = false): Promise<SaveResult> {
   const emoji = kind === 'emoji_static' || kind === 'emoji_video';
-  const target = c.action === 'new' ? { action: 'new' as const, title: (c.title || '').trim(), ...(emoji && c.repaint ? { repaint: true } : {}) } : c.action === 'send' ? { action: 'send' as const } : { action: 'add' as const, packId: c.packId };
+  const target = c.action === 'gadd' ? { action: 'gadd' as const, packId: c.packId } : c.action === 'new' ? { action: 'new' as const, title: (c.title || '').trim(), ...(emoji && c.repaint ? { repaint: true } : {}) } : c.action === 'send' ? { action: 'send' as const } : { action: 'add' as const, packId: c.packId };
   const r = await saveFile(bytes, kind, format, { ...target, emojis: c.emojis, ...(quiet ? { quiet: true } : {}) }, info.limits.chunkBytes, onProgress);
   // keep the boot data current for the next sticker of this session
   if (r.action === 'new' && r.packId && !info.packs.some((p) => p.id === r.packId)) info.packs.unshift({ id: r.packId, title: (c.title || '').trim(), count: 1, name: r.name || '', kind: emoji ? 'emoji' : 'sticker' });

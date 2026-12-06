@@ -23,9 +23,13 @@ export function menuKeyboard(app) {
   const rows = [];
   const web = (key, mode) => ({ text: app.tp(key), web_app: { url: `${APP_URL}?mode=${mode}` } });
   if (app.flag('studio')) rows.push([web('menu.studio', 'sticker')]);
+  if (app.flag('studio') && app.flag('text_sticker') && app.flag('video')) rows.push([web('menu.text', 'text')]);
   if (app.flag('gif_studio')) rows.push([web('menu.gif', 'gif')]);
   if (app.flag('packs')) rows.push([btn(app.tp('menu.packs'), 'm', 'packs', 0)]);
   if (app.flag('gallery')) rows.push([btn(app.tp('menu.gallery'), 'g', 'list', 'new', 0)]);
+  if (app.flag('challenge') && Number(app.settings.get('challenge.open_id') || 0)) rows.push([btn(app.tp('menu.challenge'), 'ch', 'view')]);
+  // inline mode needs /setinline in BotFather: the button appears once an inline query has arrived
+  if (app.flag('inline') && app.settings.get('boot.inline_seen')) rows.push([{ text: app.tp('menu.inline'), switch_inline_query: '' }]);
   if (app.flag('whatsapp')) rows.push([web('menu.whatsapp', 'wa')]);
   if (app.flag('convert')) rows.push([web('menu.convert', 'convert')]);
   rows.push([btn(app.tp('menu.account'), 'm', 'acct'), btn(app.tp('menu.help'), 'm', 'help')]);
@@ -35,8 +39,21 @@ export function menuKeyboard(app) {
 
 export function menuView(app) {
   const custom = String(app.settings.get(`text.start.${app.lang}`) || '').trim();
-  const text = custom ? esc(custom) : app.t('menu.welcome', { name: (app.user && app.user.first_name) || '' });
+  const name = (app.user && app.user.first_name) || '';
+  // Phase 7: someone who hasn't made anything yet gets a 30-second quick start first
+  if (!custom && app.user && !app.user.first_made_at && app.flag('studio')) return quickStartView(app, name);
+  const text = custom ? esc(custom) : app.t('menu.welcome', { name });
   return { text, keyboard: menuKeyboard(app) };
+}
+
+/** The new user's welcome: three steps, the two fastest ways in, and the starter pack if the owner set one. */
+export function quickStartView(app, name) {
+  const top = [[{ text: app.tp('qs.btn_photo'), web_app: { url: `${APP_URL}?mode=sticker` } }]];
+  if (app.flag('text_sticker') && app.flag('video')) top.push([{ text: app.tp('qs.btn_text'), web_app: { url: `${APP_URL}?mode=text` } }]);
+  const starter = String(app.settings.get('start.pack') || '');
+  if (starter) top.push([urlBtn(app.tp('qs.btn_starter'), `https://t.me/addstickers/${starter}`)]);
+  const rest = menuKeyboard(app).inline_keyboard.filter((r) => !(r[0] && r[0].web_app && /mode=(sticker|text)$/.test(r[0].web_app.url)));
+  return { text: app.t('qs.text', { name }), keyboard: markup([...top, ...rest]) };
 }
 
 export function helpView(app) {

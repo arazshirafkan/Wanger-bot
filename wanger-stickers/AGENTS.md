@@ -165,7 +165,8 @@ map is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   pack, batch) and Phase 4 (custom emoji, share links + QR, templates, motion effects, meme, text
   animation, slideshow / join, video background removal, drafts) and Phase 5 (points, gallery, Stars
   Pro — off until Kimi prices it —, local AiProvider) deployed 2026-11-14; Phase 6 (Android companion
-  app in `android/`, APK handed out by the bot) built 2026-11-14.** The Mini App is the Studio (`src/studio/`, engine in
+  app in `android/`, APK handed out by the bot) built 2026-11-14; Phase 7 (growth — `lib/bot/growth_ui.js`,
+  inline, group packs, challenges, AI via Cloudflare keys) 2026-12-06; other platforms in docs/PLATFORMS.md.** The Mini App is the Studio (`src/studio/`, engine in
   `src/engine/`, animated parts in `src/engine/anim/` and the lazy `AnimStudio.tsx`); `?spike=1` keeps
   the Phase 0 device page, whose endpoints `spike_echo`/`spike_report` stay owner-only.
 - **Android app (`android/`, Phase 6):** its own Gradle project (`cd android && ./gradlew

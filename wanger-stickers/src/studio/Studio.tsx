@@ -6,6 +6,7 @@
 //   emoji · meme · text (animation) · slideshow (photos or joined clips)              (Phase 4)
 // ?quick=1: good defaults, straight to saving; ?pack=<id>: the destination pack.
 // Nothing leaves the device until the user saves; drafts stay on the device (IndexedDB).
+import { AiScreen } from './AiScreen';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { boot, downloadJob, jobInfo, tg, type Boot, type SaveResult, type ServerlessError } from './api';
 import { makeT, type Lang } from './i18n';
@@ -39,6 +40,7 @@ type Step =
   | { k: 'anim'; blob: Blob; blobs?: Blob[]; tab: Tab; round: boolean; quick: boolean; mode?: AnimMode; emoji?: boolean; initialDoc?: AnimDoc | null }
   | { k: 'split'; blob: Blob | null }
   | { k: 'batch' }
+  | { k: 'ai' }
   | { k: 'done'; result: SaveResult; title?: string; emoji?: boolean }
   | { k: 'wadone'; result: SaveResult; title: string }
   | { k: 'error'; text: string };
@@ -90,7 +92,7 @@ export default function Studio() {
   }, 1500), []);
 
   /** A still image → the static editor (or straight to saving in quick mode). */
-  const openDoc = useCallback(async (blob: Blob, opts: { meme?: boolean; restore?: StaticDraft } = {}) => {
+  const openDoc = useCallback(async (blob: Blob, opts: { meme?: boolean; restore?: StaticDraft; cutout?: boolean } = {}) => {
     setStep({ k: 'loading', text: t('loading') });
     let src;
     try {
@@ -111,7 +113,7 @@ export default function Studio() {
       d.texts = [memeLayer(t('meme_top_sample'), 'top'), memeLayer(t('meme_bottom_sample'), 'bottom')];
     }
     setMeme(!!opts.meme);
-    if (QUICK && !opts.restore) {
+    if ((QUICK || opts.cutout) && !opts.restore) {
       setStep({ k: 'loading', text: t('bg_working') });
       try {
         const m = await removeBackground(src, 'general', (p) => setStep({ k: 'loading', text: p < 1 ? t('bg_model', { p: Math.round(p * 100) }) : t('bg_working') }));
@@ -120,7 +122,7 @@ export default function Studio() {
         /* keep the whole photo; the editor can erase by hand */
       }
       setDoc(d);
-      return setStep({ k: 'export' });
+      return setStep({ k: opts.cutout ? 'edit' : 'export' });
     }
     setDoc(d);
     setStep({ k: 'edit' });
@@ -298,6 +300,8 @@ export default function Studio() {
       return <SplitScreen info={info!} t={t} lang={lang} blob={step.blob} onBack={home} onAgain={home} onError={fail} platform0={MODE === 'wa' ? 'whatsapp' : 'telegram'} />;
     case 'batch':
       return <BatchScreen info={info!} t={t} lang={lang} onBack={home} onAgain={home} onError={fail} />;
+    case 'ai':
+      return <AiScreen t={t} onImage={(b) => void openDoc(b, { cutout: true })} onBack={home} />;
     case 'wadone':
       return <WaSaved info={info!} t={t} lang={lang} result={step.result} title={step.title} onAgain={home} />;
     case 'done':
@@ -319,6 +323,7 @@ function Home({ info, t, go, draft, onResume }: { info: Boot; t: ReturnType<type
     [t('mode_wa'), { k: 'pick', what: 'any', tab: 'whatsapp' }, 'whatsapp', f.whatsapp],
     [t('mode_split'), { k: 'split', blob: null }, 'telegram', f.studio],
     [t('mode_batch'), { k: 'batch' }, 'telegram', f.studio],
+    [t('mode_ai'), { k: 'ai' }, 'telegram', !!f.ai],
   ];
   return (
     <main className="studio center">

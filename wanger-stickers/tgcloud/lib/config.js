@@ -32,14 +32,15 @@ export const DEFAULT_LANG = 'fa';
 
 /** Features with a flag; a button is shown only when its flag is on (brief §1 rule 7). */
 // Append only: the admin panel addresses flags by their index in this list.
-export const FEATURES = Object.freeze(['packs', 'pack_import', 'pack_publish', 'studio', 'gif_studio', 'convert', 'whatsapp', 'ai', 'gallery', 'payments', 'video', 'wastickers', 'gif_zip', 'emoji', 'share', 'anim_bg', 'points']);
+export const FEATURES = Object.freeze(['packs', 'pack_import', 'pack_publish', 'studio', 'gif_studio', 'convert', 'whatsapp', 'ai', 'gallery', 'payments', 'video', 'wastickers', 'gif_zip', 'emoji', 'share', 'anim_bg', 'points', 'inline', 'text_sticker', 'groups', 'challenge', 'downloads']);
 /** Features with a daily free quota (counted only after success). */
-export const QUOTA_FEATURES = Object.freeze(['pack_create', 'sticker_add', 'pack_import', 'publish', 'media_send', 'wa_export']);
+export const QUOTA_FEATURES = Object.freeze(['pack_create', 'sticker_add', 'pack_import', 'publish', 'media_send', 'wa_export', 'ai_gen']);
 
 /** Starting values of the owner-editable settings (key → value). */
 export const DEFAULTS = Object.freeze({
   'gate.enabled': true,
   'gate.cache_sec': 600,
+  'gate.first_free': false, // Phase 7: a new user makes the first sticker before the join request
   'maintenance.on': false,
   'maintenance.text': '',
   'flags.packs': true,
@@ -57,6 +58,11 @@ export const DEFAULTS = Object.freeze({
   'flags.anim_bg': true, // Phase 4: background removal on videos (experimental, capable devices only)
   'flags.points': true, // Phase 5: Wanger Points (earn and spend)
   'flags.ai': false,
+  'flags.inline': true, // Phase 7: inline mode (needs /setinline in BotFather; the menu button appears after the first inline query)
+  'flags.text_sticker': true, // Phase 7: a plain text message offers a text sticker
+  'flags.groups': true, // Phase 7: group packs
+  'flags.challenge': true, // Phase 7: owner-run challenges (nothing shows until one is open)
+  'flags.downloads': true, // Phase 7: a sticker as a file, a pack as a ZIP
   'flags.gallery': true, // Phase 5: public gallery with likes and reports
   'flags.payments': false,
   'quota.pack_create': 10,
@@ -65,6 +71,7 @@ export const DEFAULTS = Object.freeze({
   'quota.publish': 2,
   'quota.media_send': 100, // GIF / MP4 / files sent from the Studio to the chat
   'quota.wa_export': 20, // WhatsApp ZIP exports
+  'quota.ai_gen': 5, // Phase 7: AI pictures per day (the provider's free allowance is shared)
   'limits.packs_per_user': 50,
   'text.start.fa': '',
   'text.start.en': '',
@@ -93,6 +100,8 @@ export const DEFAULTS = Object.freeze({
   'points.cost_pro_week': 150, // points for 7 days of Pro
   'gallery.hide_reports': 3, // open reports that hide a pack until a moderator looks
   'pro.price_stars': 0, // Stars per month; 0 = not for sale yet (the owner sets it)
+  'start.pack': '', // Phase 7: the starter pack (set name) offered to new users
+  'challenge.prize_days': 7, // Phase 7: Pro days for each of the top three
   // Phase 6
   'android.apk': null, // { file_id, name, size, at } of the companion app's APK (owner-set); null = no button
 });
@@ -136,6 +145,8 @@ export const SETTING_RANGES = Object.freeze({
   'points.cost_pro_week': [1, 100000],
   'gallery.hide_reports': [1, 100],
   'pro.price_stars': [0, 10000], // Telegram: a Stars subscription costs at most 10 000
+  'challenge.prize_days': [1, 90],
+  'quota.ai_gen': [0, 1000],
 });
 
 /** Internal timings and caps (not owner-editable). */
