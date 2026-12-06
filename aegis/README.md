@@ -187,6 +187,10 @@ Features that can't be built for free on this platform, or only partly, are list
   the local way (`1.234.567` in German, Spanish, Indonesian, Portuguese and Turkish). Fun features use each
   language where it has its own data (Wikipedia, the Quran translation, the default time zone) and English
   lists otherwise.
+  Beyond the core, what members see in a group comes first (Dec 6, 9% of all keys each): moderation and
+  warnings, lock and security notices, the captcha, raid and lockdown messages, points, levels, badges,
+  /me, /top and contests — and the points words («Punkte geben 10», «dar puntos 10», «puan ver 10», …).
+  Admin panels in these languages are still mostly English.
 - `engines/members.js` became the `members` namespace of `engines/chats.js` (module limit).
 
 ## What Phase 10 does
