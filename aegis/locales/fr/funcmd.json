@@ -113,5 +113,6 @@
   "notag": "ne me mentionne pas",
   "tagme": "mentionne-moi",
   "bell": "cloche symbolique",
-  "mafia": "mafia|jouer à la mafia"
+  "mafia": "mafia|jouer à la mafia",
+  "currency": "taux de change|cours des devises|devises|cours de l'or"
 }

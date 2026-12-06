@@ -55,6 +55,11 @@ export async function setLang(userId, lang) {
   await db.run(sql`UPDATE aegis_users SET lang = ${lang}, lang_set = 1 WHERE user_id = ${userId}`);
 }
 
+/* 💱 the currency a member chose for prices (one of fun.prices.CHOICES) */
+export async function setCurrency(userId, code) {
+  await db.run(sql`UPDATE aegis_users SET currency = ${code} WHERE user_id = ${userId}`);
+}
+
 export async function markBlocked(userId) {
   await db.run(sql`UPDATE aegis_users SET blocked = 1, blocked_at = ${nowSec()} WHERE user_id = ${userId} AND blocked = 0`);
 }

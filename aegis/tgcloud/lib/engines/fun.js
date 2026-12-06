@@ -12,6 +12,7 @@
  */
 import { db } from 'sdk';
 import { outFetch } from '../core/dedupe.js';
+import * as kv from '../core/kv.js';
 import { sql } from 'sdk/db';
 import { LANGS } from '../config.js';
 import { inflateRaw, unbase64 } from '../core/files.js';
@@ -20,7 +21,7 @@ import * as lists from './lists.js';
 import { HAFEZ, HAFEZ_COUNT, HAFEZ_PER, TAROT_IMG } from '../data/fal.js';
 import { BABATAHER, BABATAHER_COUNT, CULTURE, KHAYYAM, KHAYYAM_COUNT, POEMS_PER, QURAN, SURAH_AR, SURAH_EN, SURAH_FA } from '../data/fal2.js';
 
-/* cat: dice (Telegram's animated dice) · luck · fal (fortune telling) · hours (symbolic hours) · numbers · social · daily · games · duel · text */
+/* cat: dice (Telegram's animated dice) · luck · fal (fortune telling) · hours (symbolic hours) · numbers · social · daily · games · duel · text · info (prices, weather) */
 export const FEATURES = [
   { code: 'dice', cat: 'dice', emoji: '🎲', cmds: ['dice'], def: '1,a,30,20,0', dice: '🎲', win: (v) => v === 6 },
   { code: 'darts', cat: 'dice', emoji: '🎯', cmds: ['darts'], def: '1,a,30,20,0', dice: '🎯', win: (v) => v === 6 },
@@ -126,8 +127,9 @@ export const FEATURES = [
   { code: 'sequence', cat: 'hours', emoji: '📈', cmds: ['sequence'], def: '1,a,10,20,0', args: true },
   { code: 'repeat', cat: 'hours', emoji: '🔂', cmds: ['repeat'], def: '1,a,10,20,0', args: true },
   { code: 'number', cat: 'numbers', emoji: '🔢', cmds: ['number', 'num'], def: '1,a,10,20,0', args: true },
+  { code: 'currency', cat: 'info', emoji: '💱', cmds: ['currency', 'rates'], def: '1,a,30,10,0', args: true },
 ];
-export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream'];
+export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream', 'info'];
 export const CODES = FEATURES.map((f) => f.code);
 export const byCode = (code) => FEATURES.find((f) => f.code === code) || null;
 export const SLASH = Object.fromEntries(FEATURES.flatMap((f) => f.cmds.map((c) => [c, f.code])));
@@ -1633,3 +1635,178 @@ export const ai = (() => {
   return { ask, connect, cleanKey, looksLikeKey, PREFER };
 })();
 
+/* ---------- 💱 prices: free sources without a key ---------- */
+
+/*
+ * Toman (irt): the Tehran free market from tgju.org (the JSON its own pages read; in rial, a few minutes
+ * late), with coins, gold and Tether. Any other currency: the free daily reference rates of fawazahmed0's
+ * currency-api (jsDelivr, then its pages.dev mirror), then open.er-api.com (no gold, no crypto). The
+ * official rial rate is never used: it is far from what anyone in Iran pays. Cached in aegis_kv: px_ir for
+ * five minutes, px_w for an hour; when a source can't be reached, a copy up to two days old is shown with a
+ * warning (stale). Conversions between toman and a currency tgju doesn't list go through its dollar.
+ */
+export const prices = (() => {
+  const LANG_CUR = { fa: 'irt', en: 'usd', ru: 'rub', zh: 'cny', fr: 'eur', ar: 'usd', uz: 'uzs', es: 'eur', uk: 'uah', id: 'idr', de: 'eur', pt: 'brl', tr: 'try' };
+  /* the currencies one can choose, and those listed (each priced in the chosen one) */
+  const CHOICES = ['irt', 'usd', 'eur', 'gbp', 'rub', 'cny', 'try', 'aed', 'sar', 'iqd', 'kwd', 'qar', 'egp', 'afn', 'uzs', 'kzt', 'azn', 'uah', 'inr', 'idr', 'brl', 'jpy', 'chf', 'cad'];
+  const LIST = ['usd', 'eur', 'gbp', 'aed', 'try', 'cny', 'rub', 'jpy', 'chf', 'cad', 'aud', 'sar', 'iqd', 'afn', 'inr'];
+  const CRYPTO = ['usdt', 'btc', 'eth'];
+  const IR_GOLD = ['sekee', 'sekeb', 'nim', 'rob', 'gerami', 'geram18', 'geram24', 'mesghal'];
+  /* every code a member may type to convert */
+  const KNOWN = [...new Set([...CHOICES, ...LIST, ...CRYPTO])];
+  const FLAG = {
+    irt: '🇮🇷', usd: '🇺🇸', eur: '🇪🇺', gbp: '🇬🇧', rub: '🇷🇺', cny: '🇨🇳', try: '🇹🇷', aed: '🇦🇪', sar: '🇸🇦', iqd: '🇮🇶', kwd: '🇰🇼', qar: '🇶🇦',
+    egp: '🇪🇬', afn: '🇦🇫', uzs: '🇺🇿', kzt: '🇰🇿', azn: '🇦🇿', uah: '🇺🇦', inr: '🇮🇳', idr: '🇮🇩', brl: '🇧🇷', jpy: '🇯🇵', chf: '🇨🇭', cad: '🇨🇦',
+    aud: '🇦🇺', usdt: '💵', btc: '₿', eth: '💠',
+  };
+  const SYM = { usd: '$', eur: '€', gbp: '£', rub: '₽', cny: '¥', try: '₺', uah: '₴', inr: '₹', brl: 'R$', kzt: '₸', azn: '₼', jpy: 'JP¥' };
+  const TTL_IR = 300;
+  const TTL_W = 3600;
+  const STALE = 2 * 86400;
+  const OZ_G = 31.1034768;
+  const UA = { 'user-agent': 'Mozilla/5.0 (compatible; AegisBot/1.0)', accept: 'application/json' };
+
+  const numOf = (v) => {
+    const n = Number(String(v === undefined || v === null ? '' : v).replace(/,/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  /* tgju's times are Tehran's (UTC+3:30, no daylight saving since 2022) */
+  const tehranTs = (v) => {
+    const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::(\d\d))?$/.exec(String(v || ''));
+    return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) / 1000) - 210 * 60 : 0;
+  };
+
+  /* tgju's answer, kept small: r rial per unit, ch the day's change in % (signed), u the dollar prices (ounce, bitcoin, ether) */
+  function fromTgju(j) {
+    const cur = j && j.current;
+    if (!cur || typeof cur !== 'object') return null;
+    const r = {};
+    const ch = {};
+    const u = {};
+    const take = (key, code, into, div = 1) => {
+      const e = cur[key];
+      const p = e && numOf(e.p);
+      if (!p) return;
+      into[code] = p / div;
+      const dp = Math.round((Number(e.dp) || 0) * 100) / 100;
+      if (dp) ch[code] = e.dt === 'low' ? -dp : (e.dt === 'high' ? dp : 0);
+    };
+    for (const c of KNOWN) if (c !== 'irt' && !CRYPTO.includes(c)) take(c === 'usd' ? 'price_dollar_rl' : `price_${c}`, c, r, c === 'jpy' ? 100 : 1); /* the yen is quoted per 100 */
+    for (const g of IR_GOLD) take(g, g, r);
+    take('crypto-tether-irr', 'usdt', r);
+    take('ons', 'ons', u);
+    take('crypto-bitcoin', 'btc', u);
+    take('crypto-ethereum', 'eth', u);
+    if (!r.usd) return null;
+    return { r, ch, u, ts: tehranTs(cur.price_dollar_rl && cur.price_dollar_rl.ts) };
+  }
+
+  /* units per dollar: r[code]; gold as xau (ounces per dollar) */
+  function fromFawaz(j) {
+    const usd = j && j.usd;
+    if (!usd || typeof usd !== 'object' || !numOf(usd.eur)) return null;
+    const r = { usd: 1 };
+    for (const c of [...KNOWN, 'xau']) if (c !== 'irt' && numOf(usd[c])) r[c] = numOf(usd[c]);
+    return { r, date: /^\d{4}-\d\d-\d\d$/.test(String(j.date)) ? j.date : '', src: 'fawaz' };
+  }
+  function fromEr(j) {
+    const rates = j && j.result === 'success' && j.rates;
+    if (!rates || !numOf(rates.EUR)) return null;
+    const r = { usd: 1 };
+    for (const c of KNOWN) if (c !== 'irt' && numOf(rates[c.toUpperCase()])) r[c] = numOf(rates[c.toUpperCase()]);
+    const d = new Date((Number(j.time_last_update_unix) || 0) * 1000);
+    return { r, date: Number.isNaN(d.getTime()) || !j.time_last_update_unix ? '' : d.toISOString().slice(0, 10), src: 'er' };
+  }
+
+  async function getJson(url) {
+    const res = await outFetch(url, { headers: UA }, { source: 'prices', slowMs: 4000 });
+    return res && res.ok ? res.json() : null;
+  }
+  async function load(key, ttl, fetchers, now) {
+    const old = parseJson(await kv.get(key).catch(() => null));
+    if (old && old.r && now - Number(old.at) < ttl) return { ...old, stale: false };
+    for (const f of fetchers) {
+      const v = await f().catch(() => null);
+      if (v) {
+        const rec = { ...v, at: now };
+        await kv.set(null, key, JSON.stringify(rec)).catch(() => null);
+        return { ...rec, stale: false };
+      }
+    }
+    return old && old.r && now - Number(old.at) < STALE ? { ...old, stale: true } : null;
+  }
+  const iran = (now = nowSec()) => load('px_ir', TTL_IR, [async () => fromTgju(await getJson('https://call1.tgju.org/ajax.json'))], now);
+  const world = (now = nowSec()) => load('px_w', TTL_W, [
+    async () => fromFawaz(await getJson('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json')),
+    async () => fromFawaz(await getJson('https://latest.currency-api.pages.dev/v1/currencies/usd.json')),
+    async () => fromEr(await getJson('https://open.er-api.com/v6/latest/USD')),
+  ], now);
+
+  /* the currency prices are shown in: the member's choice, else their language's */
+  const baseOf = (user, lang) => (user && CHOICES.includes(user.currency) ? user.currency : (LANG_CUR[(user && Number(user.lang_set) && user.lang) || lang] || 'usd'));
+
+  /* rial for one unit (toman: 10), from tgju, through its dollar for what it doesn't list; null when unknown */
+  function rialOf(code, ir, w) {
+    if (code === 'irt') return 10;
+    if (!ir) return null;
+    if (ir.r[code]) return ir.r[code];
+    if ((code === 'btc' || code === 'eth') && ir.u[code]) return ir.u[code] * ir.r.usd;
+    return w && w.r[code] ? ir.r.usd / w.r[code] : null;
+  }
+  /* amount of `from` in `to`, or null */
+  function convert(amount, from, to, ir, w) {
+    if (from === to) return amount;
+    if (from === 'irt' || to === 'irt') {
+      const a = rialOf(from, ir, w);
+      const b = rialOf(to, ir, w);
+      return a && b ? (amount * a) / b : null;
+    }
+    return w && w.r[from] && w.r[to] ? (amount * w.r[to]) / w.r[from] : null;
+  }
+
+  /*
+   * The rows of the price list in `base`: { fx, gold, crypto } of { code, v, mult, ch, unit } — v the price of
+   * mult units in `unit` (base, or usd for the prices tgju gives in dollars). Toman needs ir; the rest need w.
+   */
+  function table(base, ir, w) {
+    const out = { fx: [], gold: [], crypto: [] };
+    const row = (list, code, v, unit = base, ch = 0) => {
+      if (!v || !Number.isFinite(v)) return;
+      const mult = v >= 0.01 ? 1 : (v >= 0.0001 ? 100 : 10000);
+      list.push({ code, v: v * mult, mult, unit, ch: ch || 0 });
+    };
+    if (base === 'irt') {
+      if (!ir) return null;
+      for (const c of LIST) row(out.fx, c, ir.r[c] / 10, 'irt', ir.ch[c]);
+      for (const g of IR_GOLD) row(out.gold, g, ir.r[g] / 10, 'irt', ir.ch[g]);
+      row(out.gold, 'ons', ir.u.ons, 'usd', ir.ch.ons);
+      row(out.crypto, 'usdt', ir.r.usdt / 10, 'irt', ir.ch.usdt);
+      row(out.crypto, 'btc', ir.u.btc, 'usd', ir.ch.btc);
+      row(out.crypto, 'eth', ir.u.eth, 'usd', ir.ch.eth);
+      return out;
+    }
+    if (!w || !w.r[base]) return null;
+    const of = (c) => (w.r[c] ? w.r[base] / w.r[c] : null);
+    for (const c of LIST) if (c !== base) row(out.fx, c, of(c));
+    if (w.r.xau) {
+      row(out.gold, 'ons', of('xau'));
+      row(out.gold, 'gram24', of('xau') / OZ_G);
+    }
+    for (const c of CRYPTO) row(out.crypto, c, of(c));
+    return out;
+  }
+
+  /* a price rounded for reading: whole above 100, two decimals above 1, else three significant digits */
+  const round = (v) => (v >= 100 ? Math.round(v) : (v >= 1 ? Math.round(v * 100) / 100 : Number(v.toPrecision(3))));
+  /* an amount typed by a member: «100», «1,000», «2.5», «۲٫۵»; null when it isn't one */
+  function amountOf(s) {
+    let x = String(s || '').replace(/[\u066C\s]/g, '');
+    if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(x)) x = x.replace(/,/g, '');
+    x = x.replace(/[,\u066B]/, '.');
+    if (!/^\d+(\.\d+)?$/.test(x)) return null;
+    const n = Number(x);
+    return n > 0 && n <= 1e12 ? n : null;
+  }
+
+  return { LANG_CUR, CHOICES, LIST, CRYPTO, IR_GOLD, KNOWN, FLAG, SYM, iran, world, baseOf, convert, table, round, amountOf, fromTgju, fromFawaz, fromEr, tehranTs };
+})();

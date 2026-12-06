@@ -113,5 +113,6 @@
   "notag": "dont tag me|don't tag me|do not tag me",
   "tagme": "tag me",
   "bell": "symbolic bell",
-  "mafia": "mafia|play mafia"
+  "mafia": "mafia|play mafia",
+  "currency": "currency|exchange rates|currency rates|gold price"
 }

@@ -1,4 +1,5 @@
 {
   "ask": "aegis sabes|aegis, sabes|aegis, ¿sabes|aegis ¿sabes|aegis tú sabes",
-  "mafia": "mafia|jugar a la mafia"
+  "mafia": "mafia|jugar a la mafia",
+  "currency": "tipo de cambio|divisas|precio del oro|precio del dólar"
 }

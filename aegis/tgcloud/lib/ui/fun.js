@@ -373,6 +373,14 @@ function prepare(parsed, message, lang, s) {
       const n = fun.numbers.parseNumber(asciiDigits(text).replace(/[:.٫]/g, ''));
       return n ? { num: n } : { bad: true };
     }
+    case 'currency': {
+      if (!a.length) return {};
+      if (text.length > 40) return { bad: true };
+      const m = /^([\d.,\u066B\u066C]+)\s*(.*)$/.exec(asciiDigits(text).trim());
+      const amt = m ? fun.prices.amountOf(m[1]) : 1;
+      const cur = curFrom(m ? m[2] : text);
+      return amt && cur ? { amt, cur } : { bad: true };
+    }
     case 'echo': {
       const r = restOf(message.text, parsed.words || 1);
       return r.text ? { text: r.text, start: r.start } : { bad: true };
@@ -705,6 +713,8 @@ async function run(ctx, x) {
     case 'tasbih':
     case 'anbia':
       return faithReading(ctx, x);
+    case 'currency':
+      return pricesReply(ctx, x);
     case 'truth':
     case 'dare':
       return say(ctx, chatId, s, t(lang, `fun.${code}`, { user: pre.target ? nameOf(pre.target) : me, text: esc(fun.pick(list(lang, code))) }), null, `fun-${code}`, r);
@@ -924,6 +934,102 @@ async function coffee(ctx, x) {
   }
   lines.push('', t(lang, 'fal.coffee_note'));
   return say(ctx, chatId, s, lines.join('\n'), [[btn(t(lang, 'fal.btn_coffee'), 'fn:f:coffee')]], 'fun-coffee', reply(message));
+}
+
+/* ---------- 💱 prices ---------- */
+
+const P = fun.prices;
+/* a currency's name (the first of its words) */
+const curName = (lang, code) => inline(lang, `fun.cur_${code}`).split('|')[0].trim();
+/* a currency a member typed: its code or one of its names, in any of our languages */
+function curFrom(text) {
+  const w = norm(text);
+  if (!w) return null;
+  if (P.KNOWN.includes(w)) return w;
+  for (const l of LANGS) for (const c of P.KNOWN) if (t(l, `fun.cur_${c}`).split('|').some((x) => norm(x) === w)) return c;
+  return null;
+}
+const unitOf = (lang, code) => (code === 'irt' ? curName(lang, 'irt') : (P.SYM[code] || code.toUpperCase()));
+const agoOf = (lang, sec) => dur(lang, Math.max(60, Math.round(Math.max(0, sec) / 60) * 60));
+
+/* The price list (or a conversion) in `base`: { text, rows } */
+async function priceView(lang, base, conv = null, now = nowSec()) {
+  const from = conv && conv.cur;
+  const ir = base === 'irt' || from === 'irt' ? await P.iran(now) : null;
+  const w = base !== 'irt' || (from && from !== 'irt' && !(ir && ir.r[from])) ? await P.world(now) : null;
+  const src = base === 'irt' ? ir : w;
+  const foot = [];
+  if (src && src.stale) foot.push(t(lang, 'fun.cu_stale', { ago: agoOf(lang, now - Number(src.at)) }));
+  if (base === 'irt' && ir) foot.push(t(lang, 'fun.cu_src_ir', { ago: agoOf(lang, now - (Number(ir.ts) || Number(ir.at))) }));
+  else if (w) foot.push(t(lang, 'fun.cu_src_w', { src: w.src === 'er' ? 'ExchangeRate-API' : 'currency-api', date: esc(String(w.date || '').replace(/\d/g, (d) => num(lang, Number(d)))) }));
+  const change = [[btn(t(lang, 'fun.btn_cu_refresh'), `fn:cu:r:${base}`), btn(t(lang, 'fun.btn_cu_change', { cur: `${P.FLAG[base]} ${curName(lang, base)}` }), `fn:cu:p:${base}`)]];
+  if (conv) {
+    const to = from !== base ? base : (base === 'usd' ? 'eur' : 'usd');
+    const v = P.convert(conv.amt, from, to, ir, w);
+    if (!v) return { text: t(lang, src ? 'fun.cu_conv_none' : 'fun.cu_none', { from: esc(curName(lang, from)), to: esc(curName(lang, to)) }), rows: null };
+    const value = v < 0.000001 ? `< ${num(lang, 0.000001)}` : num(lang, P.round(v)); /* never «3.4e-9» */
+    return { text: [t(lang, 'fun.cu_conv', { amount: num(lang, P.round(conv.amt)), from: esc(curName(lang, from)), value, to: esc(curName(lang, to)) }), '', ...foot].join('\n'), rows: change };
+  }
+  const tb = P.table(base, ir, w);
+  if (!tb) return { text: t(lang, 'fun.cu_none'), rows: change };
+  const line = (r, kind) => t(lang, 'fun.cu_line', {
+    flag: kind === 'gold' ? '🟡' : P.FLAG[r.code],
+    name: esc(r.mult > 1 ? inline(lang, 'fun.cu_per', { n: num(lang, r.mult), name: curName(lang, r.code) }) : (kind === 'gold' ? inline(lang, `fun.cug_${r.code}`) : curName(lang, r.code))),
+    price: num(lang, P.round(r.v)),
+    unit: esc(unitOf(lang, r.unit)),
+    change: r.ch ? ` ${inline(lang, r.ch > 0 ? 'fun.cu_up' : 'fun.cu_down', { n: num(lang, Math.abs(r.ch)) })}` : '',
+  });
+  const lines = [t(lang, 'fun.cu_title', { cur: `${P.FLAG[base]} ${esc(curName(lang, base))}` })];
+  for (const kind of ['fx', 'gold', 'crypto']) {
+    if (!tb[kind].length) continue;
+    lines.push('', t(lang, `fun.cu_${kind}`), ...tb[kind].map((r) => line(r, kind)));
+  }
+  lines.push('', ...foot);
+  return { text: lines.join('\n'), rows: change };
+}
+
+/* /currency: the list in the member's currency (their choice, else their language's), or «/currency 100 usd» */
+async function pricesReply(ctx, x) {
+  const { chatId, s, lang, message, pre } = x;
+  const base = P.baseOf(await users.get(message.from.id), lang);
+  const view = await priceView(lang, base, pre.cur ? pre : null);
+  return say(ctx, chatId, s, view.text, view.rows, 'fun-currency', reply(message));
+}
+
+/*
+ * fn:cu:r:<cur> refreshes the list · fn:cu:p:<cur> shows the currencies to choose from · fn:cu:s:<cur> shows the
+ * list in that one — saved as the member's own in private; in a group only that message changes, and only the
+ * member who asked may press.
+ */
+async function pricesButton(ctx, cq, parts) {
+  const msg = cq.message;
+  const [, , op, code] = parts;
+  if (!msg || msg.chat.type === 'channel' || !['r', 'p', 's'].includes(op) || !P.CHOICES.includes(code)) return answer(ctx);
+  const priv = msg.chat.type === 'private';
+  const u = await users.get(cq.from.id);
+  let lang = u && Number(u.lang_set) ? u.lang : pickLang(cq.from.language_code);
+  if (!priv) {
+    const chat = await chats.get(msg.chat.id);
+    if (!chat || !Number(chat.registered)) return answer(ctx);
+    const s = await settings.all(ctx, chat.chat_id);
+    if (!flag(s, 'fun_on') || !fun.conf(s, 'currency').on) return answer(ctx, t(lang, 'fun.cu_off'), true);
+    const asker = msg.reply_to_message && msg.reply_to_message.from;
+    if (asker && asker.id !== cq.from.id) return answer(ctx, t(lang, 'fun.cu_not_yours'), true);
+    lang = chat.lang;
+  }
+  const place = { chat_id: msg.chat.id, message_id: msg.message_id };
+  if (op === 'p') {
+    const rows = [];
+    for (let i = 0; i < P.CHOICES.length; i += 3) rows.push(P.CHOICES.slice(i, i + 3).map((c) => btn(`${c === code ? '• ' : ''}${P.FLAG[c]} ${curName(lang, c)}`, `fn:cu:s:${c}`)));
+    rows.push([btn(t(lang, 'common.back'), `fn:cu:r:${code}`)]);
+    await tryCall(ctx, 'editMessageReplyMarkup', { ...place, reply_markup: markup(rows) }, 'fun-currency-pick');
+    return answer(ctx);
+  }
+  if (op === 's' && priv) await users.setCurrency(cq.from.id, code);
+  const view = await priceView(lang, code);
+  await edit(ctx, place, view.text, view.rows, 'fun-currency');
+  if (op !== 's') return answer(ctx);
+  return answer(ctx, t(lang, priv ? 'fun.cu_saved' : 'fun.cu_here_only', { cur: curName(lang, code) }).replace(RLM, ''), !priv);
 }
 
 /* ---------- religious readings ---------- */
@@ -2555,6 +2661,7 @@ export async function callback(ctx, cq, parts) {
   if (parts[1] === 'mm' || parts[1] === 'gn' || parts[1] === 'er') return puzzleButton(ctx, cq, parts);
   if (parts[1] === 'm' || parts[1] === 'k') return pairButton(ctx, cq, parts);
   if (parts[1] === 't') return fontPage(ctx, cq, parts);
+  if (parts[1] === 'cu') return pricesButton(ctx, cq, parts);
   const from = cq.from;
   const u = await users.get(from.id);
   const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);

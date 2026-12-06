@@ -129,8 +129,8 @@ test('the PDF check: JavaScript with an automatic action, hidden names, compress
 });
 
 test('fun rules: settings, stable picks, sums, scrambles, the anti-paste marks, duels, birthdays, the Persian calendar', () => {
-  assert.equal(fun.FEATURES.length, 104);
-  assert.equal(new Set(fun.CODES).size, 104);
+  assert.equal(fun.FEATURES.length, 105);
+  assert.equal(new Set(fun.CODES).size, 105);
   assert.ok(fun.FEATURES.every((f) => fun.validConf(f.def)), 'every default is valid');
   assert.ok(!fun.validConf('1,a,7,20,0') && !fun.validConf('1,x,10,20,0') && !fun.validConf('1,a,10,20'));
   const c = fun.conf({ fx_dice: '0,d,60,5,2' }, 'dice');
@@ -188,3 +188,59 @@ test('fun and media words work only as the whole message (or with valid argument
   assert.equal(mediaCommand('کیوآر سلام').args, 'سلام');
   assert.equal(mediaCommand('make sticker please'), null);
 });
+
+test('prices: tgju and the daily rates read, converted, rounded; amounts as typed', () => {
+  const P = fun.prices;
+  const ir = P.fromTgju({ current: {
+    price_dollar_rl: { p: '2,933,800', dp: 0.21, dt: 'low', ts: '2026-12-06 19:59:55' },
+    price_eur: { p: '3,234,000', dp: 0.75, dt: 'high' },
+    price_jpy: { p: '1,857,230', dp: 0, dt: '' },
+    sekee: { p: '2,629,800,000', dp: 0.03, dt: 'high' },
+    'crypto-tether-irr': { p: '3,011,880' },
+    'crypto-bitcoin': { p: '46176.61', dp: 6.61, dt: 'high' },
+    ons: { p: '3,797.00' },
+    price_bad: { p: 'n/a' },
+  } });
+  assert.equal(ir.r.usd, 2933800);
+  assert.equal(ir.r.jpy, 18572.3, 'the yen is quoted per 100');
+  assert.deepEqual([ir.ch.usd, ir.ch.eur, ir.ch.jpy], [-0.21, 0.75, undefined]);
+  assert.deepEqual(ir.u, { ons: 3797, btc: 46176.61 });
+  assert.equal(ir.ts, Date.UTC(2026, 11, 6, 16, 29, 55) / 1000, 'Tehran time is UTC+3:30');
+  assert.equal(P.fromTgju({ current: { price_eur: { p: '1' } } }), null, 'no dollar, no list');
+  assert.equal(P.fromTgju(null), null);
+  const w = P.fromFawaz({ date: '2026-12-06', usd: { eur: 0.9, gbp: 0.8, irr: 1984208, jpy: 160, xau: 0.00025, btc: 0.00002, usdt: 1, zzz: 5 } });
+  assert.deepEqual(w.r, { usd: 1, eur: 0.9, gbp: 0.8, jpy: 160, btc: 0.00002, usdt: 1, xau: 0.00025 }, 'only our codes; never the official rial');
+  assert.equal(w.date, '2026-12-06');
+  assert.deepEqual(P.fromEr({ result: 'success', time_last_update_unix: 1796515351, rates: { USD: 1, EUR: 0.92, IRR: 1776895 } }).r, { usd: 1, eur: 0.92 });
+  assert.equal(P.fromEr({ result: 'error' }), null);
+  /* conversions */
+  assert.equal(P.convert(100, 'usd', 'irt', ir, null), 29338000, '100 dollars in toman');
+  assert.equal(P.convert(29338000, 'irt', 'usd', ir, null), 100);
+  assert.equal(Math.round(P.convert(1, 'btc', 'irt', ir, null)), Math.round((46176.61 * 2933800) / 10));
+  assert.equal(Math.round(P.convert(1, 'gbp', 'irt', ir, w)), Math.round(2933800 / 0.8 / 10), 'through tgju\'s dollar when tgju has no pound');
+  assert.equal(P.convert(10, 'eur', 'gbp', null, w).toFixed(4), (10 * 0.8 / 0.9).toFixed(4));
+  assert.equal(P.convert(5, 'eur', 'eur', null, null), 5);
+  assert.equal(P.convert(1, 'eur', 'zzz', null, w), null);
+  /* the list */
+  const tIr = P.table('irt', ir, null);
+  assert.deepEqual(tIr.fx.map((r) => r.code), ['usd', 'eur', 'jpy']);
+  assert.deepEqual(tIr.fx[0], { code: 'usd', v: 293380, mult: 1, unit: 'irt', ch: -0.21 });
+  assert.deepEqual(tIr.gold.map((r) => [r.code, r.unit]), [['sekee', 'irt'], ['ons', 'usd']]);
+  assert.deepEqual(tIr.crypto.map((r) => [r.code, r.unit]), [['usdt', 'irt'], ['btc', 'usd']]);
+  const tEur = P.table('eur', null, w);
+  assert.deepEqual(tEur.fx.map((r) => r.code), ['usd', 'gbp', 'jpy'], 'the base itself is not listed');
+  assert.deepEqual(tEur.fx[2], { code: 'jpy', v: 0.9 / 160 * 100, mult: 100, unit: 'eur', ch: 0 }, 'a small price is shown per 100');
+  assert.deepEqual(tEur.gold.map((r) => r.code), ['ons', 'gram24']);
+  assert.equal(P.table('irt', null, w), null);
+  assert.equal(P.table('uzs', null, w), null, 'no rate for the base');
+  /* reading */
+  assert.deepEqual([P.round(262984000), P.round(3.14159), P.round(0.0056249)], [262984000, 3.14, 0.00562]);
+  assert.deepEqual(['100', '1,000', '2.5', '2,5', '\u06F2\u066B\u06F5', '0', 'x', '1e5', '1,000,000.5'].map((x) => P.amountOf(x.replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x6F0)))),
+    [100, 1000, 2.5, 2.5, 2.5, null, null, null, 1000000.5]);
+  assert.equal(P.baseOf({ currency: 'eur', lang: 'fa', lang_set: 1 }, 'fa'), 'eur', 'the member\'s choice');
+  assert.equal(P.baseOf({ currency: '', lang: 'de', lang_set: 1 }, 'fa'), 'eur', 'else the language they chose');
+  assert.equal(P.baseOf({ currency: '', lang: 'de', lang_set: 0 }, 'fa'), 'irt', 'else the chat\'s');
+  assert.equal(P.baseOf(null, 'tr'), 'try');
+  assert.ok(P.CHOICES.every((c) => P.FLAG[c]) && P.KNOWN.every((c) => P.FLAG[c]), 'every currency has a flag');
+});
+

@@ -4967,7 +4967,7 @@ mock.addFile('p9_m', fixture('base420.jpg'));
 mock.addFile('p9_s', fixture('base420.jpg'));
 const mediaEndpoint = (await import('../tgcloud/endpoints/media.js')).default;
 
-await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
+await scenario('phase 9 — 🎮 the Fun panel: 105 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
   tick(600);
   iota = mock.addChat({ id: IOTA, type: 'supergroup', title: 'Iota', count: 15, botRights: { can_manage_chat: true, can_change_info: true, can_delete_messages: true,
     can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_promote_members: true } });
@@ -4986,8 +4986,8 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 101 of 104/);
-  assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 14);
+  assert.match(olgaScreen().plain, /On: 102 of 105/);
+  assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 15);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
   assert.match(olgaScreen().plain, /✅ 🎲 Dice — everyone · cooldown 30 s · per day 20/);
@@ -4999,7 +4999,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 100 features in fourteen groups,
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 100 of 104/);
+  assert.match(olgaScreen().plain, /On: 101 of 105/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5310,6 +5310,102 @@ await scenario('phase 9 — 🌃 Mafia: a lobby of players Aegis can reach in pr
   const sw3 = await imsg(P9.nia, 'anyone for mafia?');
   assert.equal(edits(sw3).find((c) => c.params.message_id === midOf(toChat(l3, IOTA)[0])).params.text, '⏰ The Mafia lobby closed — the game didn\'t start.');
   assert.equal(row('SELECT status FROM aegis_fun_games WHERE id = ?', g3.id).status, 'expired');
+});
+
+await scenario('phase 9 — 💱 prices: the member\'s currency (their choice, else their language\'s), toman from the Tehran market, the daily rates for the rest; cached; a currency to keep; converting; in a group only the asker presses', async () => {
+  tick(600);
+  iSet('fun_rate', '0');
+  const hits = { tgju: 0, fawaz: 0, er: 0 };
+  let down = false;
+  const tehran = (ms) => new Date(ms + 210 * 60000).toISOString().slice(0, 19).replace('T', ' ');
+  const tgju = () => ({ current: {
+    price_dollar_rl: { p: '2,933,800', dp: 0.21, dt: 'low', ts: tehran(Date.now() - 300000) },
+    price_eur: { p: '3,234,000', dp: 0.75, dt: 'high' }, price_jpy: { p: '1,857,230', dp: 0, dt: '' },
+    sekee: { p: '2,629,800,000', dp: 0.03, dt: 'high' }, 'crypto-tether-irr': { p: '3,011,880' }, 'crypto-bitcoin': { p: '46176.61', dp: 6.61, dt: 'high' }, ons: { p: '3,797.00' },
+  } });
+  const fawaz = { date: '2026-12-06', usd: { eur: 0.9, gbp: 0.8, jpy: 150, cad: 1.4, irr: 42000, xau: 0.00025, btc: 0.00001, eth: 0.0003, usdt: 1 } };
+  stubFetch(async (url) => {
+    const host = /tgju/.test(url) ? 'tgju' : (/currency-api/.test(url) ? 'fawaz' : (/er-api/.test(url) ? 'er' : 'other'));
+    hits[host] += 1;
+    if (down || host === 'other') return { ok: false, status: 503, statusText: 'down', json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => (host === 'tgju' ? tgju() : (host === 'fawaz' ? fawaz : {})) };
+  });
+  /* in private: Ivy chose English, so dollars, from the daily rates */
+  const a = await dm(P9.ivy, '/currency');
+  const list = toChat(a, P9.ivy.id)[0];
+  const lines = list.params.text.split('\n');
+  assert.equal(lines[0], '💱 <b>Prices in 🇺🇸 US dollar</b>');
+  for (const l of ['🇪🇺 Euro: <b>1.11</b> $', '🇬🇧 British pound: <b>1.25</b> $', '🇯🇵 100 Japanese yen: <b>0.667</b> $', '🇨🇦 Canadian dollar: <b>0.714</b> $',
+    '🟡 Gold, troy ounce: <b>4000</b> $', '🟡 24k gold, 1 gram: <b>129</b> $', '💵 Tether (USDT): <b>1</b> $', '₿ Bitcoin: <b>100,000</b> $', '💠 Ethereum: <b>3333</b> $']) assert.ok(lines.includes(l), `${l}\n${list.params.text}`);
+  assert.ok(!lines.some((l) => /US dollar:/.test(l)), 'the base itself is not listed');
+  assert.ok(!/rial|IRR|42000/i.test(list.params.text), 'never the official rial');
+  assert.equal(lines[lines.length - 1], '📡 Daily reference rates of 2026-12-06 (currency-api). Banks and exchange offices buy and sell at their own prices.');
+  assert.deepEqual(dataOf(mock.get(P9.ivy.id, midOf(list))), ['fn:cu:r:usd', 'fn:cu:p:usd']);
+  assert.deepEqual(hits, { tgju: 0, fawaz: 1, er: 0 });
+  tick(31);
+  await dm(P9.ivy, '/rates');
+  assert.deepEqual(hits, { tgju: 0, fawaz: 1, er: 0 }, 'an hour in the cache');
+  /* the currencies to choose from, then toman: saved as hers */
+  const mid = midOf(list);
+  await press(P9.ivy, 'fn:cu:p:usd', mid);
+  const pick = dataOf(mock.get(P9.ivy.id, mid));
+  assert.equal(pick.length, 25);
+  assert.deepEqual([pick[0], pick[1], pick[24]], ['fn:cu:s:irt', 'fn:cu:s:usd', 'fn:cu:r:usd']);
+  assert.ok(kb(mock.get(P9.ivy.id, mid)).some((b) => b.text === '• 🇺🇸 US dollar'), 'the current one is marked');
+  const p = await press(P9.ivy, 'fn:cu:s:irt', mid);
+  assert.equal(p.toast, '✅ Prices are now shown in Iranian toman.');
+  assert.equal(row('SELECT currency FROM aegis_users WHERE user_id = ?', P9.ivy.id).currency, 'irt');
+  const toman = mock.get(P9.ivy.id, mid).text.split('\n');
+  assert.equal(toman[0], '💱 <b>Prices in 🇮🇷 Iranian toman</b>');
+  for (const l of ['🇺🇸 US dollar: <b>293,380</b> Iranian toman ▼0.21%', '🇪🇺 Euro: <b>323,400</b> Iranian toman ▲0.75%', '🇯🇵 Japanese yen: <b>1857</b> Iranian toman',
+    '🟡 Emami coin: <b>262,980,000</b> Iranian toman ▲0.03%', '🟡 Gold, troy ounce: <b>3797</b> $', '💵 Tether (USDT): <b>301,188</b> Iranian toman', '₿ Bitcoin: <b>46,177</b> $ ▲6.61%']) {
+    assert.ok(toman.includes(l), `${l}\n${toman.join('\n')}`);
+  }
+  assert.equal(toman[toman.length - 1], '📡 tgju.org — the Tehran free market, updated 5 min ago. Not live: prices move during the day.');
+  assert.equal(hits.tgju, 1);
+  /* converting, in her currency now */
+  tick(31);
+  assert.equal(toChat(await dm(P9.ivy, '/currency 100 usd'), P9.ivy.id)[0].params.text.split('\n')[0], '💱 100 US dollar = <b>29,338,000</b> Iranian toman');
+  tick(31);
+  assert.equal(toChat(await dm(P9.ivy, '/currency 2.5 euro'), P9.ivy.id)[0].params.text.split('\n')[0], '💱 2.5 Euro = <b>808,500</b> Iranian toman');
+  tick(31);
+  assert.equal(toChat(await dm(P9.ivy, '/currency 1 تومان'), P9.ivy.id)[0].params.text.split('\n')[0], '💱 1 Iranian toman = <b>0.00000341</b> US dollar', 'its own currency: in dollars');
+  tick(31);
+  assert.equal(toChat(await dm(P9.ivy, '/currency 100 xyz'), P9.ivy.id)[0].params.text, 'Send /currency for the prices, or /currency 100 usd to convert an amount (a currency code or name, like eur or euro).');
+  assert.equal(hits.tgju, 1, 'five minutes in the cache');
+  /* in the group: Nia never chose a language, so the group's (English: dollars); the buttons are hers */
+  tick(31);
+  const g = await imsg(P9.nia, 'exchange rates');
+  const gm = toChat(g, IOTA)[0];
+  assert.equal(gm.params.text.split('\n')[0], '💱 <b>Prices in 🇺🇸 US dollar</b>');
+  const gmid = midOf(gm);
+  const jay = await gpress(P9.jay, IOTA, 'fn:cu:p:usd', gmid);
+  assert.ok(jay.alert);
+  assert.equal(jay.toast, 'These buttons are for the member who asked.');
+  const here = await gpress(P9.nia, IOTA, 'fn:cu:s:eur', gmid);
+  assert.ok(here.alert);
+  assert.equal(here.toast, 'Only this message changed. To keep a currency for yourself, choose it in a private chat with me.');
+  assert.equal(mock.get(IOTA, gmid).text.split('\n')[0], '💱 <b>Prices in 🇪🇺 Euro</b>');
+  assert.ok(mock.get(IOTA, gmid).text.includes('🇺🇸 US dollar: <b>0.9</b> €'));
+  assert.equal((row('SELECT currency FROM aegis_users WHERE user_id = ?', P9.nia.id) || { currency: '' }).currency, '', 'not saved from a group');
+  /* ordinary chat that starts with the word is not a command */
+  tick(31);
+  assert.deepEqual(inIota(await imsg(P9.jay, 'exchange rates are crazy today')), []);
+  /* the daily rates expire and every source is down: the last copy, with a warning */
+  tick(3700);
+  down = true;
+  const old = toChat(await imsg(P9.jay, '/currency'), IOTA)[0].params.text;
+  assert.match(old, /^💱 <b>Prices in 🇺🇸 US dollar<\/b>/);
+  assert.match(old, /⚠️ The price source can't be reached right now; these prices are 1 h \d+ min old\./);
+  assert.ok(hits.fawaz >= 2 && hits.er >= 1, JSON.stringify(hits));
+  /* switched off in the group: the word and the buttons do nothing */
+  iSet('fx_currency', '0,a,30,10,0');
+  tick(31);
+  assert.deepEqual(inIota(await imsg(P9.jay, 'exchange rates')), []);
+  assert.equal((await gpress(P9.nia, IOTA, 'fn:cu:r:usd', gmid)).toast, 'Prices are turned off in this group.');
+  iSet('fx_currency', '1,a,30,10,0');
+  down = false;
+  stubFetch(null);
 });
 
 await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Hafez with its interpretation, tarot (photo, three cards, yes/no), horoscope, name numbers, coffee, fonts; Persian in private', async () => {
