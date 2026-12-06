@@ -17,7 +17,8 @@
 // have no sender (channelPost), editing them needs can_edit_messages; media are sent by file_id;
 // invite links (create / edit / revoke, needs can_invite_users; approval and a member limit can't be
 // combined), copyMessages (skips missing ids), guard-bot join request queries, banChatSenderChat,
-// declineSuggestedPost, getFileContent (files registered with addFile).
+// declineSuggestedPost, getFileContent (files registered with addFile); Stars: subscription links, sendPaidMedia,
+// invoices and invoice links (XTR only), answerPreCheckoutQuery, refunds, getMyStarBalance (state.starBalance), editUserStarSubscription.
 import { Buffer } from 'node:buffer';
 import http from 'node:http';
 
@@ -278,6 +279,17 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
     if (bytes) state.uploads.set(fileId, { kind: 'sticker', filename: 'sticker.png', bytes });
     return { sticker: { file_id: fileId, bytes } };
   }
+  /* An invoice in Telegram Stars: XTR with one price and no payment provider; title 1–32, description 1–255, payload 1–128 bytes. */
+  function invoiceProblem(p) {
+    if (!p.title || [...p.title].length > 32) return err(400, 'Bad Request: invoice title must be 1-32 characters');
+    if (!p.description || [...p.description].length > 255) return err(400, 'Bad Request: invoice description must be 1-255 characters');
+    if (!p.payload || Buffer.byteLength(String(p.payload)) > 128) return err(400, 'Bad Request: invoice payload must be 1-128 bytes');
+    if (p.currency !== 'XTR' || (p.provider_token !== undefined && p.provider_token !== '')) return err(400, 'Bad Request: only Telegram Stars (XTR) without a provider');
+    if (!Array.isArray(p.prices) || p.prices.length !== 1 || !(Number(p.prices[0].amount) >= 1 && Number(p.prices[0].amount) <= 10000) || !p.prices[0].label) {
+      return err(400, 'Bad Request: CURRENCY_TOTAL_AMOUNT_INVALID');
+    }
+    return null;
+  }
   function linkCall(p, fn) {
     const c = chat(p.chat_id);
     if (!c) return err(400, 'Bad Request: chat not found');
@@ -369,6 +381,77 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       if (!/^https:\/\//.test(String(p.web_app_url || ''))) return err(400, 'Bad Request: invalid web app url');
       state.guardApps = state.guardApps || [];
       state.guardApps.push(p);
+      return ok(true);
+    },
+    /* ⭐ Stars (Telegram's own currency, XTR): subscription links, paid media, invoices, refunds */
+    createChatSubscriptionInviteLink: (p) => linkCall(p, (c) => {
+      if (c.type !== 'channel') return err(400, 'Bad Request: subscription links are available only in channels');
+      if (Number(p.subscription_period) !== 2592000) return err(400, 'Bad Request: SUBSCRIPTION_PERIOD_INVALID');
+      if (!(Number(p.subscription_price) >= 1 && Number(p.subscription_price) <= 10000)) return err(400, 'Bad Request: SUBSCRIPTION_PRICE_INVALID');
+      if (p.name && [...p.name].length > 32) return err(400, 'Bad Request: invite link name is too long');
+      const link = `https://t.me/+S${Math.abs(c.id)}x${c.links.size + 1}`;
+      const obj = { invite_link: link, creator: bot, creates_join_request: false, is_primary: false, is_revoked: false, subscription_period: 2592000,
+        subscription_price: Number(p.subscription_price), ...(p.name ? { name: p.name } : {}) };
+      c.links.set(link, obj);
+      return ok(obj);
+    }),
+    editChatSubscriptionInviteLink: (p) => linkCall(p, (c) => {
+      const cur = c.links.get(p.invite_link);
+      if (!cur || cur.is_revoked) return err(400, 'Bad Request: INVITE_HASH_EXPIRED');
+      if (!cur.subscription_price) return err(400, 'Bad Request: not a subscription link');
+      const obj = { ...cur, name: p.name || undefined };
+      c.links.set(p.invite_link, obj);
+      return ok(obj);
+    }),
+    sendPaidMedia: (p) => {
+      const bad = reachable(p.chat_id);
+      if (bad) return bad;
+      if (!(Number(p.star_count) >= 1 && Number(p.star_count) <= 10000)) return err(400, 'Bad Request: STARS_AMOUNT_INVALID');
+      if (!Array.isArray(p.media) || !p.media.length || p.media.length > 10 || p.media.some((m) => !['photo', 'video'].includes(m.type) || !m.media)) {
+        return err(400, 'Bad Request: invalid paid media');
+      }
+      if (p.caption && p.caption.length > 1024) return err(400, 'Bad Request: message caption is too long');
+      const m = checkMarkup(p.reply_markup, { privateChat: Number(p.chat_id) > 0 });
+      if (m) return err(400, `Bad Request: ${m}`);
+      const id = store(p.chat_id, { kind: 'paid_media', caption: p.caption || '', plain: p.caption || '', file: p.media[0].media, stars: Number(p.star_count), markup: markupOf(p) });
+      return ok({ message_id: id, chat: { id: Number(p.chat_id) }, date: 0, ...(p.caption ? { caption: p.caption } : {}),
+        paid_media: { star_count: Number(p.star_count), paid_media: p.media.map((x) => ({ type: 'preview' })) } });
+    },
+    sendInvoice: (p) => {
+      const bad = reachable(p.chat_id) || invoiceProblem(p);
+      if (bad) return bad;
+      const id = store(p.chat_id, { kind: 'invoice', text: p.title, plain: p.title, invoice: { ...p } });
+      state.invoices = state.invoices || [];
+      state.invoices.push(p);
+      return ok({ message_id: id, chat: { id: Number(p.chat_id) }, date: 0, invoice: { title: p.title, description: p.description, currency: p.currency, total_amount: p.prices[0].amount, start_parameter: '' } });
+    },
+    createInvoiceLink: (p) => {
+      const bad = invoiceProblem(p);
+      if (bad) return bad;
+      if (p.subscription_period !== undefined && (Number(p.subscription_period) !== 2592000 || p.currency !== 'XTR')) return err(400, 'Bad Request: SUBSCRIPTION_PERIOD_INVALID');
+      state.invoiceLinks = state.invoiceLinks || [];
+      state.invoiceLinks.push(p);
+      return ok(`https://t.me/$inv${state.invoiceLinks.length}`);
+    },
+    answerPreCheckoutQuery: (p) => {
+      if (!p.pre_checkout_query_id || typeof p.ok !== 'boolean') return err(400, 'Bad Request: pre_checkout_query_id and ok are required');
+      if (!p.ok && !p.error_message) return err(400, 'Bad Request: error_message is required when ok is false');
+      state.preCheckouts = state.preCheckouts || [];
+      state.preCheckouts.push(p);
+      return ok(true);
+    },
+    refundStarPayment: (p) => {
+      state.refunds = state.refunds || [];
+      if (!p.user_id || !p.telegram_payment_charge_id) return err(400, 'Bad Request: user_id and telegram_payment_charge_id are required');
+      if (state.refunds.some((r) => r.telegram_payment_charge_id === p.telegram_payment_charge_id)) return err(400, 'Bad Request: CHARGE_ALREADY_REFUNDED');
+      state.refunds.push(p);
+      return ok(true);
+    },
+    getMyStarBalance: () => ok({ amount: state.starBalance || 0 }),
+    editUserStarSubscription: (p) => {
+      if (!p.user_id || !p.telegram_payment_charge_id || typeof p.is_canceled !== 'boolean') return err(400, 'Bad Request: user_id, telegram_payment_charge_id and is_canceled are required');
+      state.subscriptionEdits = state.subscriptionEdits || [];
+      state.subscriptionEdits.push(p);
       return ok(true);
     },
     declineSuggestedPost: (p) => {

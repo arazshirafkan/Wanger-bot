@@ -226,6 +226,24 @@ export const failLog = table('aegis_fail_log', {
   byAt: index('idx_aegis_fail_log_at').on(t.at),
 }));
 
+/* Stars paid to the bot (support: once or monthly) — engines/system.js stars; charge = telegram_payment_charge_id. */
+export const payments = table('aegis_payments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  userId: integer('user_id').notNull(),
+  kind: text('kind').notNull().default('once'), /* once · month */
+  amount: integer('amount').notNull(),
+  charge: text('charge').notNull(),
+  subUntil: integer('sub_until').notNull().default(0),
+  recurring: integer('recurring').notNull().default(0), /* a monthly renewal (not the first payment) */
+  canceled: integer('canceled').notNull().default(0), /* the renewal was stopped (by the owner here) */
+  refunded: integer('refunded').notNull().default(0),
+}, (t) => ({
+  byAt: index('idx_aegis_payments_at').on(t.at),
+  byCharge: uniqueIndex('idx_aegis_payments_charge').on(t.charge),
+  byUser: index('idx_aegis_payments_user').on(t.userId, t.at),
+}));
+
 /* Commands from the owner's mother bot (engines/system.js mother): the id refuses a replay; reported = the result went back. */
 export const motherCmds = table('aegis_mother_cmds', {
   id: text('id').primaryKey(),
@@ -762,6 +780,7 @@ export const inviteLinks = table('aegis_invite_links', {
   revoked: integer('revoked').notNull().default(0),
   joins: integer('joins').notNull().default(0),
   asked: integer('asked').notNull().default(0), /* join requests through it */
+  price: integer('price').notNull().default(0), /* a paid (subscription) link: Stars per 30 days */
 }, (t) => ({
   byChat: index('idx_aegis_invite_links_chat').on(t.chatId, t.createdAt),
   byLink: uniqueIndex('idx_aegis_invite_links_link').on(t.link),

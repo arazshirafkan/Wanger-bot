@@ -36,8 +36,8 @@ import * as admins from '../engines/admins.js';
 import * as backup from '../engines/backup.js';
 import * as channels from '../engines/channels.js';
 import * as chats from '../engines/chats.js';
+import { invites } from '../engines/channels.js';
 import * as guards from '../engines/guards.js';
-import * as invites from '../engines/invites.js';
 import * as lists from '../engines/lists.js';
 import * as logs from '../engines/logs.js';
 import { members } from '../engines/chats.js';
@@ -335,7 +335,7 @@ export async function publishItem(ctx, chat, item, byId) {
   }
   try {
     const m = await publish(ctx, chat.chat_id, item.kind, c, { rows: buttonRows(s), silent: !!opts.silent || flag(s, 'ch_silent'),
-      protect: !!opts.protect || flag(s, 'ch_protect'), footer: s.ch_footer }, 'queue-publish');
+      protect: !!opts.protect || flag(s, 'ch_protect'), footer: s.ch_footer, paid: Number(opts.stars) || 0 }, 'queue-publish');
     await posts.finish(item.id, 'published', m.message_id);
     await afterPublish(ctx, chat, s, m.message_id, item.kind, { ...c, t: withFooter(item.kind, c.t, s.ch_footer) },
       { viaAegis: true, signature: opts.signature || null });
@@ -676,6 +676,10 @@ async function dmRule(ctx, channel, s, message, user, dmId) {
   const links = linksOf(f, 'medium');
   const suggested = !!message.suggested_post_info;
   if (suggested && flag(s, 'dm_suggest') && links.length) return 'suggest';
+  /* a minimum price in Stars: a suggestion offering fewer Stars (or none) is declined; a price in TON is left to the admins */
+  const min = Number(s.dm_minstars) || 0;
+  const price = suggested ? message.suggested_post_info.price : null;
+  if (suggested && min && (!price || (price.currency === 'XTR' && Number(price.amount) < min))) return 'cheap';
   if (flag(s, 'dm_fakes') && (isFake(s, (message.forward_origin || {}).chat) || fakesIn(s, f.text))) return 'fake';
   if (flag(s, 'dm_scam') && (scamHits(f.text).length || (message.document && dangerousFile(message.document)))) return 'scam';
   if (flag(s, 'dm_links') && links.length) return 'link';
@@ -711,9 +715,9 @@ export async function dmMessage(ctx, message) {
     await logs.post(ctx, channel, 'security', t(channel.lang, 'ch.dm_log_audit', { user: who, rule: t(channel.lang, `ch.dm_rule_${rule}`) }));
     return;
   }
-  if (rule === 'suggest') {
-    await tryCall(ctx, 'declineSuggestedPost', { chat_id: dm.id, message_id: message.message_id, comment: t(channel.lang, 'ch.dm_decline_comment').slice(0, 128) },
-      'dm-decline');
+  if (rule === 'suggest' || rule === 'cheap') {
+    const comment = rule === 'cheap' ? t(channel.lang, 'stars.dm_decline_cheap', { n: num(channel.lang, Number(s.dm_minstars)) }) : t(channel.lang, 'ch.dm_decline_comment');
+    await tryCall(ctx, 'declineSuggestedPost', { chat_id: dm.id, message_id: message.message_id, comment: comment.slice(0, 128) }, 'dm-decline');
   } else await deleteMessage(ctx, dm.id, message.message_id, `dm-${rule}`);
   await logs.post(ctx, channel, 'security', t(channel.lang, 'ch.dm_log', { user: who, rule: t(channel.lang, `ch.dm_rule_${rule}`) }));
   if (rule === 'scam') await alert(ctx, channel, 'security', (l) => t(l, 'ch.al_dm_scam', { user: who, id: String(user.id) }));

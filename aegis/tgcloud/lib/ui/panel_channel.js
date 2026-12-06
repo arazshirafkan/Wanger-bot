@@ -13,6 +13,7 @@
  *   g:c:I                 invite links              g:c:I:n:<e>:<l>:<r> new link options → g:c:I:c:<e>:<l>:<r> create
  *   g:c:I:l:<id>[:r|q|x|xy]   a link: rename (input), join requests on/off, revoke → confirm
  *   g:c:I:P[:y]           the primary link, a new one → confirm
+ *   g:c:I:s:<price index>  a paid (⭐ subscription) link: its price → g:c:I:sc:<price index> create
  *   g:c:Q[:s:<key>|:f|:r:<i>]   impersonation and known fakes (add: input, remove)
  *   g:c:A[:s:<key>]       alerts                    g:c:D[:s:<key>]     discussion group
  *   g:c:H[:s:<key>]       direct messages           g:c:E[:s:<key>|:i:footer|buttons]   extras
@@ -27,7 +28,7 @@ import * as admins from '../engines/admins.js';
 import { parseButtons } from '../core/content.js';
 import * as channels from '../engines/channels.js';
 import * as chats from '../engines/chats.js';
-import * as invites from '../engines/invites.js';
+import { invites } from '../engines/channels.js';
 import { members } from '../engines/chats.js';
 import * as punish from '../engines/punish.js';
 import { addToGroupUrl } from '../engines/rights.js';
@@ -44,6 +45,7 @@ const flag = settings.flag;
 const title = (g) => iso(g.chat.title || '', 48);
 const EXPIRES = [0, 3600, 86400, 7 * 86400];
 const LIMITS = [0, 1, 10, 100, 1000];
+const PAID_PRICES = [10, 25, 50, 100, 250, 500, 1000, 2500]; /* Stars per 30 days (Telegram allows 1–10000) */
 const SECONDS = new Set(['ch_edit_grace', 'ch_post_ttl', 'pts_gap', 'fun_clean']);
 const PER_MIN = new Set(['ch_jr_flood', 'dm_flood', 'fun_rate']);
 
@@ -54,6 +56,7 @@ export function show(lang, key, v) {
   if (SECONDS.has(key)) return Number(v) ? dur(lang, Number(v)) : t(lang, 'common.off');
   if (PER_MIN.has(key)) return Number(v) ? t(lang, 'chp.v_per_min', { n: num(lang, Number(v)) }) : t(lang, 'common.off');
   if (key === 'pts_msg' || key === 'media_daily') return num(lang, Number(v));
+  if (key === 'dm_minstars') return Number(v) ? `⭐ ${num(lang, Number(v))}` : t(lang, 'common.off');
   return t(lang, `chp.v_${key}_${v}`);
 }
 
@@ -263,6 +266,7 @@ async function memberAction(ctx, user, g, parts, place) {
 
 function linkFlags(lang, r) {
   const out = [];
+  if (Number(r.price)) out.push(t(lang, 'stars.link_price', { n: num(lang, Number(r.price)) }));
   if (Number(r.revoked)) out.push(t(lang, 'chp.i_revoked'));
   else if (invites.isExpired(r)) out.push(t(lang, 'chp.i_expired'));
   else if (Number(r.expire_at)) out.push(t(lang, 'chp.i_until', { time: dur(lang, Number(r.expire_at) - nowSec()) }));
@@ -286,8 +290,20 @@ async function linksScreen(ctx, user, g, place, notice = '') {
   }
   if (botRights(g).can_invite_users !== true) lines.push('', t(lang, 'chp.need_invite'));
   const kb = pairs(rows.slice(0, 15).map((r) => btn(`🔗 ${short(r.name || r.link.replace(/^https:\/\/t\.me\//, ''), 24)}`, `g:${c}:I:l:${r.id}`)));
-  kb.push([btn(t(lang, 'chp.btn_new_link'), `g:${c}:I:n:0:0:0`), btn(t(lang, 'chp.btn_primary'), `g:${c}:I:P`)], back(lang, `g:${c}`));
+  kb.push([btn(t(lang, 'chp.btn_new_link'), `g:${c}:I:n:0:0:0`), btn(t(lang, 'chp.btn_primary'), `g:${c}:I:P`)]);
+  kb.push([btn(t(lang, 'stars.btn_paid_link'), `g:${c}:I:s:3`)], back(lang, `g:${c}`));
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-links');
+}
+
+/* A paid link: members pay its price in Stars every 30 days to stay (createChatSubscriptionInviteLink; channels only). */
+function paidLinkScreen(ctx, user, g, i, place) {
+  const lang = user.lang;
+  const c = g.chat.chat_id;
+  const n = PAID_PRICES[i];
+  const lines = [t(lang, 'stars.paid_title', { title: title(g) }), t(lang, 'stars.paid_intro'), '', t(lang, 'stars.paid_price', { n: num(lang, n) })];
+  const kb = [[btn(t(lang, 'stars.btn_price', { n: num(lang, n) }), `g:${c}:I:s:${(i + 1) % PAID_PRICES.length}`)],
+    [btn(t(lang, 'chp.btn_create'), `g:${c}:I:sc:${i}`)], back(lang, `g:${c}:I`)];
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-paid-link');
 }
 
 function newLinkScreen(ctx, user, g, e, l, r, place) {
@@ -316,8 +332,11 @@ async function linkScreen(ctx, user, g, row, place, notice = '') {
   const f = linkFlags(lang, row);
   if (f) lines.push(f);
   const kb = [];
+  if (Number(row.price)) lines.push(t(lang, 'stars.link_paid_note'));
   if (!Number(row.revoked)) {
-    kb.push([btn(t(lang, 'chp.btn_rename'), `g:${c}:I:l:${row.id}:r`), btn(t(lang, Number(row.requests) ? 'chp.btn_req_off' : 'chp.btn_req_on'), `g:${c}:I:l:${row.id}:q`)]);
+    /* a paid link can only be renamed (editChatSubscriptionInviteLink): no approval, limit or end date */
+    kb.push(Number(row.price) ? [btn(t(lang, 'chp.btn_rename'), `g:${c}:I:l:${row.id}:r`)]
+      : [btn(t(lang, 'chp.btn_rename'), `g:${c}:I:l:${row.id}:r`), btn(t(lang, Number(row.requests) ? 'chp.btn_req_off' : 'chp.btn_req_on'), `g:${c}:I:l:${row.id}:q`)]);
     kb.push([btn(t(lang, 'chp.btn_revoke'), `g:${c}:I:l:${row.id}:x`)]);
   }
   kb.push(back(lang, `g:${c}:I`));
@@ -341,7 +360,7 @@ async function linkAction(ctx, user, g, parts, place) {
       await answer(ctx);
       return send(ctx, user.user_id, t(lang, 'chp.rename_prompt', { max: INVITE_NAME_MAX }), null, 'ch-link-name');
     }
-    if (act === 'q') {
+    if (act === 'q' && !Number(row.price)) {
       try {
         const link = await call(ctx, 'editChatInviteLink', { chat_id: c, invite_link: row.link, name: row.name || undefined,
           expire_date: Number(row.expire_at) || undefined, creates_join_request: !Number(row.requests), member_limit: undefined }, 'ch-link-edit');
@@ -371,6 +390,19 @@ async function linkAction(ctx, user, g, parts, place) {
     return linkScreen(ctx, user, g, row, place);
   }
   if (!(await needLevel(ctx, user, g, L.settings))) return null;
+  if (a === 's') return paidLinkScreen(ctx, user, g, (ints[0] || 0) % PAID_PRICES.length, place);
+  if (a === 'sc') {
+    if (await invites.countLive(c) >= INVITE_LINKS_MAX) return linksScreen(ctx, user, g, place, t(lang, 'chp.i_full', { max: INVITE_LINKS_MAX }));
+    const n = PAID_PRICES[(ints[0] || 0) % PAID_PRICES.length];
+    try {
+      const link = await call(ctx, 'createChatSubscriptionInviteLink', { chat_id: c, name: `Aegis ⭐ ${n}`, subscription_period: 2592000, subscription_price: n }, 'ch-link-paid');
+      const id = await invites.add(c, { ...link, subscription_price: link.subscription_price || n }, user.user_id);
+      await audit.log(user.user_id, 'channel.link_paid', { chatId: c, details: { id, price: n } });
+      return linkScreen(ctx, user, g, await invites.get(id), place, t(lang, 'chp.link_created'));
+    } catch (err) {
+      return linksScreen(ctx, user, g, place, t(lang, 'chat.tg_error', { error: esc(describeError(err)) }));
+    }
+  }
   if (a === 'c') {
     if (await invites.countLive(c) >= INVITE_LINKS_MAX) return linksScreen(ctx, user, g, place, t(lang, 'chp.i_full', { max: INVITE_LINKS_MAX }));
     const e = EXPIRES[ints[0] % EXPIRES.length];
@@ -504,7 +536,7 @@ async function dmScreen(ctx, user, g, place) {
   const vt = await dmVoters(c);
   lines.push('', t(lang, 'chp.h_vote', { n: num(lang, vt.voters.length), total: num(lang, vt.total), open: num(lang, await channels.dmVotes.openIn(c)) }));
   const kb = [[settingBtn(lang, c, s, 'dm_on', 'H')], [settingBtn(lang, c, s, 'dm_links', 'H'), settingBtn(lang, c, s, 'dm_scam', 'H')],
-    [settingBtn(lang, c, s, 'dm_fakes', 'H'), settingBtn(lang, c, s, 'dm_flood', 'H')], [settingBtn(lang, c, s, 'dm_suggest', 'H')],
+    [settingBtn(lang, c, s, 'dm_fakes', 'H'), settingBtn(lang, c, s, 'dm_flood', 'H')], [settingBtn(lang, c, s, 'dm_suggest', 'H'), settingBtn(lang, c, s, 'dm_minstars', 'H')],
     [settingBtn(lang, c, s, 'dm_vote', 'H')], [settingBtn(lang, c, s, 'dm_vote_mode', 'H')], back(lang, `g:${c}`)];
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-dms');
 }
@@ -630,8 +662,10 @@ async function handleInput(ctx, user, message, pending, key, text) {
     if (!text || [...text].length > INVITE_NAME_MAX) return again('chp.rename_prompt', { max: INVITE_NAME_MAX });
     await state.clear(user.user_id);
     try {
-      const link = await call(ctx, 'editChatInviteLink', { chat_id: c, invite_link: row.link, name: text, expire_date: Number(row.expire_at) || undefined,
-        member_limit: Number(row.member_limit) || undefined, creates_join_request: Number(row.requests) ? true : undefined }, 'ch-link-rename');
+      const link = Number(row.price)
+        ? await call(ctx, 'editChatSubscriptionInviteLink', { chat_id: c, invite_link: row.link, name: text }, 'ch-link-rename')
+        : await call(ctx, 'editChatInviteLink', { chat_id: c, invite_link: row.link, name: text, expire_date: Number(row.expire_at) || undefined,
+          member_limit: Number(row.member_limit) || undefined, creates_join_request: Number(row.requests) ? true : undefined }, 'ch-link-rename');
       await invites.update(row.id, link);
       return linkScreen(ctx, user, g, await invites.get(row.id), null, t(lang, 'chp.saved'));
     } catch (err) {

@@ -49,6 +49,8 @@
  * after the locks.
  * chat_join_request: a channel's requests (ui/channel.js); a group's join captcha in the
  * requester's private chat (ui/security.js).
+ * pre_checkout_query, and successful_payment / refunded_payment in private: ⭐ «support Aegis» (ui/admin.js), even
+ * while shut down (the payment is kept; a new one is refused); dn… its buttons; /start support opens it.
  * poll / poll_answer / message_reaction_count: poll results and votes, reactions on channel posts
  * (ui/social.js). Group messages that passed every check count for stats, points and contests;
  * /me /top /give /take (ui/social.js) and /ask /anon (qa in ui/social.js) come before the moderation commands.
@@ -169,6 +171,7 @@ async function openPayload(ctx, user, from, payload, place = null) {
   const ap = /^ap_(\d{1,12})$/.exec(String(payload || ''));
   if (ap) return qa.startAppeal(ctx, user, toInt(ap[1]));
   if (payload === 'help') return start.help(ctx, user);
+  if (payload === 'support' && (await admin.supportScreen(ctx, user))) return null;
   const md = /^md_(\d{1,12})$/.exec(String(payload || ''));
   if (md && ctx.mediaOn) return media.openJob(ctx, user, toInt(md[1]));
   return start.welcome(ctx, user, from, place);
@@ -235,6 +238,11 @@ async function handleMessage(ctx, message) {
   const from = message.from;
   if (!from || from.is_bot) return;
   ctx.userId = from.id;
+  /* Stars were paid or refunded: always kept, even while shut down (Telegram has moved them already) */
+  if (message.successful_payment || message.refunded_payment) {
+    await admin.paid(ctx, await users.touch(from, { started: true }), message);
+    return;
+  }
   const isOwner = from.id === OWNER_ID;
   if (ctx.shutdown && !isOwner) return;
   const user = await users.touch(from, { started: true });
@@ -365,6 +373,15 @@ export function onChannelPost(message, pctx) {
     if (ctx.shutdown || ctx.suspended.has(message.chat.id)) return;
     ctx.chatId = message.chat.id;
     await channel.onPost(ctx, message);
+  });
+}
+
+/* Someone is about to pay Aegis in Stars: Telegram waits for the answer (ui/admin.js preCheckout). */
+export function onPreCheckout(q, pctx) {
+  return run('pre_checkout_query', pctx, async (ctx) => {
+    if (!q || !q.from || !q.id) return;
+    ctx.userId = q.from.id;
+    await admin.preCheckout(ctx, q);
   });
 }
 
@@ -577,6 +594,7 @@ async function privateCallback(ctx, cq, from, place) {
   if (PANEL_HEADS.has(head)) return panel.callback(ctx, user, parts, place);
   if (DASH_HEADS.has(head)) return dashboard.callback(ctx, user, parts, place);
   if (head === 'hp') return start.help(ctx, user, place);
+  if (head === 'dn') return (await admin.supportCallback(ctx, user, parts, place)) || start.welcome(ctx, user, from, place);
   return start.welcome(ctx, user, from, place);
 }
 

@@ -74,6 +74,7 @@
   "channel_link_create": "创建了邀请链接",
   "channel_link_edit": "修改了邀请链接",
   "channel_link_revoke": "撤销了邀请链接",
+  "channel_link_paid": "创建了付费（Stars）邀请链接",
   "channel_primary_link": "生成了新的主链接",
   "channel_crisis_start": "开启了危机模式",
   "channel_crisis_end": "结束了危机模式",

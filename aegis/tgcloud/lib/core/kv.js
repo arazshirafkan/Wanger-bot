@@ -41,9 +41,10 @@ export async function set(ctx, key, value) {
   if (ctx && ctx.kv) ctx.kv[key] = v;
 }
 
-export async function incr(ctx, key) {
-  const r = await db.run(sql`INSERT INTO aegis_kv (key, value) VALUES (${key}, '1')
-    ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(COALESCE(aegis_kv.value, '0') AS INTEGER) + 1 AS TEXT) RETURNING value`);
+export async function incr(ctx, key, by = 1) {
+  const step = Math.trunc(Number(by)) || 0;
+  const r = await db.run(sql`INSERT INTO aegis_kv (key, value) VALUES (${key}, ${String(step)})
+    ON CONFLICT(key) DO UPDATE SET value = CAST(CAST(COALESCE(aegis_kv.value, '0') AS INTEGER) + CAST(${String(step)} AS INTEGER) AS TEXT) RETURNING value`);
   const v = r.rows[0].value;
   if (ctx && ctx.kv) ctx.kv[key] = v;
   return Number(v);

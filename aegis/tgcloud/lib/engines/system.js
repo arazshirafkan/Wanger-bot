@@ -889,3 +889,112 @@ export const mother = (() => {
 
   return { CMDS, LEVELS, okUrl, okSecret, sign, newSecret, config, post, connect, ping, disconnect, setCommands, isPost, fromPost, refuse, take, recent, sweep, flush };
 })();
+
+/* ---------- ⭐ Stars paid to the bot: «support Aegis», once or every month ----------
+ * Off until the owner switches it on (/staff → ⭐). aegis_kv: don_on ('1' = the support button shows), don_amounts
+ * (one of AMOUNT_SETS), don_month (one of MONTHLY; 0 = no monthly support), stars_total (Stars received, minus refunds).
+ * An invoice's payload is don:<stars> or sub:<stars>; the pre-checkout check (ui/admin.js) compares it with what is
+ * offered now. Payments land in aegis_payments by telegram_payment_charge_id (a repeat delivery is one row).
+ * The Stars go to the bot's balance in Telegram: withdrawing or spending them is done in Telegram, not here.
+ */
+export const stars = (() => {
+  const AMOUNT_SETS = ['10,50,100', '50,100,500', '100,500,1000', '250,1000,2500'];
+  const MONTHLY = [0, 50, 100, 250, 500, 1000];
+  const PAYLOAD = /^(don|sub):(\d{1,5})$/;
+
+  async function config(ctx) {
+    const s = await kv.all(ctx);
+    const set = AMOUNT_SETS.includes(s.don_amounts) ? s.don_amounts : AMOUNT_SETS[1];
+    const month = s.don_month !== undefined && s.don_month !== null && MONTHLY.includes(Number(s.don_month)) ? Number(s.don_month) : 100;
+    return { on: s.don_on === '1', set, amounts: set.split(',').map(Number), month, total: toInt(s.stars_total) || 0 };
+  }
+
+  /* What the owner offers now: null when this payment may go ahead, else why not. */
+  function check(cfg, payload, currency, total) {
+    const m = PAYLOAD.exec(String(payload || ''));
+    if (!cfg.on) return 'off';
+    if (!m || currency !== 'XTR' || Number(m[2]) !== Number(total)) return 'bad';
+    if (m[1] === 'don' ? !cfg.amounts.includes(Number(m[2])) : cfg.month !== Number(m[2])) return 'changed';
+    return null;
+  }
+
+  async function setFlag(ctx, actorId, on) {
+    await kv.set(ctx, 'don_on', on ? '1' : '0');
+    await audit.log(actorId, 'system.stars_support', { details: { on } });
+  }
+  async function nextAmounts(ctx, actorId) {
+    const cur = (await config(ctx)).set;
+    const next = AMOUNT_SETS[(AMOUNT_SETS.indexOf(cur) + 1) % AMOUNT_SETS.length];
+    await kv.set(ctx, 'don_amounts', next);
+    await audit.log(actorId, 'system.stars_amounts', { details: { amounts: next } });
+  }
+  async function nextMonthly(ctx, actorId) {
+    const cur = (await config(ctx)).month;
+    const next = MONTHLY[(MONTHLY.indexOf(cur) + 1) % MONTHLY.length];
+    await kv.set(ctx, 'don_month', String(next));
+    await audit.log(actorId, 'system.stars_monthly', { details: { month: next } });
+  }
+
+  /* A successful_payment: the new row's id, or 0 when it was recorded before. */
+  async function record(ctx, userId, p) {
+    const sub = /^sub:/.test(String(p.invoice_payload || ''));
+    const r = await db.run(sql`INSERT INTO aegis_payments (at, user_id, kind, amount, charge, sub_until, recurring)
+      VALUES (${nowSec()}, ${userId}, ${sub ? 'month' : 'once'}, ${Number(p.total_amount) || 0}, ${String(p.telegram_payment_charge_id)},
+        ${Number(p.subscription_expiration_date) || 0}, ${p.is_recurring && !p.is_first_recurring ? 1 : 0})
+      ON CONFLICT(charge) DO NOTHING RETURNING id`);
+    const id = r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
+    if (id) await kv.incr(ctx, 'stars_total', Number(p.total_amount) || 0);
+    return id;
+  }
+
+  const get = (id) => db.get(sql`SELECT * FROM aegis_payments WHERE id = ${id}`);
+  const byCharge = (charge) => db.get(sql`SELECT * FROM aegis_payments WHERE charge = ${String(charge)}`);
+  const recent = (limit, offset = 0) => db.all(sql`SELECT * FROM aegis_payments ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
+
+  /* Marked refunded (once); gives true when it changed. */
+  async function markRefunded(ctx, row) {
+    const r = await db.run(sql`UPDATE aegis_payments SET refunded = 1 WHERE id = ${row.id} AND refunded = 0`);
+    if (!r.rowsAffected) return false;
+    await kv.incr(ctx, 'stars_total', -Number(row.amount));
+    return true;
+  }
+
+  async function totals(now) {
+    const m = await db.get(sql`SELECT count(*) AS n, coalesce(sum(amount), 0) AS s FROM aegis_payments WHERE at >= ${now - 30 * 86400} AND refunded = 0`);
+    const subs = await db.get(sql`SELECT count(*) AS n FROM (SELECT DISTINCT user_id FROM aegis_payments
+      WHERE at >= ${now - 32 * 86400} AND kind = 'month' AND sub_until > ${now} AND refunded = 0 AND canceled = 0)`);
+    return { n30: Number(m.n), s30: Number(m.s), monthly: Number(subs.n) };
+  }
+
+  /* The bot's balance as Telegram reports it (getMyStarBalance), or null. */
+  async function balance(ctx) {
+    const b = await tryCall(ctx, 'getMyStarBalance', {}, 'stars-balance');
+    return b && Number.isFinite(Number(b.amount)) ? Number(b.amount) : null;
+  }
+
+  /* Refunds a payment (refundStarPayment): null when done, else Telegram's answer. */
+  async function refund(ctx, actorId, row) {
+    try {
+      await call(ctx, 'refundStarPayment', { user_id: Number(row.user_id), telegram_payment_charge_id: row.charge }, 'stars-refund');
+    } catch (err) {
+      if (!/CHARGE_ALREADY_REFUNDED/i.test(describeError(err))) return describeError(err);
+    }
+    await markRefunded(ctx, row);
+    await audit.log(actorId, 'system.stars_refund', { target: String(row.user_id), details: { id: Number(row.id), amount: Number(row.amount) } });
+    return null;
+  }
+
+  /* Stops (canceled) or resumes a monthly support's renewal (editUserStarSubscription). */
+  async function renewal(ctx, actorId, row, canceled) {
+    try {
+      await call(ctx, 'editUserStarSubscription', { user_id: Number(row.user_id), telegram_payment_charge_id: row.charge, is_canceled: !!canceled }, 'stars-renewal');
+    } catch (err) {
+      return describeError(err);
+    }
+    await db.run(sql`UPDATE aegis_payments SET canceled = ${canceled ? 1 : 0} WHERE id = ${row.id}`);
+    await audit.log(actorId, canceled ? 'system.stars_stop' : 'system.stars_resume', { target: String(row.user_id), details: { id: Number(row.id) } });
+    return null;
+  }
+
+  return { AMOUNT_SETS, MONTHLY, config, check, setFlag, nextAmounts, nextMonthly, record, get, byCharge, recent, markRefunded, totals, balance, refund, renewal };
+})();

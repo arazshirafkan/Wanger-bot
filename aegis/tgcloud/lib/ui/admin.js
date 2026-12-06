@@ -23,6 +23,9 @@
  *   sy:st status · sy:off shut down? · sy:offy shut down! · sy:on activate     (owner only — lib/router.js)
  *   sa:m mother bot · sa:m:u link · sa:m:g make the secret · sa:m:t test · sa:m:x remove? · sa:m:x:y remove! · sa:m:h how commands work ·
  *   sa:m:c:<0|r|a> commands off / questions / questions and control (a asks: sa:m:c:a:y)
+ *   sa:p ⭐ Stars (owner) · sa:p:o:<offset> older payments · sa:p:t support button on / off · sa:p:a amounts · sa:p:m monthly ·
+ *   sa:p:i:<id> a payment · sa:p:r:<id> refund? · sa:p:ry:<id> refund! · sa:p:c:<id> stop its renewal · sa:p:u:<id> renew again
+ *   dn «support Aegis» (anyone) · dn:o:<stars> an invoice · dn:m the monthly link     (lib/router.js; /start support opens it too)
  * Pending inputs (aegis_states): sa_find, sa_say {chat}, sa_staff, sa_restore, sa_logchat. A checked
  * restore file waits in aegis_kv restore_file ({ file, part, at }) until applied (30 min).
  */
@@ -34,13 +37,13 @@ import { COMMANDS_REV, syncStaffCommands } from '../core/commands.js';
 import { LATEST } from '../core/migrations.js';
 import * as kv from '../core/kv.js';
 import * as state from '../core/state.js';
-import { answer, btn, call, describeError, me, screen, send, setWakeChat, tryCall, wakeSoon, wakeStatus } from '../core/tg.js';
+import { answer, btn, call, describeError, me, screen, send, setWakeChat, tryCall, urlBtn, wakeSoon, wakeStatus } from '../core/tg.js';
 import { csv, esc, fullName, iso, isoMinute, nowSec, parseJson, RLM, short, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
 import * as system from '../engines/system.js';
-import { allChats, globalBackup, globals, mother, seals, staff } from '../engines/system.js';
+import { allChats, globalBackup, globals, mother, seals, staff, stars } from '../engines/system.js';
 import * as users from '../engines/users.js';
 import { dur, isRtl, num, t } from '../i18n/index.js';
 
@@ -90,7 +93,7 @@ export async function homeScreen(ctx, user, level, place = null, notice = '') {
     rows.push([btn(t(lang, 'sa.btn_staff'), 'sa:s'), btn(t(lang, 'sa.btn_settings'), 'sa:g')]);
     rows.push([btn(t(lang, 'sa.btn_backups'), 'sa:b'), btn(t(lang, 'sa.btn_switch'), 'sy:st')]);
     rows.push([btn(t(lang, 'sa.btn_ai'), 'sa:ai'), btn(t(lang, 'sa.btn_wake'), 'sa:w')]);
-    rows.push([btn(t(lang, 'sa.btn_mother'), 'sa:m')]);
+    rows.push([btn(t(lang, 'sa.btn_mother'), 'sa:m'), btn(t(lang, 'stars.btn'), 'sa:p')]);
     rows.push([btn(t(lang, 'owner.title_short'), 'op')]);
   } else rows.push([btn(t(lang, 'owner.btn_main'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'sa-home');
@@ -832,6 +835,7 @@ export async function callback(ctx, user, parts, place) {
   if (section === 'ai') return aiCallback(ctx, user, parts, place);
   if (section === 'w') return wakeCallback(ctx, user, parts, place);
   if (section === 'm') return motherCallback(ctx, user, parts, place);
+  if (section === 'p') return starsCallback(ctx, user, parts, place);
   return homeScreen(ctx, user, level, place);
 }
 
@@ -1114,6 +1118,182 @@ export async function motherPost(ctx, text) {
   }
   const taken = await mother.take(ctx, doc.list, 'post');
   if (taken.length) await motherTaken(ctx, taken, null);
+}
+
+/* ---------- ⭐ Stars: «support Aegis», once or monthly (engines/system.js stars) ---------- */
+
+const STARS_PAGE = 8;
+
+function payLine(lang, r, i, name) {
+  const flags = `${r.kind === 'month' ? ' 💫' : ''}${Number(r.recurring) ? ' 🔁' : ''}${Number(r.canceled) ? ' ⏸' : ''}${Number(r.refunded) ? ' ↩️' : ''}`;
+  return t(lang, 'stars.item', { i: num(lang, i), n: num(lang, Number(r.amount)), user: iso(name, 28), when: ago(lang, r.at), flags });
+}
+
+async function starsScreen(ctx, user, place, offset = 0, notice = '') {
+  const lang = user.lang;
+  const cfg = await stars.config(ctx);
+  const tot = await stars.totals(nowSec());
+  const bal = await stars.balance(ctx);
+  const list = await stars.recent(STARS_PAGE + 1, offset);
+  const shown = list.slice(0, STARS_PAGE);
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'stars.title'), '');
+  lines.push(t(lang, 'stars.balance', { n: bal === null ? '—' : num(lang, bal) }));
+  lines.push(t(lang, 'stars.totals', { s: num(lang, tot.s30), n: num(lang, tot.n30), total: num(lang, cfg.total) }));
+  lines.push(t(lang, 'stars.monthly_now', { n: num(lang, tot.monthly) }));
+  lines.push('', t(lang, cfg.on ? 'stars.support_on' : 'stars.support_off'));
+  const month = cfg.month ? t(lang, 'stars.offer_month', { n: num(lang, cfg.month) }) : t(lang, 'stars.offer_no_month');
+  lines.push(t(lang, 'stars.offer', { amounts: cfg.amounts.map((a) => num(lang, a)).join(' · '), month }));
+  if (cfg.on) lines.push(t(lang, 'stars.share', { link: `<code>https://t.me/${esc((await me(ctx)).username)}?start=support</code>` }));
+  lines.push('');
+  if (shown.length) {
+    lines.push(t(lang, 'stars.recent'));
+    for (let k = 0; k < shown.length; k += 1) lines.push(payLine(lang, shown[k], offset + k + 1, await users.displayName(Number(shown[k].user_id))));
+  } else lines.push(t(lang, 'stars.none'));
+  lines.push('', t(lang, 'stars.note'));
+  const kb = [[btn(t(lang, cfg.on ? 'stars.btn_off' : 'stars.btn_on'), 'sa:p:t')], [btn(t(lang, 'stars.btn_amounts'), 'sa:p:a'), btn(t(lang, 'stars.btn_monthly'), 'sa:p:m')]];
+  for (let k = 0; k < shown.length; k += 4) kb.push(shown.slice(k, k + 4).map((r, j) => btn(String(offset + k + j + 1), `sa:p:i:${r.id}`)));
+  const nav = [];
+  if (offset > 0) nav.push(btn(t(lang, 'sa.btn_newest'), 'sa:p'));
+  if (list.length > STARS_PAGE) nav.push(btn(t(lang, 'sa.btn_older'), `sa:p:o:${offset + STARS_PAGE}`));
+  if (nav.length) kb.push(nav);
+  kb.push([btn(t(lang, 'common.refresh'), 'sa:p')], home(lang));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-stars');
+}
+
+async function payScreen(ctx, user, row, place, notice = '') {
+  const lang = user.lang;
+  const now = nowSec();
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'stars.pay_title', { n: num(lang, Number(row.amount)) }), '');
+  lines.push(t(lang, 'stars.pay_who', { user: iso(await users.displayName(Number(row.user_id)), 40), id: String(row.user_id) }));
+  lines.push(t(lang, row.kind === 'month' ? (Number(row.recurring) ? 'stars.pay_kind_renewal' : 'stars.pay_kind_month') : 'stars.pay_kind_once'));
+  lines.push(t(lang, 'stars.pay_when', { when: ago(lang, row.at) }));
+  const live = row.kind === 'month' && !Number(row.refunded) && Number(row.sub_until) > now;
+  if (row.kind === 'month' && Number(row.sub_until)) {
+    lines.push(t(lang, live ? (Number(row.canceled) ? 'stars.pay_ends' : 'stars.pay_renews') : 'stars.pay_ended', { time: dur(lang, Math.abs(Number(row.sub_until) - now)) }));
+  }
+  if (Number(row.refunded)) lines.push(t(lang, 'stars.pay_refunded'));
+  lines.push(t(lang, 'stars.pay_charge', { charge: `<code>${esc(row.charge)}</code>` }));
+  const kb = [];
+  if (!Number(row.refunded)) kb.push([btn(t(lang, 'stars.btn_refund'), `sa:p:r:${row.id}`)]);
+  if (live) kb.push([btn(t(lang, Number(row.canceled) ? 'stars.btn_resume' : 'stars.btn_stop'), `sa:p:${Number(row.canceled) ? 'u' : 'c'}:${row.id}`)]);
+  kb.push([btn(t(lang, 'common.back'), 'sa:p')]);
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-stars-pay');
+}
+
+async function starsCallback(ctx, user, parts, place) {
+  const lang = user.lang;
+  const a = parts[2];
+  if (a === 't') {
+    const cfg = await stars.config(ctx);
+    await stars.setFlag(ctx, user.user_id, !cfg.on);
+    return starsScreen(ctx, user, place, 0, t(lang, cfg.on ? 'stars.turned_off' : 'stars.turned_on'));
+  }
+  if (a === 'a') {
+    await stars.nextAmounts(ctx, user.user_id);
+    return starsScreen(ctx, user, place);
+  }
+  if (a === 'm') {
+    await stars.nextMonthly(ctx, user.user_id);
+    return starsScreen(ctx, user, place);
+  }
+  if (a === 'o') return starsScreen(ctx, user, place, Math.max(0, toInt(parts[3]) || 0));
+  const row = ['i', 'r', 'ry', 'c', 'u'].includes(a) ? await stars.get(toInt(parts[3]) || 0) : null;
+  if (!row) return starsScreen(ctx, user, place);
+  if (a === 'r') {
+    const name = iso(await users.displayName(Number(row.user_id)), 40);
+    return screen(ctx, user.user_id, place, t(lang, 'stars.refund_q', { n: num(lang, Number(row.amount)), user: name }),
+      [[btn(t(lang, 'stars.btn_refund'), `sa:p:ry:${row.id}`), btn(t(lang, 'common.cancel'), `sa:p:i:${row.id}`)]], 'sa-stars-refund?');
+  }
+  if (a === 'ry') {
+    if (Number(row.refunded)) return payScreen(ctx, user, row, place);
+    const problem = await stars.refund(ctx, user.user_id, row);
+    return payScreen(ctx, user, await stars.get(row.id), place, problem ? t(lang, 'stars.refund_bad', { error: esc(problem) }) : t(lang, 'stars.refund_ok'));
+  }
+  if (a === 'c' || a === 'u') {
+    const problem = await stars.renewal(ctx, user.user_id, row, a === 'c');
+    const ok = t(lang, a === 'c' ? 'stars.stopped' : 'stars.resumed');
+    return payScreen(ctx, user, await stars.get(row.id), place, problem ? t(lang, 'chat.tg_error', { error: esc(problem) }) : ok);
+  }
+  return payScreen(ctx, user, row, place);
+}
+
+/* «Support Aegis» for anyone in private (the main menu's button, /start support): false while the owner has it off. */
+export async function supportScreen(ctx, user, place = null) {
+  const lang = user.lang;
+  const cfg = await stars.config(ctx);
+  if (!cfg.on) return false;
+  const lines = [t(lang, 'stars.support_text')];
+  if (cfg.month) lines.push('', t(lang, 'stars.support_month', { n: num(lang, cfg.month) }));
+  const kb = [cfg.amounts.map((n) => btn(`⭐ ${num(lang, n)}`, `dn:o:${n}`))];
+  if (cfg.month) kb.push([btn(t(lang, 'stars.btn_month', { n: num(lang, cfg.month) }), 'dn:m')]);
+  kb.push([btn(t(lang, 'common.back'), 'mm')]);
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'support');
+}
+
+export async function supportCallback(ctx, user, parts, place) {
+  const lang = user.lang;
+  const cfg = await stars.config(ctx);
+  if (!cfg.on) {
+    await answer(ctx, t(lang, 'stars.support_closed'), true);
+    return null;
+  }
+  if (parts[1] === 'o' && cfg.amounts.includes(toInt(parts[2]))) {
+    const n = toInt(parts[2]);
+    await call(ctx, 'sendInvoice', {
+      chat_id: user.user_id, title: t(lang, 'stars.inv_title'), description: t(lang, 'stars.inv_desc', { n: num(lang, n) }), payload: `don:${n}`,
+      currency: 'XTR', prices: [{ label: t(lang, 'stars.inv_label'), amount: n }],
+    }, 'stars-invoice');
+    await answer(ctx);
+    return true;
+  }
+  if (parts[1] === 'm' && cfg.month) {
+    const url = await call(ctx, 'createInvoiceLink', {
+      title: t(lang, 'stars.inv_title_month'), description: t(lang, 'stars.inv_desc_month', { n: num(lang, cfg.month) }), payload: `sub:${cfg.month}`,
+      currency: 'XTR', prices: [{ label: t(lang, 'stars.inv_label'), amount: cfg.month }], subscription_period: 2592000,
+    }, 'stars-month-link');
+    await answer(ctx);
+    return send(ctx, user.user_id, t(lang, 'stars.month_ready', { n: num(lang, cfg.month) }), [[urlBtn(t(lang, 'stars.btn_subscribe', { n: num(lang, cfg.month) }), url)]], 'stars-month');
+  }
+  return supportScreen(ctx, user, place);
+}
+
+/* Telegram asks before taking the Stars: still offered, the same amount, Aegis running. */
+export async function preCheckout(ctx, q) {
+  const u = await users.get(q.from.id);
+  const lang = (u && u.lang) || 'en';
+  const why = ctx.shutdown ? 'off' : stars.check(await stars.config(ctx), q.invoice_payload, q.currency, q.total_amount);
+  await call(ctx, 'answerPreCheckoutQuery', why
+    ? { pre_checkout_query_id: q.id, ok: false, error_message: t(lang, `stars.pre_${why}`) }
+    : { pre_checkout_query_id: q.id, ok: true }, 'stars-pre-checkout');
+}
+
+/* A payment (successful_payment) or a refund (refunded_payment) in a member's private chat: kept once, thanked, the owner told. */
+export async function paid(ctx, user, message) {
+  const owner = await users.get(OWNER_ID);
+  const ol = (owner && owner.lang) || 'en';
+  const who = iso(fullName(message.from), 40);
+  if (message.refunded_payment) {
+    const row = await stars.byCharge(message.refunded_payment.telegram_payment_charge_id);
+    if (row && (await stars.markRefunded(ctx, row))) {
+      await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: t(ol, 'stars.owner_refunded', { n: num(ol, Number(row.amount)), user: who }), parse_mode: 'HTML' }, 'stars-refunded');
+    }
+    return;
+  }
+  const p = message.successful_payment;
+  if (!p || p.currency !== 'XTR') return;
+  const id = await stars.record(ctx, user.user_id, p);
+  if (!id) return;
+  const month = /^sub:/.test(String(p.invoice_payload || ''));
+  await audit.log(user.user_id, 'system.stars_paid', { details: { id, amount: Number(p.total_amount), month } });
+  const renewal = !!(p.is_recurring && !p.is_first_recurring);
+  if (!renewal) await send(ctx, user.user_id, t(user.lang, month ? 'stars.thanks_month' : 'stars.thanks', { n: num(user.lang, Number(p.total_amount)) }), [[btn(t(user.lang, 'common.back'), 'mm')]], 'stars-thanks');
+  const key = renewal ? 'stars.owner_renewed' : (month ? 'stars.owner_month' : 'stars.owner_paid');
+  await tryCall(ctx, 'sendMessage', { chat_id: OWNER_ID, text: t(ol, key, { n: num(ol, Number(p.total_amount)), user: who }), parse_mode: 'HTML',
+    reply_markup: { inline_keyboard: [[btn(t(ol, 'stars.btn'), `sa:p:i:${id}`)]] } }, 'stars-owner-told');
 }
 
 /* ---------- 🤖 Gemini (the owner's key for «از ربات بپرس») ---------- */

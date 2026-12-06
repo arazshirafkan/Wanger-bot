@@ -39,7 +39,7 @@ for (const name of ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Blo
 
 const H = {};
 for (const h of ['message', 'edited_message', 'callback_query', 'my_chat_member', 'chat_member', 'chat_join_request', 'channel_post',
-  'edited_channel_post', 'poll', 'poll_answer', 'message_reaction_count', 'inline_query']) H[h] = (await import(`../tgcloud/handlers/${h}.js`)).default;
+  'edited_channel_post', 'poll', 'poll_answer', 'message_reaction_count', 'inline_query', 'pre_checkout_query']) H[h] = (await import(`../tgcloud/handlers/${h}.js`)).default;
 const bcLive = (await import('../tgcloud/endpoints/bcLive.js')).default;
 
 const errors = [];
@@ -3907,6 +3907,76 @@ await scenario('phase 7 — ✉\uFE0F the channel\'s direct messages: links, blo
   chReset('dm_on', 'dm_suggest');
 });
 
+await scenario('⭐ a channel in Stars: a paid monthly invite link (only its name can change), a minimum price for suggested posts, a paid photo post', async () => {
+  /* a paid link: ⭐ 100 every 30 days */
+  await cp(Cg('I'));
+  assert.ok(dataOf(cscreen()).includes(Cg('I:s:3')), 'the links screen offers a paid link');
+  await cp(Cg('I:s:3'));
+  assert.match(cscreen().plain, /A paid invite link[^]*Price: ⭐ 100 every 30 days/);
+  assert.ok(dataOf(cscreen()).includes(Cg('I:s:4')), 'the price button moves on');
+  const mk = await cp(Cg('I:sc:3'));
+  const sp = sent(mk.calls, 'createChatSubscriptionInviteLink')[0].params;
+  assert.deepEqual([sp.chat_id, sp.subscription_period, sp.subscription_price, sp.name], [CH, 2592000, 100, 'Aegis ⭐ 100']);
+  const pl = row('SELECT * FROM aegis_invite_links WHERE chat_id = ? ORDER BY id DESC LIMIT 1', CH);
+  assert.equal(Number(pl.price), 100);
+  assert.match(cscreen().plain, /⭐ A paid link: members pay every 30 days/);
+  assert.ok(!dataOf(cscreen()).includes(Cg(`I:l:${pl.id}:q`)), 'no approval switch on a paid link');
+  const q = await cp(Cg(`I:l:${pl.id}:q`));
+  assert.equal(sent(q.calls, 'editChatInviteLink').length, 0, 'a paid link is never edited as an ordinary one');
+  await cp(Cg(`I:l:${pl.id}:r`));
+  const rn = await olgaSays('VIP club');
+  assert.deepEqual(sent(rn, 'editChatSubscriptionInviteLink').map((x) => [x.params.invite_link, x.params.name]), [[pl.link, 'VIP club']]);
+  assert.equal(sent(rn, 'editChatInviteLink').length, 0);
+  const pl2 = row('SELECT * FROM aegis_invite_links WHERE id = ?', pl.id);
+  assert.deepEqual([pl2.name, Number(pl2.price)], ['VIP club', 100], 'renamed, still paid');
+  await cp(Cg('I'));
+  assert.match(cscreen().plain, /VIP club\u2069[^\n]*\n\s*⭐ 100 \/ 30 days/);
+  await cp(Cg(`I:l:${pl.id}:x`));
+  await cp(Cg(`I:l:${pl.id}:xy`));
+
+  /* suggested posts below a price in Stars are declined, with the price in the comment; TON is left to the admins */
+  const topic = (u) => ({ direct_messages_topic: { topic_id: u.id, user: u } });
+  await cp(Cg('H'));
+  await cp(Cg('H:s:dm_on'));
+  await cp(Cg('H:s:dm_minstars'));
+  await cp(Cg('H:s:dm_minstars'));
+  assert.equal(chVal('dm_minstars'), '50');
+  assert.ok(labelsOf(Q.olga, cpanel).some((x) => /Minimum price for suggested posts: ⭐ 50/.test(x)), labelsOf(Q.olga, cpanel).join(' | '));
+  const cheap = await gmsg(dmChat, P7.yas, 'post my ad', { ...topic(P7.yas), suggested_post_info: { state: 'pending', price: { currency: 'XTR', amount: 10 } } });
+  const dc = sent(cheap, 'declineSuggestedPost');
+  assert.equal(dc.length, 1);
+  assert.equal(dc[0].params.comment, 'Suggested posts here start at 50 Stars.');
+  assert.equal(sent(await gmsg(dmChat, P7.yas, 'post my ad', { ...topic(P7.yas), suggested_post_info: { state: 'pending' } }), 'declineSuggestedPost').length, 1, 'no price: declined');
+  assert.equal(sent(await gmsg(dmChat, P7.yas, 'post my ad', { ...topic(P7.yas), suggested_post_info: { state: 'pending', price: { currency: 'XTR', amount: 100 } } }), 'declineSuggestedPost').length, 0);
+  assert.equal(sent(await gmsg(dmChat, P7.yas, 'post my ad', { ...topic(P7.yas), suggested_post_info: { state: 'pending', price: { currency: 'TON', amount: 1000000 } } }), 'declineSuggestedPost').length, 0);
+  assert.equal(sent(await gmsg(dmChat, P7.yas, 'hi there', topic(P7.yas)), 'declineSuggestedPost').length, 0, 'an ordinary message is not a suggestion');
+  chReset('dm_on', 'dm_minstars');
+
+  /* a paid photo post: a blurred preview, ⭐ 10 to open */
+  chReset('ch_approval');
+  await cp(Cg('C:n'));
+  const dr = await dm(Q.olga, null, { photo: [{ file_id: 'paid-pic', file_unique_id: 'pp', width: 10, height: 10 }], caption: 'Behind the scenes' });
+  const draft = lastTo(dr, Q.olga.id, /C:d:/);
+  const pid = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ? ORDER BY id DESC LIMIT 1", Q.olga.id).id;
+  assert.ok(dataOf({ markup: draft.params.reply_markup }).includes(Cg(`C:d:${pid}:s`)), 'a photo can be a paid post');
+  const dmid = midOf(draft);
+  await press(Q.olga, Cg(`C:d:${pid}:s`), dmid);
+  await press(Q.olga, Cg(`C:d:${pid}:s`), dmid);
+  assert.match(screenOf(Q.olga, dmid).plain, /Paid post: subscribers see a blurred preview and pay ⭐ 10/);
+  const pub = await press(Q.olga, Cg(`C:d:${pid}:p`), dmid);
+  const pm = sent(pub.calls, 'sendPaidMedia');
+  assert.equal(pm.length, 1);
+  assert.deepEqual([pm[0].params.chat_id, pm[0].params.star_count, pm[0].params.media, pm[0].params.caption], [CH, 10, [{ type: 'photo', media: 'paid-pic' }], 'Behind the scenes']);
+  assert.equal(sent(pub.calls, 'sendPhoto').length, 0);
+  assert.equal(row('SELECT status FROM aegis_post_queue WHERE id = ?', pid).status, 'published');
+  /* text can't be paid media: no price button */
+  await cp(Cg('C:n'));
+  const td = lastTo(await olgaSays('Just words'), Q.olga.id, /C:d:/);
+  const tid = row("SELECT id FROM aegis_post_queue WHERE status = 'draft' AND author_id = ? ORDER BY id DESC LIMIT 1", Q.olga.id).id;
+  assert.ok(!dataOf({ markup: td.params.reply_markup }).includes(Cg(`C:d:${tid}:s`)));
+  await press(Q.olga, Cg(`C:d:${tid}:x`), midOf(td));
+});
+
 await scenario('✉️📮 the admins vote on publishing direct messages: copies and ✅/❌ in private, votes can change, after 24 h forwarded when ✅ win, nothing with no votes or a tie', async () => {
   const topic = (u) => ({ direct_messages_topic: { topic_id: u.id, user: u } });
   await onboard(Q.abe, 'en');
@@ -5917,7 +5987,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۷/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۷۸/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -6889,6 +6959,136 @@ await scenario('🛰 the mother bot\'s commands: off until the owner allows them
   stubFetch(null);
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'mother_%' OR key IN ('wake_chat', 'g_suspended')").run();
   rawDatabase().prepare('DELETE FROM aegis_mother_cmds').run();
+});
+
+await scenario('⭐ «Support Aegis» in Stars: off until the owner turns it on; once or monthly; Telegram\'s check before paying; kept once, thanked, the owner told; refunds and stopping a renewal', async () => {
+  const S = person(800000077, 'Sam <i>', 'en');
+  await onboard(S, 'en');
+  const kvv = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const noRlm = (x) => x.replace(/‏/g, '');
+  const menuOf = async () => {
+    const st = await dm(S, '/start');
+    const m = sent(st).pop();
+    return { mid: midOf(m), data: dataOf({ markup: m.params.reply_markup }) };
+  };
+  const pre = async (payload, total, currency = 'XTR') => {
+    await run(H.pre_checkout_query, { id: `pc${seq}`, from: S, currency, total_amount: total, invoice_payload: payload });
+    return mock.state.preCheckouts[mock.state.preCheckouts.length - 1];
+  };
+  const pay = (charge, total, payload, extra = {}) => dm(S, null, { successful_payment: { currency: 'XTR', total_amount: total, invoice_payload: payload,
+    telegram_payment_charge_id: charge, provider_payment_charge_id: '', ...extra } });
+  mock.state.starBalance = 1234;
+  /* off: nobody is asked for anything */
+  assert.ok(!(await menuOf()).data.includes('dn'), 'no support button while it is off');
+  const off = await pre('don:100', 100);
+  assert.deepEqual([off.ok, off.error_message], [false, 'Support isn\'t open right now. No Stars were taken.']);
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  assert.ok(dataOf(mock.get(OWNER_ID, own)).includes('sa:p'), 'the owner\'s panel has ⭐');
+  await press(U.owner, 'sa:p', own);
+  let scr = noRlm(mock.get(OWNER_ID, own).plain);
+  assert.match(scr, /موجودی ربات \(تلگرام\): ⭐ ۱۲۳۴/);
+  assert.match(scr, /دکمه‌ی «⭐ حمایت از Aegis» خاموش است/);
+  await press(U.owner, 'sa:p:t', own);
+  assert.equal(kvv('don_on'), '1');
+  assert.match(noRlm(mock.get(OWNER_ID, own).plain), /\?start=support/, 'a link to share');
+  /* on: the main menu's button, /start support, the amounts and the monthly link */
+  const menu = await menuOf();
+  assert.ok(menu.data.includes('dn'), JSON.stringify(menu.data));
+  await press(S, 'dn', menu.mid);
+  assert.match(mock.get(S.id, menu.mid).plain, /Support Aegis[^]*every month/);
+  assert.deepEqual(dataOf(mock.get(S.id, menu.mid)), ['dn:o:50', 'dn:o:100', 'dn:o:500', 'dn:m', 'mm']);
+  const sup = await dm(S, '/start support');
+  assert.match(sent(sup).pop().params.text, /Support Aegis/);
+  const inv = await press(S, 'dn:o:100', menu.mid);
+  const ip = sent(inv.calls, 'sendInvoice')[0].params;
+  assert.deepEqual([ip.chat_id, ip.currency, ip.payload, ip.prices, ip.provider_token], [S.id, 'XTR', 'don:100', [{ label: 'Support', amount: 100 }], undefined]);
+  const ml = await press(S, 'dn:m', menu.mid);
+  const lp = sent(ml.calls, 'createInvoiceLink')[0].params;
+  assert.deepEqual([lp.payload, lp.subscription_period, lp.prices[0].amount], ['sub:100', 2592000, 100]);
+  const lm = sent(ml.calls).pop();
+  assert.equal(lm.params.reply_markup.inline_keyboard[0][0].url, 'https://t.me/$inv1');
+  /* Telegram asks first: the same amount, still offered */
+  assert.equal((await pre('don:100', 100)).ok, true);
+  assert.equal((await pre('sub:100', 100)).ok, true);
+  assert.equal((await pre('don:7', 7)).error_message, 'The amounts have changed. Open «Support Aegis» again. No Stars were taken.');
+  assert.equal((await pre('don:100', 99)).error_message, 'This payment doesn\'t match. No Stars were taken.');
+  assert.equal((await pre('don:100', 100, 'USD')).ok, false);
+  assert.equal((await pre('hello', 100)).ok, false);
+  /* paid: kept once (Telegram may send it again), thanked, the owner told */
+  const p1 = await pay('ch-1', 100, 'don:100');
+  assert.match(sent(p1).find((x) => x.params.chat_id === S.id).params.text, /Thank you! ⭐ 100 arrived/);
+  const told = sent(p1).find((x) => x.params.chat_id === OWNER_ID);
+  assert.match(noRlm(told.params.text), /Sam &lt;i&gt;.* ⭐ ۱۰۰ فرستاد/);
+  const r1 = row("SELECT * FROM aegis_payments WHERE charge = 'ch-1'");
+  assert.deepEqual([Number(r1.user_id), r1.kind, Number(r1.amount)], [S.id, 'once', 100]);
+  assert.equal(told.params.reply_markup.inline_keyboard[0][0].callback_data, `sa:p:i:${r1.id}`);
+  const again = await pay('ch-1', 100, 'don:100');
+  assert.equal(sent(again).length, 0, 'the same payment twice: nothing new');
+  assert.equal(row('SELECT count(*) AS n FROM aegis_payments').n, 1);
+  /* monthly: the first payment, then a renewal (the payer isn't thanked again) */
+  const until = nowS() + 2592000;
+  const p2 = await pay('ch-2', 100, 'sub:100', { subscription_expiration_date: until, is_recurring: true, is_first_recurring: true });
+  assert.match(sent(p2).find((x) => x.params.chat_id === S.id).params.text, /every month/);
+  assert.match(noRlm(sent(p2).find((x) => x.params.chat_id === OWNER_ID).params.text), /حمایت ماهانه را شروع کرد/);
+  const p3 = await pay('ch-3', 100, 'sub:100', { subscription_expiration_date: until + 2592000, is_recurring: true });
+  assert.ok(!sent(p3).some((x) => x.params.chat_id === S.id), 'a renewal: no thanks message');
+  assert.match(noRlm(sent(p3).find((x) => x.params.chat_id === OWNER_ID).params.text), /تمدید کرد/);
+  assert.deepEqual(rows('SELECT kind, recurring FROM aegis_payments ORDER BY id').map((r) => [r.kind, Number(r.recurring)]), [['once', 0], ['month', 0], ['month', 1]]);
+  /* kept even while Aegis is shut down (Telegram has moved the Stars already); a new one is refused first */
+  rawDatabase().prepare("UPDATE aegis_kv SET value = '1' WHERE key = 'shutdown'").run();
+  assert.equal((await pre('don:50', 50)).ok, false);
+  await pay('ch-4', 50, 'don:50');
+  rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'shutdown'").run();
+  assert.ok(row("SELECT id FROM aegis_payments WHERE charge = 'ch-4'"));
+  assert.equal(kvv('stars_total'), '350');
+  await press(U.owner, 'sa:p', own);
+  scr = noRlm(mock.get(OWNER_ID, own).plain);
+  assert.match(scr, /۳۰ روز گذشته: ⭐ ۳۵۰ از ۴ پرداخت · از اول: ⭐ ۳۵۰/);
+  assert.match(scr, /حامیان ماهانه‌ی فعلی: ۱/);
+  assert.ok(dataOf(mock.get(OWNER_ID, own)).includes(`sa:p:i:${r1.id}`));
+  /* a refund, asked first; twice is harmless */
+  await press(U.owner, `sa:p:i:${r1.id}`, own);
+  await press(U.owner, `sa:p:r:${r1.id}`, own);
+  const rf = await press(U.owner, `sa:p:ry:${r1.id}`, own);
+  assert.deepEqual(sent(rf.calls, 'refundStarPayment').map((x) => [x.params.user_id, x.params.telegram_payment_charge_id]), [[S.id, 'ch-1']]);
+  assert.equal(Number(row('SELECT refunded FROM aegis_payments WHERE id = ?', r1.id).refunded), 1);
+  assert.match(noRlm(mock.get(OWNER_ID, own).plain), /↩️ بازپرداخت شد/);
+  assert.equal(kvv('stars_total'), '250');
+  /* Telegram's own refund message about the same payment: counted once */
+  await dm(S, null, { refunded_payment: { currency: 'XTR', total_amount: 100, invoice_payload: 'don:100', telegram_payment_charge_id: 'ch-1' } });
+  assert.equal(kvv('stars_total'), '250');
+  const rp = await dm(S, null, { refunded_payment: { currency: 'XTR', total_amount: 50, invoice_payload: 'don:50', telegram_payment_charge_id: 'ch-4' } });
+  assert.match(noRlm(sent(rp).find((x) => x.params.chat_id === OWNER_ID).params.text), /بازپرداخت شد/);
+  assert.equal(kvv('stars_total'), '200');
+  /* stop and resume a monthly renewal */
+  const r3 = row("SELECT id FROM aegis_payments WHERE charge = 'ch-3'");
+  await press(U.owner, `sa:p:i:${r3.id}`, own);
+  assert.ok(dataOf(mock.get(OWNER_ID, own)).includes(`sa:p:c:${r3.id}`));
+  await press(U.owner, `sa:p:c:${r3.id}`, own);
+  assert.deepEqual(mock.state.subscriptionEdits.pop(), { user_id: S.id, telegram_payment_charge_id: 'ch-3', is_canceled: true });
+  assert.equal(Number(row('SELECT canceled FROM aegis_payments WHERE id = ?', r3.id).canceled), 1);
+  await press(U.owner, `sa:p:u:${r3.id}`, own);
+  assert.equal(mock.state.subscriptionEdits.pop().is_canceled, false);
+  /* the owner's choices: other amounts, no monthly; the buttons follow */
+  await press(U.owner, 'sa:p:a', own);
+  assert.equal(kvv('don_amounts'), '100,500,1000');
+  assert.equal((await pre('don:50', 50)).error_message, 'The amounts have changed. Open «Support Aegis» again. No Stars were taken.');
+  for (let i = 0; i < 4; i += 1) await press(U.owner, 'sa:p:m', own); /* 100 → 250 → 500 → 1000 → none */
+  assert.equal(kvv('don_month'), '0');
+  await press(S, 'dn', menu.mid);
+  assert.deepEqual(dataOf(mock.get(S.id, menu.mid)), ['dn:o:100', 'dn:o:500', 'dn:o:1000', 'mm']);
+  assert.equal((await pre('sub:100', 100)).ok, false);
+  /* off again: the button goes, a press is refused */
+  await press(U.owner, 'sa:p:t', own);
+  assert.equal(kvv('don_on'), '0');
+  const closed = await press(S, 'dn:o:100', menu.mid);
+  assert.equal(sent(closed.calls, 'sendInvoice').length, 0);
+  assert.equal(closed.toast, 'Support isn\'t open right now.');
+  assert.ok(!(await menuOf()).data.includes('dn'));
+  assert.ok(row("SELECT count(*) AS n FROM aegis_audit WHERE action = 'system.stars_paid'").n >= 4);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'don_%' OR key = 'stars_total'").run();
+  rawDatabase().prepare('DELETE FROM aegis_payments').run();
+  mock.state.starBalance = 0;
 });
 
 await scenario('🌐 the failure log: Telegram refusals and 5xx, an update Telegram had to send again, an outside site that fails or is slow (then skipped a while) — kept with no time limit, shown in /staff, exported as CSV', async () => {

@@ -41,7 +41,10 @@ export function withFooter(kind, text, footer) {
   return next.length <= (kind === 'text' ? TEXT_MAX : CAPTION_MAX) ? next : (text || '');
 }
 
-/* Publishes content in a chat. opts: rows (inline buttons), silent, protect, footer. Gives the Message. */
+/*
+ * Publishes content in a chat. opts: rows (inline buttons), silent, protect, footer, paid (Stars: a photo or a video
+ * goes out as paid media — sendPaidMedia; in a channel the Stars go to the channel). Gives the Message.
+ */
 export async function publish(ctx, chatId, kind, c, opts = {}, view = 'publish') {
   if (!canPublish(kind)) throw new Error(`can't publish ${kind}`);
   const common = { chat_id: chatId };
@@ -55,6 +58,11 @@ export async function publish(ctx, chatId, kind, c, opts = {}, view = 'publish')
   const ents = !opts.html && c.e && c.e.length ? c.e : undefined;
   if (kind === 'text') {
     return call(ctx, 'sendMessage', { ...common, text: withFooter(kind, c.t, opts.footer), entities: ents }, view);
+  }
+  if (opts.paid && (kind === 'photo' || kind === 'video')) {
+    const caption = withFooter(kind, c.t, opts.footer);
+    return call(ctx, 'sendPaidMedia', { ...common, star_count: Number(opts.paid), media: [{ type: kind, media: c.f }],
+      ...(caption ? { caption } : {}), ...(ents ? { caption_entities: ents } : {}) }, view);
   }
   const params = { ...common, [kind]: c.f };
   if (CAPTIONED.has(kind)) {

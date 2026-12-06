@@ -7,8 +7,8 @@
  *
  * callback_data (channel id c):
  *   g:c:C[:s:<key>]       posts and their settings  g:c:C:n             write a post (input)
- *   g:c:C:d:<id>:p|t|x|o:<silent|protect>   a draft: publish / send for approval, at a time (input),
- *                         discard, an option
+ *   g:c:C:d:<id>:p|t|x|o:<silent|protect>|s   a draft: publish / send for approval, at a time (input),
+ *                         discard, an option, ⭐ its price (a photo or a video as paid media: PAID_POST_STARS)
  *   g:c:C:q[:page]        waiting posts             g:c:C:i:<id>[:v|a|r|c]   one: show, publish, reject, cancel
  *   g:c:C:a[:page]        the archive               g:c:C:p:<id>[:v:<n>|:r:<n>|:ry:<n>]   a post's versions,
  *                         show one, restore one → confirm
@@ -30,9 +30,8 @@ import * as state from '../core/state.js';
 import * as admins from '../engines/admins.js';
 import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
-import { crisis } from '../engines/channels.js';
+import { crisis, invites } from '../engines/channels.js';
 import * as guards from '../engines/guards.js';
-import * as invites from '../engines/invites.js';
 import * as posts from '../engines/posts.js';
 import { grantable, rightsOf } from '../engines/rights.js';
 import * as settings from '../engines/settings.js';
@@ -52,6 +51,8 @@ const ago = (lang, at) => dur(lang, Math.max(0, nowSec() - Number(at)));
 const ICON = { text: '📝', photo: '🖼', video: '🎬', animation: '🎞', document: '📎', audio: '🎵', voice: '🎤', video_note: '⏺', sticker: '🎭', other: '📦' };
 const snippet = (c, max = 60) => iso(c.t || '—', max);
 const botRights = (g) => parseJson(g.chat.bot_rights, {}) || {};
+const PAID_POST_STARS = [0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500]; /* Telegram allows 1–10000 per paid media */
+const canBePaid = (kind) => kind === 'photo' || kind === 'video';
 
 /* ---------- posts ---------- */
 
@@ -105,12 +106,14 @@ async function draftScreen(ctx, user, g, item, place, notice = '') {
   lines.push(t(lang, 'post.draft_title', { title: title(g) }), t(lang, full ? 'post.draft_full' : 'post.draft_approval'));
   if (Number(item.publish_at)) lines.push(t(lang, 'post.draft_when', { time: fmtWhen(Number(item.publish_at)) }));
   if (o.sign) lines.push(t(lang, 'post.draft_signed', { name: esc(signatureOf(user)) }));
+  if (Number(o.stars) && canBePaid(item.kind)) lines.push(t(lang, 'stars.draft_paid', { n: num(lang, Number(o.stars)) }));
   if (!isCreator(g)) lines.push(t(lang, 'post.draft_owner_told'));
   const p = `g:${c}:C:d:${item.id}`;
   const onOff = (v) => t(lang, v ? 'common.on' : 'common.off');
   const kb = [[btn(t(lang, full ? 'post.btn_publish' : 'post.btn_send_approval'), `${p}:p`)], [btn(t(lang, 'post.btn_time'), `${p}:t`)],
     [btn(t(lang, 'post.btn_silent', { v: onOff(o.silent) }), `${p}:o:silent`), btn(t(lang, 'post.btn_protect', { v: onOff(o.protect) }), `${p}:o:protect`)],
     ...(hasCaption(item.kind) ? [[btn(t(lang, 'post.btn_sign', { v: onOff(o.sign) }), `${p}:o:sign`)]] : []),
+    ...(canBePaid(item.kind) ? [[btn(t(lang, 'stars.btn_post_price', { v: Number(o.stars) ? `⭐ ${num(lang, Number(o.stars))}` : t(lang, 'common.off') }), `${p}:s`)]] : []),
     [btn(t(lang, 'post.btn_discard'), `${p}:x`)]];
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-draft');
 }
@@ -237,6 +240,12 @@ async function postsAction(ctx, user, g, parts, place) {
     if (act === 'o' && ['silent', 'protect', 'sign'].includes(parts[6])) {
       const o = parseJson(item.options, {}) || {};
       o[parts[6]] = !o[parts[6]];
+      await posts.setOptions(item.id, o);
+      return draftScreen(ctx, user, g, await posts.item(item.id), place);
+    }
+    if (act === 's' && canBePaid(item.kind)) {
+      const o = parseJson(item.options, {}) || {};
+      o.stars = PAID_POST_STARS[(PAID_POST_STARS.indexOf(Number(o.stars) || 0) + 1) % PAID_POST_STARS.length];
       await posts.setOptions(item.id, o);
       return draftScreen(ctx, user, g, await posts.item(item.id), place);
     }

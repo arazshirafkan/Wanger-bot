@@ -2,6 +2,7 @@
   "welcome": "🛡 <b>Aegis</b>\n\nHallo {name}!\nAegis ist ein Verwaltungs- und Sicherheitsbot für Telegram-Gruppen und -Kanäle.\n\nMit den Schaltflächen unten kannst du die Sprache ändern oder die Hilfe lesen.",
   "btn_language": "🌐 Sprache",
   "btn_help": "❓ Hilfe",
+  "btn_support": "⭐ Aegis unterstützen",
   "btn_owner": "👑 Inhaber-Panel",
   "help": "❓ <b>Hilfe</b>\n\nBefehle — jeder funktioniert auch als einfaches Wort, auf Englisch oder Persisch:\n/start — Hauptmenü (start · شروع)\n/config — deine Gruppen und Kanäle und ihre Einstellungen (config · پیکربندی)\n/language — Sprache ändern (language · زبان)\n/help — diese Hilfe (help · راهنما)\n/cancel — aktuellen Schritt abbrechen (cancel · لغو)\n\n<b>In einer Gruppe</b>, in der Aegis Admin ist, kann ein Admin «پیکربندی» oder config senden und bekommt eine Schaltfläche zum privaten Panel dieser Gruppe.\n\nUm Aegis in diesem Chat zu nutzen, musst du zuerst seinen Kanälen beitreten.",
   "help_owner": "👑 <b>Inhaber</b>\n/panel — Inhaber-Panel (panel · پنل): Statistiken, Pflichtkanäle, Rundsendungen\n/staff — Verwaltung (staff · ستاد): alle Chats, das Bot-Team, Audit-Protokoll und Siegel, Zustand, Fehler, Warteschlangen, Sicherungen, Systemeinstellungen\n/status — Status von Aegis (status · وضعیت)\n/shutdown — niemandem außer dir mehr antworten (shutdown · خاموش)\n/activate — wieder einschalten (activate · فعال‌سازی)",

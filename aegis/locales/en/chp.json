@@ -20,6 +20,7 @@
   "k_dm_fakes": "Fakes",
   "k_dm_flood": "Flood limit",
   "k_dm_suggest": "Decline bad suggested posts",
+  "k_dm_minstars": "Minimum price for suggested posts",
   "k_ch_post_ttl": "Posts vanish after",
   "k_ch_protect": "Protect content",
   "k_ch_silent": "Publish silently",

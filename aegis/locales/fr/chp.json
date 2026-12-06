@@ -20,6 +20,7 @@
   "k_dm_fakes": "Faux",
   "k_dm_flood": "Limite de messages",
   "k_dm_suggest": "Refuser les mauvais posts suggérés",
+  "k_dm_minstars": "Prix minimum des publications suggérées",
   "k_ch_post_ttl": "Posts effacés après",
   "k_ch_protect": "Protéger le contenu",
   "k_ch_silent": "Publier sans son",

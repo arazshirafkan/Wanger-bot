@@ -74,6 +74,7 @@
   "channel_link_create": "создал пригласительную ссылку",
   "channel_link_edit": "изменил пригласительную ссылку",
   "channel_link_revoke": "отозвал пригласительную ссылку",
+  "channel_link_paid": "создал платную ссылку-приглашение (Stars)",
   "channel_primary_link": "создал новую основную ссылку",
   "channel_crisis_start": "включил режим кризиса",
   "channel_crisis_end": "завершил режим кризиса",

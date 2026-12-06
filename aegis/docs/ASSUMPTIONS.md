@@ -350,6 +350,19 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | A secret made by Aegis | 40 letters and digits from `crypto.getRandomValues` (present on the platform — checked live), shown once in the owner's chat, hidden by the next button press. |
 
 
+## After the release — Telegram Stars
+
+| Topic | Assumption |
+|---|---|
+| Off by default | Nobody is asked for anything until the owner turns «⭐ Support Aegis» on in /staff → ⭐. |
+| Amounts | Sets the owner cycles through: 10 / 50 / 100, 50 / 100 / 500 (default), 100 / 500 / 1000, 250 / 1000 / 2500. Monthly: none, 50, 100 (default), 250, 500, 1000 every 30 days (the only period Telegram allows). |
+| The check before paying | The invoice payload says what was offered (`don:<n>` or `sub:<n>`); a payment is refused before any Stars move when support is off, Aegis is shut down, or that amount is no longer offered. |
+| A payment Telegram reports | Kept even while Aegis is shut down (the Stars have moved already), once per `telegram_payment_charge_id`; the payer is thanked except on renewals; the owner is told with a button to the payment. |
+| Refunds | Only the owner refunds; Telegram's own `refunded_payment` message marks it too; totals count unrefunded payments. |
+| Paid channel links | ⭐ 10, 25, 50, 100, 250, 500, 1000 or 2500 every 30 days, named «Aegis ⭐ <price>»; the Settings level is needed, like other links. |
+| Paid posts | ⭐ 5 to 2500, offered for a photo or a video; the caption stays visible above the blurred preview. |
+| Suggested posts | The minimum (none, 10, 50, 100, 250, 500, 1000 Stars) applies to suggestions in the channel's direct messages; no price counts as below it; TON prices are not compared. |
+
 ## After the release — 13 languages
 
 | Topic | Assumption |

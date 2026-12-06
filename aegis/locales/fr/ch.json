@@ -45,6 +45,7 @@
   "dm_log_audit": "🕵️ Mode audit — aurait retiré un message direct de {user} : {rule}",
   "dm_rule_blocked": "expéditeur bloqué",
   "dm_rule_suggest": "post suggéré avec des liens",
+  "dm_rule_cheap": "publication suggérée sous le prix minimum",
   "dm_rule_fake": "un faux connu",
   "dm_rule_scam": "arnaque ou fichier dangereux",
   "dm_rule_link": "liens",

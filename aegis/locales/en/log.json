@@ -74,6 +74,7 @@
   "channel_link_create": "created an invite link",
   "channel_link_edit": "changed an invite link",
   "channel_link_revoke": "revoked an invite link",
+  "channel_link_paid": "made a paid (Stars) invite link",
   "channel_primary_link": "made a new primary link",
   "channel_crisis_start": "started crisis mode",
   "channel_crisis_end": "ended crisis mode",

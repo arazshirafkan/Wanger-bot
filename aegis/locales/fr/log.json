@@ -74,6 +74,7 @@
   "channel_link_create": "a créé un lien d'invitation",
   "channel_link_edit": "a modifié un lien d'invitation",
   "channel_link_revoke": "a révoqué un lien d'invitation",
+  "channel_link_paid": "a créé un lien d'invitation payant (Stars)",
   "channel_primary_link": "a créé un nouveau lien principal",
   "channel_crisis_start": "a lancé le mode crise",
   "channel_crisis_end": "a mis fin au mode crise",

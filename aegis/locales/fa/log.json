@@ -74,6 +74,7 @@
   "channel_link_create": "لینک دعوتی ساخت",
   "channel_link_edit": "لینک دعوتی را تغییر داد",
   "channel_link_revoke": "لینک دعوتی را باطل کرد",
+  "channel_link_paid": "یک لینک دعوت پولی (استارز) ساخت",
   "channel_primary_link": "لینک اصلی تازه ساخت",
   "channel_crisis_start": "حالت بحران را آغاز کرد",
   "channel_crisis_end": "حالت بحران را پایان داد",

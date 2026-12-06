@@ -45,6 +45,7 @@
   "dm_log_audit": "🕵️ 审计模式 — 本会删除来自 {user} 的私信：{rule}",
   "dm_rule_blocked": "被屏蔽的发送者",
   "dm_rule_suggest": "带链接的投稿",
+  "dm_rule_cheap": "低于最低价格的投稿建议",
   "dm_rule_fake": "已知假冒",
   "dm_rule_scam": "诈骗或危险文件",
   "dm_rule_link": "链接",

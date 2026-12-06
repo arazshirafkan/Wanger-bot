@@ -20,6 +20,7 @@
   "k_dm_fakes": "假冒",
   "k_dm_flood": "消息上限",
   "k_dm_suggest": "拒绝不良投稿",
+  "k_dm_minstars": "投稿建议最低价格",
   "k_ch_post_ttl": "帖子自动消失",
   "k_ch_protect": "保护内容",
   "k_ch_silent": "静默发布",

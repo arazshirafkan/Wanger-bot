@@ -135,6 +135,23 @@ Features that can't be built for free on this platform, or only partly, are list
 - Two small modules were merged to stay under the platform's module limit: `engines/crisis.js` is now the
   `crisis` namespace of `engines/channels.js`, `engines/schedules.js` the `schedules` namespace of
   `engines/msglog.js`.
+- **⭐ Telegram Stars** (Dec 6; Telegram's own currency, so no payment provider and no fee for Aegis):
+  - **Support Aegis** (/staff → ⭐, owner only; `engines/system.js` `stars`): off by default. When on, everyone's
+    main menu gets «⭐ Support Aegis» (also `t.me/<bot>?start=support`): three one-time amounts (`sendInvoice`, XTR)
+    and an optional monthly support (`createInvoiceLink` with `subscription_period` 30 days, renewed by Telegram).
+    `pre_checkout_query` checks the amount is still offered; a `successful_payment` is kept once per charge id
+    (`aegis_payments`), the payer is thanked (not on renewals) and the owner told. The screen shows the bot's
+    balance (`getMyStarBalance`), 30-day and all-time totals, monthly supporters and the latest payments;
+    a payment can be refunded (`refundStarPayment`) or its renewal stopped / resumed (`editUserStarSubscription`).
+    Withdrawing Stars (Fragment) is done in Telegram, not in Aegis.
+  - **Paid channel links** (channel panel → 🔗 → ⭐ Paid link): `createChatSubscriptionInviteLink`, ⭐ 10–2500 every
+    30 days; the Stars go to the channel. Only the name can be changed later (as Telegram allows).
+  - **Paid posts** (channel composer → ⭐ Paid): a photo or a video goes out with `sendPaidMedia`; subscribers see a
+    blurred preview and pay to open it.
+  - **A minimum price for suggested posts** (channel panel → ✉️ direct messages): a suggestion offering fewer
+    Stars, or none, is declined with the price in the comment; a price in TON is left to the admins.
+- `engines/invites.js` is now the `invites` namespace of `engines/channels.js` (the module limit), which made room
+  for the `pre_checkout_query` handler.
 - **🌐 13 languages**: Arabic, Uzbek (Latin), Spanish, Ukrainian, Indonesian, German, Portuguese (Brazilian)
   and Turkish joined Persian, English, Russian, Chinese and French. The picker (/start, panel → 🌐) shows all
   13; Telegram's own language picks the first one (`in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg`
