@@ -1,9 +1,9 @@
 {
   "usage": "Foydalanish: aʼzoning xabariga /{cmd} [muddat] [sabab] bilan javob bering yoki /{cmd} @username [muddat] [sabab]. Muddatlar: 30m, 2h, 1d, 1w.",
-  "need_restrict": "Buning uchun Telegramdagi «Foydalanuvchilarni bloklash» huquqi kerak.",
+  "need_restrict": "Buning uchun Telegram’dagi «Foydalanuvchilarni bloklash» huquqi kerak.",
   "mod_cant": "Moderatorlar («mod» roʻyxati) ogohlantirish, ogohlantirishni olib tashlash va ovozsiz qilish mumkin. Qolganini admindan soʻrang.",
   "basic_group": "Bu faqat superguruhlarda ishlaydi: Telegram oddiy guruh aʼzolarini cheklay olmaydi.",
-  "bot_cant": "Aegisda bu yerda «Foydalanuvchilarni bloklash» huquqi yoʻq. Uni guruhning admin sozlamalarida bering.",
+  "bot_cant": "Aegis’da bu yerda «Foydalanuvchilarni bloklash» huquqi yoʻq. Uni guruhning admin sozlamalarida bering.",
   "t_channel": "Kanalni faqat bloklash (/ban) yoki blokdan chiqarish (/unban) mumkin: Telegram kanal uchun boshqa narsa bermaydi.",
   "t_unknown": "{name} ni tanimayman. Uning xabarlaridan biriga javob bering yoki raqamli ID sini ishlating.",
   "t_bot_self": "Oʻzimni jazolamayman. 🙂",
@@ -21,6 +21,6 @@
   "done_unrestrict": "✅ {target} dan cheklovlar olib tashlandi ({actor} tomonidan).",
   "done_unban": "✅ {target} blokdan chiqarildi va yana qoʻshila oladi ({actor} tomonidan).",
   "t_channel_self": "Bu xabar guruhning oʻzidan (anonim admin): Aegis uni jazolay olmaydi.",
-  "t_channel_linked": "Bu guruhga ulangan kanal: uni bloklash postlarining bu yerga kelishini toʻxtatadi. Buning oʻrniga Telegramdagi guruh sozlamalarida ulanishni olib tashlang.",
+  "t_channel_linked": "Bu guruhga ulangan kanal: uni bloklash postlarining bu yerga kelishini toʻxtatadi. Buning oʻrniga Telegram’dagi guruh sozlamalarida ulanishni olib tashlang.",
   "channel_no_time": "ℹ️ Telegram kanal blokiga muddat qoʻymaydi: u /unban gacha davom etadi."
 }

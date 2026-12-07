@@ -2,7 +2,7 @@
   "title": "📊 <b>Kanallaringiz</b>",
   "none": "Hozircha Aegis orqali kanal boshqarmaysiz.",
   "line": "📢 <b>{title}</b>{marks}\n   👥 {members} · bugun +{joins} −{leaves} · 📥 {requests} · 📝 {waiting} · 🚨 {alerts}",
-  "legend": "👥 obunachilar · 📥 kutayotgan soʻrovlar · 📝 kutayotgan postlar · 🚨 24 soatdagi ogohlantirishlar · 🆘 inqiroz · ⚠️ Aegisda huquq yetishmaydi",
+  "legend": "👥 obunachilar · 📥 kutayotgan soʻrovlar · 📝 kutayotgan postlar · 🚨 24 soatdagi ogohlantirishlar · 🆘 inqiroz · ⚠️ Aegis’da huquq yetishmaydi",
   "btn_xpost": "✍️ Bir necha kanalga post",
   "xp_title": "✍️ <b>Bir necha kanalga post</b>",
   "xp_intro": "{max} tagacha kanal tanlang. Toʻliq ruxsatingiz bor joyda post chop etiladi; boshqalarida esa oʻsha kanal tasdiqlovchilariga yuboriladi.",

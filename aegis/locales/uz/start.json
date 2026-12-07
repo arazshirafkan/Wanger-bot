@@ -2,7 +2,7 @@
   "welcome": "🛡 <b>Aegis</b>\n\nSalom, {name}!\nAegis — Telegram guruhlari va kanallarini boshqarish va himoya qilish uchun bot.\n\nTilni oʻzgartirish yoki yordamni oʻqish uchun quyidagi tugmalardan foydalaning.",
   "btn_language": "🌐 Til",
   "btn_help": "❓ Yordam",
-  "btn_support": "⭐ Aegisni qoʻllab-quvvatlash",
+  "btn_support": "⭐ Aegis’ni qoʻllab-quvvatlash",
   "btn_owner": "👑 Ega paneli",
   "help": "❓ <b>Yordam</b>\n\nBuyruqlar — har biri oddiy soʻz sifatida ham ishlaydi, inglizcha yoki forscha:\n/start — asosiy menyu (start · شروع)\n/config — guruh va kanallaringiz hamda ularning sozlamalari (config · پیکربندی)\n/language — tilni oʻzgartirish (language · زبان)\n/help — shu yordam (help · راهنما)\n/cancel — joriy qadamni bekor qilish (cancel · لغو)\n\nAegis admin boʻlgan <b>guruhda</b> admin «پیکربندی» yoki config yuborsa, shu guruhning shaxsiy paneliga oʻtadigan tugma oladi.\n\nBu chatda Aegis’dan foydalanish uchun avval uning kanallariga aʼzo boʻlishingiz kerak.",
   "help_owner": "👑 <b>Ega</b>\n/panel — ega paneli (panel · پنل): statistika, majburiy aʼzolik kanallari, ommaviy xabarlar\n/staff — boshqaruv (staff · ستاد): barcha chatlar, bot jamoasi, audit jurnali va muhrlari, holat, xatolar, navbatlar, zaxira nusxalar, tizim sozlamalari\n/status — Aegis holati (status · وضعیت)\n/shutdown — sizdan boshqa hammaga javob berishni toʻxtatish (shutdown · خاموش)\n/activate — qayta yoqish (activate · فعال‌سازی)",

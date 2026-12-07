@@ -1,5 +1,5 @@
 {
-  "title": "📜 <b>{title} değişiklik günlüğü</b>",
+  "title": "📜 <b>{title} değişiklik kaydı</b>",
   "empty": "Henüz bir şey yok.",
   "line": "• {ago} önce — {who}: {what}",
   "system": "Aegis",
@@ -74,7 +74,7 @@
   "channel_link_create": "bir davet bağlantısı oluşturdu",
   "channel_link_edit": "bir davet bağlantısını değiştirdi",
   "channel_link_revoke": "bir davet bağlantısını iptal etti",
-  "channel_link_paid": "ücretli (Stars) bir davet bağlantısı oluşturdu",
+  "channel_link_paid": "ücretli (Yıldız) bir davet bağlantısı oluşturdu",
   "channel_primary_link": "yeni bir birincil bağlantı oluşturdu",
   "channel_crisis_start": "kriz modunu başlattı",
   "channel_crisis_end": "kriz modunu bitirdi",
