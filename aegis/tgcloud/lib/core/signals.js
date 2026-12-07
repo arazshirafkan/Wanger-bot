@@ -48,8 +48,10 @@ export function skeleton(s) {
   return [...stripInvisible(s).toLowerCase()].map((ch) => CONFUSABLE[ch] || ch).join('').replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/* compared as skeletons too (Cyrillic «о», «р», «а» … become Latin there, so the words must go through the same mapping) */
 const OFFICIAL = ['telegram', 'telegramsupport', 'telegramteam', 'support', 'admin', 'administrator', 'تلگرام', 'پشتیبانی', 'مدیر', 'ادمین', 'поддержка',
-  'администратор', '管理员', '客服'];
+  'поддержки', 'администратор', '管理员', '客服', 'تيليجرام', 'تلغرام', 'الدعم', 'المدير', 'soporte', 'administrador', 'підтримка', 'підтримки', 'адміністратор', 'dukungan',
+  'suporte', 'destek', 'yönetici', 'yordam', 'qoʻllab-quvvatlash'].map((w) => skeleton(w));
 
 /*
  * A member's name: link or @username in it, invisible characters, look-alike letters, and
@@ -62,7 +64,9 @@ export function nameSignals(user, adminNames = []) {
   if (invisible(name).suspicious || (name && !stripInvisible(name).trim())) out.push('name_invisible');
   if (mixedScriptWords(name) > 0) out.push('name_homoglyph');
   const sk = skeleton(name);
-  if (sk.length >= 3 && (adminNames.some((a) => skeleton(a) === sk) || OFFICIAL.some((o) => sk === o || sk.startsWith(o) || sk.endsWith(o)))) out.push('impersonation');
+  /* three letters at least (two for Chinese characters: «客服» is customer service) */
+  const long = sk.length >= 3 || (sk.length === 2 && /^[\u4e00-\u9fff]+$/.test(sk));
+  if (long && (adminNames.some((a) => skeleton(a) === sk) || OFFICIAL.some((o) => sk === o || sk.startsWith(o) || sk.endsWith(o)))) out.push('impersonation');
   if (!user.username) out.push('no_username');
   return out;
 }

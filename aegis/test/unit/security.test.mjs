@@ -27,6 +27,10 @@ test('look-alike letters and impersonation', () => {
   assert.equal(mixedScriptWords('Привет, как дела? Hello'), 0, 'separate words in two scripts are fine');
   assert.equal(skeleton('Аdmіn'), 'admin');
   assert.ok(nameSignals({ first_name: 'Telegram', last_name: 'Support' }).includes('impersonation'));
+  /* official-sounding names in every script (Cyrillic ones go through the same look-alike mapping as the name), and Chinese «客服» in two characters */
+  for (const n of ['Поддержка', 'Служба поддержки', 'Администратор', 'Служба підтримки', '客服', 'الدعم الفني', 'Soporte', 'Destek Ekibi', 'Dukungan Pelanggan', 'Suporte'])
+    assert.ok(nameSignals({ first_name: n, username: 'x_y' }).includes('impersonation'), n);
+  for (const n of ['Олег', 'Anna', 'Maria Lopez', '李明', 'Destiny']) assert.ok(!nameSignals({ first_name: n, username: 'x_y' }).includes('impersonation'), n);
   assert.ok(nameSignals({ first_name: 'Аli', username: 'x_y' }, ['Ali']).includes('impersonation'), 'same as an admin, with a Cyrillic А');
   assert.deepEqual(nameSignals({ first_name: 'Sara', username: 'sara' }, ['Ali']), []);
   assert.ok(nameSignals({ first_name: 'Join t.me/spamchan' }).includes('name_link'));
