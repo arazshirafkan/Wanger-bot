@@ -1,0 +1,13 @@
+{
+  "title": "📊 <b>Statistik</b>",
+  "started": "👤 Haben den Bot gestartet: <b>{n}</b>",
+  "reachable": "🟢 Aktiv (können Nachrichten erhalten): <b>{n}</b>",
+  "blocked": "⛔️ Haben den Bot blockiert: <b>{n}</b>",
+  "new": "🆕 Neu: heute <b>{today}</b> · letzte 7 Tage <b>{week}</b>",
+  "active": "⚡️ Haben den Bot genutzt: letzte 24 h <b>{d1}</b> · letzte 7 Tage <b>{d7}</b>",
+  "chats": "👥 Gruppen: <b>{groups}</b> · 📢 Kanäle: <b>{channels}</b>",
+  "members": "👨‍👩‍👧 Mitglieder in diesen Chats: <b>{n}</b>",
+  "members_stale": "⏳ Bei {n} Chat(s) sind die Mitgliederzahlen älter als 1 h — tippe auf Aktualisieren.",
+  "errors": "🧯 Fehler in den letzten 24 h: <b>{n}</b>",
+  "note": "<i>„Heute“ beginnt um 00:00 Uhr Teheraner Zeit. Die Mitgliederzahlen kommen von Telegram (getChatMemberCount) und werden stündlich aktualisiert.</i>"
+}

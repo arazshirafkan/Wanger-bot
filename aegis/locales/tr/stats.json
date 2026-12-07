@@ -1,0 +1,13 @@
+{
+  "title": "📊 <b>İstatistikler</b>",
+  "started": "👤 Botu başlatanlar: <b>{n}</b>",
+  "reachable": "🟢 Aktif (mesaj alabilir): <b>{n}</b>",
+  "blocked": "⛔️ Botu engelleyenler: <b>{n}</b>",
+  "new": "🆕 Yeni: bugün <b>{today}</b> · son 7 gün <b>{week}</b>",
+  "active": "⚡️ Botu kullananlar: son 24 saat <b>{d1}</b> · son 7 gün <b>{d7}</b>",
+  "chats": "👥 Gruplar: <b>{groups}</b> · 📢 Kanallar: <b>{channels}</b>",
+  "members": "👨‍👩‍👧 Bu sohbetlerdeki üyeler: <b>{n}</b>",
+  "members_stale": "⏳ {n} sohbetin üye sayısı 1 saatten eski — Yenile'ye bas.",
+  "errors": "🧯 Son 24 saatteki hatalar: <b>{n}</b>",
+  "note": "<i>“Bugün” Tahran saatiyle 00:00'da başlar. Üye sayıları Telegram'dan (getChatMemberCount) gelir ve saatte bir yenilenir.</i>"
+}

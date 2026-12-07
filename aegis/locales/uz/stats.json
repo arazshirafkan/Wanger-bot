@@ -1,0 +1,13 @@
+{
+  "title": "📊 <b>Statistika</b>",
+  "started": "👤 Botni ishga tushirganlar: <b>{n}</b>",
+  "reachable": "🟢 Faol (xabar qabul qila oladi): <b>{n}</b>",
+  "blocked": "⛔️ Botni bloklaganlar: <b>{n}</b>",
+  "new": "🆕 Yangi: bugun <b>{today}</b> · oxirgi 7 kun <b>{week}</b>",
+  "active": "⚡️ Botdan foydalanganlar: oxirgi 24 soat <b>{d1}</b> · oxirgi 7 kun <b>{d7}</b>",
+  "chats": "👥 Guruhlar: <b>{groups}</b> · 📢 Kanallar: <b>{channels}</b>",
+  "members": "👨‍👩‍👧 Shu chatlardagi aʼzolar: <b>{n}</b>",
+  "members_stale": "⏳ {n} ta chatda aʼzolar soni 1 soatdan eski — «Yangilash» ni bosing.",
+  "errors": "🧯 Oxirgi 24 soatdagi xatolar: <b>{n}</b>",
+  "note": "<i>«Bugun» Tehron vaqti bilan 00:00 da boshlanadi. Aʼzolar soni Telegram’dan (getChatMemberCount) olinadi va har soatda yangilanadi.</i>"
+}

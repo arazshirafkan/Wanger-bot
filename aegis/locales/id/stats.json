@@ -1,0 +1,13 @@
+{
+  "title": "📊 <b>Statistik</b>",
+  "started": "👤 Memulai bot: <b>{n}</b>",
+  "reachable": "🟢 Aktif (bisa menerima pesan): <b>{n}</b>",
+  "blocked": "⛔️ Memblokir bot: <b>{n}</b>",
+  "new": "🆕 Baru: hari ini <b>{today}</b> · 7 hari terakhir <b>{week}</b>",
+  "active": "⚡️ Memakai bot: 24 jam terakhir <b>{d1}</b> · 7 hari terakhir <b>{d7}</b>",
+  "chats": "👥 Grup: <b>{groups}</b> · 📢 Kanal: <b>{channels}</b>",
+  "members": "👨‍👩‍👧 Anggota di semua chat ini: <b>{n}</b>",
+  "members_stale": "⏳ {n} chat masih punya jumlah anggota yang lebih lama dari 1 jam — tekan Segarkan.",
+  "errors": "🧯 Galat dalam 24 jam terakhir: <b>{n}</b>",
+  "note": "<i>“Hari ini” dimulai pukul 00.00 waktu Teheran. Jumlah anggota berasal dari Telegram (getChatMemberCount) dan diperbarui tiap jam.</i>"
+}
