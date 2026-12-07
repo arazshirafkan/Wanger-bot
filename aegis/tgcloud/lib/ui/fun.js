@@ -1917,13 +1917,15 @@ async function puzzleButton(ctx, cq, parts) {
 const DREAM_SUFFIX = '(?:ها|های|هایم|ی|ای|ام|ات|اش|ه|ش|م|ت|مان|تان|شان|s|es)?';
 const DREAM_SUFFIX_SHORT = '(?:ها|های|s)?';
 const dreamRe = new Map();
-const keywordsOf = (lang, code) => inline(lang, `dreamlist.k_${code}`).split('|').map((k) => norm(k)).filter(Boolean);
+/* a keyword written «=name» is only the symbol's display name, never matched (a short word that means something else in another language) */
+const keywordsOf = (lang, code) => inline(lang, `dreamlist.k_${code}`).split('|').filter((k) => !k.trim().startsWith('=')).map((k) => norm(k)).filter(Boolean);
 /*
  * The symbols of the dictionary found in a dream, in the order they appear: a keyword of any language as a whole word (Persian and
  * English endings allowed), or anywhere for Chinese.
  */
 export function dreamSymbols(text) {
-  const src = ` ${norm(text).replace(/[.,!?؛،:;()«»"'’\-–—…/\\]+/g, ' ')} `;
+  /* Uzbek o‘ / g‘ typed with any apostrophe become the one the keywords use, before apostrophes split words */
+  const src = ` ${norm(text).replace(/([og])['’ʻ`]/g, '$1‘').replace(/[.,!?؛،:;()«»"'’\-–—…/\\]+/g, ' ')} `;
   const found = [];
   for (const [code] of fun.DREAMS) {
     let at = -1;
@@ -1943,7 +1945,7 @@ export function dreamSymbols(text) {
   }
   return found.sort((a, b) => a[0] - b[0]).map((f) => f[1]);
 }
-const dreamName = (lang, code) => inline(lang, `dreamlist.k_${code}`).split('|')[0].trim();
+const dreamName = (lang, code) => inline(lang, `dreamlist.k_${code}`).split('|')[0].trim().replace(/^=/, '');
 const DREAM_EMOJI = new Map(fun.DREAMS);
 const DREAM_SHOW = 6;
 function dreamText(lang, text, user) {
