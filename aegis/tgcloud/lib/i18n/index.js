@@ -6,20 +6,41 @@
  * grouping (Persian digits for fa); there is no Intl in the isolate. Persian (fa) is right-to-left:
  * every line of a fa string starts with a RIGHT-TO-LEFT MARK, so a line that begins with an emoji,
  * a number or a Latin name still lays out right-to-left; Arabic (ar) too. The languages added later
- * (ar, uz, es, uk, id, de, pt, tr) live together in strings/more.js — the platform caps the number of
- * modules — and a key one of them doesn't have yet comes out in English. Vars are inserted as given: callers pass
- * user content through iso() (escaped and direction-isolated).
+ * (ar, uz, es, uk, id, de, pt, tr) are packed — the platform caps the number of modules and their size —
+ * into the spare room of the six string modules and unpacked the first time a text of the language is
+ * needed; their LIGHT keys (read in every language at once: command words, sign and month names …) are
+ * plain in strings/more.js, so parsing a message never unpacks them. A key one of them doesn't have yet
+ * comes out in English. Vars are inserted as given: callers pass user content through iso() (escaped and
+ * direction-isolated).
  */
 import { DEFAULT_LANG, LANGS } from '../config.js';
-import { normalizeWord, RLM } from '../core/util.js';
-import en from './strings/en.js';
-import fa from './strings/fa.js';
-import fr from './strings/fr.js';
-import more from './strings/more.js';
-import ru from './strings/ru.js';
-import zh from './strings/zh.js';
+import { inflateRaw, unbase64 } from '../core/files.js';
+import { normalizeWord, RLM, utf8Text } from '../core/util.js';
+import en, { packs as enPacks } from './strings/en.js';
+import fa, { packs as faPacks } from './strings/fa.js';
+import fr, { packs as frPacks } from './strings/fr.js';
+import { LIGHT, light, packs as morePacks } from './strings/more.js';
+import ru, { packs as ruPacks } from './strings/ru.js';
+import zh, { packs as zhPacks } from './strings/zh.js';
 
-const DICTS = { fa, en, ru, zh, fr, ...more };
+const PACKS = { ...enPacks, ...faPacks, ...frPacks, ...morePacks, ...ruPacks, ...zhPacks };
+/* full dictionaries: the five built in, and each added language once unpacked */
+const DICTS = { fa, en, ru, zh, fr };
+
+/* The whole dictionary of a language (an added one is unpacked here, once per isolate). */
+export function dictOf(lang) {
+  if (!DICTS[lang]) {
+    const heavy = PACKS[lang] ? JSON.parse(utf8Text(inflateRaw(unbase64(PACKS[lang])).data)) : {};
+    DICTS[lang] = { ...(light[lang] || {}), ...heavy };
+  }
+  return DICTS[lang];
+}
+
+/* One text of a language, or undefined: a LIGHT key of an added language is read without unpacking it. */
+function lookup(lang, key) {
+  if (!DICTS[lang] && LIGHT.test(key)) return (light[lang] || {})[key];
+  return dictOf(lang)[key];
+}
 
 export { LANGS };
 export const isLang = (l) => LANGS.includes(l);
@@ -58,7 +79,7 @@ function rtlLines(s) {
 
 export function t(lang, key, vars) {
   const l = isLang(lang) ? lang : DEFAULT_LANG;
-  let s = DICTS[l][key];
+  let s = lookup(l, key);
   if (s === undefined) s = DICTS[DEFAULT_LANG][key];
   if (s === undefined) {
     console.warn(`i18n: missing key ${key}`);
@@ -103,7 +124,9 @@ function wordMap(ns) {
   const map = new Map();
   const prefix = `${ns}.`;
   for (const lang of LANGS) {
-    for (const [key, value] of Object.entries(DICTS[lang])) {
+    /* command words are LIGHT keys: an added language is not unpacked for them */
+    const src = LIGHT.test(`${prefix}x`) ? DICTS[lang] || light[lang] || {} : dictOf(lang);
+    for (const [key, value] of Object.entries(src)) {
       if (!key.startsWith(prefix)) continue;
       const cmd = key.slice(prefix.length);
       for (const word of value.split('|')) {
@@ -122,8 +145,8 @@ export const wordCommand = (ns, text) => wordMap(ns).get(normalizeWord(text)) ||
 export const wordsOf = (ns, cmd) => [...wordMap(ns)].filter(([, c]) => c === cmd).map(([w]) => w);
 
 /* The language's own name ("فارسی", "English", …) for the picker. */
-export const langName = (lang) => DICTS[lang]['lang.name'];
-export const langFlag = (lang) => DICTS[lang]['lang.flag'];
+export const langName = (lang) => lookup(lang, 'lang.name');
+export const langFlag = (lang) => lookup(lang, 'lang.flag');
 /* The language buttons, three to a row (the picker and a chat's language): b(lang) → a button. */
 export const langRows = (b) => {
   const order = ['fa', 'en', 'ar', 'ru', 'uk', 'uz', 'zh', 'tr', 'id', 'fr', 'es', 'de', 'pt'];

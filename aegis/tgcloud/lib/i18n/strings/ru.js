@@ -2645,7 +2645,7 @@ export default {
   "funcmd.vote": "быстрое голосование",
   "funcmd.wave": "помахать",
   "funcmd.weather": "погода|погода в|прогноз погоды",
-  "funcmd.weekday": "день рождения недели|в какой день я родился",
+  "funcmd.weekday": "день рождения недели|день недели рождения",
   "funcmd.weekly": "гороскоп на неделю",
   "funcmd.whoami": "кто я",
   "funcmd.whois": "кто есть кто",
@@ -5556,3 +5556,5 @@ export default {
   "warns.title": "⚠️ <b>Предупреждения и ступени — {title}</b>",
   "warns.ttl": "⏳ Предупреждения истекают через: {time}",
 };
+/* packed languages kept in this module's spare room (raw deflate + base64; lib/i18n/index.js) */
+export const packs = {};

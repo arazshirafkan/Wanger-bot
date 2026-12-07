@@ -2535,7 +2535,7 @@ export default {
   "funcmd.abjad": "numérologie|numerologie",
   "funcmd.anbia": "présage des prophètes",
   "funcmd.angel": "nombre angélique|nombres angéliques",
-  "funcmd.ask": "aegis tu sais|aegis, tu sais|aegis sais-tu|aegis, sais-tu|aegis est-ce que tu sais",
+  "funcmd.ask": "aegis tu sais|aegis, tu sais|aegis sais-tu|aegis, sais-tu",
   "funcmd.babataher": "baba taher|tirage de baba taher",
   "funcmd.ball8": "boule magique",
   "funcmd.basket": "basket",
@@ -2592,9 +2592,9 @@ export default {
   "funcmd.knowme": "me connais-tu bien",
   "funcmd.kuzeh": "divination de la cruche",
   "funcmd.lenormand": "lenormand|tirage lenormand",
-  "funcmd.lie": "deux vérités et un mensonge",
+  "funcmd.lie": "deux vérités un mensonge",
   "funcmd.lifepath": "chemin de vie",
-  "funcmd.likely": "qui est le plus susceptible",
+  "funcmd.likely": "le plus susceptible",
   "funcmd.lottery": "tirage au sort",
   "funcmd.love": "lovomètre",
   "funcmd.lovefal": "tirage de l'amour",
@@ -5556,3 +5556,5 @@ export default {
   "warns.title": "⚠️ <b>Avertissements et paliers — {title}</b>",
   "warns.ttl": "⏳ Les avertissements expirent après : {time}",
 };
+/* packed languages kept in this module's spare room (raw deflate + base64; lib/i18n/index.js) */
+export const packs = {};

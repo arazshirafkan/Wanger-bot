@@ -1,11 +1,12 @@
-// aegis/locales/<lang>/*.json → tgcloud/lib/i18n/strings/<lang>.js (deployed modules can't read
-// files outside tgcloud/, so the strings are compiled into modules), and the "site" namespace →
+// aegis/locales/<lang>/*.json → tgcloud/lib/i18n/strings/<lang>.js and more.js (deployed modules can't read
+// files outside tgcloud/, so the strings are compiled into modules; the added languages packed, see
+// scripts/locales.mjs), and the "site" namespace →
 // webapp/site-strings.js for the landing page (webapp/about.html).
 //   node scripts/build-locales.mjs           validate and write
 //   node scripts/build-locales.mjs --check   validate and fail if a generated file is stale
 import fs from 'node:fs';
 import path from 'node:path';
-import { coverage, FULL, LANGS, MORE, OUT_DIR, readLocales, render, renderMore, renderSite, SITE_FILE, validate } from './locales.mjs';
+import { coverage, LANGS, MORE, OUT_DIR, readLocales, renderSite, renderStrings, SITE_FILE, validate } from './locales.mjs';
 
 const check = process.argv.includes('--check');
 const { dicts, problems } = readLocales();
@@ -17,8 +18,7 @@ if (problems.length) {
 }
 fs.mkdirSync(OUT_DIR, { recursive: true });
 let stale = 0;
-const outputs = FULL.map((lang) => [`${lang}.js`, render(lang, dicts[lang])]);
-outputs.push(['more.js', renderMore(dicts)]);
+const outputs = renderStrings(dicts);
 for (const [name, src] of outputs) {
   const file = path.join(OUT_DIR, name);
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';

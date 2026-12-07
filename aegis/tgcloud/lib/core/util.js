@@ -120,12 +120,18 @@ export function utf8Bytes(str) {
   return new Uint8Array(out);
 }
 
-/* Bytes → text (UTF-8, by hand: no TextDecoder in the isolate). Bad sequences become U+FFFD; a BOM is dropped. */
+/*
+ * Bytes → text (UTF-8, by hand: no TextDecoder in the isolate). Bad sequences become U+FFFD; a BOM is dropped.
+ * UTF-16 units are gathered in blocks and turned into text a block at a time (whole languages are unpacked with it).
+ */
 export function utf8Text(bytes) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
-  let out = '';
+  const BLOCK = 8192;
+  const buf = new Uint16Array(BLOCK + 2);
+  const parts = [];
+  let k = 0;
   let i = b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf ? 3 : 0;
-  const cont = (k) => k < b.length && (b[k] & 0xc0) === 0x80;
+  const cont = (j) => j < b.length && (b[j] & 0xc0) === 0x80;
   while (i < b.length) {
     const x = b[i];
     let c = 0xfffd;
@@ -140,11 +146,24 @@ export function utf8Text(bytes) {
     } else if (x >= 0xf0 && x < 0xf5 && cont(i + 1) && cont(i + 2) && cont(i + 3)) {
       c = ((x & 7) << 18) | ((b[i + 1] & 63) << 12) | ((b[i + 2] & 63) << 6) | (b[i + 3] & 63);
       n = 4;
+      if (c > 0x10ffff) {
+        c = 0xfffd;
+        n = 1;
+      }
     }
-    out += String.fromCodePoint(c);
+    if (c > 0xffff) {
+      c -= 0x10000;
+      buf[k++] = 0xd800 + (c >> 10);
+      buf[k++] = 0xdc00 + (c & 1023);
+    } else buf[k++] = c;
+    if (k >= BLOCK) {
+      parts.push(String.fromCharCode.apply(null, buf.subarray(0, k)));
+      k = 0;
+    }
     i += n;
   }
-  return out;
+  if (k) parts.push(String.fromCharCode.apply(null, buf.subarray(0, k)));
+  return parts.join('');
 }
 
 const cell = (v) => {

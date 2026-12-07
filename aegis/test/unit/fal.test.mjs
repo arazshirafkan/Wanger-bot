@@ -81,7 +81,8 @@ test('zodiac: Gregorian dates, Persian months, and sign input in every language'
     assert.equal(g(...r.to), i);
   }
   const cases = [['اسد', 4], ['Leo', 4], ['leo', 4], ['مهر', 6], ['متولد مهر', 6], ['1370/7/15', 6], ['۱۳۷۰/۷/۱۵', 6], ['21.03', 0], ['03-21', 0],
-    ['1990-10-08', 6], ['08.10.1990', 6], ['♌', 4], ['Овен', 0], ['白羊座', 0], ['Bélier', 0], ['Poissons', 11], ['October', 6], ['حوت', 11]];
+    ['1990-10-08', 6], ['08.10.1990', 6], ['♌', 4], ['Овен', 0], ['白羊座', 0], ['Bélier', 0], ['Poissons', 11], ['October', 6], ['حوت', 11],
+    ['الميزان', 6], ['Tarozi', 6], ['Терези', 6], ['Waage', 6], ['Terazi', 6], ['Escorpião', 7], ['Löwe', 4], ['Yengeç', 3], ['tog‘ echkisi', 9], ['Kanker', 3]];
   for (const [text, sign] of cases) assert.equal(signFrom(text, 'en', null), sign, text);
   assert.equal(signFrom('7/15', 'fa', null), 6, 'm/d without a year: the Persian calendar for a Persian chat');
   assert.equal(signFrom('7/15', 'en', null), 3, 'm/d without a year: Gregorian otherwise (15 July = Cancer)');

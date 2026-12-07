@@ -1473,6 +1473,8 @@ export const whoGame = (() => {
     ['kim', [1, '']], ['kimi', [1, '']], ['kime', [1, '']], ['kimin', [1, "'in"]], ['kimler', [2, '']],
     ['kimni', [1, 'ni']], ['kimga', [1, 'ga']], ['kimning', [1, 'ning']],
     ['siapa', [1, '']],
+    /* Arabic: «مين» (folded to «مین») and «مَن» written with its vowel; a bare «من» is also «from» (and Persian «I»), so it is not one */
+    ['مین', [1, '']], ['مَن', [1, '']],
   ]);
   /* phrases that mean «who» too, folded to a who-word first: «چه کسی», «کدوم یکی», «کدومشون» */
   const PHRASES = /(^|[\s«"(])(?:چه\s*کسی|چه\s*کسانی|کدوم\s*یکی|کدومشون|کدوممون|کدومتون|کدام\s*یک|کدامیک|کدامشان)(?=$|[\s.,!:;،؛»")…])/gu;
@@ -1495,9 +1497,12 @@ export const whoGame = (() => {
         parts.push(tok);
         continue;
       }
-      const m = /^(.*?)([.,!:;،؛«»"()…]*)$/su.exec(tok);
-      const word = m[1];
-      const punct = m[2];
+      /* marks before the word too: quotes and brackets stay; Spanish «¿» goes, as the answer is no question */
+      const m = /^([¿¡«"(]*)(.*?)([.,!:;،؛«»"()…]*)$/su.exec(tok);
+      const word = m[2];
+      const punct = m[3];
+      const lead = m[1].replace(/[¿¡]/g, '');
+      if (lead) parts.push(lead);
       const w = word ? WORDS.get(fold(word)) : null;
       if (w) {
         if (w[0] === 2) parts.push({ slot: slots++ }, ' و ', { slot: slots++ });

@@ -2592,7 +2592,7 @@ export default {
   "funcmd.knowme": "چقدر مرا می‌شناسی|چقدر منو میشناسی",
   "funcmd.kuzeh": "فال کوزه",
   "funcmd.lenormand": "فال لنورماند|لنورماند",
-  "funcmd.lie": "دو راست و یک دروغ",
+  "funcmd.lie": "دو راست یک دروغ|راست و دروغ",
   "funcmd.lifepath": "عدد سرنوشت|فال عدد تولد",
   "funcmd.likely": "چه کسی بیشتر|کی بیشتر",
   "funcmd.lottery": "قرعه‌کشی|قرعه کشی",
@@ -5556,3 +5556,5 @@ export default {
   "warns.title": "⚠️ <b>اخطارها و پله‌ها — {title}</b>",
   "warns.ttl": "⏳ اعتبار اخطارها: {time}",
 };
+/* packed languages kept in this module's spare room (raw deflate + base64; lib/i18n/index.js) */
+export const packs = {};

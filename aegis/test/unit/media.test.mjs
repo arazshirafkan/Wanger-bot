@@ -290,3 +290,19 @@ test('yalda: the days to the evening of 30 Azar, and /yalda, /kuzeh and «فال
   assert.equal(funCommand('فال شب یلدا ۱۲').code, 'yalda');
   assert.equal(funCommand('یلدا'), null, 'Yalda is also a name: the word alone is not a command');
 });
+
+test('who game: the who-words of every language, Arabic «مين» but not a bare «من»', () => {
+  const p = fun.whoGame.parse;
+  assert.equal(p('مين عمل هذا؟').people, 1);
+  assert.equal(p('مَن كسر الكأس؟').people, 1);
+  assert.equal(p('من أين أنت؟'), null, '«من» is also «from»');
+  assert.equal(p('من چیکار کنم؟'), null, 'Persian «من» is «I»');
+  assert.equal(p('Wer hat das gemacht?').people, 1);
+  assert.equal(p('Siapa yang makan kue?').people, 1);
+  assert.equal(p('Bunu kim yaptı?').people, 1);
+  assert.equal(p('Хто це зробив?').people, 1);
+  const q = p('¿Quién hizo esto?');
+  assert.equal(q.people, 1, 'Spanish opens a question with «¿»');
+  assert.deepEqual(q.parts.slice(0, 2), [{ slot: 0 }, ' '], 'the «¿» is dropped: the answer is a statement');
+  assert.deepEqual(p('«Кто» это сделал?').parts.slice(0, 3), ['«', { slot: 0 }, '»']);
+});

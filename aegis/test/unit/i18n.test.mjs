@@ -75,8 +75,21 @@ test('the generated runtime modules are up to date with aegis/locales', async ()
     const mod = (await import(`../../tgcloud/lib/i18n/strings/${lang}.js`)).default;
     assert.deepEqual(mod, dicts[lang], `${lang}.js is stale: run npm run locales`);
   }
-  const more = (await import('../../tgcloud/lib/i18n/strings/more.js')).default;
-  for (const lang of MORE) assert.deepEqual(more[lang], dicts[lang], `more.js (${lang}) is stale: run npm run locales`);
+  const { dictOf } = await import('../../tgcloud/lib/i18n/index.js');
+  for (const lang of MORE) assert.deepEqual(dictOf(lang), dicts[lang], `the ${lang} strings are stale: run npm run locales`);
+});
+
+test('the added languages are packed into the string modules, each module under the platform\'s 1 MiB', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../../tgcloud/lib/i18n/strings');
+  const mods = await Promise.all(['en', 'fa', 'fr', 'more', 'ru', 'zh'].map((m) => import(`../../tgcloud/lib/i18n/strings/${m}.js`)));
+  const packed = mods.flatMap((m) => Object.keys(m.packs)).sort();
+  assert.deepEqual(packed, [...MORE].sort(), 'every added language packed exactly once');
+  for (const f of fs.readdirSync(dir)) assert.ok(fs.statSync(path.join(dir, f)).size < 1048576, `${f} is over 1 MiB`);
+  const { LIGHT, light } = mods[3];
+  for (const lang of MORE) for (const k of Object.keys(light[lang])) assert.ok(LIGHT.test(k), k);
+  assert.ok(LIGHT.test('funcmd.dice') && LIGHT.test('fallist.signs') && !LIGHT.test('fun.coin_pick'));
 });
 
 test('every string is valid Telegram HTML once filled in', () => {
@@ -389,6 +402,7 @@ test('typed command words never stand for two different commands', () => {
           assert.ok(!was || was.key === key, `«${word}» (${lang} ${key}) is already ${was && was.key} (${was && was.lang})`);
           if (!was) seen.set(word, { key, lang });
           if (/^(modcmd|seccmd|advcmd|mediacmd|notecmd)\./.test(key)) assert.ok(word.split(' ').length <= 3, `${lang} ${key}: «${word}» — group words are read from the first three words only`);
+          if (/^funcmd\./.test(key) && !/[\u3000-\u9FFF]/.test(word)) assert.ok(word.split(' ').length <= 4, `${lang} ${key}: «${word}» — fun words are read from the first four words only`);
         }
       }
     }

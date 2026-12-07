@@ -179,9 +179,11 @@ Features that can't be built for free on this platform, or only partly, are list
   and Turkish joined Persian, English, Russian, Chinese and French. The picker (/start, panel → 🌐) shows all
   13; Telegram's own language picks the first one (`in`/`ms` → Indonesian, `az` → Turkish, `be`/`kk`/`ky`/`tg`
   → Russian, anything else → English). The command menus, the bot's description and the landing page are in
-  all 13. The added languages live in `locales/<lang>/` like the others but are built into one module
-  (`i18n/strings/more.js`, to stay under the module limit); **a key they don't have yet falls back to
-  English, key by key**, and `npm run locales` prints how much of each is translated. The core namespaces
+  all 13. The added languages live in `locales/<lang>/` like the others; the platform caps both the number
+  of modules and their size (1 MiB), so each is built as a compressed pack placed in the spare room of the
+  six string modules and unpacked the first time a text of it is needed (command words, sign and month
+  names stay plain in `i18n/strings/more.js`, so reading a message never unpacks anything); **a key they
+  don't have yet falls back to English, key by key**, and `npm run locales` prints how much of each is translated. The core namespaces
   (`start`, `lang`, `common`, `join`, `cmd`, `errors`, `app`, `rights`, `levels`, `site`) must be complete
   in every language — the tests fail otherwise. Arabic is right-to-left like Persian; numbers are grouped
   the local way (`1.234.567` in German, Spanish, Indonesian, Portuguese and Turkish). Fun features use each
@@ -190,6 +192,9 @@ Features that can't be built for free on this platform, or only partly, are list
   Beyond the core, what members see in a group comes first (Dec 6, 9% of all keys each): moderation and
   warnings, lock and security notices, the captcha, raid and lockdown messages, points, levels, badges,
   /me, /top and contests — and the points words («Punkte geben 10», «dar puntos 10», «puan ver 10», …).
+  Then the fun menu (Dec 7): every fun screen, its typed words in each language («würfel», «dado», «zar»,
+  «Aegis weißt du …», …) and who-questions («مين …», «¿Quién …?», «Wer …»). Arabic «من» alone is also
+  «from», so only «مين» / «مَن» start the who-game — the help screen says so.
   Admin panels in these languages are still mostly English.
 - `engines/members.js` became the `members` namespace of `engines/chats.js` (module limit).
 
