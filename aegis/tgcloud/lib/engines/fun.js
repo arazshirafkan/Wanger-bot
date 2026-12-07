@@ -1317,9 +1317,12 @@ export const dreamlog = {
 /* ---------- puzzles: secret code, hangman, films from emojis, flags, riddles, the genie, the escape room, the memory test ---------- */
 
 export const puzzles = (() => {
-  const ALPHABET = { en: 'abcdefghijklmnopqrstuvwxyz', fr: 'abcdefghijklmnopqrstuvwxyz', ru: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя', fa: 'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی' };
+  /* each language's own words (funlist.scramble) avoid accents, so the plain alphabet is enough; German's
+     umlauts and Spanish «ñ» come last, Uzbek has no c or w (its «ch» keeps the c as it is) */
+  const ALPHABET = { en: 'abcdefghijklmnopqrstuvwxyz', fr: 'abcdefghijklmnopqrstuvwxyz', ru: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя', fa: 'ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی',
+    ar: 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي', uk: 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя', uz: 'abdefghijklmnopqrstuvxyz', tr: 'abcçdefgğhıijklmnoöprsştuüvyz',
+    es: 'abcdefghijklmnñopqrstuvwxyz', de: 'abcdefghijklmnopqrstuvwxyzäöüß', pt: 'abcdefghijklmnopqrstuvwxyz', id: 'abcdefghijklmnopqrstuvwxyz' };
   /* the ways a word can be hidden in a language (Chinese idioms are only turned around) */
-  /* the languages added later have no word lists of their own yet: their puzzles use the English words (and alphabet) */
   const abcOf = (lang) => ALPHABET[lang] || (lang !== 'zh' && LANGS.includes(lang) ? ALPHABET.en : '');
   const methods = (lang) => (abcOf(lang) ? ['rev', 'shift', 'num'] : ['rev']);
   function cipher(word, method, lang) {

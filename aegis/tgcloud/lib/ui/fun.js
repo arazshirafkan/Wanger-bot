@@ -58,7 +58,10 @@ const list = (lang, key, ns = 'funlist') => t(lang, `${ns}.${key}`).split('\n').
 /* a t() string used inside a line (its right-to-left mark belongs at the line's start, not here) */
 const inline = (lang, key, vars) => t(lang, key, vars).replace(RLM, '');
 const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.replace(RLM, '').trim()).filter(Boolean);
-const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), ''));
+/* Turkish: «İ» lowercases to «i» + a combining dot and «ı» is often typed as «i», so both fold to «i» */
+const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), '')).replace(/\u0307/g, '').replace(/ı/g, 'i');
+/* Capitals as the language writes them: Turkish «i» is «İ» (there is no Intl here for toLocaleUpperCase) */
+const upper = (lang, s) => (lang === 'tr' ? String(s).replace(/i/g, 'İ') : String(s)).toUpperCase();
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
 const GROUP_ONLY = new Set(['mafia', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
@@ -2494,7 +2497,7 @@ async function startGame(ctx, x) {
   } else if (kind === 'scramble') {
     const word = fun.pick(list(lang, 'scramble'));
     ans = norm(word);
-    text = t(lang, 'fun.scramble_start', { word: esc(fun.scramble(word).toUpperCase()), time: dur(lang, ttl) });
+    text = t(lang, 'fun.scramble_start', { word: esc(upper(lang, fun.scramble(word))), time: dur(lang, ttl) });
     state = { word };
   } else if (kind === 'typing') {
     const sentence = fun.pick(list(lang, 'typing'));

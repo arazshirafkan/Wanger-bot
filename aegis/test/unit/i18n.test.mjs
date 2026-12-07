@@ -424,3 +424,15 @@ test('Telegram language codes map to our languages', () => {
   assert.equal(pickLang('ja'), 'en');
   assert.equal(pickLang(undefined), 'en');
 });
+
+test('word puzzles: the added languages spell their own puzzle words in their alphabet (no accents to type)', () => {
+  /* the first five keep theirs as written (French «planète»: an accent is left as it is by the cipher) */
+  for (const lang of MORE) {
+    const abc = fun.puzzles.ALPHABET[lang];
+    assert.ok(abc, `${lang}: no alphabet`);
+    const words = t(lang, 'funlist.scramble').split('\n').map((w) => w.replace('‏', '').trim()).filter(Boolean);
+    assert.ok(words.length >= 20, `${lang}: ${words.length} puzzle words`);
+    for (const w of words) assert.ok([...w].every((ch) => abc.includes(ch)), `${lang}: «${w}» has a letter outside its alphabet`);
+    assert.equal(fun.puzzles.cipher(words[0], 'shift', lang).length, words[0].length);
+  }
+});
