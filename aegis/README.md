@@ -283,7 +283,7 @@ the other languages) — words only as the whole message, or with valid argument
   - **Birth readings**: **🗓 /birthmonth** (character, love, work, strengths and weaknesses, lucky
     colour, stone, day and number of a sign — from a sign, a Persian or Gregorian month, a birth date
     or the saved birthday, or 12 month buttons); **🐉 /chinese** (the animal and element of a birth
-    year — the year starts on 4 February, a Persian year is converted — and how this year treats it:
+    year — the year starts at the lunar new year (a table for 1900–2100), a Persian year is converted — and how this year treats it:
     same sign, clash, best and good matches); **🧭 /lifepath** (the life path number of a birth date,
     with the sums shown, 11/22/33 kept); **📆 /weekday** (the weekday of a birth date and its meaning).
     Dates are Gregorian (`15.10.1991`, `1991/10/15`) or Persian (`1370/7/23`).
@@ -390,7 +390,8 @@ tool, or reply to one in a group with /sticker, /tophoto, /gif, /qr, /readqr, /o
   (free, open source; language data downloaded once), in fa / en / ru / zh / fr; the text can be
   copied or sent to the chat.
 - **PDF check**: JavaScript, automatic actions, launching programs, embedded files, forms that send
-  data, links, encryption and disguised names — read from the raw file and its compressed streams.
+  data, links, encryption and disguised names — read from the raw file and its encoded streams (Flate, LZW,
+  ASCII85, ASCIIHex and RunLength, in any chain).
 Groups: on by default, for everyone or admins only, with a daily limit per member.
 
 **🔰 Security** gets two more suspicious-content checks: a link hidden in a **QR code** in a photo

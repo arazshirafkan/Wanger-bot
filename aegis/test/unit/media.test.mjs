@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { toJalali } from '../../tgcloud/lib/core/clock.js';
-import { adler32, base64, checkPdf, crc32, deflate, inflate } from '../../tgcloud/lib/core/files.js';
+import { adler32, base64, checkPdf, crc32, deflate, inflate, unA85, unHex, unLzw, unRunLength } from '../../tgcloud/lib/core/files.js';
 import * as img from '../../tgcloud/lib/core/image.js';
 import * as fun from '../../tgcloud/lib/engines/fun.js';
 import { parseCommand as funCommand } from '../../tgcloud/lib/ui/fun.js';
@@ -126,6 +126,18 @@ test('the PDF check: JavaScript with an automatic action, hidden names, compress
   assert.equal(v('links.pdf').verdict, 'caution');
   assert.deepEqual(v('links.pdf').uris, ['https://evil.example/login']);
   assert.equal(checkPdf(read('ref.png')).pdf, false);
+  /* the other filters, each alone and chained (the PDF Reference's own LZW example, ASCII85 «Hello World!») */
+  const hex = (u) => Buffer.from(u).toString('hex');
+  assert.equal(hex(unLzw(Uint8Array.from([0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01]))), '2d2d2d2d2d412d2d2d42');
+  assert.equal(Buffer.from(unA85(Buffer.from('87cURD]i,"Ebo80~>'))).toString(), 'Hello World!');
+  assert.equal(hex(unA85(Buffer.from('z!!~>'))), '0000000000', '«z» is four zero bytes; a short last group gives fewer bytes');
+  assert.equal(hex(unHex(Buffer.from('48 65 6c6C6F7>'))), '48656c6c6f70', 'an odd last digit is followed by 0');
+  assert.equal(hex(unRunLength(Uint8Array.from([2, 1, 2, 3, 254, 9, 128, 7]))), '010203090909');
+  assert.equal(unRunLength(Uint8Array.from([129, 0]), 50).length, 50, 'output stops at the limit');
+  assert.deepEqual(v('lzw.pdf').reasons.sort(), ['autoaction', 'javascript'], 'JavaScript inside an LZW object stream');
+  assert.deepEqual(v('a85.pdf').reasons, ['launch'], 'inside ASCII85 then Flate (short filter names)');
+  assert.ok(v('ahx.pdf').reasons.includes('embedded'), 'inside ASCIIHex then Flate, the filter name itself escaped');
+  assert.deepEqual([v('crypt.pdf').reasons, v('crypt.pdf').unread], [['unreadable'], 1], 'a filter Aegis cannot read is said so');
 });
 
 test('fun rules: settings, stable picks, sums, scrambles, the anti-paste marks, duels, birthdays, the Persian calendar', () => {

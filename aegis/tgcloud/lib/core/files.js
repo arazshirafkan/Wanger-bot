@@ -612,10 +612,175 @@ function countNames(text, counts, found) {
   while ((m = uri.exec(text)) && found.uris.length < 20) found.uris.push(m[1]);
 }
 
+/* ---- the other stream filters (ISO 32000-1 §7.4), each stopping at `max` bytes of output ---- */
+
+/* a growing output buffer that refuses bytes past `max` */
+function sink(max, guess) {
+  let buf = new Uint8Array(Math.max(16, Math.min(max, guess)));
+  let n = 0;
+  return {
+    push(x) {
+      if (n >= max) return false;
+      if (n === buf.length) {
+        const nb = new Uint8Array(Math.min(max, buf.length * 2));
+        nb.set(buf);
+        buf = nb;
+      }
+      buf[n] = x;
+      n += 1;
+      return true;
+    },
+    full: () => n >= max,
+    done: () => buf.subarray(0, n),
+  };
+}
+
+/* ASCIIHexDecode: hex digit pairs up to «>»; white space is skipped, an odd last digit counts as followed by 0 */
+export function unHex(b, max = Infinity) {
+  const o = sink(max, (b.length >> 1) + 1);
+  let hi = -1;
+  for (let i = 0; i < b.length && !o.full(); i += 1) {
+    const c = b[i];
+    if (c === 0x3e) break;
+    const l = c | 32;
+    const v = c >= 48 && c <= 57 ? c - 48 : (l >= 97 && l <= 102 ? l - 87 : -1);
+    if (v < 0) continue;
+    if (hi < 0) hi = v;
+    else {
+      o.push((hi << 4) | v);
+      hi = -1;
+    }
+  }
+  if (hi >= 0) o.push(hi << 4);
+  return o.done();
+}
+
+/* ASCII85Decode: five characters «!»…«u» per four bytes, «z» for four zero bytes, «~>» ends it */
+export function unA85(b, max = Infinity) {
+  const o = sink(max, b.length);
+  let i = b[0] === 0x3c && b[1] === 0x7e ? 2 : 0;
+  let v = 0;
+  let k = 0;
+  const put = (w, count) => {
+    for (let j = 0; j < count; j += 1) o.push((w >>> (24 - 8 * j)) & 255);
+  };
+  for (; i < b.length && !o.full(); i += 1) {
+    const c = b[i];
+    if (c === 0x7e) break;
+    if (c === 0x7a && k === 0) {
+      put(0, 4);
+      continue;
+    }
+    if (c < 33 || c > 117) continue;
+    v = v * 85 + (c - 33);
+    k += 1;
+    if (k === 5) {
+      put(v % 4294967296, 4);
+      v = 0;
+      k = 0;
+    }
+  }
+  if (k > 1) {
+    for (let j = k; j < 5; j += 1) v = v * 85 + 84;
+    put(v % 4294967296, k - 1);
+  }
+  return o.done();
+}
+
+/* RunLengthDecode: a length byte n, then n + 1 bytes to copy (n < 128) or one byte to repeat 257 − n times; 128 ends it */
+export function unRunLength(b, max = Infinity) {
+  const o = sink(max, b.length * 2);
+  for (let i = 0; i < b.length && !o.full();) {
+    const n = b[i];
+    if (n === 128) break;
+    if (n < 128) {
+      for (let j = 1; j <= n + 1 && i + j < b.length; j += 1) o.push(b[i + j]);
+      i += n + 2;
+    } else {
+      for (let j = 0; j < 257 - n && i + 1 < b.length; j += 1) o.push(b[i + 1]);
+      i += 2;
+    }
+  }
+  return o.done();
+}
+
+/* LZWDecode: 9- to 12-bit codes, most significant bit first; 256 clears the table, 257 ends; with EarlyChange (the default)
+   the code grows one entry early */
+export function unLzw(b, max = Infinity, early = 1) {
+  const o = sink(max, b.length * 3);
+  const prefix = new Int16Array(4096);
+  const suffix = new Uint8Array(4096);
+  const stack = new Uint8Array(4097);
+  for (let i = 0; i < 256; i += 1) {
+    prefix[i] = -1;
+    suffix[i] = i;
+  }
+  let next = 258;
+  let width = 9;
+  let prev = -1;
+  let acc = 0;
+  let bits = 0;
+  let pos = 0;
+  while (!o.full()) {
+    while (bits < width && pos < b.length) {
+      acc = ((acc << 8) | b[pos]) & 0xffffff;
+      pos += 1;
+      bits += 8;
+    }
+    if (bits < width) break;
+    const code = (acc >>> (bits - width)) & ((1 << width) - 1);
+    bits -= width;
+    if (code === 256) {
+      next = 258;
+      width = 9;
+      prev = -1;
+      continue;
+    }
+    if (code === 257) break;
+    if (code > next || (code === next && prev < 0)) break;
+    let c = code === next ? prev : code;
+    let sp = 0;
+    while (c >= 0 && sp < 4096) {
+      stack[sp] = suffix[c];
+      sp += 1;
+      c = c < 256 ? -1 : prefix[c];
+    }
+    const first = stack[sp - 1];
+    for (let j = sp - 1; j >= 0; j -= 1) o.push(stack[j]);
+    if (code === next) o.push(first);
+    if (prev >= 0 && next < 4096) {
+      prefix[next] = prev;
+      suffix[next] = first;
+      next += 1;
+    }
+    prev = code;
+    if (next + early >= (1 << width) && width < 12) width += 1;
+  }
+  return o.done();
+}
+
+/* a stream's /Filter names in order (one name or an array; short forms and #xx escapes read too) */
+const PDF_FILTERS = { FlateDecode: 'fl', Fl: 'fl', LZWDecode: 'lzw', LZW: 'lzw', ASCII85Decode: 'a85', A85: 'a85', ASCIIHexDecode: 'ahx', AHx: 'ahx',
+  RunLengthDecode: 'rl', RL: 'rl' };
+const PDF_IMAGE_FILTERS = new Set(['DCTDecode', 'DCT', 'JPXDecode', 'CCITTFaxDecode', 'CCF', 'JBIG2Decode']);
+function pdfFilters(dict) {
+  const m = /\/Filter\s*(\[[^\]]*\]|\/[^\s/[\]<>()]+)/.exec(dict);
+  if (!m) return [];
+  return (m[1].match(/\/[^\s/[\]<>()]+/g) || []).map((n) => n.slice(1).replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+}
+function unFilter(kind, data, max, dict) {
+  if (kind === 'fl') return inflate(data, { max });
+  if (kind === 'lzw') return unLzw(data, max, /\/EarlyChange\s+0\b/.test(dict) ? 0 : 1);
+  if (kind === 'a85') return unA85(data, max);
+  if (kind === 'ahx') return unHex(data, max);
+  return unRunLength(data, max);
+}
+
 /*
  * Checks a PDF. Gives { pdf, pages, counts: { JavaScript, … }, escaped, uris, streams, unread,
  * encrypted, verdict: 'clean' | 'caution' | 'danger', reasons: [...] }.
- * Compressed (FlateDecode) streams are inflated — at most `maxOut` bytes in all and 3000 streams.
+ * Encoded streams are decoded through their whole /Filter chain (Flate, LZW, ASCII85, ASCIIHex, RunLength) —
+ * at most `maxOut` bytes in all and 3000 streams; pictures are skipped, any other filter (Crypt…) counts as unread.
  */
 export function checkPdf(bytes, { maxOut = 24 * 1024 * 1024 } = {}) {
   const head = latin1(bytes, 0, Math.min(bytes.length, 1024));
@@ -636,9 +801,12 @@ export function checkPdf(bytes, { maxOut = 24 * 1024 * 1024 } = {}) {
     if (endAt < 0) break;
     streamRe.lastIndex = endAt + 9;
     res.streams += 1;
-    if (!/\/FlateDecode/.test(dict) || /\/Subtype\s*\/Image|\/(DCTDecode|JPXDecode|CCITTFax|JBIG2)/.test(dict)) continue;
+    const filters = pdfFilters(dict);
+    if (!filters.length || /\/Subtype\s*\/Image/.test(dict) || filters.some((f) => PDF_IMAGE_FILTERS.has(f))) continue;
     try {
-      const out = inflate(bytes.subarray(begin, endAt), { max: Math.max(0, budget) });
+      if (!filters.every((f) => PDF_FILTERS[f])) throw new Error('filter');
+      let out = bytes.subarray(begin, endAt);
+      for (const f of filters) out = unFilter(PDF_FILTERS[f], out, Math.max(0, budget), dict);
       budget -= out.length;
       countNames(latin1(out, 0, Math.min(out.length, 4 * 1024 * 1024)), counts, found);
     } catch {

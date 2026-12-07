@@ -329,7 +329,14 @@ test('birth readings: Persian dates to Gregorian, birth dates as typed, weekday,
   assert.deepEqual(b.lifePath(1991, 10, 7), { number: 1, steps: [28, 10, 1] });
   assert.deepEqual(b.lifePath(1990, 11, 8), { number: 11, steps: [29, 11] }, 'master numbers are kept');
   assert.deepEqual(b.chinese(2026, 5, 1), { year: 2026, animal: 6, element: 1, yang: true }, '2026: the fire horse');
-  assert.equal(b.chinese(2026, 2, 3).year, 2025, 'before 4 February: the year before');
+  assert.equal(b.chinese(2026, 2, 16).year, 2025, 'before the lunar new year (17 February 2026): the year before');
+  assert.equal(b.chinese(2026, 2, 17).year, 2026, 'from the lunar new year on');
+  assert.equal(b.chinese(2023, 1, 22).year, 2023, '2023 began on 22 January');
+  assert.equal(b.chinese(2007, 2, 17).year, 2006, 'the new moon of 2007 came 14 minutes before midnight in Beijing: 18 February');
+  assert.deepEqual([b.newYear(1900), b.newYear(1916), b.newYear(1966), b.newYear(1985), b.newYear(2034), b.newYear(2100)],
+    [{ m: 1, d: 31 }, { m: 2, d: 3 }, { m: 1, d: 21 }, { m: 2, d: 20 }, { m: 2, d: 19 }, { m: 2, d: 9 }], 'the edges of the table and the 2033 leap month');
+  assert.equal(b.newYear(1899), null);
+  assert.equal(b.newYear(2101), null);
   assert.deepEqual(b.chinese(1991), { year: 1991, animal: 7, element: 3, yang: false }, '1991: the metal goat');
   assert.deepEqual([b.relation(6, 6), b.relation(0, 1), b.relation(0, 6), b.relation(2, 6), b.relation(1, 6)], ['same', 'best', 'clash', 'good', 'neutral']);
   assert.deepEqual(b.trio(6), [2, 10]);

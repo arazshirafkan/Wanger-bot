@@ -351,7 +351,7 @@ function prepare(parsed, message, lang, s) {
       if (date) return { date };
       if (!/^\d{4}$/.test(digits0)) return { bad: true };
       const y = Number(digits0);
-      if (y >= 1300 && y < 1500) return { year: y + 621, jalali: true };
+      if (y >= 1279 && y < 1479) return { year: y + 621, jalali: true };
       return y >= 1900 && y <= 2100 ? { year: y } : { bad: true };
     }
     case 'cards':
@@ -1310,7 +1310,12 @@ async function birthReading(ctx, x) {
     t(lang, 'fal.cz_traits', { text: L('cz_traits') }), t(lang, 'fal.cz_love', { text: L('cz_love') }), t(lang, 'fal.cz_work', { text: L('cz_work') }),
     t(lang, 'fal.cz_lucky', { numbers: nums, colors }), t(lang, 'fal.cz_friends', { list: B.trio(c.animal).map(animal).join(t(lang, 'common.sep')) }), '',
     t(lang, 'fal.cz_year', { year: digitsIn(lang, cur.year), animal: animal(cur.animal), text: t(lang, `fal.cz_rel_${B.relation(c.animal, cur.animal)}`) })];
-    if (!pre.date) lines.push('', t(lang, pre.jalali ? 'fal.cz_edge_j' : 'fal.cz_edge_g'));
+    /* only a year was given: say on which day that Chinese year began (a Jalali year holds the next one's start, in Bahman) */
+    const ny = pre.date ? null : B.newYear(pre.jalali ? pre.year + 1 : pre.year);
+    if (ny && pre.jalali) {
+      const [jy, jm, jd] = toJalali(pre.year + 1, ny.m, ny.d);
+      lines.push('', t(lang, 'fal.cz_edge_j', { year: digitsIn(lang, jy), date: dateText(lang, 'j', jm, jd) }));
+    } else if (ny) lines.push('', t(lang, 'fal.cz_edge_g', { year: digitsIn(lang, pre.year), date: dateText(lang, 'g', ny.m, ny.d) }));
     return out(lines, 'fun-chinese');
   }
   if (code === 'lifepath') {

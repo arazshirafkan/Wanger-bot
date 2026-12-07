@@ -5794,9 +5794,11 @@ await scenario('🗓 birth readings — birth month (sign, buttons, saved birthd
   const cz = await at(P9.nia, '/chinese 1991');
   assert.match(cz, /^🐐 <b>Metal Goat<\/b> \(yin\) — Chinese year 1991\n🌿 Metal brings determination, strength and discipline\.\n\n✨ <b>Character:<\/b> Kind, artistic and gentle/);
   assert.ok(cz.includes('🍀 Lucky numbers: 2, 7 · Colours: brown, red, purple') && cz.includes('🤝 Best matches: Rabbit, Pig'), cz);
-  assert.match(cz, /📅 \d{4}, the year of the \w+: .+\n\nThe Chinese year starts on 4 February here/);
+  assert.match(cz, /📅 \d{4}, the year of the \w+: .+\n\nThe Chinese year begins at the lunar new year — in 1991 on February 15\. Born before that day\? Then you belong to the year before/);
   tick(31);
-  assert.ok(!(await at(P9.nia, '/chinese 15.10.1991')).includes('starts on 4 February'), 'a full date needs no warning');
+  assert.ok(!(await at(P9.nia, '/chinese 15.10.1991')).includes('lunar new year'), 'a full date needs no warning');
+  tick(31);
+  assert.match(await at(P9.nia, '/chinese 10.2.1991'), /^🐎 <b>Metal Horse<\/b>/, 'born before the lunar new year (15 February 1991): the horse of 1990');
   tick(31);
   assert.equal(await at(P9.nia, '/chinese 3000'), 'Use: /chinese 1991 or /chinese 15.10.1991');
   /* life path and weekday */
@@ -5813,7 +5815,7 @@ await scenario('🗓 birth readings — birth month (sign, buttons, saved birthd
   assert.ok((await pm('فال ماه تولد')).includes('ماه تولدت را انتخاب کن'), 'no saved birthday in private: the month buttons');
   const czf = await pm('طالع چینی ۱۳۷۰');
   assert.match(czf, /^‏🐐 <b>بز فلز<\/b> \(یین\) — سال چینی ۱۹۹۱\n/);
-  assert.ok(czf.includes('بعد از ۱۵ بهمن'), 'a Persian year alone: the Bahman note');
+  assert.ok(czf.includes('در سال ۱۳۷۰ روز ۱۵ بهمن'), 'a Persian year alone: the day the next Chinese year began (4 February 1992)');
   assert.match(await pm('عدد سرنوشت ۱۳۷۰/۷/۱۵'), /^‏🧭 <b>عدد سرنوشت<\/b> — ۱۳۷۰\/۷\/۱۵\n‏جمع همهٔ رقم‌های تاریخ تولد \(میلادی\): ۲۸ ← ۱۰ ← ۱\n\n‏<b>۱<\/b> — رهبر/);
   assert.match(await pm('فال روز تولد ۱۳۷۰/۷/۱۵'), /^‏📆 <b>متولد روز دوشنبه<\/b> — ۱۳۷۰\/۷\/۱۵/);
 });

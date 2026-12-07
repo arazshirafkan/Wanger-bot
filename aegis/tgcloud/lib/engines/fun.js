@@ -1031,10 +1031,20 @@ export const birth = (() => {
     }
     return { number: x, steps };
   }
-  /* The Chinese year (from 4 February, Lichun): 0 Rat … 11 Pig; element 0 wood, fire, earth, metal, 4 water */
+  /* The Chinese year starts at the lunar new year: 0 Rat … 11 Pig; element 0 wood, fire, earth, metal, 4 water.
+     NEW_YEAR holds its date for 1900–2100, one base-32 digit per year = days after 21 January
+     (the second new moon after the winter solstice, Beijing time, with the leap-month rule; checked against published dates) */
   const ANIMALS = ['🐀', '🐂', '🐅', '🐇', '🐉', '🐍', '🐎', '🐐', '🐒', '🐓', '🐕', '🐖'];
+  const NEW_YEAR = 'ati8qe4nc1k9sg5od2lbui7qf3nc2k9rg5oe3lati6pf4nc1k8rg6od3masi7pf4nc0j9rg6pd2lash7qf4ncuj8rg6pe2kath7qf3mb1j8sh5od2kati7qf4mb1k8rg5nd2lati7pe3mb1k9rg5oc2lbti7pe3mc0j8rf5od2lath6pf3mc1j8rg5od3k9sh6pf4mb0j';
+  /* the lunar new year of a Gregorian year as { m, d } (null outside 1900–2100) */
+  function newYear(gy) {
+    const v = parseInt(NEW_YEAR[gy - 1900] || '', 32);
+    if (!(v >= 0)) return null;
+    return v < 11 ? { m: 1, d: 21 + v } : { m: 2, d: v - 10 };
+  }
   function chinese(gy, gm = 6, gd = 1) {
-    const year = gm < 2 || (gm === 2 && gd < 4) ? gy - 1 : gy;
+    const ny = newYear(gy) || { m: 2, d: 4 };
+    const year = gm < ny.m || (gm === ny.m && gd < ny.d) ? gy - 1 : gy;
     return { year, animal: (((year - 4) % 12) + 12) % 12, element: Math.floor(((((year - 4) % 10) + 10) % 10) / 2), yang: year % 2 === 0 };
   }
   /* how an animal fares in another animal's year: same (its own year) · clash (opposite) · best (secret friend) · good (same trio) · neutral */
@@ -1046,7 +1056,7 @@ export const birth = (() => {
     return a % 4 === b % 4 ? 'good' : 'neutral';
   }
   const trio = (a) => [0, 1, 2].map((k) => (a % 4) + 4 * k).filter((x) => x !== a);
-  return { toGregorian, parseDate, weekday, lifePath, chinese, relation, trio, ANIMALS };
+  return { toGregorian, parseDate, weekday, lifePath, chinese, newYear, relation, trio, ANIMALS };
 })();
 
 /* ---------- drawn readings: playing cards, runes, the I Ching, dice, Lenormand ---------- */
