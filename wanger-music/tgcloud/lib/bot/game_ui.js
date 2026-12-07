@@ -14,10 +14,19 @@ import { classify } from '../telegram/errors.js';
 
 const STALE = 10 * 60;
 const MAX_FILE = 20 * 1024 * 1024;
+/** A group starts at most one round per GROUP_COOLDOWN seconds (anyone can add the bot to a group and spam /guess). */
+const GROUP_COOLDOWN = 30;
+/** «a round is on» is said at most once a minute per chat. */
+const BUSY_EVERY = 60;
+/** Telegram refusals in someone's group (no rights, gone, can't write) are theirs, not the owner's errors. */
+const GROUP_REFUSALS = new Set(['no_rights', 'chat_gone', 'blocked', 'bad_request', 'message_gone']);
 
-/** At most one letter added, removed or changed ("boys" for "boyz"). */
+/** Finglish spellings of the same sound fold together: z/s, y/i, w/v, oo/ou/u, ee/i ("boys" = "boyz"). */
+const fold = (w) => w.replace(/oo|ou/g, 'u').replace(/ee/g, 'i').replace(/z/g, 's').replace(/y/g, 'i').replace(/w/g, 'v');
+
+/** At most one letter added, removed or changed in words of 5+ letters. */
 function nearlySame(a, b) {
-  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 4) return false;
+  if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false; // 4-letter words differ by one letter too often (love / live)
   let i = 0;
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   const rest = (x, y) => x.slice(y);
@@ -34,7 +43,8 @@ export function guessMatches(guess, title) {
   const got = tokensOf(guess);
   if (!want.length || !got.length) return false;
   const set = new Set([...got, ...got.map(skeletonTerm).filter(Boolean)]);
-  const ok = (w) => set.has(w) || (Boolean(skeletonTerm(w)) && set.has(skeletonTerm(w))) || got.some((g) => nearlySame(g, w));
+  const folded = new Set(got.map(fold));
+  const ok = (w) => set.has(w) || folded.has(fold(w)) || (Boolean(skeletonTerm(w)) && set.has(skeletonTerm(w))) || got.some((g) => nearlySame(g, w));
   if (want.every(ok)) return true;
   const whole = skeletonTerm(want.join(''));
   const mine = skeletonTerm(got.join(''));
@@ -56,7 +66,9 @@ export async function startRound(app, chatId, { isPrivate = false, lang = app.la
   const now = app.clock.now();
   const open = await app.listeners.round(chatId);
   if (open && open.status === 'open' && open.started_at >= now - STALE) {
-    await app.tg.send(chatId, { text: t(lang, 'game.busy'), keyboard: markup([[btn(tp(lang, 'game.btn_reveal'), 'g', 'rev')]]) }, 'game_busy');
+    if (isPrivate || (await app.alerts.claim(`gamebusy:${chatId}`, BUSY_EVERY))) {
+      await app.tg.send(chatId, { text: t(lang, 'game.busy'), keyboard: markup([[btn(tp(lang, 'game.btn_reveal'), 'g', 'rev')]]) }, 'game_busy');
+    }
     return 'busy';
   }
   const candidates = (await app.listeners.gameCandidates(50)).filter((tr) => tr.title && tr.mime_type === 'audio/mpeg' && (!tr.file_size || tr.file_size <= MAX_FILE));
@@ -117,32 +129,58 @@ export async function onGroupGame(app, message) {
   const text = typeof message.text === 'string' ? message.text : '';
   const cmd = parseCommand(text);
   const chatId = message.chat.id;
-  if (cmd && (cmd.name === 'guess' || cmd.name === 'game')) return `game:${await startRound(app, chatId)}`;
-  if (cmd && (cmd.name === 'top' || cmd.name === 'scores')) {
-    await leaderboard(app, chatId, app.lang);
-    return 'game:top';
-  }
   const reply = message.reply_to_message;
-  if (text && !cmd && message.from && !message.from.is_bot && reply && reply.from && reply.from.id === BOT_ID) {
+  const isGuess = text && !cmd && message.from && !message.from.is_bot && reply && reply.from && reply.from.id === BOT_ID;
+  const isCommand = cmd && ['guess', 'game', 'top', 'scores'].includes(cmd.name);
+  if (!isGuess && !isCommand) return null;
+  if (await app.sources.getByChatId(chatId)) return null; // a source group imports music; no game there
+  return inGroup(app, async () => {
+    if (cmd && (cmd.name === 'guess' || cmd.name === 'game')) return groupRound(app, chatId);
+    if (cmd) {
+      if (!(await app.alerts.claim(`gametop:${chatId}`, GROUP_COOLDOWN))) return 'game:cooldown';
+      await leaderboard(app, chatId, app.lang);
+      return 'game:top';
+    }
     return `game:${await guess(app, chatId, message.from, text, { replyTo: reply.message_id })}`;
+  });
+}
+
+/** A new round in a group, at most one per GROUP_COOLDOWN seconds (extra /guess or ▶️ are ignored). */
+async function groupRound(app, chatId) {
+  if (!(await app.alerts.claim(`game:${chatId}`, GROUP_COOLDOWN))) return 'game:cooldown';
+  return `game:${await startRound(app, chatId)}`;
+}
+
+/** Runs a group action; Telegram refusing to write in someone's group is logged, not an error for the owner. */
+async function inGroup(app, fn) {
+  try {
+    return await fn();
+  } catch (e) {
+    const c = classify(e);
+    if (!GROUP_REFUSALS.has(c.kind)) throw e;
+    app.log.warn('game_group_refused', { error: c.kind });
+    return 'game:refused';
   }
-  return null;
 }
 
 /** A game button pressed in a group (no user rows). */
 export async function onGroupGameCallback(app, cq, answer) {
   const chatId = cq.message.chat.id;
   const action = String(cq.data || '').split(':')[1];
-  if (action === 'new') {
-    await answer();
-    await startRound(app, chatId);
-  } else if (action === 'rev') {
-    const ok = await reveal(app, chatId, cq.message.message_id, app.lang);
-    await answer(ok ? {} : { text: tp(app.lang, 'game.no_round') });
-  } else if (action === 'top') {
-    await answer();
-    await leaderboard(app, chatId, app.lang);
-  } else await answer();
+  await inGroup(app, async () => {
+    if (action === 'new') {
+      await answer();
+      await groupRound(app, chatId);
+    } else if (action === 'rev') {
+      const ok = await reveal(app, chatId, cq.message.message_id, app.lang);
+      await answer(ok ? {} : { text: tp(app.lang, 'game.no_round') });
+    } else if (action === 'top') {
+      if (!(await app.alerts.claim(`gametop:${chatId}`, GROUP_COOLDOWN))) return answer();
+      await answer();
+      await leaderboard(app, chatId, app.lang);
+    } else await answer();
+    return null;
+  });
   return `game_cb:${action}`;
 }
 

@@ -144,3 +144,29 @@ test('🗳 a next-song poll over the queue; closing it posts the winner at once'
   assert.equal(out[0].params.audio, b.audio_file_id);
   assert.equal(h.one('SELECT poll FROM destination_channels WHERE id = ?', id).poll, null);
 });
+
+test('fix (2026-12-07): reactions on a cover photo count for its post; a tick (little time) sends without the 🧹 re-upload, a single «send now» cleans', async () => {
+  const h = setup({ autoSend: false });
+  const id = await channel(h, FLOW);
+  await h.press(OWNER, `dst:v:${id}`, 1);
+  await h.tap(OWNER, `dst:fmt:${id}`); // cover_then_audio
+  const cover = jpeg(1000, 1000, 4000);
+  const a = await song(h, 'دلم تنگه', 'شادمهر عقیلی', { bytes: mp3WithCover([{ bytes: cover }], { audio: 30000 }) });
+  await sendQueue(h);
+  const pub = h.one('SELECT * FROM publications WHERE track_id = ?', a.id);
+  assert.ok(pub.cover_message_id > 0);
+  assert.equal((await h.reaction({ id: FLOW }, pub.cover_message_id, { '❤': 5 })).result, 'saved', 'a reaction on the cover photo');
+  await h.reaction({ id: FLOW }, pub.telegram_message_id, { '🔥': 2 });
+  await h.press(OWNER, `dst:v:${id}`, 1);
+  await h.tap(OWNER, `eng:top:${id}`);
+  assert.match(h.lastText(OWNER), /دلم تنگه — شادمهر عقیلی — ❤️ ۷/, 'cover + audio');
+  assert.equal(h.one("SELECT sum(value) AS n FROM stats_daily WHERE metric = 'reaction.update'").n, 2, 'counted, to see that updates arrive');
+  // the tick has a few seconds only: no re-upload (a cut-off invocation would leave the post uncertain)
+  h.db().prepare("INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('publishing.auto_send', 'true', 0, 0)").run();
+  const b = await song(h, 'Song B', 'Band', { bytes: mp3WithCover([{ bytes: cover }]) });
+  advance(3600);
+  await h.opsTick(OWNER);
+  const sent = audios(h, FLOW).at(-1);
+  assert.equal(sent.params.audio, b.audio_file_id, 'by file_id');
+  assert.equal(h.one('SELECT cleaned FROM tracks WHERE id = ?', b.id).cleaned, 0, 'still to clean on a later post');
+});

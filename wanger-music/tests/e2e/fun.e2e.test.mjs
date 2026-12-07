@@ -36,7 +36,13 @@ test('🎮 in a group: /guess sends 15 s of a song with its name hidden; the fir
   assert.ok(clip.params.audio.bytes.length < 417 * 700 && clip.params.audio.bytes.length > 417 * 500, '~15 seconds of frames');
   assert.equal(clip.params.audio.bytes[0], 0xff, 'no tag: nothing gives the name away');
   assert.deepEqual([clip.params.title, clip.params.performer], ['❓', '❓']);
+  assert.equal((await inGroup(h, V, '/guess')).result, 'game:cooldown', 'a group starts at most one round per 30 s (anyone can add the bot and spam /guess)');
+  advance(31);
+  const said = h.tg.callsOf('sendMessage', GROUP).length;
   assert.equal((await inGroup(h, V, '/guess')).result, 'game:busy', 'one round at a time');
+  advance(31);
+  assert.equal((await inGroup(h, U, '/guess')).result, 'game:busy');
+  assert.equal(h.tg.callsOf('sendMessage', GROUP).length, said + 1, '«a round is on» at most once a minute');
   const reply = { reply_to_message: { message_id: clip.result.message_id, from: { id: BOT, is_bot: true } } };
   assert.equal((await inGroup(h, V, 'shadmehr', reply)).result, 'game:wrong', 'the artist alone is not the answer');
   assert.equal((await inGroup(h, V, 'bi to', reply)).result, 'game:won');
@@ -48,6 +54,7 @@ test('🎮 in a group: /guess sends 15 s of a song with its name hidden; the fir
   assert.match(h.tg.callsOf('sendMessage', GROUP).at(-1).params.text, /۱\. User222 — ۱ امتیاز/);
   assert.equal(h.one('SELECT count(*) AS n FROM users').n, usersBefore, 'group players get no user rows');
   // a button in the group starts the next round, still without user rows
+  advance(31);
   await h.press(V, 'g:new', won.result.message_id, { id: GROUP, type: 'supergroup' });
   assert.equal(groupAudio(h).length, 2);
   assert.equal(h.one('SELECT count(*) AS n FROM users').n, usersBefore);
@@ -118,4 +125,32 @@ test('📱 the Mini App endpoint: home, Finglish search, send to chat (with the 
   // the welcome message opens the Mini App
   await h.send(U, '/start');
   assert.deepEqual(h.tg.lastTo(U).reply_markup.inline_keyboard[1][0].web_app, { url: 'https://app9280424458.tgcloud.ai/' });
+});
+
+test('fixes (2026-12-07): no game in a source group; a group that refuses the bot is not an owner error; a payment from a banned user is still recorded', async () => {
+  const h = setup();
+  await song(h, 'بی تو', 'ابی');
+  // a source group imports music: /guess there is left to the source path
+  const SRC_GROUP = -1005500000099;
+  h.tg.addChannel({ id: SRC_GROUP, type: 'supergroup', title: 'Source' });
+  await h.myChatMember({ id: SRC_GROUP, type: 'supergroup', title: 'Source' }, OWNER, 'administrator', 'member');
+  await h.tap(OWNER, `bnew:src:${SRC_GROUP}`);
+  const r = await h.send(U, '/guess', { chat: { id: SRC_GROUP, type: 'supergroup', title: 'Source' } });
+  assert.doesNotMatch(String(r.result), /^game:/);
+  assert.equal(h.tg.callsOf('sendAudio', SRC_GROUP).length, 0);
+  // a stranger's group where the bot may not write
+  const STRANGE = -1005500000077;
+  h.tg.addChannel({ id: STRANGE, type: 'supergroup', title: 'Strangers' });
+  h.tg.failNext('sendAudio', 403, 'Forbidden: bot is not a member of the supergroup chat', { match: (p) => p.chat_id === STRANGE });
+  const errorsBefore = h.one('SELECT count(*) AS n FROM error_log').n;
+  const s = await h.send(V, '/guess', { chat: { id: STRANGE, type: 'supergroup', title: 'Strangers' } });
+  assert.equal(s.result, 'game:refused');
+  assert.equal(h.one('SELECT count(*) AS n FROM error_log').n, errorsBefore, 'not the owner\'s error');
+  // a banned user's payment (Telegram sends it once): recorded, the owner told
+  join(h, U);
+  await h.send(U, '/start');
+  h.db().prepare('UPDATE users SET is_banned = 1 WHERE telegram_id = ?').run(U);
+  const paid = { successful_payment: { currency: 'XTR', total_amount: 10, invoice_payload: 'donate:10', telegram_payment_charge_id: 'CHB', provider_payment_charge_id: '' } };
+  assert.equal((await h.send(U, null, paid)).result, 'donation');
+  assert.equal(h.one("SELECT count(*) AS n FROM donations WHERE charge_id = 'CHB'").n, 1);
 });

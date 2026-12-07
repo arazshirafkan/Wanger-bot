@@ -97,6 +97,17 @@ test('under each post: «🎧 get it in the bot» and «📤 send to a friend» 
   assert.equal(audios(h, FLOW).at(-1).params.reply_markup, undefined);
 });
 
+test('fix (2026-12-07): an «every language» channel registered as English (@WangerBeat) labels its posts in Persian', async () => {
+  const h = setup({ autoSend: false });
+  await channel(h, BEAT);
+  await source(h);
+  await post(h, 'بی تو', 'ابی');
+  await h.send(OWNER, '/admin');
+  await h.tap(OWNER, 'pub:sendq');
+  const [m] = audios(h, BEAT);
+  assert.equal(m.params.reply_markup.inline_keyboard[0][0].text, '🎧 دریافت در ربات');
+});
+
 test('the file\'s quality and hashtags in captions; a better copy of a song says so on its card', async () => {
   const h = setup({ autoSend: false });
   await channel(h, FLOW);

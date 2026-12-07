@@ -341,6 +341,8 @@ export const publications = table('publications', {
   // 2026-11-23: the post's reactions (message_reaction_count: channels' reactions are anonymous totals)
   reactions: integer('reactions').notNull().default(0),
   reactionsAt: integer('reactions_at'),
+  // the cover photo's own reactions (cover_then_audio: people often react to the picture, not the audio)
+  coverReactions: integer('cover_reactions').notNull().default(0),
 }, (t) => ({
   statusChk: check('pub_status_chk', sql`${t.status} IN ('pending_approval', 'queued', 'sending', 'published', 'failed', 'rejected', 'uncertain', 'cancelled')`),
   pair: uniqueIndex('uidx_pub_track_channel').on(t.trackId, t.channelId),
@@ -351,6 +353,7 @@ export const publications = table('publications', {
   historyIdx: index('idx_pub_channel_id').on(t.channelId, t.id),
   // a reaction update names the channel and the message
   messageIdx: index('idx_pub_channel_message').on(t.channelId, t.telegramMessageId).where(sql`${t.telegramMessageId} IS NOT NULL`),
+  coverMessageIdx: index('idx_pub_channel_cover').on(t.channelId, t.coverMessageId).where(sql`${t.coverMessageId} IS NOT NULL`),
 }));
 
 /**

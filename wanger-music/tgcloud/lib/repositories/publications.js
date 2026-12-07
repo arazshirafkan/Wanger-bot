@@ -14,16 +14,26 @@ const LIST = sql`p.*, t.title AS track_title, t.artist AS track_artist, t.public
 export function createPublicationsRepo() {
   return {
     // ---- 2026-11-23: reactions, polls
-    /** A channel post's reaction total (from message_reaction_count). @returns {Promise<boolean>} */
-    setReactions: (channelId, messageId, total, now) => db.run(sql`
-      UPDATE publications SET reactions = ${total}, reactions_at = ${now}
-      WHERE channel_id = ${channelId} AND telegram_message_id = ${messageId} AND status = 'published'`).then((r) => r.rowsAffected > 0),
+    /**
+     * A channel post's reaction total (message_reaction_count) — on the audio, or on its cover photo
+     * (cover_then_audio). @returns {Promise<boolean>}
+     */
+    setReactions: async (channelId, messageId, total, now) => {
+      const audio = await db.run(sql`
+        UPDATE publications SET reactions = ${total}, reactions_at = ${now}
+        WHERE channel_id = ${channelId} AND telegram_message_id = ${messageId} AND status = 'published'`);
+      if (audio.rowsAffected > 0) return true;
+      const cover = await db.run(sql`
+        UPDATE publications SET cover_reactions = ${total}, reactions_at = ${now}
+        WHERE channel_id = ${channelId} AND cover_message_id = ${messageId} AND status = 'published'`);
+      return cover.rowsAffected > 0;
+    },
     /** A channel's most liked posts since a time. */
     topReacted: (channelId, since, limit) => db.all(sql`
-      SELECT p.id, p.reactions, p.published_at, p.telegram_message_id, t.id AS track_id, t.public_id, t.title, t.artist, t.status AS track_status
+      SELECT p.id, p.reactions + p.cover_reactions AS reactions, p.published_at, p.telegram_message_id, t.id AS track_id, t.public_id, t.title, t.artist, t.status AS track_status
       FROM publications p JOIN tracks t ON t.id = p.track_id
-      WHERE p.channel_id = ${channelId} AND p.status = 'published' AND p.published_at >= ${since} AND p.reactions > 0
-      ORDER BY p.reactions DESC, p.id DESC LIMIT ${limit}`),
+      WHERE p.channel_id = ${channelId} AND p.status = 'published' AND p.published_at >= ${since} AND p.reactions + p.cover_reactions > 0
+      ORDER BY p.reactions + p.cover_reactions DESC, p.id DESC LIMIT ${limit}`),
     /** The channel's oldest queued posts (the «🗳 next song» poll's options). */
     queuedOf: (channelId, limit) => db.all(sql`
       SELECT p.id, t.title, t.artist FROM publications p JOIN tracks t ON t.id = p.track_id

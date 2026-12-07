@@ -111,7 +111,8 @@ async function refreshNew(app, user, cq, trackId, toast) {
 /** One press of «📤 ارسال صف»: a batch now; the result screen offers the next batch. */
 export async function sendQueueView(app, channelId = null) {
   const lang = app.lang;
-  const r = await app.worker.sendQueue({ channelId, max: 8, deadlineMs: app.clock.ms() + 20000 });
+  // 15 s: a press that runs much longer can be cut off by the platform (its post turns "uncertain")
+  const r = await app.worker.sendQueue({ channelId, max: 8, deadlineMs: app.clock.ms() + 15000 });
   const left = channelId ? (await app.publisher.queueOf(await app.destinations.get(channelId))).queued : (await app.publisher.counts()).queued;
   const lines = [t(lang, 'pub.sendq_title'), t(lang, 'pub.sendq_sent', { n: r.sent })];
   if (r.failed) lines.push(t(lang, 'pub.sendq_failed', { n: r.failed }));

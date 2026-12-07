@@ -32,6 +32,10 @@ export async function onMessage(app, message) {
   const text = typeof message.text === 'string' ? message.text : '';
   const cmd = parseCommand(text);
 
+  // ⭐ a finished Stars payment (Telegram sends it once, as a message): recorded before the ban and
+  // flood checks, so money that arrived is never left unrecorded
+  if (message.successful_payment) return onSuccessfulPayment(app, user, message.successful_payment);
+
   if (user.is_banned) {
     if (cmd && cmd.name === 'start') await app.tg.send(chat, { text: t(app.lang, 'start.banned') }, 'banned');
     return 'banned';
@@ -41,8 +45,6 @@ export async function onMessage(app, message) {
     if (flood === 'notify') await app.tg.send(chat, { text: t(app.lang, 'common.too_fast', { s: LIMITS.floodWindowSeconds }) }, 'too_fast');
     return 'flood';
   }
-  // ⭐ a finished Stars payment (Telegram sends it as a message)
-  if (message.successful_payment) return onSuccessfulPayment(app, user, message.successful_payment);
   if (cmd && cmd.name === 'cancel') {
     const n = await app.flows.clear(chat);
     await app.tg.send(chat, { text: t(app.lang, n ? 'common.cancelled' : 'common.nothing_to_cancel') }, 'cancel');
@@ -204,6 +206,7 @@ export const onChannelPost = (app, post) => app.sources.handlePost(post);
 export function onReactionCount(app, upd) {
   if (!upd || !upd.chat || !Number.isSafeInteger(upd.message_id)) return 'ignored';
   const total = (Array.isArray(upd.reactions) ? upd.reactions : []).reduce((n, r) => n + (Number(r && r.total_count) || 0), 0);
+  app.stats.count('reaction.update');
   return app.publisher.recordReactions(upd.chat.id, upd.message_id, total);
 }
 

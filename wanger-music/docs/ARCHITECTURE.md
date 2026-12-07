@@ -146,11 +146,15 @@ followers; a cursor over follower ids, like a broadcast). user_id is the Telegra
 ## Channel engagement (owner's ideas, 2026-11-23)
 
 - **Clean files** (`worker.sendCleanAudio`, `music/artwork.js#cleanMp3`): the first post of a track
-  re-uploads its MP3 with only clean tags; every later send uses the new file_id. The audio frames are
+  re-uploads its MP3 with only clean tags; every later send uses the new file_id. Only with
+  `CLEAN_MIN_MS` (10 s) left in the invocation: «📤» presses (15 s) clean their first posts; ticks never
+  do; a post sent without it is cleaned on a later one. The audio frames are
   copied as they are. The thumbnail is `tracks.thumb_file_id` (Telegram's ≤ 320 px audio thumbnail, or
   the small size of the uploaded cover photo).
 - **Reactions**: `handlers/message_reaction_count` (no dedupe row: it carries totals) →
-  `publisher.recordReactions` → `publications.reactions` (index `idx_pub_channel_message`).
+  `publisher.recordReactions` → `publications.reactions` (the audio, index `idx_pub_channel_message`) or
+  `cover_reactions` (the cover photo of cover_then_audio, `idx_pub_channel_cover`); lists use their sum.
+  Every update counts `reaction.update`, to see that Telegram delivers them at all.
 - **🔥 Weekly chart** (`admin/engage_ui.js`): plays in the bot over 7 days (stats) + the channel's
   reactions; a preview to the owner, then one tap posts it (claimed once an hour).
 - **🗳 Poll**: the channel's oldest queued posts (2–4) as an anonymous poll; `destination_channels.poll`
@@ -164,7 +168,9 @@ followers; a cursor over follower ids, like a broadcast). user_id is the Telegra
   in the private menu (then the `game` flow takes the guesses). A round = 15 s of a popular MP3 cut on
   frame boundaries (`music/artwork.js#mp3Clip`, nothing decoded, no tag), uploaded with title ❓.
   `game_rounds` (one open round per chat; a conditional upsert opens it, a conditional update closes
-  it — the first right answer wins), `game_scores` (first name + points per chat).
+  it — the first right answer wins), `game_scores` (first name + points per chat). Groups: one round per
+  30 s (alert claim `game:<chat>`), «a round is on» and /top at most once a minute / 30 s, no game in
+  source groups, Telegram refusals in a group are logged (not owner errors).
 - **⭐ Stars** (`bot/listener_ui.js`): `sendInvoice` in XTR (10/50/100/500), `handlers/pre_checkout_query`
   checks payload, currency and amount (no tick before the answer), `successful_payment` →
   `donations` (unique charge id) + a note to the owner; `/paysupport` copies the next message to the owner.

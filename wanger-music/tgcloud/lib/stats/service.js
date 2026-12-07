@@ -24,6 +24,7 @@ export const METRICS = Object.freeze({
   'source.post': { kind: 'event', dim: 'source id', about: 'audio posts of an enabled source' },
   'source.import': { kind: 'event', dim: 'source id', about: 'tracks created from them' },
   'source.duplicate': { kind: 'event', dim: 'source id', about: 'posts skipped as duplicates' },
+  'reaction.update': { kind: 'event', dim: '', about: 'reaction updates Telegram delivered for channel posts (shows that they arrive at all)' },
   'users.new': { kind: 'derived', dim: '', about: 'users created that day' },
   'users.total': { kind: 'derived', dim: '', about: 'users at the end of that day' },
   'tracks.activated': { kind: 'derived', dim: '', about: 'tracks activated that day' },

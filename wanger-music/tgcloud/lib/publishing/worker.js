@@ -12,10 +12,23 @@ import { t, tp } from '../i18n/index.js';
 import { readCover, cleanMp3, thumbnailOk } from '../music/artwork.js';
 
 export const LEASE_SECONDS = 60;
+/**
+ * 🧹 A clean re-upload (download + upload of the whole MP3, ~4 s for 8 MB in production) only starts
+ * with this much time left: an invocation that runs too long is cut off, and its post becomes
+ * "uncertain" (production, 2026-12-06). A post sent without it is cleaned on a later one.
+ */
+export const CLEAN_MIN_MS = 10000;
 export const MAX_ATTEMPTS = 6;
 
-/** Captions use the channel's first language for names (Persian unless it is an English channel). */
-export const captionLanguage = (ch) => (normalizeRules(ch.rules).languages[0] === 'en' ? 'en' : 'fa');
+/**
+ * The language of a channel's labels (genre names, buttons, chart, poll): English only for a channel
+ * that takes English songs alone; «🌍 every language» channels speak Persian, the owner's audience
+ * (@WangerBeat kept English labels on Persian songs after both channels took everything).
+ */
+export const captionLanguage = (ch) => {
+  const r = normalizeRules(ch.rules);
+  return !r.any_language && r.languages[0] === 'en' ? 'en' : 'fa';
+};
 
 /** Does this post carry the channel's promo line? (every `promo_every`-th post) */
 export const promoDue = (ch) => Boolean(ch.promo_text) && ch.promo_every > 0 && (Number(ch.posts_since_promo) || 0) + 1 >= ch.promo_every;
@@ -184,8 +197,11 @@ export function createWorker({ pubs, channels, catalog, sources, settings, tg, a
     }
   }
 
-  /** @returns {Promise<'sent'|'retry'|'rate_limited'|'failed'|'cancelled'>} */
-  async function sendOne(pub, ch) {
+  /**
+   * @param {any} pub @param {any} ch @param {{clean?: boolean}} [opts] clean: time for a 🧹 re-upload
+   * @returns {Promise<'sent'|'retry'|'rate_limited'|'failed'|'cancelled'>}
+   */
+  async function sendOne(pub, ch, { clean = true } = {}) {
     const track = await catalog.get(pub.track_id);
     if (!track || track.status !== 'active') {
       await pubs.transition(pub.id, ['sending'], 'cancelled', 0, clock.now(), { error: 'track no longer active' });
@@ -199,7 +215,7 @@ export function createWorker({ pubs, channels, catalog, sources, settings, tg, a
       if (ch.post_format === 'cover_then_audio' && (track.cover_file_id || !track.cover_source)) coverId = await sendCover(track, ch.chat_id);
       const keyboard = postButtons(track, ch);
       const params = { caption, parse_mode: 'HTML', ...(keyboard ? { reply_markup: keyboard } : {}) };
-      const m = (await sendCleanAudio(track, ch, params)) || (await tg.call('sendAudio', { chat_id: ch.chat_id, audio: track.audio_file_id, ...params }, 'publish'));
+      const m = (clean ? await sendCleanAudio(track, ch, params) : null) || (await tg.call('sendAudio', { chat_id: ch.chat_id, audio: track.audio_file_id, ...params }, 'publish'));
       const now = clock.now();
       await pubs.markPublished(pub.id, m.message_id, coverId, now);
       await channels.setLastPublished(ch.id, now, promo);
@@ -317,7 +333,7 @@ export function createWorker({ pubs, channels, catalog, sources, settings, tg, a
             finished.add(ch.id);
             continue;
           }
-          const outcome = await sendOne(pub, ch);
+          const outcome = await sendOne(pub, ch, { clean: deadlineMs - clock.ms() > CLEAN_MIN_MS });
           res[outcome] += 1;
           if (outcome === 'rate_limited') return { ...res, stopped: 'rate_limited' };
         }
@@ -341,7 +357,7 @@ export function createWorker({ pubs, channels, catalog, sources, settings, tg, a
         if (!channelReady(ch, now, today).ready) continue;
         const pub = await pubs.claimNext(ch.id, now, now + LEASE_SECONDS);
         if (!pub) continue;
-        res[await sendOne(pub, ch)] += 1;
+        res[await sendOne(pub, ch, { clean: deadlineMs - clock.ms() > CLEAN_MIN_MS })] += 1;
         if (res.rate_limited) break; // global cooldown: stop everything until it ends
       }
       return res;
