@@ -168,7 +168,7 @@
   "setting_btn": "{name} : {value}",
   "tz_line": "🕐 Fuseau horaire : {tz}",
   "tz_auto": "Selon la langue du groupe",
-  "tz_note": "Décalages fixes (sans heure d'été).",
+  "tz_note": "Décalages fixes, ou une région à l’heure d’été (☀️ le décalage en été) : 🇪🇺 l’UE, 🇺🇸 les États-Unis et le Canada, 🇪🇬 l’Égypte, 🇦🇺 le sud-est de l’Australie, 🇳🇿 la Nouvelle-Zélande — Aegis change l’heure lui-même le bon jour.",
   "w_state": "Bienvenue : {welcome} · au revoir : {goodbye}",
   "w_text": "Texte d'accueil : {text}",
   "w_buttons": "Boutons d'accueil : {n}",

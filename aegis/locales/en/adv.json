@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Time zone: {tz}",
   "tz_auto": "From the chat language",
-  "tz_note": "Fixed offsets (no daylight saving).",
+  "tz_note": "Fixed offsets, or a region that follows summer time (☀️ is its summer offset): 🇪🇺 the EU, 🇺🇸 the US and Canada, 🇪🇬 Egypt, 🇦🇺 south-east Australia, 🇳🇿 New Zealand — Aegis moves the clock itself on the right day.",
   "w_state": "Welcome: {welcome} · goodbye: {goodbye}",
   "w_text": "Welcome text: {text}",
   "w_buttons": "Welcome buttons: {n}",

@@ -31,7 +31,7 @@ import { sql } from 'sdk/db';
 import * as audit from '../core/audit.js';
 import { nowSec, parseJson } from '../core/util.js';
 import { CLEAN_MAX_TIMES, FAKES_MAX, FJ_MAX_CHANNELS, FOOTER_MAX, MAX_STEPS, NEW_WINDOWS } from '../config.js';
-import { asciiDigits, parseDuration, TZ_OFFSETS } from '../core/clock.js';
+import { asciiDigits, parseDuration, TZ_OFFSETS, TZ_ZONES } from '../core/clock.js';
 import { CAT_MODES, DEFAULTS as FX_DEFAULTS, validConf } from './fun.js';
 
 /* ========== warning steps (was engines/steps.js) ========== */
@@ -178,7 +178,7 @@ function valid(key, value) {
   if (key === 'new_window') return NEW_WINDOWS.includes(Number(v));
   if (CHOICES[key]) return CHOICES[key].map(String).includes(v);
   if (TEXTS[key] !== undefined) return [...v].length <= TEXTS[key];
-  if (key === 'tz') return v === 'auto' || TZ_OFFSETS.includes(Number(v));
+  if (key === 'tz') return v === 'auto' || TZ_OFFSETS.includes(Number(v)) || TZ_ZONES.includes(v);
   if (key === 'night_from' || key === 'night_to') return /^\d{1,4}$/.test(v) && Number(v) < 1440;
   if (key === 'ev_chat' || key === 'ch_mirror') return /^-?\d{1,16}$/.test(v);
   if (key === 'ch_fakes') {

@@ -23,7 +23,7 @@ import { InputFile } from 'sdk';
 import { BACKUP_FILE_MAX, POSTS_PAGE, QUEUE_MAX, QUEUE_PAGE } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, call, describeError, me, screen, send, tryCall } from '../core/tg.js';
-import { asciiDigits, nextTime, parseTimes, tzLabel, tzOf } from '../core/clock.js';
+import { asciiDigits, nextTime, parseTimes, tzOf, zoneLabel } from '../core/clock.js';
 import { canPublish, contentOf, editTo, hasCaption, publish } from '../core/content.js';
 import { csv, esc, iso, isoMinute, normalizeWord, nowSec, parseJson, short, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as state from '../core/state.js';
@@ -253,7 +253,7 @@ async function postsAction(ctx, user, g, parts, place) {
       await state.set(user.user_id, 'post_input', { chat: c, step: 'time', id: Number(item.id) });
       await answer(ctx);
       const s = await settings.all(ctx, c);
-      return send(ctx, user.user_id, t(lang, 'post.time_prompt', { tz: tzLabel(tzOf(s.tz, g.chat.lang)) }), null, 'post-time');
+      return send(ctx, user.user_id, t(lang, 'post.time_prompt', { tz: zoneLabel(s.tz, g.chat.lang) }), null, 'post-time');
     }
     if (act === 'x') {
       await posts.finish(item.id, 'rejected');
@@ -633,9 +633,11 @@ export async function input(ctx, user, message, pending) {
       return postsScreen(ctx, user, g, null, t(lang, 'post.gone'));
     }
     const s = await settings.all(ctx, c);
+    /* read in the offset of the chosen moment: a post set across a change to or from summer time keeps its local time */
     const tz = tzOf(s.tz, g.chat.lang);
-    const at = parseWhen(text, nowSec(), tz);
-    if (!at || at > nowSec() + 30 * 86400) return send(ctx, user.user_id, t(lang, 'post.time_bad', { tz: tzLabel(tz) }), null, 'post-time-bad');
+    let at = parseWhen(text, nowSec(), tz);
+    if (at && tzOf(s.tz, g.chat.lang, at) !== tz) at = parseWhen(text, nowSec(), tzOf(s.tz, g.chat.lang, at));
+    if (!at || at > nowSec() + 30 * 86400) return send(ctx, user.user_id, t(lang, 'post.time_bad', { tz: zoneLabel(s.tz, g.chat.lang) }), null, 'post-time-bad');
     await state.clear(user.user_id);
     await posts.setTime(item.id, at);
     return draftScreen(ctx, user, g, await posts.item(item.id), null, t(lang, 'post.time_set', { time: fmtWhen(at) }));

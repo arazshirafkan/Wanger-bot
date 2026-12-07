@@ -25,7 +25,7 @@ import { ADMIN_CALL_GAP_SEC, FJ_CACHE_SEC, REPORT_ADMINS_MAX, REPORT_GAP_SEC } f
 import * as audit from '../core/audit.js';
 import { canPublish, contentOf, parseButtons, publish } from '../core/content.js';
 import { answer, btn, me, send, tryCall, urlBtn } from '../core/tg.js';
-import { inWindow, localMinutes, nextTime, tzOf } from '../core/clock.js';
+import { inWindow, localMinutes, nextLocal, tzOf } from '../core/clock.js';
 import { parseModCommand } from '../core/commands.js';
 import { esc, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
@@ -449,7 +449,7 @@ export async function callback(ctx, cq, parts, handlers) {
 /* ---------- timed jobs ---------- */
 
 export function nightNext(s, lang, now) {
-  return nextTime([Number(s.night_from), Number(s.night_to)], now, tzOf(s.tz, lang));
+  return nextLocal([Number(s.night_from), Number(s.night_to)], now, s.tz, lang);
 }
 
 /* The night lock: locked inside the window, open outside; the next boundary is scheduled. */
@@ -474,7 +474,7 @@ export async function plan(ctx, chat) {
   await schedules.set(chat.chat_id, 'night', flag(s, 'night_on') ? nightNext(s, chat.lang, now) : 0);
   await applyNight(ctx, chat);
   const times = parseJson(s.clean_times, []) || [];
-  await schedules.set(chat.chat_id, 'cleanup', flag(s, 'clean_on') && times.length ? nextTime(times, now, tzOf(s.tz, chat.lang)) : 0);
+  await schedules.set(chat.chat_id, 'cleanup', flag(s, 'clean_on') && times.length ? nextLocal(times, now, s.tz, chat.lang) : 0);
 }
 
 /* Scheduled cleanup: deletes the messages Aegis saw since the last cleanup (48 h at most). */
@@ -514,7 +514,7 @@ export async function sweep(ctx) {
       await applyNight(ctx, chat);
     } else {
       const times = parseJson(s.clean_times, []) || [];
-      if (!(await schedules.claim(row, flag(s, 'clean_on') && times.length ? nextTime(times, now + 60, tzOf(s.tz, chat.lang)) : 0))) continue;
+      if (!(await schedules.claim(row, flag(s, 'clean_on') && times.length ? nextLocal(times, now + 60, s.tz, chat.lang) : 0))) continue;
       await cleanup(ctx, chat, Math.max(Number(row.last_at) || 0, now - 48 * 3600));
     }
   }

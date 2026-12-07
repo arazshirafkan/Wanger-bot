@@ -168,7 +168,7 @@
   "setting_btn": "{name}：{value}",
   "tz_line": "🕐 时区：{tz}",
   "tz_auto": "按群组语言",
-  "tz_note": "固定偏移（不含夏令时）。",
+  "tz_note": "固定时差，或实行夏令时的地区（☀️ 为夏季时差）：🇪🇺 欧盟、🇺🇸 美国和加拿大、🇪🇬 埃及、🇦🇺 澳大利亚东南部、🇳🇿 新西兰——Aegis 会在当天自动调整时间。",
   "w_state": "欢迎：{welcome} · 告别：{goodbye}",
   "w_text": "欢迎文字：{text}",
   "w_buttons": "欢迎按钮：{n}",

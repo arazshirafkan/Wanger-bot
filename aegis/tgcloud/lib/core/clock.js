@@ -1,15 +1,63 @@
 /*
  * Times of day in a chat's time zone, without Intl (the isolate has none). Pure.
- * A time zone is a fixed offset from UTC in minutes (no daylight saving: Telegram Serverless has no
- * time-zone database); TZ_OFFSETS are the ones offered. Times of day are minutes after midnight.
+ * A time zone is a fixed offset from UTC in minutes (TZ_OFFSETS), or one of TZ_ZONES: a standard offset with the
+ * daylight-saving rule of its region, written into the bot (there is no time-zone database on Telegram Serverless).
+ * Times of day are minutes after midnight.
  */
 import { MAX_DURATION_SEC, MIN_DURATION_SEC } from '../config.js';
+import { nowSec } from './util.js';
 
 export const TZ_OFFSETS = [-480, -420, -360, -300, -240, -180, 0, 60, 120, 180, 210, 240, 270, 300, 330, 345, 360, 420, 480, 540, 570, 600, 660, 720];
-const BY_LANG = { fa: 210, ru: 180, zh: 480, fr: 60, en: 0, ar: 180, uz: 300, es: 60, uk: 120, id: 420, de: 60, pt: -180, tr: 180 }; /* pt: Brazil, the most speakers */
+/* «region:standard offset»: the EU (London/Lisbon, Paris/Berlin/Madrid, Kyiv/Athens), the US and Canada (Eastern … Pacific),
+   Egypt, south-east Australia (Sydney, Melbourne), New Zealand */
+export const TZ_ZONES = ['eu:0', 'eu:60', 'eu:120', 'us:-300', 'us:-360', 'us:-420', 'us:-480', 'eg:120', 'au:600', 'nz:720'];
+const FLAG = { eu: '🇪🇺', us: '🇺🇸', eg: '🇪🇬', au: '🇦🇺', nz: '🇳🇿' };
+/* 00:00 UTC of the n-th (n ≥ 1) or the last (n = 0) weekday `wd` (0 Sunday) of month m of year y, in unix seconds */
+function nthDay(y, m, wd, n) {
+  if (n > 0) {
+    const first = Date.UTC(y, m - 1, 1) / 1000;
+    return first + (((wd - new Date(first * 1000).getUTCDay() + 7) % 7) + 7 * (n - 1)) * 86400;
+  }
+  const last = Date.UTC(y, m, 0) / 1000;
+  return last - ((new Date(last * 1000).getUTCDay() - wd + 7) % 7) * 86400;
+}
+/* [start, end] of summer time in year y, in UTC (std = the standard offset in minutes); south: summer spans the new year */
+const RULES = {
+  eu: (y) => [nthDay(y, 3, 0, 0) + 3600, nthDay(y, 10, 0, 0) + 3600], /* last Sundays of March and October, 01:00 UTC */
+  us: (y, std) => [nthDay(y, 3, 0, 2) + 7200 - std * 60, nthDay(y, 11, 0, 1) + 7200 - (std + 60) * 60], /* 2nd Sunday of March, 1st of November, 02:00 local */
+  eg: (y) => [nthDay(y, 4, 5, 0) - 7200, nthDay(y, 10, 4, 0) + 86400 - 3 * 3600], /* last Friday of April 00:00 → last Thursday of October 24:00 */
+  au: (y) => [nthDay(y, 10, 0, 1) - 8 * 3600, nthDay(y, 4, 0, 1) - 8 * 3600], /* 1st Sunday of October 02:00 → 1st Sunday of April 03:00 */
+  nz: (y) => [nthDay(y, 9, 0, 0) - 10 * 3600, nthDay(y, 4, 0, 1) - 10 * 3600], /* last Sunday of September 02:00 → 1st Sunday of April 03:00 */
+};
+const SOUTH = new Set(['au', 'nz']);
+const zoneOf = (setting) => {
+  const m = /^(eu|us|eg|au|nz):(-?\d+)$/.exec(String(setting));
+  return m ? { rule: m[1], std: Number(m[2]) } : null;
+};
+/* Is it summer time at unix second `at` in a zone? */
+export function isSummer(setting, at) {
+  const z = zoneOf(setting);
+  if (!z) return false;
+  const [start, end] = RULES[z.rule](new Date(at * 1000).getUTCFullYear(), z.std);
+  return SOUTH.has(z.rule) ? at >= start || at < end : at >= start && at < end;
+}
+
+const BY_LANG = { fa: 210, ru: 180, zh: 480, fr: 'eu:60', en: 0, ar: 180, uz: 300, es: 'eu:60', uk: 'eu:120', id: 420, de: 'eu:60', pt: -180, tr: 180 }; /* pt: Brazil, the most speakers */
 
 export const defaultTz = (lang) => BY_LANG[lang] ?? 0;
-export const tzOf = (setting, lang) => (setting === 'auto' || setting === undefined ? defaultTz(lang) : Number(setting));
+/* the offset in minutes of a time-zone setting at unix second `at` (now by default) */
+export function tzOf(setting, lang, at = nowSec()) {
+  const v = setting === 'auto' || setting === undefined ? defaultTz(lang) : setting;
+  const z = zoneOf(v);
+  if (!z) return Number(v);
+  return z.std + (isSummer(v, at) ? 60 : 0);
+}
+/* A setting as people read it: «UTC+03:30», or «🇪🇺 UTC+01:00 / ☀️ +02:00» for a zone with summer time */
+export function zoneLabel(setting, lang) {
+  const v = setting === 'auto' || setting === undefined ? defaultTz(lang) : setting;
+  const z = zoneOf(v);
+  return z ? `${FLAG[z.rule]} ${tzLabel(z.std)} / ☀️ ${tzLabel(z.std + 60).slice(3)}` : tzLabel(v);
+}
 
 /* The calendar date at `now` in time zone `tz` (minutes): { y, m, d } (Date's UTC getters need no Intl). */
 export function dateOf(now, tz) {
@@ -70,6 +118,15 @@ export function nextTime(times, now, tz) {
     if (at < best) best = at;
   }
   return best === Infinity ? 0 : best;
+}
+
+/* nextTime() in a chat's time-zone setting: the offset is the one at the time found, so a change to or from summer time in between counts */
+export function nextLocal(times, now, setting, lang) {
+  const tz0 = tzOf(setting, lang, now);
+  const first = nextTime(times, now, tz0);
+  if (!first) return 0;
+  const tz1 = tzOf(setting, lang, first);
+  return tz1 === tz0 ? first : nextTime(times, now, tz1);
 }
 
 /* Is the local minute inside [from, to)? Windows may cross midnight (22:00 → 07:00). */

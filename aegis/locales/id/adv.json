@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Zona waktu: {tz}",
   "tz_auto": "Dari bahasa chat",
-  "tz_note": "Selisih tetap (tanpa waktu musim panas).",
+  "tz_note": "Selisih tetap, atau wilayah yang memakai waktu musim panas (☀️ selisih saat musim panas): 🇪🇺 Uni Eropa, 🇺🇸 AS dan Kanada, 🇪🇬 Mesir, 🇦🇺 Australia tenggara, 🇳🇿 Selandia Baru — Aegis mengubah jamnya sendiri pada hari yang tepat.",
   "w_state": "Sambutan: {welcome} · perpisahan: {goodbye}",
   "w_text": "Teks sambutan: {text}",
   "w_buttons": "Tombol sambutan: {n}",

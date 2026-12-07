@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Zona horaria: {tz}",
   "tz_auto": "Según el idioma del chat",
-  "tz_note": "Desfases fijos (sin horario de verano).",
+  "tz_note": "Desfases fijos, o una región con horario de verano (☀️ es el desfase en verano): 🇪🇺 la UE, 🇺🇸 EE. UU. y Canadá, 🇪🇬 Egipto, 🇦🇺 el sureste de Australia, 🇳🇿 Nueva Zelanda — Aegis cambia la hora por sí solo el día que toca.",
   "w_state": "Bienvenida: {welcome} · despedida: {goodbye}",
   "w_text": "Texto de bienvenida: {text}",
   "w_buttons": "Botones de bienvenida: {n}",

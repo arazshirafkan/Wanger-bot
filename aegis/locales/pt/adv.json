@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Fuso horário: {tz}",
   "tz_auto": "Pelo idioma do chat",
-  "tz_note": "Deslocamentos fixos (sem horário de verão).",
+  "tz_note": "Fusos fixos, ou uma região com horário de verão (☀️ é a diferença no verão): 🇪🇺 a UE, 🇺🇸 EUA e Canadá, 🇪🇬 Egito, 🇦🇺 o sudeste da Austrália, 🇳🇿 Nova Zelândia — o Aegis muda a hora sozinho no dia certo.",
   "w_state": "Boas-vindas: {welcome} · despedida: {goodbye}",
   "w_text": "Texto de boas-vindas: {text}",
   "w_buttons": "Botões de boas-vindas: {n}",

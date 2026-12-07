@@ -17,7 +17,7 @@
 import { CLEAN_MAX_TIMES, FJ_MAX_CHANNELS } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, me, screen, send, tryCall } from '../core/tg.js';
-import { fmtTime, parseTimes, TZ_OFFSETS, tzLabel, tzOf } from '../core/clock.js';
+import { fmtTime, parseTimes, TZ_OFFSETS, TZ_ZONES, tzLabel, zoneLabel } from '../core/clock.js';
 import * as state from '../core/state.js';
 import { esc, iso, normalizeWord, nowSec, parseJson, short } from '../core/util.js';
 import * as admins from '../engines/admins.js';
@@ -71,7 +71,7 @@ async function overview(ctx, user, g, place, notice = '') {
     const on = GROUPS[grp].filter((k) => (settings.isFlag(k) ? s[k] === '1' : s[k] && s[k] !== '0' && s[k] !== 'manual')).length;
     lines.push(t(lang, 'adv.group_line', { name: t(lang, `adv.g_${grp}`), n: on, total: GROUPS[grp].length }));
   }
-  lines.push('', t(lang, 'adv.tz_line', { tz: tzLabel(tzOf(s.tz, g.chat.lang)) }));
+  lines.push('', t(lang, 'adv.tz_line', { tz: zoneLabel(s.tz, g.chat.lang) }));
   const kb = pairs(Object.keys(GROUPS).map((grp) => btn(t(lang, `adv.g_${grp}`), `g:${c}:V:g:${grp}`)));
   kb.push(...pairs(['w', 'j', 'n', 'c', 'z', 'l', 'r', 'e', 'k', 'u'].map((x) => btn(t(lang, `adv.x_${x}`), `g:${c}:V:${x}`))));
   kb.push(back(lang, `g:${c}`));
@@ -151,19 +151,22 @@ async function extra(ctx, user, g, x, parts, place, notice = '') {
     kb.push([sw('fa_n')]);
   } else if (x === 'n') {
     lines.push(t(lang, 'adv.n_line', { state: onOff(lang, s.night_on === '1'), from: fmtTime(Number(s.night_from)), to: fmtTime(Number(s.night_to)),
-      tz: tzLabel(tzOf(s.tz, g.chat.lang)) }));
+      tz: zoneLabel(s.tz, g.chat.lang) }));
     if (g.chat.type !== 'supergroup') lines.push('', t(lang, 'sec.basic_group'));
     kb.push([sw('night_on'), input('night_times')], [btn(t(lang, 'adv.x_z'), `g:${c}:V:z`)]);
   } else if (x === 'c') {
     const times = parseJson(s.clean_times, []) || [];
     lines.push(t(lang, 'adv.c_line', { state: onOff(lang, s.clean_on === '1'), times: times.length ? times.map(fmtTime).join(', ') : '—',
-      scope: show(lang, 'clean_scope', s.clean_scope), tz: tzLabel(tzOf(s.tz, g.chat.lang)) }));
+      scope: show(lang, 'clean_scope', s.clean_scope), tz: zoneLabel(s.tz, g.chat.lang) }));
     kb.push([sw('clean_on'), input('clean_times')], [sw('clean_scope'), btn(t(lang, 'adv.btn_clean_now'), `g:${c}:V:cn`)]);
   } else if (x === 'z') {
-    lines.push(t(lang, 'adv.tz_line', { tz: tzLabel(tzOf(s.tz, g.chat.lang)) }), t(lang, 'adv.tz_note'));
+    lines.push(t(lang, 'adv.tz_line', { tz: zoneLabel(s.tz, g.chat.lang) }), t(lang, 'adv.tz_note'));
     kb.push([btn(`${s.tz === 'auto' ? '✓ ' : ''}${t(lang, 'adv.tz_auto')}`, `g:${c}:V:z:auto`)]);
     const btns = TZ_OFFSETS.map((m, i) => btn(`${String(m) === s.tz ? '✓ ' : ''}${tzLabel(m)}`, `g:${c}:V:z:${i}`));
     for (let i = 0; i < btns.length; i += 3) kb.push(btns.slice(i, i + 3));
+    /* zones that follow summer time: two per row (their label is longer) */
+    const zones = TZ_ZONES.map((z, i) => btn(`${z === s.tz ? '✓ ' : ''}${zoneLabel(z)}`, `g:${c}:V:z:d${i}`));
+    for (let i = 0; i < zones.length; i += 2) kb.push(zones.slice(i, i + 2));
   } else if (x === 'l') {
     kb.push([sw('min_len'), sw('max_len')]);
   } else if (x === 'r') {
@@ -231,7 +234,7 @@ export async function callback(ctx, user, g, parts, place) {
   }
   if (sub === 'z' && parts[4] !== undefined) {
     if (!(await needLevel(ctx, user, g, L.settings))) return null;
-    const v = parts[4] === 'auto' ? 'auto' : String(TZ_OFFSETS[Number(parts[4])]);
+    const v = parts[4] === 'auto' ? 'auto' : String(parts[4][0] === 'd' ? TZ_ZONES[Number(parts[4].slice(1))] : TZ_OFFSETS[Number(parts[4])]);
     if (v !== 'undefined') await settings.set(ctx, c, 'tz', v, user.user_id);
     await plan(ctx, g.chat);
     return extra(ctx, user, g, 'z', parts, place);

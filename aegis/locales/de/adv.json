@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Zeitzone: {tz}",
   "tz_auto": "Aus der Chatsprache",
-  "tz_note": "Feste Abstände (keine Sommerzeit).",
+  "tz_note": "Feste Abstände oder eine Region mit Sommerzeit (☀️ ist der Abstand im Sommer): 🇪🇺 die EU, 🇺🇸 USA und Kanada, 🇪🇬 Ägypten, 🇦🇺 Südostaustralien, 🇳🇿 Neuseeland – Aegis stellt die Uhr am richtigen Tag selbst um.",
   "w_state": "Willkommen: {welcome} · Abschied: {goodbye}",
   "w_text": "Willkommenstext: {text}",
   "w_buttons": "Willkommenstasten: {n}",

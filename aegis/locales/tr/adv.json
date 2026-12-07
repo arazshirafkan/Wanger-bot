@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Saat dilimi: {tz}",
   "tz_auto": "Sohbet dilinden",
-  "tz_note": "Sabit farklar (yaz saati yok).",
+  "tz_note": "Sabit farklar ya da yaz saati uygulayan bir bölge (☀️ yazdaki fark): 🇪🇺 AB, 🇺🇸 ABD ve Kanada, 🇪🇬 Mısır, 🇦🇺 Avustralya'nın güneydoğusu, 🇳🇿 Yeni Zelanda — Aegis saati doğru günde kendisi değiştirir.",
   "w_state": "Karşılama: {welcome} · veda: {goodbye}",
   "w_text": "Karşılama metni: {text}",
   "w_buttons": "Karşılama düğmeleri: {n}",

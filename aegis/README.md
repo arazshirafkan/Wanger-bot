@@ -538,7 +538,8 @@ Extras on the same screen:
 - **🌙 Night lock** — the group closes for members every night and its permissions come back in
   the morning; **🧹 scheduled cleanup** up to 5 times a day (messages Aegis saw since the last
   cleanup, at most 48 h — Telegram's limit; admins' messages stay) and «clean now»; both in the
-  chat's **🕐 time zone** (fixed offsets, default from the group's language).
+  chat's **🕐 time zone** (fixed offsets, or a region that follows summer time — 🇪🇺 the EU, 🇺🇸 the US and
+  Canada, 🇪🇬 Egypt, 🇦🇺 south-east Australia, 🇳🇿 New Zealand; default from the group's language).
 - **📏 Message length** (min / max characters), **🚨 member reports** (`/report [reason]` or
   «گزارش» as a reply → the admins privately or the log channel, with 🗑 delete / 🔇 mute 1 d /
   ⛔️ ban / ✅ ignore; handled once; one report a minute per member), **📡 event channel** (joins,

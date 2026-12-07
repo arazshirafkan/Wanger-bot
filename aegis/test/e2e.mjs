@@ -3347,7 +3347,14 @@ await scenario('phase 6 — 📢 forced join and forced add for members (Aegis c
 
 await scenario('phase 6 — 🌙 night lock in the chat\'s time zone: closes now, opens again by itself after the window', async () => {
   await olga(V('z'));
-  assert.match(olgaScreen().plain, /Time zone: UTC\+00:00\nFixed offsets/);
+  assert.match(olgaScreen().plain, /Time zone: UTC\+00:00\nFixed offsets, or a region that follows summer time/);
+  /* a region with summer time: the label shows both offsets, the setting keeps the region */
+  await olga(V('z:d1'));
+  assert.equal(zset('tz'), 'eu:60');
+  assert.match(olgaScreen().plain, /Time zone: 🇪🇺 UTC\+01:00 \/ ☀️ \+02:00/);
+  assert.ok(labelsOf(Q.olga, olgaPanel).includes('✓ 🇪🇺 UTC+01:00 / ☀️ +02:00'), labelsOf(Q.olga, olgaPanel).join(' | '));
+  await olga(V('z:d99'));
+  assert.equal(zset('tz'), 'eu:60', 'an unknown zone changes nothing');
   await olga(V(`z:${TZ_OFFSETS.indexOf(0)}`));
   assert.equal(zset('tz'), '0');
   const m = localMinutes(nowS(), 0);

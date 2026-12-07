@@ -168,7 +168,7 @@
   "setting_btn": "{name}: {value}",
   "tz_line": "🕐 Vaqt mintaqasi: {tz}",
   "tz_auto": "Chat tilidan",
-  "tz_note": "Qatʼiy siljishlar (yozgi vaqtsiz).",
+  "tz_note": "Doimiy farq yoki yozgi vaqtga oʻtadigan mintaqa (☀️ — yozdagi farq): 🇪🇺 Yevropa Ittifoqi, 🇺🇸 AQSH va Kanada, 🇪🇬 Misr, 🇦🇺 Avstraliyaning janubi-sharqi, 🇳🇿 Yangi Zelandiya — Aegis soatni kerakli kuni oʻzi oʻzgartiradi.",
   "w_state": "Kutib olish: {welcome} · xayrlashuv: {goodbye}",
   "w_text": "Kutib olish matni: {text}",
   "w_buttons": "Kutib olish tugmalari: {n}",

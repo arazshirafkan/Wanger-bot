@@ -2,7 +2,7 @@
 // cleanup), the 26 advanced settings and their choices, and the member commands in every language.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultTz, fmtTime, inWindow, localMinutes, nextTime, parseTimes, TZ_OFFSETS, tzLabel, tzOf } from '../../tgcloud/lib/core/clock.js';
+import { defaultTz, fmtTime, inWindow, isSummer, localMinutes, nextLocal, nextTime, parseTimes, TZ_OFFSETS, TZ_ZONES, tzLabel, tzOf, zoneLabel } from '../../tgcloud/lib/core/clock.js';
 import * as settings from '../../tgcloud/lib/engines/settings.js';
 import { GROUPS } from '../../tgcloud/lib/ui/panel_adv.js';
 import { parseCommand } from '../../tgcloud/lib/ui/advanced.js';
@@ -22,6 +22,30 @@ test('time zones: a fixed offset per chat, or the chat language\'s default', () 
   assert.ok(TZ_OFFSETS.includes(210) && TZ_OFFSETS.includes(330) && TZ_OFFSETS.includes(345));
   assert.equal(fmtTime(0), '00:00');
   assert.equal(fmtTime(23 * 60 + 5), '23:05');
+});
+
+test('summer time: each region changes on its own day and hour, the south across the new year', () => {
+  const at = (iso) => Date.parse(iso) / 1000;
+  const cases = [
+    ['eu:60', '2026-03-29T00:59:59Z', 60], ['eu:60', '2026-03-29T01:00:00Z', 120], ['eu:60', '2026-10-25T00:59:59Z', 120], ['eu:60', '2026-10-25T01:00:00Z', 60],
+    ['eu:0', '2027-03-28T01:00:00Z', 60], ['eu:120', '2027-10-31T00:59:59Z', 180],
+    ['us:-300', '2026-03-08T06:59:59Z', -300], ['us:-300', '2026-03-08T07:00:00Z', -240], ['us:-300', '2026-11-01T05:59:59Z', -240], ['us:-300', '2026-11-01T06:00:00Z', -300],
+    ['us:-480', '2026-03-08T09:59:59Z', -480], ['us:-480', '2026-03-08T10:00:00Z', -420],
+    ['eg:120', '2025-04-24T21:59:59Z', 120], ['eg:120', '2025-04-24T22:00:00Z', 180], ['eg:120', '2025-10-30T20:59:59Z', 180], ['eg:120', '2025-10-30T21:00:00Z', 120],
+    ['au:600', '2026-04-04T15:59:59Z', 660], ['au:600', '2026-04-04T16:00:00Z', 600], ['au:600', '2026-10-03T16:00:00Z', 660], ['au:600', '2026-01-10T00:00:00Z', 660],
+    ['nz:720', '2026-04-04T13:59:59Z', 780], ['nz:720', '2026-04-04T14:00:00Z', 720], ['nz:720', '2026-09-26T14:00:00Z', 780],
+  ];
+  for (const [z, iso, want] of cases) assert.equal(tzOf(z, 'en', at(iso)), want, `${z} at ${iso}`);
+  assert.equal(TZ_ZONES.length, 10);
+  assert.ok(!isSummer('210', at('2026-07-01T00:00:00Z')), 'a fixed offset never changes');
+  assert.deepEqual([tzOf('auto', 'fr', at('2026-07-01T00:00:00Z')), tzOf('auto', 'fr', at('2026-01-01T00:00:00Z'))], [120, 60], 'French chats follow the EU by default');
+  assert.equal(tzOf('auto', 'fa', at('2026-07-01T00:00:00Z')), 210, 'Iran has had no summer time since 2022');
+  assert.equal(zoneLabel('us:-300'), '🇺🇸 UTC−05:00 / ☀️ −04:00');
+  assert.equal(zoneLabel('auto', 'uk'), '🇪🇺 UTC+02:00 / ☀️ +03:00');
+  assert.equal(zoneLabel('210'), 'UTC+03:30');
+  /* 08:00 in Paris, planned on the Saturday before the change: Sunday's run is 06:00 UTC, not 07:00 */
+  assert.equal(nextLocal([480], at('2026-03-28T12:00:00Z'), 'eu:60', 'en'), at('2026-03-29T06:00:00Z'));
+  assert.equal(nextLocal([480], at('2026-03-28T12:00:00Z'), '60', 'en'), at('2026-03-29T07:00:00Z'), 'a fixed offset stays');
 });
 
 test('local minutes after midnight, on both sides of UTC', () => {
