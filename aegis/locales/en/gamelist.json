@@ -465,5 +465,6 @@
   "rq_46": "It has a long neck, stands in the corner and its head is full of bristles. What is it?",
   "ra_46": "broom|a broom",
   "rq_47": "It goes in dry and comes out wet, and the longer it stays the stronger it gets. What is it?",
-  "ra_47": "tea bag|teabag|a tea bag|tea"
+  "ra_47": "tea bag|teabag|a tea bag|tea",
+  "sp_words": "Airport\nBank\nBeach\nHospital\nSchool\nRestaurant\nLibrary\nCinema\nMuseum\nZoo\nTrain\nCruise ship\nHotel\nSupermarket\nPolice station\nFire station\nUniversity\nStadium\nGym\nBakery\nBarbershop\nPharmacy\nPost office\nPark\nFarm\nDesert\nForest\nMountains\nDesert island\nSpace station\nCircus\nWedding\nBazaar\nSwimming pool\nTheatre\nDentist's office\nBus\nKitchen\nOffice\nAmusement park"
 }

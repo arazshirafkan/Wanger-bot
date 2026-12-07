@@ -34,6 +34,9 @@ Design decisions taken without the master spec (it was never added to the reposi
 Features that can't be built for free on this platform, or only partly, are listed in
 [docs/NOT_BUILT.md](docs/NOT_BUILT.md).
 
+The last review (Dec 7) — problems nobody had reported, what is still partial and why, and ideas for Telegram
+Stars — is [docs/REPORT.md](docs/REPORT.md).
+
 ## After the release — the round of ten improvements
 
 - **📝 Notes, filters and custom commands** (panel → 📝 Notes and filters): `/save name text` (buttons after a
@@ -207,6 +210,7 @@ Features that can't be built for free on this platform, or only partly, are list
   - **🧩 Stickers without a pack**: Aegis's own lossless WEBP encoder (`core/image.js` encodeWebp, checked pixel for
     pixel against libwebp), so a photo goes out as a sticker even for someone who never opened a private chat.
   - **📄 The PDF check** decodes every stream filter chain (Flate, LZW, ASCII85, ASCIIHex, RunLength).
+  - **🕵️ Spy** (/spy), the last game NOT_BUILT still listed as free to build — see the fun list.
   - Ad and scam phrases, thanks words, official-sounding names and duration units («2 Stunden», «1 gün», «٢ ساعة»)
     in all 13 languages.
   - Turkish speaks to the reader with the familiar *sen* everywhere (about 130 screens still used the formal *siz*);
@@ -268,6 +272,7 @@ the other languages) — words only as the whole message, or with valid argument
   wins), /click (tap the right emoji first; one wrong tap and you're out).
 - **⚔️ Duels**: /rps (against Aegis, or a challenge with hidden picks) and /ttt (tic-tac-toe).
 - **🌃 Mafia** (/mafia, 5–15 players): a lobby in the group; secret roles — mafia (1 to 4 by the number of players), a doctor, a detective, citizens — and night moves by buttons in Aegis's private chat (players must have pressed Start there; whoever Aegis can't reach is left out and named); day votes in the group. Phases end when everyone has acted or on the clock (night ≈ 90 s, day ≈ 150 s, a little later when the clock's minute hasn't come yet); the town wins with no mafia left, the mafia when they are as many as the rest, a draw after 10 rounds. Winners get the feature's points.
+- **🕵️ Spy** (/spy, or «جاسوس», «шпион», «casus» …; 3–12 players, since Dec 7): the same lobby as Mafia's; everyone gets the same secret place in Aegis's private chat (40 places, in each player's own language) — except the spy, who gets eight places to guess from as buttons. The group asks and answers in the chat and votes by buttons (a vote can be changed). With everyone's vote, or after ≈ 5 min, the most voted is out: not the spy, a tie or no votes — the spy wins; the spy — one last guess (≈ 1 min). The spy may also guess at any time, once: right, the spy wins; wrong, the players win. The spy and the place are shown at the end; winners get the feature's points (2 by default).
 - **💱 Currency and gold prices** (/currency, /rates, or words like «قیمت ارز»): the prices in the member's own currency — their choice (a button, kept in private), else their language's (toman for Persian, euro for French, German and Spanish, …). Toman comes from the Tehran free market (tgju.org: currencies with the day's change, coins, gold, Tether, Bitcoin); every other currency from free daily reference rates (gold and crypto included). «/currency 100 usd» converts. The official rial rate is never shown.
 - **🌤 Weather** (/weather Tehran, or words like «آب و هوای تهران», «weather in Paris»): now (sky, temperature and feels-like, humidity, wind, sunrise and sunset) and three days (sky, low and high, chance of rain), in the place's local time, from Open-Meteo (free for non-commercial use, CC BY 4.0, no key; metric units). Several places with one name → the biggest first and the others as 📍 buttons; «📌 My city» keeps a place for the member, and /weather alone then shows it. A place nobody knows: the slash command says so, a word stays quiet (it may be ordinary chat). In a group only the asker presses the buttons; Fun panel switch, cooldown and daily limit as for every feature.
   Duels must be accepted; one game of each kind runs at a time; games end lazily when their time is up.
@@ -953,5 +958,5 @@ aegis/
   test/                       static.mjs, unit/, e2e.mjs (sdk emulation + strict mock Bot API), security.mjs,
                               load.mjs (load, rate limits, 429, failure injection), harness.mjs (their
                               shared setup), cloud/smoke.mjs (the real platform)
-  docs/                       NOT_BUILT.md, ASSUMPTIONS.md, tgcloud-sdk.md (platform SDK reference)
+  docs/                       NOT_BUILT.md, ASSUMPTIONS.md, REPORT.md, MOTHER_BOT.md, tgcloud-sdk.md (platform SDK reference)
 ```

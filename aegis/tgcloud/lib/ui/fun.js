@@ -23,6 +23,7 @@
  *   · fn:r:<m|u|b>[:g|l|a:<page>|p:<r|g<i>|l<i>|a<i>>] film, music and book recommendations (menu, lists, a pick), for the one who asked
  *   · fn:t:<page>[:<part>] a page of /font (combo, mix, tg, uni, look, mark, fa, frame, extra), for the one who asked
  *   · fn:<game>:mj|ml|ms|mx · fn:<game>:mn:<round>:<player> · fn:<game>:mv:<round>:<player|0> Mafia (see its section)
+ *   · fn:<game>:sj|sl|ss|sx · fn:<game>:sv:<player> · fn:<game>:sg:<option> Spy (see its section)
  *   · fn:cu:r|p|s:<currency> prices (refresh, pick, keep) · fn:wx:r|i|s:<place id> the weather (refresh, another place, keep as my city); in a group, the asker only
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
@@ -63,7 +64,7 @@ const norm = (s) => foldApos(normalizeWord(String(s || '').replace(RLM, '').repl
 /* Capitals as the language writes them: Turkish «i» is «İ» (there is no Intl here for toLocaleUpperCase) */
 const upper = (lang, s) => (lang === 'tr' ? String(s).replace(/i/g, 'İ') : String(s)).toUpperCase();
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['mafia', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
+const GROUP_ONLY = new Set(['mafia', 'spy', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
 const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal', kuzeh: 'yalda' };
 const MENUS = new Set(['fun', 'fal']);
@@ -2493,7 +2494,7 @@ async function greetBirthdays(ctx, chat, s, { clock = false } = {}) {
 async function startGame(ctx, x) {
   const { message, chatId, s, lang, parsed, pre } = x;
   const kind = parsed.code;
-  if (kind === 'mafia') return mafiaLobby(ctx, x);
+  if (kind === 'mafia' || kind === 'spy') return partyLobby(ctx, x, kind);
   const r = reply(message);
   const from = message.from;
   const ttl = fun.GAME_TIME[kind];
@@ -2811,6 +2812,7 @@ export async function callback(ctx, cq, parts) {
   const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
   const g = await fun.game(toInt(parts[1]));
   if (g && g.kind === 'mafia' && /^m[jlsxnv]$/.test(parts[2] || '')) return mafiaButton(ctx, cq, g, parts);
+  if (g && g.kind === 'spy' && /^s[jlsxvg]$/.test(parts[2] || '')) return spyButton(ctx, cq, g, parts);
   if (!g || g.status !== 'running' || Number(g.ends_at) <= nowSec()) return answer(ctx, t(lang0, 'fun.game_over'), true);
   const chatId = Number(g.chat_id);
   const chat = chatId < 0 ? await chats.get(chatId) : null;
@@ -2971,8 +2973,8 @@ export async function callback(ctx, cq, parts) {
 /* Timed endings, on the side of updates. */
 export async function sweep(ctx) {
   for (const g of await fun.dueGames(nowSec())) {
-    if (g.kind === 'mafia') {
-      await mafiaDue(ctx, g);
+    if (g.kind === 'mafia' || g.kind === 'spy') {
+      await party(g.kind).due(ctx, g);
       continue;
     }
     if (!(await fun.endGame(g.id, 'expired'))) continue;
@@ -3085,44 +3087,83 @@ function mfLobbyText(lang, st, left) {
   return t(lang, 'fun.mf_lobby', { host: iso(st.host, 24), min: num(lang, MF.min), max: num(lang, MF.max), n: num(lang, st.players.length),
     list: mfList(lang, st, st.players.map((p) => p.id)), time: dur(lang, Math.max(60, left)) });
 }
-async function mfLobbyRows(ctx, lang, id) {
-  const rows = [[btn(t(lang, 'fun.btn_mf_join'), `fn:${id}:mj`), btn(t(lang, 'fun.btn_mf_leave'), `fn:${id}:ml`)],
-    [btn(t(lang, 'fun.btn_mf_start'), `fn:${id}:ms`), btn(t(lang, 'fun.btn_mf_cancel'), `fn:${id}:mx`)]];
+async function mfLobbyRows(ctx, lang, id, p = 'm') {
+  const rows = [[btn(t(lang, 'fun.btn_mf_join'), `fn:${id}:${p}j`), btn(t(lang, 'fun.btn_mf_leave'), `fn:${id}:${p}l`)],
+    [btn(t(lang, 'fun.btn_mf_start'), `fn:${id}:${p}s`), btn(t(lang, 'fun.btn_mf_cancel'), `fn:${id}:${p}x`)]];
   const bot = await me(ctx).catch(() => null);
   if (bot && bot.username) rows.push([urlBtn(t(lang, 'fun.btn_mf_open'), `https://t.me/${bot.username}`)]);
   return rows;
 }
 
-/* /mafia: the lobby (whoever opens it joins at once when Aegis can write to them). */
-async function mafiaLobby(ctx, x) {
+/* /mafia, /spy: the lobby (whoever opens it joins at once when Aegis can write to them). */
+async function partyLobby(ctx, x, kind) {
   const { message, chatId, s, lang } = x;
+  const cfg = party(kind);
   const from = message.from;
-  const cur = await fun.runningOf(chatId, 'mafia');
-  if (cur && Number(cur.ends_at) <= nowSec()) await mafiaDue(ctx, cur);
-  const st = { phase: 'lobby', round: 0, host: short(fullName(from), 24), players: [], roles: {}, alive: {}, acts: {}, votes: {} };
+  const cur = await fun.runningOf(chatId, kind);
+  if (cur && Number(cur.ends_at) <= nowSec()) await cfg.due(ctx, cur);
+  const st = { phase: 'lobby', host: short(fullName(from), 24), players: [], ...cfg.init() };
   if (await mfReachable(from.id)) st.players.push({ id: from.id, name: short(fullName(from), 24) });
-  const id = await fun.startGame(chatId, 'mafia', { state: st, byId: from.id, ttl: MF.lobby });
+  const id = await fun.startGame(chatId, kind, { state: st, byId: from.id, ttl: cfg.lobby });
   if (!id) return say(ctx, chatId, s, t(lang, 'fun.game_busy'), null, 'fun-busy', reply(message));
   await users.remember(from);
   /* not say(): the game's messages must not delete themselves (fun_clean) while it runs */
-  const m = await send(ctx, chatId, mfLobbyText(lang, st, MF.lobby), await mfLobbyRows(ctx, lang, id), 'fun-mafia', reply(message));
+  const m = await send(ctx, chatId, cfg.text(lang, st, cfg.lobby), await mfLobbyRows(ctx, lang, id, cfg.p), cfg.view, reply(message));
   if (m) await fun.setMsg(id, m.message_id);
   else await fun.endGame(id, 'expired');
   return m;
 }
 
-/* Deals the roles and starts the first night (the lobby's Start). */
-async function mfStart(ctx, g, chat, lang) {
+/*
+ * The lobby's Start: players Aegis can no longer reach in private are left out (sendChatAction: nothing is shown to
+ * them). Too few left: the lobby stays, without them (null). Otherwise { st, ok, dropped }.
+ */
+async function partyReach(ctx, g, lang, cfg) {
   const st = fun.stateOf(g);
   const ok = [];
   const out = [];
-  for (const p of st.players) ((await tryCall(ctx, 'sendChatAction', { chat_id: Number(p.id), action: 'typing' }, 'mafia-reach')) ? ok : out).push(p);
+  for (const p of st.players) ((await tryCall(ctx, 'sendChatAction', { chat_id: Number(p.id), action: 'typing' }, `${cfg.kind}-reach`)) ? ok : out).push(p);
   const dropped = out.length ? t(lang, 'fun.mf_dropped', { list: mfList(lang, st, out.map((p) => p.id)) }) : '';
-  if (ok.length < MF.min) {
-    const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' ? { ...cur, players: cur.players.filter((p) => !out.some((o) => o.id === p.id)) } : null));
-    if (next) await edit(ctx, mfPlace(g), `${dropped ? `${dropped}\n\n` : ''}${mfLobbyText(lang, next, Number(g.ends_at) - nowSec())}`, await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
-    return answer(ctx, plainOf(t(lang, 'fun.mf_few', { min: num(lang, MF.min), n: num(lang, ok.length) })), true);
+  if (ok.length >= cfg.min) return { st, ok, dropped };
+  const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' ? { ...cur, players: cur.players.filter((p) => !out.some((o) => o.id === p.id)) } : null));
+  if (next) await edit(ctx, mfPlace(g), `${dropped ? `${dropped}\n\n` : ''}${cfg.text(lang, next, Number(g.ends_at) - nowSec())}`, await mfLobbyRows(ctx, lang, g.id, cfg.p), cfg.view);
+  await answer(ctx, plainOf(t(lang, 'fun.mf_few', { min: num(lang, cfg.min), n: num(lang, ok.length) })), true);
+  return null;
+}
+
+/* A press in a lobby: <p>s start · <p>j join · <p>l leave. */
+async function lobbyPress(ctx, x, cfg) {
+  const { g, st, act, from, chat, lang, lang0, no, isHost } = x;
+  if (act === `${cfg.p}s`) {
+    if (!(await isHost())) return no('mf_not_host');
+    if (st.players.length < cfg.min) return no('mf_few', { min: num(lang0, cfg.min), n: num(lang0, st.players.length) });
+    return cfg.start(ctx, g, chat, lang);
   }
+  if (act === `${cfg.p}j`) {
+    if (st.players.some((p) => Number(p.id) === from.id)) return no('mf_in_already', { n: num(lang0, st.players.length) });
+    if (st.players.length >= cfg.max) return no('mf_full', { n: num(lang0, cfg.max) });
+    if (!(await mfReachable(from.id))) return no('mf_need_pm');
+    await users.remember(from);
+    const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' && cur.players.length < cfg.max && !cur.players.some((p) => Number(p.id) === from.id)
+      ? { ...cur, players: [...cur.players, { id: from.id, name: short(fullName(from), 24) }] } : null));
+    if (!next) return answer(ctx);
+    await answer(ctx, plainOf(t(lang0, 'fun.mf_joined', { n: num(lang0, next.players.length) })));
+    return edit(ctx, mfPlace(g), cfg.text(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id, cfg.p), cfg.view);
+  }
+  if (act === `${cfg.p}l`) {
+    const next = await mfUpdate(g, (cur) => (cur.players.some((p) => Number(p.id) === from.id) ? { ...cur, players: cur.players.filter((p) => Number(p.id) !== from.id) } : null));
+    if (!next) return answer(ctx);
+    await answer(ctx, plainOf(t(lang0, 'fun.mf_left')));
+    return edit(ctx, mfPlace(g), cfg.text(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id, cfg.p), cfg.view);
+  }
+  return answer(ctx);
+}
+
+/* Deals the roles and starts the first night (the lobby's Start). */
+async function mfStart(ctx, g, chat, lang) {
+  const r = await partyReach(ctx, g, lang, party('mafia'));
+  if (!r) return null;
+  const { st, ok, dropped } = r;
   const order = [...ok].sort(() => Math.random() - 0.5);
   const k = mafiaCount(order.length);
   const roles = {};
@@ -3290,31 +3331,7 @@ async function mafiaButton(ctx, cq, g, parts) {
     }
     return mfEnd(ctx, g, st, chat, lang, null, '', nameOf(from));
   }
-  if (st.phase === 'lobby') {
-    if (act === 'ms') {
-      if (!(await isHost())) return no('mf_not_host');
-      if (st.players.length < MF.min) return no('mf_few', { min: num(lang0, MF.min), n: num(lang0, st.players.length) });
-      return mfStart(ctx, g, chat, lang);
-    }
-    if (act === 'mj') {
-      if (st.players.some((p) => Number(p.id) === from.id)) return no('mf_in_already', { n: num(lang0, st.players.length) });
-      if (st.players.length >= MF.max) return no('mf_full', { n: num(lang0, MF.max) });
-      if (!(await mfReachable(from.id))) return no('mf_need_pm');
-      await users.remember(from);
-      const next = await mfUpdate(g, (cur) => (cur.phase === 'lobby' && cur.players.length < MF.max && !cur.players.some((p) => Number(p.id) === from.id)
-        ? { ...cur, players: [...cur.players, { id: from.id, name: short(fullName(from), 24) }] } : null));
-      if (!next) return answer(ctx);
-      await answer(ctx, plainOf(t(lang0, 'fun.mf_joined', { n: num(lang0, next.players.length) })));
-      return edit(ctx, mfPlace(g), mfLobbyText(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
-    }
-    if (act === 'ml') {
-      const next = await mfUpdate(g, (cur) => (cur.players.some((p) => Number(p.id) === from.id) ? { ...cur, players: cur.players.filter((p) => Number(p.id) !== from.id) } : null));
-      if (!next) return answer(ctx);
-      await answer(ctx, plainOf(t(lang0, 'fun.mf_left')));
-      return edit(ctx, mfPlace(g), mfLobbyText(lang, next, Number(g.ends_at) - nowSec()), await mfLobbyRows(ctx, lang, g.id), 'fun-mafia');
-    }
-    return answer(ctx);
-  }
+  if (st.phase === 'lobby') return lobbyPress(ctx, { g, st, act, from, chat, lang, lang0, no, isHost }, party('mafia'));
   const round = toInt(parts[3]);
   const target = toInt(parts[4]);
   if (round !== Number(st.round) || target === null) return no('mf_not_now');
@@ -3346,6 +3363,183 @@ async function mafiaButton(ctx, cq, g, parts) {
     await answer(ctx, plainOf(t(lang0, 'fun.mf_voted', { name: target ? mfName(next, target) : t(lang0, 'fun.mf_skip_name') })));
     if (mfAlive(next).every((id) => (next.votes || {})[id] !== undefined)) return mfDayEnd(ctx, await fun.game(g.id));
     return edit(ctx, mfPlace(g), mfVoteText(lang, next), mfVoteRows(lang, g.id, next), 'fun-mafia-vote');
+  }
+  return answer(ctx);
+}
+
+/* ========== spy: a smaller party game on the clock ========== */
+/*
+ * /spy opens a lobby like Mafia's (SP.min–SP.max players who pressed Start in Aegis's private chat). Start: one player
+ * at random is the spy; everyone else gets the same place in private (one of the 40 in gamelist.sp_words, in each
+ * player's own language), the spy gets SP.opts places to guess from as buttons (the right one among them). Talk
+ * (SP.talk): the group asks and answers in the chat and votes by buttons in the group (a vote can be changed). With
+ * everyone's vote, or at the time, the most voted (alone at the top) is out: not the spy, a tie or no votes — the spy
+ * wins; the spy — a last chance (SP.last) to guess. The spy may guess at any time, once: right, the spy wins; wrong,
+ * the players win. The place and the spy are shown at the end; the winners get the game's reward points.
+ * callback_data fn:<id>:sj join · sl leave · ss start · sx cancel / end (the host or an admin)
+ *   · sv:<player> a vote · sg:<k> the spy's guess (the k-th of the options).
+ */
+const SP = { min: 3, max: 12, lobby: 600, talk: 300, last: 60, opts: 8 };
+const spWord = (lang, i) => list(lang, 'sp_words', 'gamelist')[Number(i)] || '?';
+
+/* The two party games' lobby settings. */
+function party(kind) {
+  return kind === 'spy'
+    ? { kind, p: 's', min: SP.min, max: SP.max, lobby: SP.lobby, view: 'fun-spy', text: spLobbyText, start: spStart, due: spyDue, init: () => ({ votes: {} }) }
+    : { kind, p: 'm', min: MF.min, max: MF.max, lobby: MF.lobby, view: 'fun-mafia', text: mfLobbyText, start: mfStart, due: mafiaDue,
+      init: () => ({ round: 0, roles: {}, alive: {}, acts: {}, votes: {} }) };
+}
+
+function spLobbyText(lang, st, left) {
+  return t(lang, 'fun.sp_lobby', { host: iso(st.host, 24), min: num(lang, SP.min), max: num(lang, SP.max), n: num(lang, st.players.length),
+    list: mfList(lang, st, st.players.map((p) => p.id)), time: dur(lang, Math.max(60, left)) });
+}
+const spGuessRows = (lang, id, st) => pairs(st.opts.map((w, k) => btn(short(spWord(lang, w), 24), `fn:${id}:sg:${k}`)));
+function spVoteText(lang, st) {
+  const ids = st.players.map((p) => Number(p.id));
+  const lines = [t(lang, 'fun.sp_vote', { time: dur(lang, SP.talk), n: num(lang, ids.length), list: mfList(lang, st, ids) })];
+  const votes = Object.values(st.votes || {});
+  if (votes.length) {
+    const n = {};
+    for (const x of votes) n[x] = (n[x] || 0) + 1;
+    const tally = Object.entries(n).sort((a, b) => b[1] - a[1]).map(([x, c]) => `${mfName(st, x)} ×${num(lang, c)}`);
+    lines.push('', t(lang, 'fun.mf_tally', { n: num(lang, votes.length), all: num(lang, ids.length), list: tally.join(' · ') }));
+  }
+  return lines.join('\n');
+}
+function spVoteRows(lang, id, st) {
+  const rows = pairs(st.players.map((p) => btn(short(mfPlain(st, p.id), 20), `fn:${id}:sv:${Number(p.id)}`)));
+  rows.push([btn(t(lang, 'fun.btn_mf_end'), `fn:${id}:sx`)]);
+  return rows;
+}
+
+/* The lobby's Start: the spy and the place, the cards in private, the vote in the group. */
+async function spStart(ctx, g, chat, lang) {
+  const r = await partyReach(ctx, g, lang, party('spy'));
+  if (!r) return null;
+  const { st, ok, dropped } = r;
+  const n = list('en', 'sp_words', 'gamelist').length;
+  const w = Math.floor(Math.random() * n);
+  const others = [...Array(n).keys()].filter((i) => i !== w).sort(() => Math.random() - 0.5).slice(0, SP.opts - 1);
+  const opts = [w, ...others].sort(() => Math.random() - 0.5);
+  const spy = Number(fun.pick(ok.map((p) => Number(p.id))));
+  const next = { ...st, phase: 'talk', players: ok, spy, w, opts, votes: {} };
+  if (!(await fun.saveState(g, next, { endsAt: nowSec() + SP.talk }))) return answer(ctx);
+  await answer(ctx);
+  const ids = ok.map((p) => Number(p.id));
+  await edit(ctx, mfPlace(g), `${t(lang, 'fun.sp_started', { n: num(lang, ok.length), list: mfList(lang, next, ids) })}${dropped ? `\n\n${dropped}` : ''}`, null, 'fun-spy-start');
+  const title = iso(chat ? chat.title || '' : '', 40);
+  for (const id of ids) {
+    const pl = await mfLangOf(id, lang);
+    if (id === spy) await send(ctx, id, t(pl, 'fun.sp_card_spy', { chat: title }), spGuessRows(pl, g.id, next), 'spy-card');
+    else await send(ctx, id, t(pl, 'fun.sp_card', { chat: title, word: esc(spWord(pl, w)) }), null, 'spy-card');
+  }
+  const m = await send(ctx, Number(g.chat_id), spVoteText(lang, next), spVoteRows(lang, g.id, next), 'fun-spy-vote');
+  if (m) await fun.setMsg(g.id, m.message_id);
+  return m;
+}
+
+/* The talk is over (everyone voted, or its time): the spy found — a last guess; otherwise the spy wins. */
+async function spTalkEnd(ctx, g) {
+  const st = fun.stateOf(g);
+  if (st.phase !== 'talk') return null;
+  const chatId = Number(g.chat_id);
+  const chat = await chats.get(chatId);
+  const lang = chat ? chat.lang : 'en';
+  const n = {};
+  for (const x of Object.values(st.votes || {})) n[x] = (n[x] || 0) + 1;
+  const ranked = Object.entries(n).sort((a, b) => b[1] - a[1]);
+  const out = ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? Number(ranked[0][0]) : 0;
+  if (!out || out !== Number(st.spy)) return spEnd(ctx, g, st, chat, lang, 'spy', out ? t(lang, 'fun.sp_wrong', { name: mfName(st, out) }) : t(lang, 'fun.sp_no_out'));
+  const next = { ...st, phase: 'last' };
+  if (!(await fun.saveState(g, next, { endsAt: nowSec() + SP.last }))) return null;
+  if (Number(g.msg_id)) await edit(ctx, mfPlace(g), spVoteText(lang, st), null, 'fun-spy-vote-end');
+  await send(ctx, chatId, t(lang, 'fun.sp_caught', { name: mfName(st, out), time: dur(lang, SP.last) }), null, 'fun-spy-caught');
+  const pl = await mfLangOf(out, lang);
+  return send(ctx, out, t(pl, 'fun.sp_last', { time: dur(pl, SP.last) }), spGuessRows(pl, g.id, next), 'spy-last');
+}
+
+/* The end: who won, the spy and the place, the reward points. False when the game had ended already. */
+async function spEnd(ctx, g, st, chat, lang, win, before = '', by = null) {
+  if (!(await fun.endGame(g.id, 'ended'))) return false;
+  const chatId = Number(g.chat_id);
+  /* the vote still open (talk) closes; after a vote it was closed already */
+  if (Number(g.msg_id) && st.phase === 'talk') await edit(ctx, mfPlace(g), spVoteText(lang, st), null, 'fun-spy-vote-end');
+  const lines = before ? [before, ''] : [];
+  lines.push(by ? t(lang, 'fun.mf_ended', { user: by }) : t(lang, win === 'spy' ? 'fun.sp_win_spy' : 'fun.sp_win_town'));
+  if (st.spy) lines.push(t(lang, 'fun.sp_reveal', { name: mfName(st, st.spy), word: esc(spWord(lang, st.w)) }));
+  const winners = by ? [] : st.players.map((p) => Number(p.id)).filter((id) => (id === Number(st.spy)) === (win === 'spy'));
+  const s = chat ? await settings.all(ctx, chatId) : null;
+  const n = fun.conf(s, 'spy').reward;
+  if (winners.length && s && n && flag(s, 'pts_on') && flag(s, 'fun_reward')) {
+    for (const id of winners) await stats.adjust(chatId, id, n);
+    lines.push('', t(lang, 'fun.mf_reward', { n: num(lang, n) }));
+  }
+  await send(ctx, chatId, lines.join('\n'), null, 'fun-spy-end');
+  return true;
+}
+
+/* A phase whose time is up: the lobby closes, the talk ends, the spy's last chance passes (the players win). */
+async function spyDue(ctx, g) {
+  const st = fun.stateOf(g);
+  if (st.phase === 'talk') return spTalkEnd(ctx, g);
+  const chat = await chats.get(Number(g.chat_id));
+  const lang = chat ? chat.lang : 'en';
+  if (st.phase === 'last') return spEnd(ctx, g, st, chat, lang, 'town', t(lang, 'fun.sp_guess_none'));
+  if (!(await fun.endGame(g.id, 'expired'))) return null;
+  if (st.phase === 'lobby' && Number(g.msg_id)) await edit(ctx, mfPlace(g), t(lang, 'fun.sp_lobby_timeout'), null, 'fun-spy-timeout');
+  return null;
+}
+
+/* The game's buttons (fn:<id>:s…). */
+async function spyButton(ctx, cq, g, parts) {
+  const from = cq.from;
+  const u = await users.get(from.id);
+  const lang0 = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
+  const no = (key, vars) => answer(ctx, plainOf(t(lang0, `fun.${key}`, vars)), true);
+  if (g.status !== 'running') return no('game_over');
+  if (Number(g.ends_at) <= nowSec()) {
+    await spyDue(ctx, g);
+    return no('mf_not_now');
+  }
+  const chatId = Number(g.chat_id);
+  const chat = await chats.get(chatId);
+  const lang = chat ? chat.lang : lang0;
+  const st = fun.stateOf(g);
+  const act = parts[2];
+  const isHost = async () => from.id === Number(g.by_id) || (await isAdmin(chatId, from.id));
+  if (act === 'sx') {
+    if (!(await isHost())) return no('mf_not_host');
+    await answer(ctx);
+    if (st.phase === 'lobby') {
+      if (await fun.endGame(g.id, 'expired')) await edit(ctx, mfPlace(g), t(lang, 'fun.sp_cancelled'), null, 'fun-spy-cancel');
+      return null;
+    }
+    return spEnd(ctx, g, st, chat, lang, null, '', nameOf(from));
+  }
+  if (st.phase === 'lobby') return lobbyPress(ctx, { g, st, act, from, chat, lang, lang0, no, isHost }, party('spy'));
+  if (!st.players.some((p) => Number(p.id) === from.id)) return no('mf_not_player');
+  if (act === 'sv') {
+    const target = toInt(parts[3]);
+    if (st.phase !== 'talk' || !st.players.some((p) => Number(p.id) === target)) return no('mf_not_now');
+    if (target === from.id) return no('mf_not_self');
+    const next = await mfUpdate(g, (cur) => (cur.phase === 'talk' ? { ...cur, votes: { ...(cur.votes || {}), [from.id]: target } } : null));
+    if (!next) return answer(ctx);
+    await answer(ctx, plainOf(t(lang0, 'fun.mf_voted', { name: mfName(next, target) })));
+    if (next.players.every((p) => (next.votes || {})[p.id] !== undefined)) return spTalkEnd(ctx, await fun.game(g.id));
+    return edit(ctx, mfPlace(g), spVoteText(lang, next), spVoteRows(lang, g.id, next), 'fun-spy-vote');
+  }
+  if (act === 'sg') {
+    if (from.id !== Number(st.spy)) return no('sp_not_spy');
+    const k = toInt(parts[3]);
+    if ((st.phase !== 'talk' && st.phase !== 'last') || k === null || k < 0 || k >= st.opts.length) return no('mf_not_now');
+    const guess = Number(st.opts[k]);
+    const line = guess === Number(st.w) ? t(lang, 'fun.sp_guess_right', { word: esc(spWord(lang, guess)) }) : t(lang, 'fun.sp_guess_wrong', { guess: esc(spWord(lang, guess)) });
+    if (!(await spEnd(ctx, g, st, chat, lang, guess === Number(st.w) ? 'spy' : 'town', line))) return no('game_over');
+    const mine = t(lang0, 'fun.sp_guessed', { guess: esc(spWord(lang0, guess)) });
+    await answer(ctx, plainOf(mine));
+    if (cq.message) await edit(ctx, { chat_id: from.id, message_id: cq.message.message_id }, `${cq.message.text ? `${esc(cq.message.text)}\n\n` : ''}${mine}`, null, 'spy-guessed');
+    return null;
   }
   return answer(ctx);
 }

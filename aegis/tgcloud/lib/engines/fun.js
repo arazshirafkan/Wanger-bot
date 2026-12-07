@@ -63,6 +63,7 @@ export const FEATURES = [
   { code: 'rps', cat: 'duel', emoji: '✊', cmds: ['rps'], def: '1,a,30,20,1', game: true },
   { code: 'ttt', cat: 'duel', emoji: '❌', cmds: ['ttt'], def: '1,a,60,10,2', game: true },
   { code: 'mafia', cat: 'games', emoji: '🌃', cmds: ['mafia'], def: '1,a,300,5,5', game: true },
+  { code: 'spy', cat: 'games', emoji: '🕵\uFE0F', cmds: ['spy'], def: '1,a,300,5,2', game: true },
   { code: 'hafez', cat: 'fal', emoji: '📜', cmds: ['hafez'], def: '1,a,30,10,0', args: true },
   { code: 'khayyam', cat: 'fal', emoji: '🍷', cmds: ['khayyam'], def: '1,a,30,10,0', args: true },
   { code: 'babataher', cat: 'fal', emoji: '🏔', cmds: ['babataher'], def: '1,a,30,10,0', args: true },
@@ -149,7 +150,7 @@ export function catMode(s, cat) {
 export const isSpecial = (chatId, userId) => lists.has(chatId, 'fun', String(userId));
 /* how long a game waits for its answer (seconds) */
 export const GAME_TIME = { guess: 600, math: 180, scramble: 180, typing: 180, trivia: 600, click: 120, rps: 600, ttt: 600, cipher: 180, hangman: 600, emojimovie: 300,
-  flags: 120, riddle: 300, story: 3600, case: 900, whoami: 300, treasure: 600, codebreak: 900, mafia: 600 };
+  flags: 120, riddle: 300, story: 3600, case: 900, whoami: 300, treasure: 600, codebreak: 900, mafia: 600, spy: 600 };
 
 export function conf(s, code) {
   const [on, who, cd, daily, reward] = String((s && s[`fx_${code}`]) || DEFAULTS[`fx_${code}`] || '0,a,0,0,0').split(',');

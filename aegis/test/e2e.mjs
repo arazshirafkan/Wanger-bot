@@ -4982,7 +4982,7 @@ mock.addFile('p9_m', fixture('base420.jpg'));
 mock.addFile('p9_s', fixture('base420.jpg'));
 const mediaEndpoint = (await import('../tgcloud/endpoints/media.js')).default;
 
-await scenario('phase 9 — 🎮 the Fun panel: 107 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
+await scenario('phase 9 — 🎮 the Fun panel: 108 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
   tick(600);
   iota = mock.addChat({ id: IOTA, type: 'supergroup', title: 'Iota', count: 15, botRights: { can_manage_chat: true, can_change_info: true, can_delete_messages: true,
     can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_promote_members: true } });
@@ -5001,7 +5001,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 107 features in fifteen groups, 
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 104 of 107/);
+  assert.match(olgaScreen().plain, /On: 105 of 108/);
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 15);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
@@ -5014,7 +5014,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 107 features in fifteen groups, 
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 103 of 107/);
+  assert.match(olgaScreen().plain, /On: 104 of 108/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -5325,6 +5325,124 @@ await scenario('phase 9 — 🌃 Mafia: a lobby of players Aegis can reach in pr
   const sw3 = await imsg(P9.nia, 'anyone for mafia?');
   assert.equal(edits(sw3).find((c) => c.params.message_id === midOf(toChat(l3, IOTA)[0])).params.text, '⏰ The Mafia lobby closed — the game didn\'t start.');
   assert.equal(row('SELECT status FROM aegis_fun_games WHERE id = ?', g3.id).status, 'expired');
+});
+
+await scenario('🕵️ Spy: a lobby like Mafia\'s, the place in private for all but the spy, votes in the group, the spy\'s one guess; both sides can win, the clock ends the talk and the last chance', async () => {
+  iSet('fun_rate', '0');
+  iSet('fx_spy', '1,a,0,0,2'); /* no cooldown or daily limit: one member opens game after game here */
+  const players = [P9.ivy, P9.jay, P9.kit, Q.olga];
+  const names = players.map((u) => n(u.first_name)).join(', ');
+  const dmsOf = (calls, u) => sent(calls).filter((c) => c.params.chat_id === u.id);
+  const labels = (c) => c.params.reply_markup.inline_keyboard.flat().map((b) => b.text);
+  /* a game with the four players started; { g, st, spy, others, word, card (the spy's), vote (the group's vote message id), go } */
+  async function begin(checks = false) {
+    const open = await imsg(P9.ivy, '/spy');
+    const g = lastGame('spy');
+    const lm = midOf(toChat(open, IOTA)[0]);
+    if (checks) {
+      assert.equal(toChat(open, IOTA)[0].params.text, `🕵️ <b>Spy</b> — ${n('Ivy')} is gathering players (3–12).\nPress «Join». Roles are secret and come in Aegis's private chat, so open it and press Start first.\n\nPlayers (1): ${n('Ivy')}\n⏳ The lobby closes in 10 min.`);
+      assert.deepEqual(dataOf(mock.get(IOTA, lm)), [`fn:${g.id}:sj`, `fn:${g.id}:sl`, `fn:${g.id}:ss`, `fn:${g.id}:sx`, `https://t.me/${mock.bot.username}`]);
+      assert.equal((await gpress(P9.nia, IOTA, `fn:${g.id}:sj`, lm)).toast, 'Open Aegis\'s private chat and press Start first — your secret role is sent there. Then press Join again.');
+      await gpress(P9.jay, IOTA, `fn:${g.id}:sj`, lm);
+      assert.equal((await gpress(P9.ivy, IOTA, `fn:${g.id}:ss`, lm)).toast, 'At least 3 players are needed (2 now).');
+      assert.equal((await gpress(P9.jay, IOTA, `fn:${g.id}:ss`, lm)).toast, 'Only the one who opened the game or an admin can do that.');
+      for (const u of [P9.kit, Q.olga]) await gpress(u, IOTA, `fn:${g.id}:sj`, lm);
+    } else {
+      for (const u of [P9.jay, P9.kit, Q.olga]) await gpress(u, IOTA, `fn:${g.id}:sj`, lm);
+    }
+    const go = await gpress(P9.ivy, IOTA, `fn:${g.id}:ss`, lm);
+    const st = JSON.parse(lastGame('spy').state);
+    const spy = players.find((u) => u.id === st.spy);
+    const others = players.filter((u) => u !== spy);
+    const card = dmsOf(go.calls, spy)[0];
+    const word = /the place is <b>([^<]+)<\/b>/.exec(dmsOf(go.calls, others[0])[0].params.text)[1];
+    return { g, st, spy, others, word, card, go, lm, vote: midOf(toChat(go.calls, IOTA).at(-1)) };
+  }
+
+  /* game 1: the players find the spy, the spy's last guess is wrong — the players win and get points */
+  const a = await begin(true);
+  assert.equal(edits(a.go.calls)[0].params.text, `🕵️ <b>Spy</b> begins with 4 players. Everyone got a card in Aegis's private chat: the same place for all, except the spy, who doesn't know it.\nPlayers: ${names}`);
+  assert.equal(a.st.phase, 'talk');
+  assert.ok(a.spy && a.st.opts.length === 8 && a.st.opts.includes(a.st.w) && new Set(a.st.opts).size === 8, JSON.stringify(a.st));
+  for (const u of a.others) {
+    assert.equal(dmsOf(a.go.calls, u).length, 1);
+    assert.equal(dmsOf(a.go.calls, u)[0].params.text, `🗺 <b>Spy</b> in ${n('Iota')}: the place is <b>${a.word}</b>.\nOne player is the spy and doesn't know it. Find them — without giving the place away.`);
+    assert.ok(!dmsOf(a.go.calls, u)[0].params.reply_markup, 'no guess buttons for the others');
+  }
+  assert.ok(a.card.params.text.startsWith(`🕵️ <b>Spy</b> in ${n('Iota')}: <b>you are the spy!</b> You don't know the place.`), a.card.params.text);
+  assert.ok(!a.card.params.text.includes(a.word), 'the spy\'s card does not name the place');
+  assert.deepEqual(dataOf({ markup: a.card.params.reply_markup }), a.st.opts.map((_, k) => `fn:${a.g.id}:sg:${k}`));
+  assert.ok(labels(a.card).includes(a.word), 'the right place is among the options');
+  assert.equal(mock.get(IOTA, a.vote).plain.split('\n')[0], '🗳 Take turns asking each other about the place — not too plainly, the spy is listening. Then vote: who is the spy? You can change your vote; once everyone has voted, or in about 5 min, the most voted is out (a tie: nobody).');
+  assert.deepEqual(dataOf(mock.get(IOTA, a.vote)), [...players.map((u) => `fn:${a.g.id}:sv:${u.id}`), `fn:${a.g.id}:sx`]);
+  assert.equal(inIota(await imsg(Q.abe, '/spy'))[0], 'A game of this kind is already running here.');
+  assert.equal((await gpress(P9.nia, IOTA, `fn:${a.g.id}:sv:${a.spy.id}`, a.vote)).toast, 'You\'re not playing (or you\'re out).');
+  assert.equal((await gpress(a.others[0], IOTA, `fn:${a.g.id}:sv:${a.others[0].id}`, a.vote)).toast, 'Not yourself.');
+  assert.equal((await press(a.others[0], `fn:${a.g.id}:sg:0`, midOf(dmsOf(a.go.calls, a.others[0])[0]))).toast, 'Only the spy guesses the place.');
+  /* a vote can be changed: the first other votes for the second, then for the spy */
+  await gpress(a.others[0], IOTA, `fn:${a.g.id}:sv:${a.others[1].id}`, a.vote);
+  const ch = await gpress(a.others[0], IOTA, `fn:${a.g.id}:sv:${a.spy.id}`, a.vote);
+  assert.equal(ch.toast, `Your vote: ${n(a.spy.first_name)}.`);
+  assert.ok(edits(ch.calls)[0].params.text.endsWith(`\n\nVotes (1 of 4): ${n(a.spy.first_name)} ×1`), edits(ch.calls)[0].params.text);
+  await gpress(a.others[1], IOTA, `fn:${a.g.id}:sv:${a.spy.id}`, a.vote);
+  await gpress(a.spy, IOTA, `fn:${a.g.id}:sv:${a.others[0].id}`, a.vote);
+  const before = Object.fromEntries(players.map((u) => [u.id, memberStat9(u) || 0]));
+  const caught = await gpress(a.others[2], IOTA, `fn:${a.g.id}:sv:${a.spy.id}`, a.vote);
+  assert.equal(inIota(caught.calls)[0], `🎯 Most votes: ${n(a.spy.first_name)} — and ${n(a.spy.first_name)} <b>is the spy</b>! The spy has a last chance to guess the place (about 1 min).`);
+  assert.deepEqual(dataOf(mock.get(IOTA, a.vote)), [], 'the vote is closed');
+  const last = dmsOf(caught.calls, a.spy)[0];
+  assert.equal(last.params.text, '🎯 You were found! Last chance — guess the place (about 1 min):');
+  assert.equal(JSON.parse(lastGame('spy').state).phase, 'last');
+  const wrongK = a.st.opts.findIndex((w) => w !== a.st.w);
+  const wrongWord = labels(a.card)[wrongK];
+  const miss = await press(a.spy, `fn:${a.g.id}:sg:${wrongK}`, midOf(last));
+  assert.equal(miss.toast, `Your guess: ${wrongWord}.`);
+  assert.equal(inIota(miss.calls)[0], `❌ The spy guessed «${wrongWord}» — wrong.\n\n🏁 <b>The players win!</b>\n🕵️ The spy was ${n(a.spy.first_name)}; the place was <b>${a.word}</b>.\n\n🎁 +2 points to each winner.`);
+  for (const u of a.others) assert.equal(memberStat9(u), before[u.id] + 2, `${u.first_name} won`);
+  assert.equal(memberStat9(a.spy) || 0, before[a.spy.id]);
+  assert.equal(lastGame('spy').status, 'ended');
+  assert.equal((await press(a.spy, `fn:${a.g.id}:sg:${wrongK}`, midOf(last))).toast, 'This game is over.');
+
+  /* game 2: the spy guesses right during the talk — the spy wins at once, the vote closes */
+  const b = await begin();
+  const rightK = b.st.opts.indexOf(b.st.w);
+  const hit = await press(b.spy, `fn:${b.g.id}:sg:${rightK}`, midOf(b.card));
+  assert.equal(inIota(hit.calls)[0], `🕵️ The spy guessed the place: <b>${b.word}</b>.\n\n🏁 <b>The spy wins!</b>\n🕵️ The spy was ${n(b.spy.first_name)}; the place was <b>${b.word}</b>.\n\n🎁 +2 points to each winner.`);
+  assert.deepEqual(dataOf(mock.get(IOTA, b.vote)), [], 'the vote is closed');
+  assert.match(edits(hit.calls).find((c) => c.params.chat_id === b.spy.id).params.text, /\n\nYour guess: .+\.$/, 'the guess stays in the private chat');
+
+  /* game 3: most votes for someone else — the spy wins */
+  const c = await begin();
+  let r3 = null;
+  for (const u of players) r3 = await gpress(u, IOTA, `fn:${c.g.id}:sv:${u === c.others[0] ? c.others[1].id : c.others[0].id}`, c.vote);
+  assert.equal(inIota(r3.calls)[0], `😬 Most votes: ${n(c.others[0].first_name)} — not the spy.\n\n🏁 <b>The spy wins!</b>\n🕵️ The spy was ${n(c.spy.first_name)}; the place was <b>${c.word}</b>.\n\n🎁 +2 points to each winner.`);
+
+  /* game 4: no votes when the time is up — the spy wins; game 5: found, but no guess in time — the players win */
+  const d = await begin();
+  tick(301);
+  const sw = await imsg(P9.nia, 'who is the spy?');
+  assert.ok(inIota(sw).includes(`🤷 No decision (a tie or no votes).\n\n🏁 <b>The spy wins!</b>\n🕵️ The spy was ${n(d.spy.first_name)}; the place was <b>${d.word}</b>.\n\n🎁 +2 points to each winner.`), JSON.stringify(inIota(sw)));
+  const e = await begin();
+  for (const u of e.others) await gpress(u, IOTA, `fn:${e.g.id}:sv:${e.spy.id}`, e.vote);
+  await gpress(e.spy, IOTA, `fn:${e.g.id}:sv:${e.others[0].id}`, e.vote);
+  tick(61);
+  const sw2 = await imsg(P9.nia, 'well?');
+  assert.ok(inIota(sw2).includes(`⏰ The spy didn't guess in time.\n\n🏁 <b>The players win!</b>\n🕵️ The spy was ${n(e.spy.first_name)}; the place was <b>${e.word}</b>.\n\n🎁 +2 points to each winner.`), JSON.stringify(inIota(sw2)));
+
+  /* ended by an admin during the talk: the place is shown, nobody gets points; a lobby closes on the clock */
+  const f = await begin();
+  const fx = await gpress(Q.olga, IOTA, `fn:${f.g.id}:sx`, f.vote);
+  assert.equal(inIota(fx.calls)[0], `🏁 ${n('Olga')} ended the game.\n🕵️ The spy was ${n(f.spy.first_name)}; the place was <b>${f.word}</b>.`);
+  assert.deepEqual(dataOf(mock.get(IOTA, f.vote)), []);
+  const l = await imsg(P9.kit, '/spy');
+  tick(601);
+  const sw3 = await imsg(P9.nia, 'anyone?');
+  assert.equal(edits(sw3).find((x) => x.params.message_id === midOf(toChat(l, IOTA)[0])).params.text, '⏰ The Spy lobby closed — the game didn\'t start.');
+  /* the plain word works too (here Persian «جاسوس»); its host cancels the lobby */
+  const fa = await imsg(P9.kit, 'جاسوس');
+  assert.ok(toChat(fa, IOTA)[0].params.text.startsWith('🕵️ <b>Spy</b> — '), toChat(fa, IOTA)[0].params.text);
+  assert.equal((await gpress(P9.kit, IOTA, `fn:${lastGame('spy').id}:sx`, midOf(toChat(fa, IOTA)[0]))).toast, '');
+  assert.equal(lastGame('spy').status, 'expired');
 });
 
 await scenario('phase 9 — 💱 prices: the member\'s currency (their choice, else their language\'s), toman from the Tehran market, the daily rates for the rest; cached; a currency to keep; converting; in a group only the asker presses', async () => {
