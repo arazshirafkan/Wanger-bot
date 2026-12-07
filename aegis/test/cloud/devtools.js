@@ -42,7 +42,7 @@ import * as img from '../lib/core/image.js';
 import { checkPdf, deflate, hmacSha256, inflate, sha256 } from '../lib/core/files.js';
 import * as system from '../lib/engines/system.js';
 import { allChats, globalBackup, seals, staff } from '../lib/engines/system.js';
-import { stickerPng } from '../lib/ui/media.js';
+import { stickerPng, stickerWebp } from '../lib/ui/media.js';
 import { fontScreen } from '../lib/ui/fun.js';
 import { createCtx, me } from '../lib/core/tg.js';
 import { appeals, badges, contests, polls, questions, stats } from '../lib/engines/social.js';
@@ -153,6 +153,7 @@ export default async function (input) {
     const jpeg = img.encodeJpeg(big, 85);
     const back = img.decodeImage(jpeg);
     const sticker = stickerPng(back);
+    const stickerW = stickerWebp(back);
     const code = img.qr.encode('https://t.me/aegis', 'M');
     const qrText = img.qr.decode(img.decodeImage(img.encodeJpeg(img.qr.render(code, 6, 4), 80)));
     const pdf = checkPdf(bytesOf('%PDF-1.7\n1 0 obj\n<< /OpenAction << /S /JavaScript /JS (x) >> >>\nendobj\n'));
@@ -174,7 +175,7 @@ export default async function (input) {
     const p2 = await fun.setDailyPick(FAKE_CHAT, 'couple', 1, [LO + 2, LO + 3]);
     const jid = await fun.addJob(LO, 0, 'photo', 'smoke-file', { big: 'smoke-file' });
     return {
-      codecs: [back.w, back.h, sticker ? sticker.length <= 512 * 1024 : false, qrText, pdf.verdict, z.length, String.fromCharCode(...gif.subarray(0, 6)), jpeg.length > 1000],
+      codecs: [back.w, back.h, sticker ? sticker.length <= 512 * 1024 : false, qrText, pdf.verdict, z.length, String.fromCharCode(...gif.subarray(0, 6)), jpeg.length > 1000, stickerW ? String.fromCharCode(...stickerW.subarray(8, 16)) : 'none'],
       fun: [u1, typeof u2 === 'object', u3, u4, g1 > 0, g2, e1, e2, b1.join(), b2.length, JSON.stringify(p1) === JSON.stringify(p2), jid > 0],
     };
   }

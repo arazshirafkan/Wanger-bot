@@ -6570,6 +6570,21 @@ await scenario('phase 9 — 🖼 media in groups: replies to media, only when on
   const reply9 = { reply_to_message: { message_id: photoMsg, from: P9.jay, chat: iotaChat, date: 0, photo: PHOTO } };
   const stk = await imsg(P9.ivy, '/sticker', reply9);
   assert.ok(sent(stk, 'sendSticker').some((c) => c.params.chat_id === IOTA), 'the sticker in the group');
+  /* someone who never opened a private chat with Aegis can't have a pack: the sticker goes out directly as a lossless WEBP */
+  const wasStarted = mock.state.started.delete(P9.jay.id);
+  tick(6);
+  const stkDirect = await imsg(P9.jay, '/sticker', reply9);
+  if (wasStarted) mock.state.started.add(P9.jay.id);
+  assert.equal(sent(stkDirect, 'createNewStickerSet')[0].result.ok, false);
+  const webpUp = uploadOf(sent(stkDirect, 'sendSticker').find((c) => c.params.chat_id === IOTA));
+  assert.equal(webpUp.filename, 'sticker.webp');
+  assert.equal(Buffer.from(webpUp.bytes.slice(8, 16)).toString('latin1'), 'WEBPVP8L');
+  assert.equal(webpUp.bytes[20], 0x2f, 'the VP8L signature');
+  const wb = webpUp.bytes;
+  const webpW = (wb[21] | ((wb[22] & 0x3f) << 8)) + 1;
+  const webpH = ((wb[22] >> 6) | (wb[23] << 2) | ((wb[24] & 0x0f) << 10)) + 1;
+  assert.equal(Math.max(webpW, webpH), 512, `the longer side is 512 px (${webpW}×${webpH})`);
+  assert.match(inIota(stkDirect).pop(), /^🧩 Here's your sticker\. To keep your stickers in your own pack too/);
   assert.equal(inIota(await imsg(P9.kit, '/sticker'))[0], 'Reply to a photo with /sticker');
   iSet('media_who', 'd');
   assert.equal(inIota(await imsg(P9.kit, '/tools', reply9))[0], 'Media tools are for admins in this group.');

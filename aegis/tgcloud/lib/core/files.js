@@ -236,7 +236,7 @@ export function inflate(src, opts = {}) {
 /* ---------- deflate ---------- */
 
 /* Code lengths (at most `limit` bits) for symbol frequencies: Huffman, then lengths over the limit are folded down. */
-function codeLengths(freq, limit) {
+export function codeLengths(freq, limit) {
   const n = freq.length;
   const lengths = new Uint8Array(n);
   const syms = [];
@@ -296,7 +296,7 @@ function codeLengths(freq, limit) {
   return lengths;
 }
 
-function canonicalCodes(lengths) {
+export function canonicalCodes(lengths) {
   const count = new Uint16Array(16);
   for (const l of lengths) if (l) count[l] += 1;
   const next = new Uint16Array(16);
@@ -320,7 +320,7 @@ function canonicalCodes(lengths) {
   return codes;
 }
 
-class BitWriter {
+export class BitWriter {
   constructor() {
     this.out = new Bytes(1 << 16);
     this.acc = 0;

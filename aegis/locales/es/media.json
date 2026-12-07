@@ -43,6 +43,7 @@
   "pack_title": "Mis stickers de Aegis",
   "pack_added": "🧩 Tu sticker está listo; también está en tu propio paquete.",
   "pack_failed": "No pude hacer el sticker: abre primero un chat privado conmigo y vuelve a intentarlo.",
+  "pack_direct": "🧩 Aquí tienes tu sticker. Para guardar también tus stickers en tu propio paquete, abre primero un chat privado conmigo.",
   "qr_made": "🔳 Tu código QR",
   "qr_long": "Es demasiado largo para un código QR (hasta 900 caracteres).",
   "qr_read": "🔍 El código QR dice:\n{text}",

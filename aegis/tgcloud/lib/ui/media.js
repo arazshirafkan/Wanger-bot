@@ -1,6 +1,6 @@
 /*
  * Media tools at work (Phase 9), all computed here without paid services:
- *   photo → sticker (a PNG added to the member's own Aegis pack, then sent) · sticker → photo / file
+ *   photo → sticker (a PNG added to the member's own Aegis pack, then sent; without a pack, a WEBP sent directly) · sticker → photo / file
  *   · image tools (gray, sepia, invert, blur, pixelate, circle, rotate, mirror, flip, square, smaller,
  *   as a file) · GIF maker (photos → an animated GIF; a video → a GIF, Telegram's kind: MP4 without
  *   sound) · QR codes (make; read in the image here, or in the Mini App) · text in images (OCR, in the
@@ -78,15 +78,21 @@ async function decodePhoto(ctx, fileId, max = MAX_PHOTO) {
   return img.fit(img.decodeImage(bytes), max);
 }
 
-/* A sticker PNG: the longer side exactly 512 px, ≤ 256 colors (Telegram's limit is 512 KB). */
-export function stickerPng(image) {
-  const fitted = img.fit(image, 512, true);
+/* A sticker: the longer side exactly 512 px, ≤ 256 colors, under Telegram's 512 KB, as PNG (for the pack) or WEBP (sent
+   directly). The quantized image is kept per photo, so making both costs one quantization. */
+const quantized = new WeakMap();
+function sticker(image, encode) {
+  if (!quantized.has(image)) quantized.set(image, { fitted: img.fit(image, 512, true) });
+  const q = quantized.get(image);
   for (const colors of [256, 128, 64]) {
-    const png = img.encodePng(fitted, img.quantize(fitted, colors, { dither: true }), 9);
-    if (png.length <= STICKER_BYTES) return png;
+    if (!q[colors]) q[colors] = img.quantize(q.fitted, colors, { dither: true });
+    const bytes = encode(q.fitted, q[colors]);
+    if (bytes.length <= STICKER_BYTES) return bytes;
   }
   return null;
 }
+export const stickerPng = (image) => sticker(image, (f, q) => img.encodePng(f, q, 9));
+export const stickerWebp = (image) => sticker(image, img.encodeWebp);
 
 /* Adds a PNG sticker to the member's pack (made the first time) and gives the new sticker's file_id. */
 async function addToPack(ctx, userId, png, lang) {
@@ -248,8 +254,13 @@ async function runOp(ctx, chatId, lang, j, op, place, extra) {
       try {
         res = await addToPack(ctx, Number(j.user_id), png, lang);
       } catch (err) {
+        /* no pack (Telegram makes one only for someone who opened a private chat with Aegis): the sticker goes out directly as WEBP */
         const bot = (await me(ctx)).username;
-        return send(ctx, chatId, t(lang, 'media.pack_failed'), [[urlBtn(t(lang, 'media.btn_start'), `https://t.me/${bot}?start=hi`)]], 'media-pack-failed', ex);
+        const webp = stickerWebp(image);
+        const direct = webp && await tryCall(ctx, 'sendSticker', { chat_id: chatId, sticker: new InputFile(webp, 'sticker.webp', { type: 'image/webp' }), ...ex },
+          'media-sticker-webp');
+        return send(ctx, chatId, t(lang, direct ? 'media.pack_direct' : 'media.pack_failed'), [[urlBtn(t(lang, 'media.btn_start'), `https://t.me/${bot}?start=hi`)]],
+          direct ? 'media-pack-direct' : 'media-pack-failed', ex);
       }
       await call(ctx, 'sendSticker', { chat_id: chatId, sticker: res.fileId, ...ex }, 'media-sticker');
       return send(ctx, chatId, t(lang, 'media.pack_added'), [[urlBtn(t(lang, 'media.btn_pack'), `https://t.me/addstickers/${res.name}`)]], 'media-pack');

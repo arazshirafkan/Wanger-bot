@@ -74,8 +74,8 @@ try {
   for (const t of ['aegis_staff', 'aegis_audit_seals']) check(`Phase 10 table ${t}`, tables.includes(t));
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
-  check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker, a QR code made and read, a PDF checked, zlib, GIF',
-    p9.codecs.join() === '1280,960,true,https://t.me/aegis,danger,50000,GIF89a,true', JSON.stringify(p9.codecs));
+  check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',
+    p9.codecs.join() === '1280,960,true,https://t.me/aegis,danger,50000,GIF89a,true,WEBPVP8L', JSON.stringify(p9.codecs));
   check('fun on the real database: cooldown and daily limit claimed once, one game of a kind, a game ended once, birthdays greeted once, the pick of the day kept',
     p9.fun.join() === 'ok,true,ok,daily,true,0,true,false,990000100,0,true,true', JSON.stringify(p9.fun));
   let me1;

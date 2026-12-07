@@ -8,11 +8,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { toJalali } from '../../tgcloud/lib/core/clock.js';
-import { adler32, base64, checkPdf, crc32, deflate, inflate, unA85, unHex, unLzw, unRunLength } from '../../tgcloud/lib/core/files.js';
+import { adler32, base64, checkPdf, crc32, deflate, inflate, sha256, unA85, unHex, unLzw, unRunLength } from '../../tgcloud/lib/core/files.js';
 import * as img from '../../tgcloud/lib/core/image.js';
 import * as fun from '../../tgcloud/lib/engines/fun.js';
 import { parseCommand as funCommand } from '../../tgcloud/lib/ui/fun.js';
-import { applyOp, parseCommand as mediaCommand, photoSize, stickerPng } from '../../tgcloud/lib/ui/media.js';
+import { applyOp, parseCommand as mediaCommand, photoSize, stickerPng, stickerWebp } from '../../tgcloud/lib/ui/media.js';
 
 const FX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../fixtures');
 const read = (f) => new Uint8Array(fs.readFileSync(path.join(FX, f)));
@@ -91,8 +91,27 @@ test('image tools keep sizes right; a sticker is 512 px on its longer side and u
   const back = img.decodeImage(st);
   assert.equal(Math.max(back.w, back.h), 512);
   assert.ok(st.length <= 512 * 1024);
+  const stw = stickerWebp(ref);
+  assert.ok(stw.length <= 512 * 1024 && String.fromCharCode(...stw.subarray(8, 16)) === 'WEBPVP8L');
   assert.equal(photoSize([{ file_id: 'a', width: 90, height: 60 }, { file_id: 'b', width: 320, height: 213 }, { file_id: 'c', width: 1280, height: 853 },
     { file_id: 'd', width: 2560, height: 1706 }], 800).file_id, 'c', 'the smallest size big enough, never above 1280');
+});
+
+test('lossless WEBP: the bytes checked once against libwebp stay the same (a 64-color disc on transparency, palette, LZ77)', () => {
+  const w = 120;
+  const h = 80;
+  const im = img.newImage(w, h);
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) im.data.set((x - 60) ** 2 + (y - 40) ** 2 < 38 ** 2 ? [x * 2, y * 3, 200 - x, 255] : [0, 0, 0, 0], (y * w + x) * 4);
+  }
+  const q = img.quantize(im, 64, { dither: true });
+  const webp = img.encodeWebp(im, q);
+  assert.equal(webp.length, 1832);
+  assert.equal(sha256(webp), 'faf8527a39784fea475da6ac4d8e937965f6ccabfabe112a4d8c8d9678b8c571');
+  /* tiny palettes bundle pixels: 2 colors put 8 in a byte */
+  const two = img.encodeWebp({ w: 13, h: 5 }, { palette: [[0, 0, 0], [255, 255, 255]], indices: new Uint8Array(65).map((_, i) => i & 1), transparent: -1 });
+  assert.equal(String.fromCharCode(...two.subarray(0, 4)), 'RIFF');
+  assert.equal(two[4] | (two[5] << 8), two.length - 8, 'the RIFF size');
 });
 
 test('QR codes: made and read back at every level, after JPEG compression, rotated, and with the error correction at work', () => {

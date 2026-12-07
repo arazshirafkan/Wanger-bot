@@ -43,6 +43,7 @@
   "pack_title": "Aegis çıkartmalarım",
   "pack_added": "🧩 Çıkartmanız hazır — kendi paketinizde de var.",
   "pack_failed": "Çıkartmayı yapamadım: önce benimle özel sohbet açın, sonra yeniden deneyin.",
+  "pack_direct": "🧩 Çıkartmanız hazır. Çıkartmalarınızın kendi paketinizde de durması için önce benimle özel sohbet açın.",
   "qr_made": "🔳 QR kodunuz",
   "qr_long": "Bu bir QR kodu için çok uzun (900 karaktere kadar).",
   "qr_read": "🔍 QR kodunda yazan:\n{text}",

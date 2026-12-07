@@ -43,6 +43,7 @@
   "pack_title": "Minhas figurinhas do Aegis",
   "pack_added": "🧩 Sua figurinha está pronta — também está no seu próprio pacote.",
   "pack_failed": "Não consegui fazer a figurinha: abra primeiro um chat privado comigo e tente de novo.",
+  "pack_direct": "🧩 Aqui está a sua figurinha. Para guardar as figurinhas também no seu próprio pacote, abra primeiro um chat privado comigo.",
   "qr_made": "🔳 Seu código QR",
   "qr_long": "É longo demais para um código QR (até 900 caracteres).",
   "qr_read": "🔍 O código QR diz:\n{text}",

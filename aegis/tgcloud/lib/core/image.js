@@ -5,6 +5,7 @@
  *   encodeJpeg    baseline JPEG, 4:2:0, standard tables, quality 1–100
  *   encodePng     truecolor with adaptive filters, or indexed (≤ 256 colors, with transparency)
  *   encodeGif     animated GIF (one shared palette, LZW, loops)
+ *   encodeWebp    lossless WEBP (VP8L) of an indexed image: color table, pixel bundling, LZ77, Huffman codes
  *   quantize      median cut to ≤ 256 colors, optional Floyd–Steinberg dithering
  *   ops           resize, fit, rotate, flip, gray, invert, sepia, blur, pixelate, circle, square
  *   qr            QR codes: encode (byte mode, versions 1–40, levels L M Q H) and decode (finder patterns,
@@ -12,7 +13,7 @@
  * Pure; everything here must fit the platform's CPU budget (about 3 s per update), so callers keep
  * images small (≤ 1280 px).
  */
-import { Bytes, crc32, deflate, inflate } from './files.js';
+import { BitWriter, Bytes, canonicalCodes, codeLengths, crc32, deflate, inflate } from './files.js';
 import { utf8Text } from './util.js';
 
 export const newImage = (w, h) => ({ w, h, data: new Uint8Array(w * h * 4) });
@@ -946,6 +947,234 @@ export function quantize(img, n = 256, { dither = false } = {}) {
     }
   }
   return { palette, indices, transparent };
+}
+
+/* ---------- WEBP, lossless (VP8L, RFC 9649) — Telegram takes an uploaded sticker only as WEBP ---------- */
+
+/* the 120 short distances: (dx, dy) of nearby pixels, in the format's order */
+const VP8L_PLANE = [0, 1, 1, 0, 1, 1, -1, 1, 0, 2, 2, 0, 1, 2, -1, 2, 2, 1, -2, 1, 2, 2, -2, 2, 0, 3, 3, 0, 1, 3, -1, 3, 3, 1, -3, 1, 2, 3, -2, 3, 3, 2,
+  -3, 2, 0, 4, 4, 0, 1, 4, -1, 4, 4, 1, -4, 1, 3, 3, -3, 3, 2, 4, -2, 4, 4, 2, -4, 2, 0, 5, 3, 4, -3, 4, 4, 3, -4, 3, 5, 0, 1, 5, -1, 5, 5, 1, -5, 1,
+  2, 5, -2, 5, 5, 2, -5, 2, 4, 4, -4, 4, 3, 5, -3, 5, 5, 3, -5, 3, 0, 6, 6, 0, 1, 6, -1, 6, 6, 1, -6, 1, 2, 6, -2, 6, 6, 2, -6, 2, 4, 5, -4, 5, 5, 4,
+  -5, 4, 3, 6, -3, 6, 6, 3, -6, 3, 0, 7, 7, 0, 1, 7, -1, 7, 5, 5, -5, 5, 7, 1, -7, 1, 4, 6, -4, 6, 6, 4, -6, 4, 2, 7, -2, 7, 7, 2, -7, 2, 3, 7, -3, 7,
+  7, 3, -7, 3, 5, 6, -5, 6, 6, 5, -6, 5, 8, 0, 4, 7, -4, 7, 7, 4, -7, 4, 8, 1, 8, 2, 6, 6, -6, 6, 8, 3, 5, 7, -5, 7, 7, 5, -7, 5, 8, 4, 6, 7, -6, 7,
+  7, 6, -7, 6, 8, 5, 7, 7, -7, 7, 8, 6, 8, 7];
+const VP8L_ORDER = [17, 18, 0, 1, 2, 3, 4, 5, 16, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+/* a length or distance v ≥ 1 as [prefix symbol, extra bit count, extra bits] */
+function vp8lPrefix(v) {
+  const d = v - 1;
+  if (d < 4) return [d, 0, 0];
+  const h = 31 - Math.clz32(d);
+  return [2 * h + ((d >> (h - 1)) & 1), h - 1, d & ((1 << (h - 1)) - 1)];
+}
+
+/* writes one prefix code for symbol counts `freq`; gives [codes, lengths] to write symbols with */
+function vp8lCode(w, freq) {
+  const used = [];
+  for (let i = 0; i < freq.length; i += 1) if (freq[i]) used.push(i);
+  const lens = new Uint8Array(freq.length);
+  if (used.length <= 2 && used.every((x) => x < 256)) {
+    /* the simple form: one or two symbols (one symbol takes no bits at all) */
+    const sym = used.length ? used : [0];
+    w.put(1, 1);
+    w.put(sym.length - 1, 1);
+    const wide = sym[0] > 1 ? 1 : 0;
+    w.put(wide, 1);
+    w.put(sym[0], wide ? 8 : 1);
+    if (sym.length === 2) {
+      w.put(sym[1], 8);
+      lens[sym[0]] = 1;
+      lens[sym[1]] = 1;
+    }
+    return [canonicalCodes(lens), lens];
+  }
+  lens.set(codeLengths(freq, 15));
+  /* the lengths, run-length coded: 16 repeats the last non-zero length 3–6 times, 17 / 18 give 3–10 / 11–138 zeros */
+  const toks = [];
+  for (let i = 0; i < lens.length;) {
+    const v = lens[i];
+    let run = 1;
+    while (i + run < lens.length && lens[i + run] === v) run += 1;
+    i += run;
+    if (v === 0) {
+      while (run >= 11) {
+        const k = Math.min(run, 138);
+        toks.push([18, k - 11, 7]);
+        run -= k;
+      }
+      if (run >= 3) {
+        toks.push([17, run - 3, 3]);
+        run = 0;
+      }
+      while (run-- > 0) toks.push([0, 0, 0]);
+    } else {
+      toks.push([v, 0, 0]);
+      run -= 1;
+      while (run >= 3) {
+        const k = Math.min(run, 6);
+        toks.push([16, k - 3, 2]);
+        run -= k;
+      }
+      while (run-- > 0) toks.push([v, 0, 0]);
+    }
+  }
+  const cf = new Uint32Array(19);
+  for (const [sym] of toks) cf[sym] += 1;
+  const cl = codeLengths(cf, 7);
+  /* the code-length code: one symbol in use still needs a 1-bit code here, so give it a partner */
+  if (toks.every(([x]) => x === toks[0][0])) cl[toks[0][0] === 0 ? 1 : 0] = 1;
+  const cc = canonicalCodes(cl);
+  let n = 19;
+  while (n > 4 && !cl[VP8L_ORDER[n - 1]]) n -= 1;
+  w.put(0, 1);
+  w.put(n - 4, 4);
+  for (let i = 0; i < n; i += 1) w.put(cl[VP8L_ORDER[i]], 3);
+  w.put(0, 1);
+  for (const [sym, extra, bits] of toks) {
+    w.put(cc[sym], cl[sym]);
+    if (bits) w.put(extra, bits);
+  }
+  return [canonicalCodes(lens), lens];
+}
+
+/* The image's green values (`px`, xsize × ysize; red, blue and alpha all 0) as LZ77 + prefix codes. */
+function vp8lPixels(w, px, xsize, lz) {
+  const n = px.length;
+  const toks = [];
+  if (lz) {
+    const plane = new Map();
+    for (let k = 119; k >= 0; k -= 1) plane.set(Math.max(1, VP8L_PLANE[2 * k] + VP8L_PLANE[2 * k + 1] * xsize), k + 1);
+    const HB = 16;
+    const head = new Int32Array(1 << HB).fill(-1);
+    const prev = new Int32Array(n);
+    const hash = (i) => ((px[i] * 2654435761) ^ (px[i + 1] * 40503) ^ (px[i + 2] * 97)) >>> (32 - HB);
+    const insert = (i) => {
+      if (i + 2 >= n) return;
+      const h = hash(i);
+      prev[i] = head[h];
+      head[h] = i;
+    };
+    let best = 0;
+    let dist = 0;
+    let maxLen = 0;
+    const tryAt = (i, cand) => {
+      if (px[cand + best] !== px[i + best]) return;
+      let l = 0;
+      while (l < maxLen && px[cand + l] === px[i + l]) l += 1;
+      if (l > best) {
+        best = l;
+        dist = i - cand;
+      }
+    };
+    for (let i = 0; i < n;) {
+      best = 0;
+      dist = 0;
+      if (i + 2 < n) {
+        maxLen = Math.min(4096, n - i);
+        /* the pixel above first (the cheapest distance to write), then up to 48 earlier places with the same next 3 pixels */
+        if (i >= xsize) tryAt(i, i - xsize);
+        for (let cand = head[hash(i)], chain = 48; cand >= 0 && chain > 0 && best < maxLen; chain -= 1, cand = prev[cand]) {
+          if (cand !== i - xsize) tryAt(i, cand);
+        }
+      }
+      if (best >= 3) {
+        toks.push(-best, plane.get(dist) || dist + 120);
+        for (let k = 0; k < best; k += 1) insert(i + k);
+        i += best;
+      } else {
+        toks.push(px[i]);
+        insert(i);
+        i += 1;
+      }
+    }
+  } else for (let i = 0; i < n; i += 1) toks.push(px[i]);
+  const g = new Uint32Array(280);
+  const dc = new Uint32Array(40);
+  for (let i = 0; i < toks.length; i += 1) {
+    if (toks[i] >= 0) g[toks[i]] += 1;
+    else {
+      g[256 + vp8lPrefix(-toks[i])[0]] += 1;
+      dc[vp8lPrefix(toks[i + 1])[0]] += 1;
+      i += 1;
+    }
+  }
+  const [gc, gl] = vp8lCode(w, g);
+  for (let k = 0; k < 3; k += 1) vp8lCode(w, new Uint32Array(256)); /* red, blue, alpha: always 0 */
+  const [dcc, dl] = vp8lCode(w, dc);
+  for (let i = 0; i < toks.length; i += 1) {
+    if (toks[i] >= 0) w.put(gc[toks[i]], gl[toks[i]]);
+    else {
+      const [ls, lb, lx] = vp8lPrefix(-toks[i]);
+      w.put(gc[256 + ls], gl[256 + ls]);
+      if (lb) w.put(lx, lb);
+      const [ds, db, dx] = vp8lPrefix(toks[i + 1]);
+      w.put(dcc[ds], dl[ds]);
+      if (db) w.put(dx, db);
+      i += 1;
+    }
+  }
+}
+
+/* Lossless WEBP of an indexed image ({ palette: [[r, g, b]], indices, transparent } as quantize gives). */
+export function encodeWebp(img, indexed) {
+  const { w: width, h: height } = img;
+  const { palette, indices } = indexed;
+  const tr = indexed.transparent ?? -1;
+  const bw = new BitWriter();
+  bw.put(0x2f, 8);
+  bw.put(width - 1, 14);
+  bw.put(height - 1, 14);
+  bw.put(tr >= 0 ? 1 : 0, 1);
+  bw.put(0, 3);
+  /* the color-indexing transform: the palette, each entry as the difference from the one before */
+  bw.put(1, 1);
+  bw.put(3, 2);
+  bw.put(palette.length - 1, 8);
+  const argb = palette.map((c, i) => [i === tr ? 0 : 255, c[0], c[1], c[2]]);
+  const hist = [new Uint32Array(280), new Uint32Array(256), new Uint32Array(256), new Uint32Array(256), new Uint32Array(40)];
+  const deltas = argb.map((c, i) => c.map((v, k) => (v - (i ? argb[i - 1][k] : 0)) & 255));
+  for (const [a, r, g, b] of deltas) {
+    hist[0][g] += 1;
+    hist[1][r] += 1;
+    hist[2][b] += 1;
+    hist[3][a] += 1;
+  }
+  bw.put(0, 1); /* no color cache */
+  const codes = hist.map((f) => vp8lCode(bw, f));
+  for (const [a, r, g, b] of deltas) {
+    bw.put(codes[0][0][g], codes[0][1][g]);
+    bw.put(codes[1][0][r], codes[1][1][r]);
+    bw.put(codes[2][0][b], codes[2][1][b]);
+    bw.put(codes[3][0][a], codes[3][1][a]);
+  }
+  /* small palettes bundle 2, 4 or 8 pixels into one (the first in the lowest bits) */
+  const bits = palette.length > 16 ? 0 : palette.length > 4 ? 1 : palette.length > 2 ? 2 : 3;
+  const xsize = (width + (1 << bits) - 1) >> bits;
+  let px = indices;
+  if (bits) {
+    px = new Uint8Array(xsize * height);
+    const per = 1 << bits;
+    const shift = 8 >> bits;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) px[y * xsize + (x >> bits)] |= indices[y * width + x] << (shift * (x & (per - 1)));
+    }
+  }
+  bw.put(0, 1); /* no more transforms */
+  bw.put(0, 1); /* no color cache */
+  bw.put(0, 1); /* one prefix-code group for the whole image */
+  vp8lPixels(bw, px, xsize, true);
+  bw.flush();
+  const data = bw.out.done();
+  const out = new Bytes(data.length + 22);
+  const u32 = (v) => out.bytes(new Uint8Array([v & 255, (v >>> 8) & 255, (v >>> 16) & 255, v >>> 24]));
+  const pad = data.length & 1;
+  out.ascii('RIFF');
+  u32(4 + 8 + data.length + pad);
+  out.ascii('WEBPVP8L');
+  u32(data.length);
+  out.bytes(data);
+  if (pad) out.bytes(new Uint8Array(1));
+  return out.done();
 }
 
 /* Animated GIF: frames [{ img, delay (1/100 s) }], all the size of the first; one palette for all. */

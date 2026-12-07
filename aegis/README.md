@@ -380,7 +380,9 @@ fortune telling, symbolic hours and number meanings as one line each.
 project, no paid service): send a photo, sticker, video, GIF or PDF to Aegis in private and pick a
 tool, or reply to one in a group with /sticker, /tophoto, /gif, /qr, /readqr, /ocr, /pdf or /tools.
 - **Photo → sticker**: a 512 px PNG added to the member's own Aegis sticker pack (made on first
-  use, the 120 newest kept), then sent. **Sticker → photo** (static stickers) or as a file.
+  use, the 120 newest kept), then sent; for someone who never opened a private chat with Aegis (no pack
+  is possible) it goes out directly as a lossless WEBP (Aegis's own encoder, since Dec 7).
+  **Sticker → photo** (static stickers) or as a file.
 - **Image tools**: gray, sepia, invert, blur, pixelate, circle (a PNG with transparency), rotate,
   mirror, flip, square, half size, as a file.
 - **GIF maker**: up to 10 photos → an animated GIF (speed 0.5 / 1 / 2 s); a video → a GIF

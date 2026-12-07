@@ -43,6 +43,7 @@
   "pack_title": "Stiker Aegis saya",
   "pack_added": "🧩 Stiker Anda siap — juga ada di paket Anda sendiri.",
   "pack_failed": "Saya tidak bisa membuat stiker: buka obrolan pribadi dengan saya dulu, lalu coba lagi.",
+  "pack_direct": "🧩 Stiker Anda sudah jadi. Agar stiker Anda juga tersimpan di paket Anda sendiri, buka obrolan pribadi dengan saya dulu.",
   "qr_made": "🔳 Kode QR Anda",
   "qr_long": "Terlalu panjang untuk kode QR (hingga 900 karakter).",
   "qr_read": "🔍 Isi kode QR:\n{text}",

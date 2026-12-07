@@ -43,6 +43,7 @@
   "pack_title": "Mening Aegis stikerlarim",
   "pack_added": "🧩 Stikeringiz tayyor — u oʻz toʻplamingizda ham bor.",
   "pack_failed": "Stiker qila olmadim: avval men bilan shaxsiy chat oching, soʻng qayta urinib koʻring.",
+  "pack_direct": "🧩 Stikeringiz tayyor. Stikerlaringiz oʻz toʻplamingizda ham saqlanishi uchun avval men bilan shaxsiy chat oching.",
   "qr_made": "🔳 QR kodingiz",
   "qr_long": "QR kod uchun bu juda uzun (900 belgigacha).",
   "qr_read": "🔍 QR kodda yozilgan:\n{text}",
