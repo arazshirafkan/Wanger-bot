@@ -144,7 +144,7 @@ or tier; only what Telegram Serverless and the Bot API allow.
 | Voters of **anonymous** polls | **Not possible** | Telegram doesn't tell bots who voted in an anonymous poll — only the counts. Non-anonymous polls in groups are tracked (and exported). | — (Bot API). |
 | Anonymous questions that are anonymous **even to the bot** | **Partial** | Admins never see the sender. Aegis keeps the sender's id with the question so it can tell them the outcome and so «Block sender» works; it is not shown anywhere (not in the change log either). | — (needed for answers and blocking). |
 | Review of decisions made **outside Aegis** | **Partial** | «Review all» covers punishments given with Aegis's commands. Bans and restrictions made in Telegram's own interface are recorded (Phase 3) and appear in the decisions list, but are not sent for review; undoing them works where Aegis can. | — |
-| **Charts** (images) in statistics | **Not built** | Statistics are text with bars and CSV files. Phase 9 wrote image encoders (PNG/JPEG) that could draw charts, but text needs a font renderer (Persian shaping included), which isn't there. | A text renderer with fonts for all five languages. |
+| **Charts** (images) in statistics | **Not built** | Statistics are text with bars and CSV files. Phase 9 wrote image encoders (PNG/JPEG) that could draw charts, but text needs a font renderer (Persian shaping included), which isn't there. | A text renderer with fonts for all 13 languages. |
 
 ## Phase 9 — Fun features and media tools
 
@@ -218,7 +218,7 @@ an existing feature:
 | A lucid-dream **recognition** test | **Partial** | /lucid lists the signs and gives a daily exercise; /ptest has a dream-recall test; Aegis can't tell from a dream's text whether it was lucid. | — |
 | Profile, points and level, ranking, sharing | **Already there** | Phase 8: /me, /top, points, levels and badges; Telegram's own forwarding. A history of past readings isn't stored (privacy and storage). | — |
 | The chain story, hangman and the race games **exactly on time** | **Built (on the clock)** | A game whose time is up ends on time (within a minute) once the outside clock ticks (⏱ in /staff — see «Punctual timing»); without it, on the bot's first update after the time (the chain story can also be ended with its button). | — |
-| Riddle and film answers **in every form** | **Partial** | Answers are compared without case, spaces and punctuation, against the names Aegis knows in five languages; another spelling or a translated film title it doesn't know doesn't count. | More aliases. |
+| Riddle and film answers **in every form** | **Partial** | Answers are compared without case, spaces and punctuation, against the names Aegis knows in all 13 languages (accents ignored when the whole message is the answer, any apostrophe); another spelling or a translated film title it doesn't know doesn't count. | More aliases. |
 | The dream dictionary **for every symbol** | **Partial** | 92 symbols; for a dream with none of them Aegis says so and suggests main words. Meanings are symbolic, not predictions, and say so. | More symbols. |
 
 ### After the release — the admins' vote on direct messages

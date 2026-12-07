@@ -394,13 +394,13 @@ window.AEGIS_SITE = {
   "f_social_t": "📊 İstatistik ve topluluk",
   "footer": "Aegis, Telegram’ın sunucusuz (serverless) platformunda çalışır.",
   "honest": "Aegis yalnızca Telegram’ın botlara izin verdiği şeyleri yapar: yönetici olmalıdır ve bazı özellikler belirli yönetici yetkileri ister. Üyelerin özel sohbetlerine erişimi yoktur.",
-  "how_1": "Aegis’i grubunuza veya kanalınıza yönetici olarak ekleyin.",
-  "how_2": "Grupta /config gönderin ya da Aegis’i özel sohbette açıp grubu seçin.",
-  "how_3": "Kurulum sihirbazında bir hazır ayar seçin — bitti. Her şeyi sonradan değiştirebilirsiniz.",
+  "how_1": "Aegis’i grubuna veya kanalına yönetici olarak ekle.",
+  "how_2": "Grupta /config gönder ya da Aegis’i özel sohbette açıp grubu seç.",
+  "how_3": "Kurulum sihirbazında bir hazır ayar seç — bitti. Her şeyi sonradan değiştirebilirsin.",
   "how_t": "Nasıl başlanır",
   "lang_name": "Türkçe",
-  "no_bot": "Ekleme düğmelerini görmek için bu sayfayı Aegis’ten açın (❓ Yardım → 🌐 Aegis hakkında).",
-  "tagline": "Gruplarınızı ve kanallarınızı güvenli, düzenli ve canlı tutar. Tüm özellikler ücretsiz, 13 dilde.",
+  "no_bot": "Ekleme düğmelerini görmek için bu sayfayı Aegis’ten aç (❓ Yardım → 🌐 Aegis hakkında).",
+  "tagline": "Gruplarını ve kanallarını güvenli, düzenli ve canlı tutar. Tüm özellikler ücretsiz, 13 dilde.",
   "title": "Aegis — Telegram için grup ve kanal yöneticisi"
  }
 };

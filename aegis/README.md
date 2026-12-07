@@ -8,9 +8,9 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
   and its admins open the chat's panel with «پیکربندی» / `/config` (or from Aegis's private chat).
 - Each chat has its own settings: lists, punishments with undo, warnings, 43 locks, security (anti-link,
   anti-flood, anti-raid, captcha, …), advanced settings, topics, channel tools, statistics, points,
-  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages (fa, en, ru,
-  zh, fr in full; ar, uz, es, uk, id, de, pt, tr being completed — see «13 languages»; Persian and Arabic
-  right-to-left), with commands also as Persian and English words.
+  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages, every screen and list
+  (fa, en, ru, zh, fr, ar, uz, es, uk, id, de, pt, tr — see «13 languages»; Persian and Arabic right-to-left),
+  with commands also as typed words in each language.
 - The owner (`AEGIS_OWNER_ID`) has the Super Admin panel: statistics, forced join, broadcasts, the
   global switch, and 🛠 Management — every chat, the bot's team with access levels, the sealed audit
   log, system settings, version, health, errors, queues, global backup and restore.
@@ -187,8 +187,8 @@ Features that can't be built for free on this platform, or only partly, are list
   (`start`, `lang`, `common`, `join`, `cmd`, `errors`, `app`, `rights`, `levels`, `site`) must be complete
   in every language — the tests fail otherwise. Arabic is right-to-left like Persian; numbers are grouped
   the local way (`1.234.567` in German, Spanish, Indonesian, Portuguese and Turkish). Fun features use each
-  language where it has its own data (Wikipedia, the Quran translation, the default time zone) and English
-  lists otherwise.
+  language where it has its own data (Wikipedia, the Quran translation, the default time zone) and their
+  own translated lists.
   Beyond the core, what members see in a group comes first (Dec 6, 9% of all keys each): moderation and
   warnings, lock and security notices, the captcha, raid and lockdown messages, points, levels, badges,
   /me, /top and contests — and the points words («Punkte geben 10», «dar puntos 10», «puan ver 10», …).
@@ -197,6 +197,23 @@ Features that can't be built for free on this platform, or only partly, are list
   «from», so only «مين» / «مَن» start the who-game — the help screen says so.
   Then everything else (Dec 7): every admin, channel, owner and Super Admin screen and every content list —
   all 13 languages are now at 100%. Typed words match whichever apostrophe is used (Uzbek «oʻ» / «o'» / «o‘»).
+- **Dec 7 — gaps that were free to close**:
+  - **🐉 The Chinese zodiac by the lunar new year**: a table of its dates for 1900–2100 computed for this project
+    (the new moons and the winter solstice in Beijing time, with the leap-month rule) and checked against 71
+    published dates; given only a year, the reading says on which day that Chinese year began.
+  - **🕐 Time zones with summer time**: 🇪🇺 the EU, 🇺🇸 the US and Canada, 🇪🇬 Egypt, 🇦🇺 south-east Australia and
+    🇳🇿 New Zealand, with their rules written into the bot; the night lock, cleanup and scheduled posts keep their
+    local time across a change. French, German, Spanish and Ukrainian chats follow the EU by default.
+  - **🧩 Stickers without a pack**: Aegis's own lossless WEBP encoder (`core/image.js` encodeWebp, checked pixel for
+    pixel against libwebp), so a photo goes out as a sticker even for someone who never opened a private chat.
+  - **📄 The PDF check** decodes every stream filter chain (Flate, LZW, ASCII85, ASCIIHex, RunLength).
+  - Ad and scam phrases, thanks words, official-sounding names and duration units («2 Stunden», «1 gün», «٢ ساعة»)
+    in all 13 languages.
+  - Turkish speaks to the reader with the familiar *sen* everywhere (about 130 screens still used the formal *siz*);
+    texts that address two players at once keep the plural.
+  - **Fixed** (found while checking): the channel's «scam bio» check on join requests and the «scam» filter for
+    direct messages never fired (`.length` of a number); Cyrillic impersonation names («Поддержка»,
+    «Администратор») were never caught (the words weren't put through the look-alike mapping the name goes through).
 - `engines/members.js` became the `members` namespace of `engines/chats.js` (module limit).
 
 ## What Phase 10 does
@@ -362,7 +379,7 @@ the other languages) — words only as the whole message, or with valid argument
   exercise for the day; **/dreamlog** — a private dream journal (the last 50 dreams kept; read,
   symbols, delete with a confirmation).
 - **🧩 Puzzles**: **/cipher** (a reversed, shifted or numbered word), **/hangman** (letter buttons,
-  six mistakes), **/emojimovie** (76 films from emojis, Iranian ones among them), **/flags** (50 flags, names in five
+  six mistakes), **/emojimovie** (76 films from emojis, Iranian ones among them), **/flags** (50 flags, names in all 13
   languages), **/riddle** (48), **/story** (a chain story: reply to it with one sentence, 12 at most;
   the starter or an admin ends it), **/memory** (six emojis back in order), **/genie** (think of an
   animal; it asks yes/no questions and guesses), **/escape** (a short text escape room), **/case**
@@ -639,7 +656,7 @@ nothing is posted in the group — the catch is recorded and logged.
 ## What Phase 3 does
 
 **Moderation commands in the group** — `/warn /unwarn /warns /mute /unmute /restrict /unrestrict
-/kick /ban /unban`, or plain words in any of the 5 languages («اخطار», «سکوت», «رفع سکوت», «بن»,
+/kick /ban /unban`, or plain words in any of the 13 languages («اخطار», «سکوت», «رفع سکوت», «بن»,
 «رفع بن» …, «мут», «禁言», «bannir» …). Target: reply to the member's message, or `@username` /
 numeric id / a mention; then an optional duration (`30m 2h 1d 1w`, «۲ ساعت», «3 дня», `forever`) and
 a reason (≤ 200 characters). Example: reply with `/ban 1d spam links` or «سکوت ۲ ساعت فلود».
@@ -926,7 +943,7 @@ aegis/
                               tools + panelMedia), dashboard (channels dashboard), guard, admin (🛠 Management
                               and the team panel, the global switch)
       i18n/                   t(), digits, RTL; strings/ is generated from ../../locales
-  locales/<lang>/*.json       fa, en, ru, zh, fr
+  locales/<lang>/*.json       fa, en, ru, zh, fr, ar, uz, es, uk, id, de, pt, tr
   data/                       hafez.json (Divan of Hafez from Ganjoor + an interpretation per ghazal), tarot.json,
                               quran.json (Tanzil), khayyam.json and babataher.json (Ganjoor + an interpretation per poem),
                               culture.json (film lines, public-domain excerpts and poems, films, music and books to recommend)

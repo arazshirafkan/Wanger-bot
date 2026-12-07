@@ -1452,7 +1452,7 @@ function titleOf(lang, k, x) {
 const artistOf = (lang, x) => personOf(lang, x, x.a, x.a_fa, x.a_lat);
 const directorOf = (lang, x) => (lang === 'fa' && x.by_fa ? x.by_fa : x.by);
 
-/* A typed filter: a genre or a language name (in any of the five languages), or an artist / author. */
+/* A typed filter: a genre or a language name (in any of the 13 languages), or an artist / author. */
 function recFind(lang, k, text) {
   const q = matchKey(text);
   if (q.length < 2) return null;

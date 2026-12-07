@@ -147,12 +147,18 @@ const HOUR = 3600;
 const DAY = 86400;
 const WEEK = 7 * DAY;
 const UNITS = new Map([
-  ...['m', 'min', 'mins', 'minute', 'minutes', 'دقیقه', 'мин', 'минута', 'минуты', 'минут', '分钟', '分'].map((u) => [u, MIN]),
-  ...['h', 'hr', 'hrs', 'hour', 'hours', 'ساعت', 'ч', 'час', 'часа', 'часов', '小时', '时', 'heure', 'heures'].map((u) => [u, HOUR]),
-  ...['d', 'day', 'days', 'روز', 'д', 'день', 'дня', 'дней', '天', 'j', 'jour', 'jours'].map((u) => [u, DAY]),
-  ...['w', 'week', 'weeks', 'هفته', 'нед', 'неделя', 'недели', 'недель', '周', '星期', 'sem', 'semaine', 'semaines'].map((u) => [u, WEEK]),
+  ...['m', 'min', 'mins', 'minute', 'minutes', 'دقیقه', 'мин', 'минута', 'минуты', 'минут', '分钟', '分',
+    'دقيقة', 'دقائق', 'daqiqa', 'дақиқа', 'minuto', 'minutos', 'хв', 'хвилина', 'хвилини', 'хвилин', 'menit', 'minuten', 'dakika', 'dk'].map((u) => [u, MIN]),
+  ...['h', 'hr', 'hrs', 'hour', 'hours', 'ساعت', 'ч', 'час', 'часа', 'часов', '小时', '时', 'heure', 'heures',
+    'ساعة', 'ساعات', 'soat', 'соат', 'hora', 'horas', 'год', 'година', 'години', 'годин', 'jam', 'std', 'stunde', 'stunden', 'saat', 'sa'].map((u) => [u, HOUR]),
+  ...['d', 'day', 'days', 'روز', 'д', 'день', 'дня', 'дней', '天', 'j', 'jour', 'jours',
+    'يوم', 'أيام', 'ايام', 'kun', 'кун', 'día', 'días', 'dia', 'dias', 'дні', 'днів', 'hari', 'tag', 'tage', 'tagen', 'gün'].map((u) => [u, DAY]),
+  ...['w', 'week', 'weeks', 'هفته', 'нед', 'неделя', 'недели', 'недель', '周', '星期', 'sem', 'semaine', 'semaines',
+    'أسبوع', 'اسبوع', 'أسابيع', 'hafta', 'ҳафта', 'semana', 'semanas', 'тиждень', 'тижні', 'тижнів', 'minggu', 'woche', 'wochen'].map((u) => [u, WEEK]),
 ]);
-const FOREVER = new Set(['forever', 'permanent', 'perm', 'دائم', 'همیشه', 'برایهمیشه', 'навсегда', '永久', 'toujours', 'définitif']);
+/* «forever» in each language (one word; everyday words such as German «immer» are left out, they could start a reason) */
+const FOREVER = new Set(['forever', 'permanent', 'perm', 'دائم', 'همیشه', 'برایهمیشه', 'навсегда', '永久', 'toujours', 'définitif',
+  'للأبد', 'butunlay', 'permanente', 'назавжди', 'permanen', 'selamanya', 'dauerhaft', 'kalıcı', 'süresiz']);
 
 export function asciiDigits(s) {
   return String(s == null ? '' : s)

@@ -145,7 +145,7 @@ await scenario('first /start: data migration seeds the 3 channels, command menus
   assert.equal(sent(calls, 'getChatMember').length, 0, 'no membership check before a language is chosen');
   const [pick] = sent(calls);
   for (const s of ['زبان خود را انتخاب کنید', 'Choose your language', 'Выберите язык', '请选择语言', 'Choisissez votre langue', 'اختر لغتك', 'Tilingizni tanlang', 'Elige tu idioma',
-    'Оберіть мову', 'Pilih bahasa Anda', 'Wähle deine Sprache', 'Escolha seu idioma', 'Dilinizi seçin']) assert.ok(pick.params.text.includes(s), s);
+    'Оберіть мову', 'Pilih bahasa Anda', 'Wähle deine Sprache', 'Escolha seu idioma', 'Dilini seç']) assert.ok(pick.params.text.includes(s), s);
   assert.deepEqual(pick.params.reply_markup.inline_keyboard.map((r) => r.map((b) => b.callback_data)),
     [['lg:fa', 'lg:en', 'lg:ar'], ['lg:ru', 'lg:uk', 'lg:uz'], ['lg:zh', 'lg:tr', 'lg:id'], ['lg:fr', 'lg:es', 'lg:de'], ['lg:pt']]);
   assert.ok(mock.state.commands.some((c) => c.language_code === 'de' && c.commands.some((x) => x.description === 'Sprache ändern')), 'the added languages get their own menus');

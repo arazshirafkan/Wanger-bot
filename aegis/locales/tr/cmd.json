@@ -10,6 +10,6 @@
   "activate": "Etkinleştir (sahip)",
   "appeal": "Bir cezaya itiraz et",
   "staff": "Ekip paneli (bot ekibi)",
-  "about": "Aegis, Telegram gruplarınızı ve kanallarınızı güvenli ve canlı tutar — ücretsiz.\n\n🛡 Anti-spam, anti-baskın, captcha, flood ve bağlantı koruması, 42 kilit\n⚙️ Kurulum sihirbazı, notlar, filtreler, karşılama, uyarılar ve günlükler\n📢 Kanallar: zamanlanmış gönderiler, katılma istekleri, doğrudan mesajlarda yönetici oylaması\n📊 İstatistikler, puanlar, yarışmalar ve anketler\n🎲 100 eğlence özelliği: oyunlar, fal, yazı tipleri\n\nAegis’i grubunuza yönetici olarak ekleyin ve /config gönderin.",
+  "about": "Aegis, Telegram gruplarını ve kanallarını güvenli ve canlı tutar — ücretsiz.\n\n🛡 Anti-spam, anti-baskın, captcha, flood ve bağlantı koruması, 42 kilit\n⚙️ Kurulum sihirbazı, notlar, filtreler, karşılama, uyarılar ve günlükler\n📢 Kanallar: zamanlanmış gönderiler, katılma istekleri, doğrudan mesajlarda yönetici oylaması\n📊 İstatistikler, puanlar, yarışmalar ve anketler\n🎲 100 eğlence özelliği: oyunlar, fal, yazı tipleri\n\nAegis’i grubuna yönetici olarak ekle ve /config gönder.",
   "about_short": "Grup ve kanal yöneticisi: anti-spam, captcha, kilitler, notlar, istatistik, oyunlar — ücretsiz, 13 dilde."
 }

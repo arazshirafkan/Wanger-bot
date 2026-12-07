@@ -17,6 +17,11 @@ test('durations typed in any of the five languages; forever words; out-of-range 
   assert.equal(durationOf('1d'), 86400);
   assert.equal(durationOf('1w'), 7 * 86400);
   assert.equal(durationOf('۲ ساعت'), 7200);
+  /* the eight added languages (glued or apart; Arabic-Indic digits too) */
+  for (const [text, sec] of [['٢ ساعة', 7200], ['3 أيام', 259200], ['1 kun', 86400], ['30 minutos', 1800], ['5 хвилин', 300], ['2 jam', 7200], ['2 Stunden', 7200],
+    ['1 Woche', 604800], ['2 dias', 172800], ['1gün', 86400], ['10 dk', 600]]) assert.equal(durationOf(text), sec, text);
+  for (const w of ['للأبد', 'permanente', 'назавжди', 'selamanya', 'dauerhaft', 'kalıcı']) assert.equal(durationOf(w), 0, w);
+  assert.equal(durationOf('immer'), null, 'an everyday word is not «forever»');
   assert.equal(durationOf('3 روز'), 3 * 86400);
   assert.equal(durationOf('1 day'), 86400);
   assert.equal(durationOf('3 дня'), 3 * 86400);

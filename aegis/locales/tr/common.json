@@ -12,5 +12,5 @@
   "dur_s": "{n} sn",
   "sep": ", ",
   "dur_d": "{n} g",
-  "press_private": "Bu düğme özel sohbetimde çalışır: {bot} botunu açın ve /start gönderin."
+  "press_private": "Bu düğme özel sohbetimde çalışır: {bot} botunu aç ve /start gönder."
 }

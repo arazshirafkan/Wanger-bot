@@ -1,11 +1,11 @@
 {
   "lang_name": "Türkçe",
   "title": "Aegis — Telegram için grup ve kanal yöneticisi",
-  "tagline": "Gruplarınızı ve kanallarınızı güvenli, düzenli ve canlı tutar. Tüm özellikler ücretsiz, 13 dilde.",
+  "tagline": "Gruplarını ve kanallarını güvenli, düzenli ve canlı tutar. Tüm özellikler ücretsiz, 13 dilde.",
   "btn_group": "➕ Bir gruba ekle",
   "btn_channel": "📢 Bir kanala ekle",
   "btn_open": "💬 Aegis’i aç",
-  "no_bot": "Ekleme düğmelerini görmek için bu sayfayı Aegis’ten açın (❓ Yardım → 🌐 Aegis hakkında).",
+  "no_bot": "Ekleme düğmelerini görmek için bu sayfayı Aegis’ten aç (❓ Yardım → 🌐 Aegis hakkında).",
   "f_security_t": "🛡 Güvenlik",
   "f_security": "Anti-spam, anti-baskın, yeni gelenler için captcha, flood ve bağlantı koruması, birbirine benzeyen harfler ve dolandırıcılık bağlantıları, Aegis kullanan gruplar arasında ortak bir kara liste.",
   "f_locks_t": "🔒 42 kilit",
@@ -23,9 +23,9 @@
   "f_fun_t": "🎲 100 eğlence özelliği",
   "f_fun": "Oyunlar ve bulmacalar, fal (Hafız, tarot), yazı tipleri, şiirler ve film replikleri.",
   "how_t": "Nasıl başlanır",
-  "how_1": "Aegis’i grubunuza veya kanalınıza yönetici olarak ekleyin.",
-  "how_2": "Grupta /config gönderin ya da Aegis’i özel sohbette açıp grubu seçin.",
-  "how_3": "Kurulum sihirbazında bir hazır ayar seçin — bitti. Her şeyi sonradan değiştirebilirsiniz.",
+  "how_1": "Aegis’i grubuna veya kanalına yönetici olarak ekle.",
+  "how_2": "Grupta /config gönder ya da Aegis’i özel sohbette açıp grubu seç.",
+  "how_3": "Kurulum sihirbazında bir hazır ayar seç — bitti. Her şeyi sonradan değiştirebilirsin.",
   "honest": "Aegis yalnızca Telegram’ın botlara izin verdiği şeyleri yapar: yönetici olmalıdır ve bazı özellikler belirli yönetici yetkileri ister. Üyelerin özel sohbetlerine erişimi yoktur.",
   "footer": "Aegis, Telegram’ın sunucusuz (serverless) platformunda çalışır."
 }

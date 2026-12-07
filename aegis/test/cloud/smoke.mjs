@@ -41,13 +41,22 @@ const B = 990000102;
 /* The platform's gateway now and then answers a run with an HTML 5xx page («Invalid response from server (not JSON). HTTP 500/502»)
    before the bot's code runs or answers; that run is tried once more, and the count is printed at the end. */
 let gatewayRetries = 0;
-function tg(args, retry = true) {
+let rateWaits = 0;
+/* «Too many requests: retry after N» (runs in quick succession): wait N seconds and try again, three times at most. */
+const pause = (sec) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sec * 1000);
+function tg(args, retry = true, waits = 3) {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/tg.mjs'), 'run', ...args], { cwd: ROOT, encoding: 'utf8', timeout: 120000 });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   const line = out.split('\n').find((l) => l.startsWith('< '));
+  const limited = /Too many requests: retry after (\d+)/.exec(out);
+  if (!line && limited && waits > 0) {
+    rateWaits += 1;
+    pause(Math.min(60, Number(limited[1]) + 1));
+    return tg(args, retry, waits - 1);
+  }
   if (!line && retry && /Invalid response from server \(not JSON\)\. HTTP 5\d\d/.test(out)) {
     gatewayRetries += 1;
-    return tg(args, false);
+    return tg(args, false, waits);
   }
   if (!line) throw new Error(`no result from tgcloud run ${args[0]}:\n${out}`);
   return JSON5.parse(line.slice(2).replace(/\s+\d+ms\s*$/, ''));
@@ -65,6 +74,8 @@ function check(name, ok, detail = '') {
 if (fs.existsSync(DEV_DST)) throw new Error('tgcloud/endpoints/zz_devtools.js already exists: a previous run did not clean up');
 fs.copyFileSync(DEV_SRC, DEV_DST);
 try {
+  /* a run cut short (rate limit, network) may have left its fake rows: start clean */
+  dev('cleanup');
   const before = dev('read');
   const tables = before.tables.map((t) => t.name);
   /* every table schema.js declares, less the ones marked .deprecated() (dropped) */
@@ -259,5 +270,5 @@ try {
   }
 }
 const passed = results.filter(Boolean).length;
-console.log(`\n${passed}/${results.length} cloud checks passed${gatewayRetries ? ` (${gatewayRetries} run(s) retried after a platform gateway 5xx)` : ''}`);
+console.log(`\n${passed}/${results.length} cloud checks passed${gatewayRetries ? ` (${gatewayRetries} run(s) retried after a platform gateway 5xx)` : ''}${rateWaits ? ` (${rateWaits} wait(s) for the platform's rate limit)` : ''}`);
 if (passed !== results.length) process.exit(1);
