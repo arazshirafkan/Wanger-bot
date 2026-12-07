@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>لوحة المالك</b>",
+  "summary_users": "👤 المستخدمون الممكن الوصول إليهم: <b>{n}</b>",
+  "summary_chats": "👥 المجموعات: <b>{groups}</b> · 📢 القنوات: <b>{channels}</b>",
+  "summary_join": "🔒 الانضمام الإجباري: <b>{state}</b> ({n} قنوات)",
+  "summary_bc": "📣 البث #{id}: <b>{status}</b>",
+  "btn_stats": "📊 الإحصاءات",
+  "btn_join": "🔒 الانضمام الإجباري",
+  "btn_bc": "📣 البث",
+  "btn_main": "🏠 القائمة الرئيسية",
+  "btn_status": "🩺 الحالة",
+  "summary_shutdown": "⛔️ <b>Aegis متوقف</b> — /activate",
+  "title_short": "👑 لوحة المالك",
+  "btn_admin": "🛠 الإدارة (الدردشات والفريق والسجلات والصحة…)"
+}

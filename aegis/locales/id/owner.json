@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Panel pemilik</b>",
+  "summary_users": "👤 Pengguna yang bisa dijangkau: <b>{n}</b>",
+  "summary_chats": "👥 Grup: <b>{groups}</b> · 📢 Kanal: <b>{channels}</b>",
+  "summary_join": "🔒 Wajib bergabung: <b>{state}</b> ({n} kanal)",
+  "summary_bc": "📣 Siaran #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Statistik",
+  "btn_join": "🔒 Wajib bergabung",
+  "btn_bc": "📣 Siaran",
+  "btn_main": "🏠 Menu utama",
+  "btn_status": "🩺 Status",
+  "summary_shutdown": "⛔️ <b>Aegis dimatikan</b> — /activate",
+  "title_short": "👑 Panel pemilik",
+  "btn_admin": "🛠 Manajemen (chat, tim, log, kesehatan…)"
+}

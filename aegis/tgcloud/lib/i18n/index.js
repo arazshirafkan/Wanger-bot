@@ -15,7 +15,7 @@
  */
 import { DEFAULT_LANG, LANGS } from '../config.js';
 import { inflateRaw, unbase64 } from '../core/files.js';
-import { normalizeWord, RLM, utf8Text } from '../core/util.js';
+import { foldApos, normalizeWord, RLM, utf8Text } from '../core/util.js';
 import en, { packs as enPacks } from './strings/en.js';
 import fa, { packs as faPacks } from './strings/fa.js';
 import fr, { packs as frPacks } from './strings/fr.js';
@@ -118,6 +118,7 @@ export function dur(lang, sec) {
  * (aliasCommand), "modcmd" for the group's moderation commands (modCommand), "seccmd" for the security
  * commands (wordCommand). { word → command }.
  */
+const wordKey = (s) => foldApos(normalizeWord(s));
 const wordMaps = {};
 function wordMap(ns) {
   if (wordMaps[ns]) return wordMaps[ns];
@@ -130,7 +131,7 @@ function wordMap(ns) {
       if (!key.startsWith(prefix)) continue;
       const cmd = key.slice(prefix.length);
       for (const word of value.split('|')) {
-        const w = normalizeWord(word);
+        const w = wordKey(word);
         if (w && !map.has(w)) map.set(w, cmd);
       }
     }
@@ -138,9 +139,9 @@ function wordMap(ns) {
   wordMaps[ns] = map;
   return map;
 }
-export const aliasCommand = (text) => wordMap('alias').get(normalizeWord(text)) || null;
-export const modCommand = (text) => wordMap('modcmd').get(normalizeWord(text)) || null;
-export const wordCommand = (ns, text) => wordMap(ns).get(normalizeWord(text)) || null;
+export const aliasCommand = (text) => wordMap('alias').get(wordKey(text)) || null;
+export const modCommand = (text) => wordMap('modcmd').get(wordKey(text)) || null;
+export const wordCommand = (ns, text) => wordMap(ns).get(wordKey(text)) || null;
 /* Every word (normalized) that stands for `cmd` in the namespace, in all languages. */
 export const wordsOf = (ns, cmd) => [...wordMap(ns)].filter(([, c]) => c === cmd).map(([w]) => w);
 

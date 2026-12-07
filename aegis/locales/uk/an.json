@@ -1,6 +1,6 @@
 {
   "title": "📈 <b>Аналітика — {title}</b>",
-  "health": "💚 <b>Здоровʼя: {score}/100 ({grade})</b>",
+  "health": "💚 <b>Здоров’я: {score}/100 ({grade})</b>",
   "part": "• {name}: {got}/{max}",
   "p_growth": "Зростання (7 днів)",
   "p_engagement": "Залученість (14 днів)",

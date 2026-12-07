@@ -70,7 +70,7 @@
   "progress_left": "⏳ Qoldi: {left}/{total}",
   "progress_wait": "🐢 Telegram yuborish chegarasi: {time} kutilmoqda.",
   "progress_took": "⏱ Davomiyligi: {time}",
-  "progress_hint": "<i>Telegram Serverless’da fon taymeri yoʻq, shuning uchun yuborish siz «Keyingi qismni yuborish» ni bosganingizda, jonli sahifa ochiq turganda va bot olgan har bir xabar bilan biroz oldinga siljiydi.</i>",
+  "progress_hint": "<i>Telegram Serverlessʼda fon taymeri yoʻq, shuning uchun yuborish siz «Keyingi qismni yuborish» ni bosganingizda, jonli sahifa ochiq turganda va bot olgan har bir xabar bilan biroz oldinga siljiydi.</i>",
   "progress_queued_hint": "<i>Joriy ommaviy xabar tugagach, oʻzi boshlanadi.</i>",
   "paused_source_gone": "⏸ Toʻxtatildi: asl xabar bu chatdan oʻchirilgan, shuning uchun Telegram uni endi nusxalay olmaydi. Bekor qiling va yangi ommaviy xabar yarating.",
   "btn_next": "▶️ Keyingi qismni yuborish",

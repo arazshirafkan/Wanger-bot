@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Панель власника</b>",
+  "summary_users": "👤 Досяжні користувачі: <b>{n}</b>",
+  "summary_chats": "👥 Групи: <b>{groups}</b> · 📢 Канали: <b>{channels}</b>",
+  "summary_join": "🔒 Обов’язкова підписка: <b>{state}</b> (каналів: {n})",
+  "summary_bc": "📣 Розсилка #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Статистика",
+  "btn_join": "🔒 Обов’язкова підписка",
+  "btn_bc": "📣 Розсилка",
+  "btn_main": "🏠 Головне меню",
+  "btn_status": "🩺 Стан",
+  "summary_shutdown": "⛔️ <b>Aegis вимкнено</b> — /activate",
+  "title_short": "👑 Панель власника",
+  "btn_admin": "🛠 Керування (чати, команда, журнали, стан…)"
+}

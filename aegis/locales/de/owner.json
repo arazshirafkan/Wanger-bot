@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Inhaber-Panel</b>",
+  "summary_users": "👤 Erreichbare Nutzer: <b>{n}</b>",
+  "summary_chats": "👥 Gruppen: <b>{groups}</b> · 📢 Kanäle: <b>{channels}</b>",
+  "summary_join": "🔒 Pflichtbeitritt: <b>{state}</b> ({n} Kanäle)",
+  "summary_bc": "📣 Rundsendung #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Statistiken",
+  "btn_join": "🔒 Pflichtbeitritt",
+  "btn_bc": "📣 Rundsendung",
+  "btn_main": "🏠 Hauptmenü",
+  "btn_status": "🩺 Status",
+  "summary_shutdown": "⛔️ <b>Aegis ist abgeschaltet</b> — /activate",
+  "title_short": "👑 Inhaber-Panel",
+  "btn_admin": "🛠 Verwaltung (Chats, Team, Logs, Zustand…)"
+}

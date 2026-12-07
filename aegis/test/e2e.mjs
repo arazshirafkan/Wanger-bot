@@ -8036,7 +8036,19 @@ await scenario('every language renders the main screens; no unexpected console e
     }
   }
   const { t: tr } = await import('../tgcloud/lib/i18n/index.js');
-  assert.equal(tr('de', 'sa.btn_mother'), tr('en', 'sa.btn_mother'), 'a text not translated yet comes out in English');
+  const LOCALES = FIXTURES.replace(/test\/fixtures\/$/, 'locales/');
+  /* a text an added language has not translated yet comes out in English (once every text is translated there is none to show) */
+  const nsKeys = (lang) => Object.fromEntries(fs.readdirSync(`${LOCALES}${lang}/`).filter((f) => f.endsWith('.json'))
+    .map((f) => [f.slice(0, -5), JSON.parse(fs.readFileSync(`${LOCALES}${lang}/${f}`, 'utf8'))]));
+  const enAll = nsKeys('en');
+  for (const lang of ['de', 'ar', 'uz', 'es', 'uk', 'id', 'pt', 'tr']) {
+    const own = nsKeys(lang);
+    const missing = Object.entries(enAll).flatMap(([ns, d]) => Object.keys(d).filter((k) => !(own[ns] && k in own[ns])).map((k) => `${ns}.${k}`))[0];
+    if (missing) assert.equal(tr(lang, missing).replace(RLM, ''), tr('en', missing), `${lang}: ${missing} should fall back to English`);
+  }
+  /* command words match whichever apostrophe is typed (Uzbek «oʻ» on a phone is often «o'» or «o‘») */
+  const { wordCommand } = await import('../tgcloud/lib/i18n/index.js');
+  for (const typed of ['oʻyin avtomati', "o'yin avtomati", 'o‘yin avtomati', 'o’yin avtomati', 'O`yin avtomati']) assert.equal(wordCommand('funcmd', typed), 'slot', typed);
   assert.equal(tr('de', 'common.back'), '⬅️ Zurück');
   assert.equal(num('de', 1234567), '1.234.567');
   assert.equal(num('ar', 1234567), '1,234,567');

@@ -195,7 +195,8 @@ Features that can't be built for free on this platform, or only partly, are list
   Then the fun menu (Dec 7): every fun screen, its typed words in each language («würfel», «dado», «zar»,
   «Aegis weißt du …», …) and who-questions («مين …», «¿Quién …?», «Wer …»). Arabic «من» alone is also
   «from», so only «مين» / «مَن» start the who-game — the help screen says so.
-  Admin panels in these languages are still mostly English.
+  Then everything else (Dec 7): every admin, channel, owner and Super Admin screen and every content list —
+  all 13 languages are now at 100%. Typed words match whichever apostrophe is used (Uzbek «oʻ» / «o'» / «o‘»).
 - `engines/members.js` became the `members` namespace of `engines/chats.js` (module limit).
 
 ## What Phase 10 does

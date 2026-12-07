@@ -130,7 +130,7 @@
   "btn_window": "🆕 Anggota baru: {time}",
   "btn_all_off": "🔓 Matikan semua kunci",
   "btn_all_off_yes": "🔓 Ya, matikan semua",
-  "all_off_q": "Matikan semua kunci di {title}? Pengaturannya disimpan untuk saat kamu menyalakannya lagi.",
+  "all_off_q": "Matikan semua kunci di {title}? Pengaturannya disimpan untuk saat Anda menyalakannya lagi.",
   "all_off_done": "🔓 {n} kunci dimatikan.",
   "bot_cant_delete": "⚠️ Aegis tidak punya hak «Hapus pesan» di sini, jadi kunci tidak bisa menghapus apa pun. Berikan di pengaturan admin grup.",
   "bot_cant_restrict": "⚠️ Aegis tidak punya hak «Blokir pengguna» di sini, jadi kunci tidak bisa membisukan, membatasi, atau memblokir.",

@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Sahip paneli</b>",
+  "summary_users": "👤 Ulaşılabilir kullanıcılar: <b>{n}</b>",
+  "summary_chats": "👥 Gruplar: <b>{groups}</b> · 📢 Kanallar: <b>{channels}</b>",
+  "summary_join": "🔒 Zorunlu katılma: <b>{state}</b> ({n} kanal)",
+  "summary_bc": "📣 Toplu gönderim #{id}: <b>{status}</b>",
+  "btn_stats": "📊 İstatistikler",
+  "btn_join": "🔒 Zorunlu katılma",
+  "btn_bc": "📣 Toplu gönderim",
+  "btn_main": "🏠 Ana menü",
+  "btn_status": "🩺 Durum",
+  "summary_shutdown": "⛔️ <b>Aegis kapalı</b> — /activate",
+  "title_short": "👑 Sahip paneli",
+  "btn_admin": "🛠 Yönetim (sohbetler, ekip, kayıtlar, sağlık…)"
+}

@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Painel do dono</b>",
+  "summary_users": "👤 Usuários alcançáveis: <b>{n}</b>",
+  "summary_chats": "👥 Grupos: <b>{groups}</b> · 📢 Canais: <b>{channels}</b>",
+  "summary_join": "🔒 Entrada obrigatória: <b>{state}</b> ({n} canais)",
+  "summary_bc": "📣 Transmissão #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Estatísticas",
+  "btn_join": "🔒 Entrada obrigatória",
+  "btn_bc": "📣 Transmissão",
+  "btn_main": "🏠 Menu principal",
+  "btn_status": "🩺 Status",
+  "summary_shutdown": "⛔️ <b>O Aegis está desligado</b> — /activate",
+  "title_short": "👑 Painel do dono",
+  "btn_admin": "🛠 Gestão (chats, equipe, registros, saúde…)"
+}

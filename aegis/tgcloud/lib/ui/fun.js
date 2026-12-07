@@ -36,7 +36,7 @@ import * as kv from '../core/kv.js';
 import { asciiDigits, dateOf, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
 import * as img from '../core/image.js';
-import { esc, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
+import { esc, foldApos, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
@@ -59,7 +59,7 @@ const list = (lang, key, ns = 'funlist') => t(lang, `${ns}.${key}`).split('\n').
 const inline = (lang, key, vars) => t(lang, key, vars).replace(RLM, '');
 const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.replace(RLM, '').trim()).filter(Boolean);
 /* Turkish: «İ» lowercases to «i» + a combining dot and «ı» is often typed as «i», so both fold to «i» */
-const norm = (s) => normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), '')).replace(/\u0307/g, '').replace(/ı/g, 'i');
+const norm = (s) => foldApos(normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), '')).replace(/\u0307/g, '').replace(/ı/g, 'i'));
 /* Capitals as the language writes them: Turkish «i» is «İ» (there is no Intl here for toLocaleUpperCase) */
 const upper = (lang, s) => (lang === 'tr' ? String(s).replace(/i/g, 'İ') : String(s)).toUpperCase();
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
@@ -2231,9 +2231,9 @@ async function specialTarget(ctx, message, parsed, chatId) {
  */
 const SWITCHABLE = new Set(['whois', 'ask']);
 const SWITCH_ON = new Set(['روشن', 'فعال', 'on', 'вкл', '开', '开启', 'activer', 'an', 'açık', 'aç', 'activar', 'ativar', 'увімкнути', 'yoqish', 'aktif']);
-const SWITCH_OFF = new Set(['خاموش', 'غیرفعال', 'off', 'выкл', '关', '关闭', 'désactiver', 'aus', 'kapalı', 'kapat', 'desactivar', 'desativar', 'вимкнути', 'oʻchirish', 'nonaktif']);
+const SWITCH_OFF = new Set(['خاموش', 'غیرفعال', 'off', 'выкл', '关', '关闭', 'désactiver', 'aus', 'kapalı', 'kapat', 'desactivar', 'desativar', 'вимкнути', "o'chirish", 'nonaktif']);
 function switchOf(word) {
-  const w = normalizeWord(String(word || ''));
+  const w = foldApos(normalizeWord(String(word || '')));
   return SWITCH_ON.has(w) ? true : SWITCH_OFF.has(w) ? false : null;
 }
 async function switchInChat(ctx, message, chat, s, lang, code, on) {

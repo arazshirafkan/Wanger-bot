@@ -104,7 +104,7 @@
   "lock_manual": "⏱ Sampai admin mengakhirinya.",
   "ld_ended": "🔓 Selesai.",
   "ld_over": "Sudah berakhir.",
-  "need_restrict": "Untuk ini kamu perlu hak Telegram «Blokir pengguna».",
+  "need_restrict": "Untuk ini Anda perlu hak Telegram «Blokir pengguna».",
   "admins_only": "Hanya admin dengan hak memblokir pengguna yang bisa melakukan ini.",
   "settings_only": "Ini memerlukan tingkat akses «Pengaturan» di grup itu.",
   "cp_welcome": "👋 {user}, selamat datang!",

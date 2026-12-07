@@ -58,6 +58,9 @@ export function normalizeWord(s) {
     .toLowerCase();
 }
 
+/* Uzbek «oʻ/gʻ» and Ukrainian «м’я» are typed with any of these marks: command words compare with one of them */
+export const foldApos = (s) => String(s == null ? '' : s).replace(/['`\u00B4\u2018\u2019\u02BB\u02BC]/g, "'");
+
 export const isInt = (v) => typeof v === 'number' && Number.isSafeInteger(v);
 
 /* A positive/negative integer from a callback_data or text fragment, else null. */

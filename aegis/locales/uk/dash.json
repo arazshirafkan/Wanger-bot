@@ -16,5 +16,5 @@
   "xp_failed": "⚠️ {title}: не вдалося опублікувати",
   "xp_no_access": "🚫 {title}: у вас більше немає доступу",
   "btn_back_dash": "📊 Панель каналів",
-  "health": "   💚 Здоровʼя {score}/100 ({grade})"
+  "health": "   💚 Здоров’я {score}/100 ({grade})"
 }

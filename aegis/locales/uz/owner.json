@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Ega paneli</b>",
+  "summary_users": "👤 Yetib boriladigan foydalanuvchilar: <b>{n}</b>",
+  "summary_chats": "👥 Guruhlar: <b>{groups}</b> · 📢 Kanallar: <b>{channels}</b>",
+  "summary_join": "🔒 Majburiy aʼzolik: <b>{state}</b> ({n} ta kanal)",
+  "summary_bc": "📣 Tarqatma #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Statistika",
+  "btn_join": "🔒 Majburiy aʼzolik",
+  "btn_bc": "📣 Tarqatma",
+  "btn_main": "🏠 Asosiy menyu",
+  "btn_status": "🩺 Holat",
+  "summary_shutdown": "⛔️ <b>Aegis oʻchirilgan</b> — /activate",
+  "title_short": "👑 Ega paneli",
+  "btn_admin": "🛠 Boshqaruv (chatlar, jamoa, jurnallar, holat…)"
+}

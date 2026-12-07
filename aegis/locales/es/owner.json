@@ -1,0 +1,15 @@
+{
+  "title": "👑 <b>Panel del propietario</b>",
+  "summary_users": "👤 Usuarios alcanzables: <b>{n}</b>",
+  "summary_chats": "👥 Grupos: <b>{groups}</b> · 📢 Canales: <b>{channels}</b>",
+  "summary_join": "🔒 Unión obligatoria: <b>{state}</b> ({n} canales)",
+  "summary_bc": "📣 Difusión #{id}: <b>{status}</b>",
+  "btn_stats": "📊 Estadísticas",
+  "btn_join": "🔒 Unión obligatoria",
+  "btn_bc": "📣 Difusión",
+  "btn_main": "🏠 Menú principal",
+  "btn_status": "🩺 Estado",
+  "summary_shutdown": "⛔️ <b>Aegis está apagado</b> — /activate",
+  "title_short": "👑 Panel del propietario",
+  "btn_admin": "🛠 Gestión (chats, equipo, registros, salud…)"
+}
