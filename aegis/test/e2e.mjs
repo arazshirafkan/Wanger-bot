@@ -3841,6 +3841,11 @@ await scenario('phase 7 — 🛂 join requests: rule, look-alike names, blacklis
   const rf = await jr(fake);
   assert.equal(sent(rf, 'declineChatJoinRequest')[0].params.user_id, fake.id);
   assert.equal(reqRow(fake).reason, 'name');
+  /* a bio posing as Telegram's support (here in Spanish) is a suspicious name too */
+  const scammer = { id: 830000902, is_bot: false, first_name: 'Carlos' };
+  const rs = await jr(scammer, { bio: 'Soporte de Telegram oficial: verifica tu cuenta aquí' });
+  assert.equal(sent(rs, 'declineChatJoinRequest')[0].params.user_id, scammer.id, 'a scam bio');
+  assert.equal(reqRow(scammer).reason, 'name');
   rawDatabase().prepare("INSERT INTO aegis_list_entries (chat_id, list, ekey, value, user_id, added_by, added_at, updated_by, updated_at) VALUES (?, 'blk', ?, ?, ?, 0, 0, 0, 0)")
     .run(CH, String(P7.wes.id), String(P7.wes.id), P7.wes.id);
   await jr(P7.wes);
@@ -4038,6 +4043,9 @@ await scenario('phase 7 — ✉\uFE0F the channel\'s direct messages: links, blo
   const sg = await gmsg(dmChat, P7.vic, 'please post https://promo.example', { ...topic(P7.vic), suggested_post_info: { state: 'pending' } });
   assert.equal(sent(sg, 'declineSuggestedPost')[0].params.chat_id, DMC);
   assert.equal(ids(await gmsg(dmChat, P7.vic, 'love the channel!', topic(P7.vic))).length, 0);
+  /* a scam with no link at all (posing as Telegram's support, in Turkish) */
+  const sc = msgId;
+  assert.ok(ids(await gmsg(dmChat, P7.vic, 'Telegram Destek ekibi: hesabınızı doğrulayın yoksa kapatılacak', topic(P7.vic))).includes(sc), 'a scam message');
   chReset('dm_on', 'dm_suggest');
 });
 

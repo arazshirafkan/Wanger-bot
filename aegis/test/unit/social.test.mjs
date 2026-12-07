@@ -37,6 +37,8 @@ test('automatic badges come from the member\'s numbers', () => {
 test('a «thanks» is a short message that only thanks, in any of our languages', () => {
   for (const s of ['thanks', 'Thank you!', 'ممنون', 'مرسی!!', 'سپاس', 'спасибо', '谢谢', 'merci beaucoup', '+1', '👍', '🙏🙏', '❤️', 'thanks 👍']) assert.ok(isThanks(s), s);
   for (const s of ['', 'thanks for nothing, you broke it', 'no thanks', 'ok', 'merci de ne pas spammer', 'a'.repeat(40)]) assert.ok(!isThanks(s), s);
+  for (const s of ['شكرًا!', 'Rahmat', 'Muchas gracias!', 'Дякую', 'Terima kasih', 'Danke schön', 'Valeu', 'Teşekkürler 🙏', 'Sağ ol']) assert.ok(isThanks(s), s);
+  for (const s of ['danke, aber nein', 'gracias por nada, lo rompiste', 'teşekkürler ama hayır']) assert.ok(!isThanks(s), s);
 });
 
 test('health score: four parts that add up, and grades', () => {

@@ -262,7 +262,7 @@ the other languages) — words only as the whole message, or with valid argument
   - **🃏 /tarot** — one card of the 78 Rider–Waite–Smith cards (the public-domain pictures from
     Wikimedia Commons) upright or reversed with its meaning — a reversed card's picture is upside down
     (turned once in the bot, then reused); `/tarot 3` past–present–future;
-    `/tarot` and a question gives yes, no or maybe. Meanings in all five languages.
+    `/tarot` and a question gives yes, no or maybe. Meanings in all 13 languages.
   - **✨ /horoscope** — today's reading for a sign (love, work and money, health with stars, advice,
     lucky colour and number), the same for everyone of that sign all day. The sign comes from its
     name in any language, a symbol, a Persian or Gregorian month (`/horoscope مهر`), a birth date
@@ -358,7 +358,7 @@ the other languages) — words only as the whole message, or with valid argument
   psychological assessment. **/parallel** («دنیای موازی») — who you are in a parallel world today (a job,
   a home, a power, a companion), the same all day.
 - **🌙 Dreams**: **/dream** («تعبیر خواب») finds the symbols of a dream (92 in the dictionary, in
-  five languages) and gives their symbolic meanings; **/lucid** — a guide to lucid dreaming and an
+  all 13 languages) and gives their symbolic meanings; **/lucid** — a guide to lucid dreaming and an
   exercise for the day; **/dreamlog** — a private dream journal (the last 50 dreams kept; read,
   symbols, delete with a confirmation).
 - **🧩 Puzzles**: **/cipher** (a reversed, shifted or numbered word), **/hangman** (letter buttons,
@@ -409,7 +409,7 @@ Groups: on by default, for everyone or admins only, with a daily limit per membe
   Aegis is added — a bot can't read older messages.
 - **🏆 Points and badges** (off by default) — 1, 2 or 5 points per message of 3+ characters or
   media, at most once every 0 / 30 / 60 / 300 seconds; a **thanks** (a short reply that only
-  thanks, in any of the five languages, or 👍 🙏 ❤️ +1) gives the thanked member the same points
+  thanks, in any of the 13 languages, or 👍 🙏 ❤️ +1) gives the thanked member the same points
   (a giver at most once a minute). Levels: 10, 30, 60, 100… points. Ten automatic badges (first
   message, 100 / 1,000 / 10,000 messages, 10 and 100 thanks, 7- and 30-day streaks, level 10, a
   year in the group) and up to 20 of the group's own badges, given by admins (pick, forward, id or
@@ -566,7 +566,7 @@ never caught:
   `spam。net`, `site(dot)com`, zero-width characters inside, links on inline buttons); the «Allowed
   links» list and links to the group itself pass; everyone or new members only.
 - **Anti-ads / tabchi** — a new member's first link, @username, phone or channel forward; the same
-  ad posted in other groups that use Aegis (fingerprints kept a day); ad phrases in five languages
+  ad posted in other groups that use Aegis (fingerprints kept a day); ad phrases in all 13 languages
   together with a contact.
 - **Anti-flood** — n messages in t seconds (3/5/8/12 in 3/5/10/30 s), or the same message 2/3/5
   times; deleted, punished once per window.

@@ -34,7 +34,10 @@ export const autoEmoji = (code) => (AUTO_BADGES.find((b) => b.code === code) || 
 export const earned = (m, now) => AUTO_BADGES.filter((b) => b.test(m, now)).map((b) => b.code);
 
 const THANKS = ['+1', 'thanks', 'thank you', 'thanks a lot', 'thx', 'ty', 'tnx', 'ممنون', 'مرسی', 'سپاس', 'تشکر', 'ممنونم', 'سپاسگزارم', 'دمت گرم', 'спасибо', 'спс',
-  'благодарю', '谢谢', '多谢', '感谢', 'merci', 'merci beaucoup'];
+  'благодарю', '谢谢', '多谢', '感谢', 'merci', 'merci beaucoup',
+  'شكرا', 'شكرًا', 'شكراً', 'شكرا جزيلا', 'شكرًا جزيلًا', 'مشكور', 'rahmat', 'katta rahmat', 'рахмат', 'катта рахмат', 'gracias', 'muchas gracias',
+  'mil gracias', 'дякую', 'дуже дякую', 'terima kasih', 'makasih', 'trims', 'danke', 'danke schön', 'dankeschön', 'vielen dank', 'obrigado', 'obrigada',
+  'muito obrigado', 'muito obrigada', 'valeu', 'teşekkürler', 'teşekkür ederim', 'çok teşekkürler', 'sağ ol', 'sağol', 'eyvallah'];
 const THANKS_EMOJI = /^(?:👍|🙏|❤\uFE0F|❤|💯)+$/u;
 
 export function isThanks(text) {

@@ -65,6 +65,25 @@ test('ad and scam phrases in five languages; fingerprints ignore case, spacing a
   assert.equal(adHits('hello everyone, how was your day'), 0);
   assert.equal(adHits('joining the meeting'), 0, 'whole words for Latin phrases');
   assert.equal(scamHits('Telegram Support: verify your account now'), 2);
+  /* the eight added languages: a typical ad scores at least 2, an ordinary message 0 (Persian «اعلان», a notification, is no Arabic ad word) */
+  for (const [ad, plain] of [
+    ['انضموا الآن واربح مجانًا مع استثمار في عملات رقمية', 'صباح الخير يا أصدقاء، كيف حالكم اليوم؟'],
+    ["Kanalga obuna bo‘ling, bepul kripto va pul ishlash!", 'Salom, bugun dars soat nechida?'],
+    ['¡Únete y gana dinero! Inversión en cripto, gratis', 'Hola a todos, ¿quedamos mañana para estudiar?'],
+    ['Підписуйтесь! Заробіток без вкладень, безкоштовно', 'Привіт усім, як минув ваш день?'],
+    ['Gabung sekarang, investasi kripto gratis, cuan tiap hari', 'Halo semuanya, besok kita rapat jam berapa?'],
+    ['Abonniere jetzt: Geld verdienen mit Krypto, kostenlos!', 'Hallo zusammen, wann treffen wir uns morgen?'],
+    ['Inscreva-se e ganhar dinheiro com investimento grátis', 'Oi gente, alguém vai na reunião amanhã?'],
+    ['Abone ol, ücretsiz kripto ile para kazan!', 'Merhaba arkadaşlar, yarın toplantı kaçta?'],
+  ]) {
+    assert.ok(adHits(ad) >= 2, ad);
+    assert.equal(adHits(plain), 0, plain);
+  }
+  assert.equal(adHits('اعلان‌های گروه را خاموش کردم'), 0);
+  assert.equal(adHits('реклама реклама'), 1, 'a word in two languages counts once');
+  for (const scam of ['تأكيد حسابك الآن من دعم تيليجرام', "Telegram qoʻllab-quvvatlash: hisobingiz bloklanadi", 'Soporte de Telegram: verifica tu cuenta',
+    'Служба підтримки Telegram: ваш акаунт буде видалено', 'Tim Telegram: verifikasi akun Anda', 'Telegram-Support: Bestätige dein Konto',
+    'Suporte do Telegram: verifique sua conta', 'Telegram Destek: hesabınızı doğrulayın']) assert.ok(scamHits(scam) >= 2, scam);
   assert.equal(fingerprint('Buy  NOW\u200B'), fingerprint('buy now'));
   assert.notEqual(fingerprint('buy now'), fingerprint('buy later'));
 });

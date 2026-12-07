@@ -8,10 +8,11 @@
  *   to catch impersonation of admins and of Telegram itself.
  * - deobfuscate(): undoes link disguises (full-width letters, look-alike dots, "dot"/«نقطه»).
  * - dangerousFile(): executables, installers, scripts, macro documents, double extensions.
- * - adHits(): ad and scam phrases in the five languages.
+ * - adHits(): ad and scam phrases in all 13 languages.
  * - score()/adjust(): the risk score from weighted signals, and the weights learning from the
  *   admins' feedback (right → ×1.1, wrong → ×0.8, kept within 0.3–2× the default).
  */
+import { foldApos } from './util.js';
 
 const STRONG = /[\u200B\u2060-\u2064\uFEFF\u202A-\u202E\u2066-\u2069\u3164\u115F\u1160\u2800\u180E]/g;
 const MARKS = /[\u200E\u200F\u061C]/g;
@@ -109,7 +110,8 @@ export function dangerousFile(doc) {
 
 /* ---------- ads and scams ---------- */
 
-const AD_WORDS = [
+/* one list for all 13 languages (a phrase listed twice would count twice, so the list is made unique) */
+const AD_WORDS = [...new Set([
   'join', 'subscribe', 'promo', 'discount', 'earn money', 'income', 'profit', 'investment', 'invest', 'crypto', 'airdrop', 'giveaway', 'free', 'followers',
   'members', 'cheap', 'dm me', 'contact me', 'casino', 'betting', 'forex', 'loan',
   'عضو شو', 'عضو شوید', 'جوین', 'تبلیغ', 'تبلیغات', 'ممبر', 'فالوور', 'سفارش', 'کسب درآمد', 'درآمد', 'سرمایه گذاری', 'ارز دیجیتال', 'رایگان', 'تخفیف', 'پیوی',
@@ -117,13 +119,32 @@ const AD_WORDS = [
   'подпишись', 'подписывайтесь', 'заработок', 'заработать', 'доход', 'инвестиции', 'крипта', 'бесплатно', 'скидка', 'пиши в лс', 'реклама', 'казино', 'ставки',
   '加群', '进群', '赚钱', '兼职', '投资', '优惠', '免费', '私聊', '广告', '博彩',
   'abonnez', 'rejoignez', 'gagner', 'revenu', 'investissement', 'gratuit', 'réduction', 'contactez',
-];
-const SCAM = [
+  /* Arabic, Uzbek (Latin and Cyrillic), Spanish, Ukrainian, Indonesian, German, Portuguese, Turkish */
+  'اشترك', 'انضم', 'انضموا', 'أرباح', 'ربح يومي', 'استثمار', 'مجانا', 'مجانًا', 'خصم', 'عملات رقمية', 'إعلان', 'راسلني', 'متابعين', 'مراهنات', 'قرض',
+  "obuna bo'ling", "qo'shiling", "pul ishlash", 'daromad', 'investitsiya', 'kripto', 'bepul', 'chegirma', 'reklama', 'lichkaga yozing', 'kazino', 'kredit',
+  'обуна бўлинг', 'даромад', 'бепул', 'чегирма',
+  'suscríbete', 'únete', 'ganar dinero', 'ingresos', 'inversión', 'invertir', 'cripto', 'gratis', 'descuento', 'escríbeme', 'apuestas', 'préstamo', 'seguidores',
+  'підпишись', 'підписуйтесь', 'заробіток', 'заробити', 'дохід', 'інвестиції', 'безкоштовно', 'знижка', 'пиши в пп', 'кредит',
+  'gabung', 'bergabung', 'langganan', 'cuan', 'penghasilan', 'investasi', 'diskon', 'hubungi saya', 'japri', 'judi', 'slot gacor', 'pinjol',
+  'abonniere', 'abonnieren', 'tritt bei', 'geld verdienen', 'einkommen', 'investition', 'krypto', 'kostenlos', 'rabatt', 'schreib mir', 'gewinnspiel',
+  'inscreva-se', 'participe', 'ganhar dinheiro', 'renda extra', 'investimento', 'grátis', 'desconto', 'chama no pv', 'apostas', 'cassino', 'empréstimo',
+  'abone ol', 'katılın', 'para kazan', 'kazanç', 'yatırım', 'ücretsiz', 'bedava', 'indirim', 'reklam', 'özelden yaz', 'bahis', 'kumar',
+])];
+const SCAM = [...new Set([
   'telegram support', 'telegram team', 'verify your account', 'your account will be', 'account has been', 'پشتیبانی تلگرام', 'حساب شما مسدود', 'تایید حساب',
   'служба поддержки telegram', 'ваш аккаунт будет', '账号将被', 'telegram 官方', 'votre compte sera',
-];
+  'دعم تيليجرام', 'دعم تلغرام', 'فريق تيليجرام', 'سيتم حظر حسابك', 'سيتم إيقاف حسابك', 'تأكيد حسابك',
+  "telegram qo'llab-quvvatlash", 'hisobingiz bloklanadi', 'hisobingizni tasdiqlang',
+  'soporte de telegram', 'equipo de telegram', 'verifica tu cuenta', 'tu cuenta será',
+  'служба підтримки telegram', 'ваш акаунт буде', 'підтвердіть акаунт',
+  'dukungan telegram', 'tim telegram', 'verifikasi akun anda', 'akun anda akan',
+  'telegram-support', 'bestätige dein konto', 'dein konto wird',
+  'suporte do telegram', 'equipe do telegram', 'verifique sua conta', 'sua conta será',
+  'telegram destek', 'telegram ekibi', 'hesabınız kapatılacak', 'hesabınızı doğrulayın',
+])];
 
-const lower = (t) => stripInvisible(t).toLowerCase().replace(/\s+/g, ' ');
+/* lowercase, one space, and one apostrophe for all (Uzbek «oʻ» is typed in many ways) */
+const lower = (t) => foldApos(stripInvisible(t).toLowerCase().replace(/\s+/g, ' '));
 function hits(text, words) {
   const t = ` ${lower(text)} `;
   return words.filter((w) => (/^[a-z ]+$/.test(w) ? new RegExp(`\\b${w}\\b`).test(t) : t.includes(w))).length;

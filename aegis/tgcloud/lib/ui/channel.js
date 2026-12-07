@@ -139,7 +139,7 @@ export async function suspicious(chat, user, bio = null) {
   const out = nameSignals(user, [chat.title || '', ...(await adminNames(chat.chat_id))]).filter((x) => x !== 'no_username');
   if (user.username && chat.username && user.username.toLowerCase() !== chat.username.toLowerCase()
     && skeleton(user.username) === skeleton(chat.username)) out.push('impersonation');
-  if (bio && scamHits(bio).length) out.push('scam_bio');
+  if (bio && scamHits(bio) > 0) out.push('scam_bio');
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ').toLowerCase();
   for (const p of await lists.all(chat.chat_id, 'nam', 100)) if (p.ekey && name.includes(String(p.ekey).toLowerCase())) out.push('name_pattern');
   return [...new Set(out)];
@@ -681,7 +681,7 @@ async function dmRule(ctx, channel, s, message, user, dmId) {
   const price = suggested ? message.suggested_post_info.price : null;
   if (suggested && min && (!price || (price.currency === 'XTR' && Number(price.amount) < min))) return 'cheap';
   if (flag(s, 'dm_fakes') && (isFake(s, (message.forward_origin || {}).chat) || fakesIn(s, f.text))) return 'fake';
-  if (flag(s, 'dm_scam') && (scamHits(f.text).length || (message.document && dangerousFile(message.document)))) return 'scam';
+  if (flag(s, 'dm_scam') && (scamHits(f.text) > 0 || (message.document && dangerousFile(message.document)))) return 'scam';
   if (flag(s, 'dm_links') && links.length) return 'link';
   const limit = Number(s.dm_flood);
   if (limit) {
