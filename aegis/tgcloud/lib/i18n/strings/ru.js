@@ -617,7 +617,7 @@ export default {
   "ch.why_name_homoglyph": "похожие буквы",
   "ch.why_name_invisible": "невидимые символы в имени",
   "ch.why_name_link": "ссылка в имени",
-  "ch.why_name_pattern": "имя из списка «имена»",
+  "ch.why_name_pattern": "совпадает с «Запрещённые шаблоны имён»",
   "ch.why_scam_bio": "мошеннические слова в био",
   "chat.access_choose": "🔑 Уровень доступа для {name}\nСейчас: <b>{level}</b> ({source})",
   "chat.access_done": "✅ {name}: {level}",

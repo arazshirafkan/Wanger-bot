@@ -88,7 +88,7 @@
   "why_name_homoglyph": "形似字母",
   "why_impersonation": "仿冒频道或管理员",
   "why_scam_bio": "简介中有诈骗词语",
-  "why_name_pattern": "名字在「名字」列表中",
+  "why_name_pattern": "符合「禁止的名称模式」",
   "why_fake": "已知假冒",
   "dv_ask": "📮 <b>发给 {title} 的私信</b>\n发送者：{user}\n要在频道中发布吗？投票将在 {time} 后结束，届时若管理员的 ✅ 多于 ❌ 就会发布。\n\n✅ {yes} · ❌ {no}",
   "dv_ask_mine": "📮 <b>发给 {title} 的私信</b>\n发送者：{user}\n要在频道中发布吗？投票将在 {time} 后结束，届时若管理员的 ✅ 多于 ❌ 就会发布。\n\n✅ {yes} · ❌ {no} · 你的投票：{choice}",

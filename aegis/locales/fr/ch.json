@@ -88,7 +88,7 @@
   "why_name_homoglyph": "lettres sosies",
   "why_impersonation": "ressemble au canal ou à un admin",
   "why_scam_bio": "mots d'arnaque dans la bio",
-  "why_name_pattern": "un nom de la liste « noms »",
+  "why_name_pattern": "correspond à « Motifs de noms interdits »",
   "why_fake": "un faux connu",
   "dv_ask": "📮 <b>Un message privé pour {title}</b>\nDe : {user}\nFaut-il le publier dans la chaîne ? Il sera publié à la fin du vote, dans {time}, si les admins votent plus ✅ que ❌.\n\n✅ {yes} · ❌ {no}",
   "dv_ask_mine": "📮 <b>Un message privé pour {title}</b>\nDe : {user}\nFaut-il le publier dans la chaîne ? Il sera publié à la fin du vote, dans {time}, si les admins votent plus ✅ que ❌.\n\n✅ {yes} · ❌ {no} · votre vote : {choice}",

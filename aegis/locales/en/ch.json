@@ -88,7 +88,7 @@
   "why_name_homoglyph": "look-alike letters",
   "why_impersonation": "looks like the channel or an admin",
   "why_scam_bio": "scam words in the bio",
-  "why_name_pattern": "a name on the «names» list",
+  "why_name_pattern": "matches «Blocked name patterns»",
   "why_fake": "a known fake",
   "dv_ask": "📮 <b>A direct message to {title}</b>\nFrom: {user}\nShould it be published in the channel? It is posted when the vote ends, in {time}, if more admins vote ✅ than ❌.\n\n✅ {yes} · ❌ {no}",
   "dv_ask_mine": "📮 <b>A direct message to {title}</b>\nFrom: {user}\nShould it be published in the channel? It is posted when the vote ends, in {time}, if more admins vote ✅ than ❌.\n\n✅ {yes} · ❌ {no} · your vote: {choice}",

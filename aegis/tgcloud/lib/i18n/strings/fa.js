@@ -617,7 +617,7 @@ export default {
   "ch.why_name_homoglyph": "حروف شبیه‌سازی‌شده",
   "ch.why_name_invisible": "نویسهٔ نامرئی در نام",
   "ch.why_name_link": "لینک در نام",
-  "ch.why_name_pattern": "نامی از لیست «نام‌ها»",
+  "ch.why_name_pattern": "مطابق «الگوهای نام ممنوع»",
   "ch.why_scam_bio": "واژه‌های کلاهبرداری در بیو",
   "chat.access_choose": "🔑 سطح دسترسی {name}\nالان: <b>{level}</b> ({source})",
   "chat.access_done": "✅ {name}: {level}",
