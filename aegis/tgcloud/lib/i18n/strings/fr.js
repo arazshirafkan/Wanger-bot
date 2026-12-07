@@ -1461,7 +1461,7 @@ export default {
   "fal.tarot3_card": "{pos} : {card}",
   "fal.tarot3_title": "🔮 {user}, vos trois cartes :",
   "fal.tarot_card": "Carte : {card}",
-  "fal.tarot_note": "<i>Tarot Rider–Waite–Smith (l'image d'une carte renversée n'est pas retournée). Pour s'amuser.</i>",
+  "fal.tarot_note": "<i>Tarot Rider–Waite–Smith ; « renversée » signifie que la carte est sortie à l’envers. Juste pour s’amuser.</i>",
   "fal.tarot_q": "🃏 {user} demande : {q}",
   "fal.tarot_title": "🃏 {user}, votre carte :",
   "fal.tas_mean": "<b>{title}</b> — {text}",

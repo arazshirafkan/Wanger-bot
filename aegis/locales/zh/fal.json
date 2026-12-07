@@ -28,7 +28,7 @@
   "yn_yes": "答案：<b>是</b> ✅",
   "yn_no": "答案：<b>否</b> ❌",
   "yn_maybe": "答案：<b>也许</b> 🤔——还不明朗。",
-  "tarot_note": "<i>韦特塔罗（逆位牌的图片不会倒转）。仅供娱乐。</i>",
+  "tarot_note": "<i>莱德–韦特–史密斯塔罗牌；「逆位」表示这张牌是倒着抽出的。仅供娱乐。</i>",
   "horo_pick": "✨ 选择你的星座——或发送 /horoscope 加生日，例如 /horoscope 03-21",
   "horo_title": "{symbol} <b>{sign}</b> · {dates}",
   "horo_month": "{month}",

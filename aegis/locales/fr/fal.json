@@ -28,7 +28,7 @@
   "yn_yes": "Réponse : <b>Oui</b> ✅",
   "yn_no": "Réponse : <b>Non</b> ❌",
   "yn_maybe": "Réponse : <b>Peut-être</b> 🤔 — pas encore clair.",
-  "tarot_note": "<i>Tarot Rider–Waite–Smith (l'image d'une carte renversée n'est pas retournée). Pour s'amuser.</i>",
+  "tarot_note": "<i>Tarot Rider–Waite–Smith ; « renversée » signifie que la carte est sortie à l’envers. Juste pour s’amuser.</i>",
   "horo_pick": "✨ Choisissez votre signe — ou envoyez /horoscope avec votre date de naissance, par ex. /horoscope 21.03",
   "horo_title": "{symbol} <b>{sign}</b> · {dates}",
   "horo_month": "{month}",

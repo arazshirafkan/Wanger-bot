@@ -1461,7 +1461,7 @@ export default {
   "fal.tarot3_card": "{pos}: {card}",
   "fal.tarot3_title": "🔮 {user}، سه کارت تو:",
   "fal.tarot_card": "کارت: {card}",
-  "fal.tarot_note": "<i>تاروت رایدر–ویت–اسمیت (تصویر کارت وارونه چرخانده نمی‌شود). فقط برای سرگرمی.</i>",
+  "fal.tarot_note": "<i>تاروت رایدر–ویت–اسمیت؛ «وارونه» یعنی کارت سر و ته بیرون آمده است. فقط برای سرگرمی.</i>",
   "fal.tarot_q": "🃏 پرسش {user}: {q}",
   "fal.tarot_title": "🃏 {user}، کارت تو:",
   "fal.tas_mean": "<b>{title}</b> — {text}",

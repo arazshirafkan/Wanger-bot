@@ -1167,7 +1167,8 @@ async function faithReading(ctx, x) {
     const v = F.istikhara();
     const tr = lang === 'ar' ? null : await F.translation(v.surah, v.ayah, lang); /* in Arabic the verse is its own text */
     const lines = [t(lang, 'fal.qr_title', { user: me, page: num(lang, v.page) }), '',
-      t(lang, 'fal.qr_ref', { surah: esc(F.surahName(v.surah, lang)), arabic: esc(F.surahArabic(v.surah)), ayah: num(lang, v.ayah) }),
+      /* in Arabic the name is already Arabic, so {arabic} carries the surah's number there */
+      t(lang, 'fal.qr_ref', { surah: esc(F.surahName(v.surah, lang)), arabic: lang === 'ar' ? num(lang, v.surah) : esc(F.surahArabic(v.surah)), ayah: num(lang, v.ayah) }),
       `\u200F<blockquote>${esc(v.text)}</blockquote>`];
     if (tr) lines.push(t(lang, 'fal.qr_tr'), rtl(lang, esc(tr)));
     else if (lang !== 'ar') lines.push(t(lang, 'fal.qr_no_tr'));
