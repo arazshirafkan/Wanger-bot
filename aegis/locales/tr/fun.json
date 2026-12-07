@@ -602,7 +602,7 @@
   "d_genie": "Bir hayvan düşün ve evet ya da hayır de: cin onu tahmin etmeye çalışır.",
   "gn_start": "🧞 {user}, bir hayvan düşün — ben bilirim! Dürüstçe yanıtla.",
   "gn_q": "🧞 Soru {i}: {q}",
-  "gn_guess": "🧞 <b>{animal}</b> mı?",
+  "gn_guess": "🧞 Tahminim: <b>{animal}</b>. Doğru mu?",
   "gn_won": "🧞 Biliyordum: <b>{animal}</b>! ({n} soru)",
   "gn_lost": "🧞 Beni yendin! Hayvanını tahmin edemedim.",
   "gn_yes": "👍 Evet",

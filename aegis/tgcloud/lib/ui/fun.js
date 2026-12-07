@@ -1784,8 +1784,12 @@ const STORY_MAX = 12;
 const QUIZ_WIN = { emojimovie: 'em_win', flags: 'fl_win', riddle: 'rd_win', whoami: 'wa_win' };
 function quizRight(g, st, text) {
   const said = titleKey(text);
-  const words = ` ${norm(text).replace(/[.,!?؛،:;'’"«»()]+/g, ' ').replace(/\s+/g, ' ')} `;
-  return (st.alts || []).some((a) => a && (said === a || ((g.kind === 'riddle' || g.kind === 'whoami') && words.includes(` ${a} `))));
+  /* the words read two ways. Split at apostrophes, where one after o or g ends the word («Hugo’yu» is «hugo»; Uzbek «o‘sadi» must not
+     leave «sadi»); then with the o‘ / g‘ apostrophes dropped, as titleKey drops them from the answers («so‘z» is «soz») */
+  const flat = (x) => ` ${x.replace(/[.,!?؛،:;'’‘ʻ`"«»()]+/g, ' ').replace(/\s+/g, ' ')} `;
+  const words = flat(norm(text).replace(/([og])['’‘ʻ`][^\s.,!?؛،:;"«»()]*/g, '$1')) + flat(norm(text).replace(/([og])['’‘ʻ`]/g, '$1'));
+  /* accents are ignored only when the whole message is the answer: inside a sentence «thé» must not match «the» */
+  return (st.alts || []).some((a) => a && (fold(said) === fold(a) || ((g.kind === 'riddle' || g.kind === 'whoami') && words.includes(` ${a} `))));
 }
 async function answersGame(chatId, text) {
   for (const g of await fun.running(chatId)) {
@@ -1796,8 +1800,12 @@ async function answersGame(chatId, text) {
   return false;
 }
 const quizAnswer = (g, st) => (g.kind === 'emojimovie' ? st.title : g.kind === 'flags' ? `${fun.puzzles.flagOf(st.code)} ${st.name}` : g.kind === 'whoami' ? st.name : st.answer);
+/* Latin letters with accents as plain ones, for a whole-message answer: people often type «Colon» for «Colón» or «Iguacu» for «Iguaçu» */
+const FOLD_FROM = 'àáâãäåāçćèéêëēìíîïīñòóôõöōùúûüūşșğ';
+const FOLD_TO = 'aaaaaaacceeeeeiiiiinoooooouuuuussg';
+const fold = (x) => x.replace(/[\u0300-\u036f]/g, '').replace(/[àáâãäåāçćèéêëēìíîïīñòóôõöōùúûüūşșğ]/g, (ch) => FOLD_TO[FOLD_FROM.indexOf(ch)]);
 /* a title or an answer, compared without case, spaces, punctuation or direction marks */
-const titleKey = (x) => norm(x).replace(/[\s.,!?؛،:;'’"«»\-–—·()]+/g, '');
+const titleKey = (x) => norm(x).replace(/[\s.,!?؛،:;'’‘ʻ`"«»\-–—·()]+/g, '');
 function hangmanText(lang, st) {
   const wrong = st.guessed.filter((ch) => !st.word.includes(ch));
   return t(lang, 'fun.hm_board', { mask: esc(fun.puzzles.mask(st.word, st.guessed)), miss: num(lang, st.miss), used: wrong.length ? ` · ${esc(wrong.join(' '))}` : '' });
