@@ -1,4 +1,4 @@
-# Local development: PostgreSQL 16, Redis 7 and the API. `docker compose up --build`
+# Local development: PostgreSQL 16, Redis 7, the API and the arq worker. `docker compose up --build`
 services:
   postgres:
     image: postgres:16-alpine
@@ -34,6 +34,16 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+
+  worker:
+    build: .
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://wanger:wanger@postgres:5432/wanger
+      REDIS_URL: redis://redis:6379/0
+    command: arq app.workers.settings.WorkerSettings
+    depends_on:
+      api: { condition: service_started }
 
 volumes:
   pgdata:

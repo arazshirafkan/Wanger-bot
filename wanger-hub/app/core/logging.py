@@ -65,9 +65,7 @@ def configure_logging(settings: Settings) -> None:
         redact,
     ]
     renderer: Any = (
-        structlog.processors.JSONRenderer()
-        if settings.is_production
-        else structlog.dev.ConsoleRenderer(colors=False)
+        structlog.processors.JSONRenderer() if settings.is_production else structlog.dev.ConsoleRenderer(colors=False)
     )
     structlog.configure(
         processors=[*shared, renderer],
@@ -76,9 +74,7 @@ def configure_logging(settings: Settings) -> None:
         cache_logger_on_first_use=False,
     )
     # standard-library loggers (uvicorn, sqlalchemy, alembic) at the same level, through the same redaction
-    logging.basicConfig(
-        level=level, stream=sys.stdout, format="%(levelname)s %(name)s %(message)s", force=True
-    )
+    logging.basicConfig(level=level, stream=sys.stdout, format="%(levelname)s %(name)s %(message)s", force=True)
     logging.getLogger().addFilter(_StdlibRedactionFilter())
 
 

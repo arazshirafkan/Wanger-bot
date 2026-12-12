@@ -35,7 +35,7 @@ docs and CI.
 | Phase | Scope | State |
 |---|---|---|
 | 0 Foundation | repo, config, logging + redaction, errors, request ids, DB session, Alembic, docker-compose, CI, tests, /healthz /readyz, docs | ✅ done |
-| 1 Core | users, products, plans, features, entitlements, overrides, usage, service identities, heartbeat + sweeper, roles, audit | next |
+| 1 Core | users, products, plans, features, entitlements, overrides, usage, service identities, heartbeat + sweeper, roles, audit | ✅ done — waiting for the owner's review |
 | 2 Hub Bot | aiogram, /start + deep links, catalog, My Plan, My Account, Help, fa/en | — |
 | 3 Wanger Desk – Support | tickets, routing, staff replies | — |
 | 4 Feedback | ideas, statuses, followers, votes | — |
@@ -45,6 +45,19 @@ docs and CI.
 | 8 Integrations | reference service, SDK, first product | — |
 | 9 Mini App | React/TS | — |
 
+## Phase 1 summary
+
+Service API live (`users/sync`, `entitlements/check`, `usage`, `heartbeat`), scoped hashed service tokens with
+rotation, sliding-window rate limits, heartbeat sweeper in the arq worker, roles with product scope, append-only audit,
+idempotent seed of the spec's catalog. 72 tests on real PostgreSQL + Redis; coverage 96 % (modules ≥ 94 %). Verified
+end to end with `docker compose` (seed → create_service → curl the Service API).
+
+## Next
+
+Phase 2 (Hub bot) after the owner's review. Needed from the owner: a bot token for the Hub bot that tgcloud does not
+manage, and confirmation of the catalog mapping (risk 2 above).
+
 ## Known issues
 
-- None open.
+- Admin changes are possible only through scripts until Phase 7 (ADR-024).
+- Status changes are not yet pushed to admins (notifications module).

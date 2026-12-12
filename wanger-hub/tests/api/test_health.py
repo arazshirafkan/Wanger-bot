@@ -18,9 +18,7 @@ async def test_readyz_checks_database_and_redis(client: httpx.AsyncClient) -> No
     assert r.json() == {"status": "ready", "checks": {"database": "ok", "redis": "ok"}}
 
 
-async def test_readyz_reports_unavailable_redis(
-    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_readyz_reports_unavailable_redis(client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
     class Down:
         async def ping(self) -> None:
             raise ConnectionError("down")

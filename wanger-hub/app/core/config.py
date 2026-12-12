@@ -37,6 +37,17 @@ class Settings(BaseSettings):
 
     default_locale: str = Field(default="fa", pattern="^(fa|en)$")
 
+    # comma-separated Telegram ids that become SUPER_ADMIN on startup (idempotent)
+    bootstrap_super_admin_telegram_ids: str = ""
+
+    heartbeat_degraded_after_seconds: int = Field(default=120, ge=10)
+    heartbeat_offline_after_seconds: int = Field(default=600, ge=20)
+    entitlement_cache_ttl_seconds: int = Field(default=300, ge=0, le=86_400)
+
+    # rate limits, "<requests>/<seconds>": per service identity, and failed authentications per client address
+    rate_limit_service: str = "600/60"
+    rate_limit_failed_auth: str = "10/300"
+
     @model_validator(mode="after")
     def _fill_dev_defaults(self) -> Self:
         if self.app_env is not AppEnv.PRODUCTION:
@@ -52,9 +63,23 @@ class Settings(BaseSettings):
     def redis_prefix(self) -> str:
         return f"wanger:{self.app_env.value}:"
 
+    def bootstrap_admin_ids(self) -> list[int]:
+        return [int(part) for part in self.bootstrap_super_admin_telegram_ids.split(",") if part.strip()]
+
     def validate_for_env(self) -> None:
         """Raise ConfigError when this configuration must not run (called at startup)."""
         problems: list[str] = []
+        if self.heartbeat_offline_after_seconds <= self.heartbeat_degraded_after_seconds:
+            problems.append("HEARTBEAT_OFFLINE_AFTER_SECONDS must be greater than HEARTBEAT_DEGRADED_AFTER_SECONDS")
+        for name in ("rate_limit_service", "rate_limit_failed_auth"):
+            try:
+                parse_rate(getattr(self, name))
+            except ValueError as exc:
+                problems.append(f"{name.upper()}: {exc}")
+        try:
+            self.bootstrap_admin_ids()
+        except ValueError:
+            problems.append("BOOTSTRAP_SUPER_ADMIN_TELEGRAM_IDS must be comma-separated numeric ids")
         if self.is_production:
             if self.debug:
                 problems.append("DEBUG must be false in production")
@@ -78,6 +103,18 @@ class Settings(BaseSettings):
 
 class ConfigError(RuntimeError):
     """The configuration is not allowed to run."""
+
+
+def parse_rate(spec: str) -> tuple[int, int]:
+    """'600/60' → (600 requests, 60 seconds)."""
+    try:
+        count_s, window_s = spec.split("/")
+        count, window = int(count_s), int(window_s)
+    except ValueError as exc:
+        raise ValueError(f"expected '<requests>/<seconds>', got {spec!r}") from exc
+    if count <= 0 or window <= 0:
+        raise ValueError(f"both numbers must be positive, got {spec!r}")
+    return count, window
 
 
 @lru_cache

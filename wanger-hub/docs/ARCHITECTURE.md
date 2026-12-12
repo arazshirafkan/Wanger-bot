@@ -28,6 +28,21 @@ Products never read the Hub database and the Hub never contains a product's impl
 | `app/modules/<module>/` | `models.py`, `schemas.py`, `service.py`, `router.py` — created when its phase starts |
 | `app/workers/` | arq tasks and cron (from Phase 1) |
 
+## Modules (Phase 1)
+
+| Module | Owns | Used by others through |
+|---|---|---|
+| `identity` | `users` | upsert by Telegram id, locale resolution, status, anonymization |
+| `products` | `products` | catalog reads, availability, operational status / maintenance writes |
+| `plans` | `plans`, `features`, `plan_features` | plan resolution, feature lookup, value validation, upgrade suggestions |
+| `entitlements` | `entitlement_overrides`, `usage_logs`, `usage_counters` | `check`, `record_usage`, `grant_override` |
+| `services` | `service_identities`, `service_status` | authentication, rotation, heartbeats, the sweeper, product status aggregation |
+| `admin` | `user_roles` | `grant`, `revoke`, `has_role`, bootstrap |
+| `audit` | `audit_logs` (append-only, trigger-enforced) | `record` |
+
+Entitlements are computed on every check (`user → plan → plan value or default → override → usage`); nothing about a
+decision is stored except usage. The worker (`app/workers`, arq) runs the heartbeat sweeper every minute.
+
 ## Module boundaries
 
 - Each module owns its tables. Other modules call its **service layer**, never its tables or ORM models.

@@ -15,6 +15,7 @@ dependencies = [
     "redis>=5.0",
     "structlog>=24.4",
     "httpx>=0.27",
+    "arq>=0.26",
 ]
 
 [dependency-groups]
@@ -31,7 +32,7 @@ dev = [
 package = false
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 extend-exclude = ["app/db/migrations/versions"]
 
@@ -41,6 +42,7 @@ ignore = [
     "S101",   # assert is fine in tests (and only in tests)
     "B008",   # FastAPI's Depends() in defaults is the framework's idiom
     "RUF001", "RUF002", "RUF003",  # Persian text in strings and comments
+    "N818",   # domain exceptions read better without an "Error" suffix (FeatureForbidden, InvalidRole)
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -69,6 +71,7 @@ filterwarnings = ["error::DeprecationWarning:app.*"]
 
 [tool.coverage.run]
 source = ["app"]
+concurrency = ["thread", "greenlet"]  # SQLAlchemy's async engine runs code inside greenlets
 omit = ["app/db/migrations/*"]
 
 [tool.coverage.report]

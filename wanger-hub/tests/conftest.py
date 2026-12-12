@@ -14,9 +14,7 @@ from pathlib import Path
 
 import pytest
 
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://wanger:wanger@localhost:5432/wanger_test"
-)
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "postgresql+asyncpg://wanger:wanger@localhost:5432/wanger_test")
 TEST_REDIS_URL = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
 if not TEST_DATABASE_URL.rsplit("/", 1)[-1].split("?")[0].endswith("_test"):
     raise RuntimeError("TEST_DATABASE_URL must point at a database whose name ends in _test")
@@ -31,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.redis import close_redis, get_redis  # noqa: E402
+from app.db import models as _models  # noqa: E402, F401  (all tables on Base.metadata)
 from app.db.base import Base  # noqa: E402
 from app.db.session import dispose_engine, get_sessionmaker  # noqa: E402
 
@@ -73,9 +72,7 @@ async def clean_state(database: None) -> AsyncIterator[None]:
     tables = [t.name for t in reversed(Base.metadata.sorted_tables)]
     async with get_sessionmaker()() as s:
         if tables:
-            await s.execute(
-                text("SET session_replication_role = replica")
-            )  # audit_logs triggers off while cleaning
+            await s.execute(text("SET session_replication_role = replica"))  # audit_logs triggers off while cleaning
             await s.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
             await s.execute(text("SET session_replication_role = DEFAULT"))
         await s.commit()
@@ -100,3 +97,19 @@ async def client(app) -> AsyncIterator[httpx.AsyncClient]:  # type: ignore[no-un
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://hub.test") as c:
         yield c
+
+
+@pytest.fixture
+async def seeded(session: AsyncSession) -> None:
+    from tests.helpers import seed_catalog
+
+    await seed_catalog(session)
+
+
+@pytest.fixture
+def fake_clock():  # type: ignore[no-untyped-def]
+    from tests.helpers import FakeClock
+
+    c = FakeClock()
+    yield c
+    c.stop()

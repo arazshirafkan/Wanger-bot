@@ -61,9 +61,7 @@ def test_redaction_by_value(value: str, secret: str) -> None:
 
 
 def test_redaction_by_key_in_nested_data() -> None:
-    out = redact_value(
-        {"user": 1, "headers": {"Authorization": "x", "X-Other": "ok"}, "items": [{"password": "p"}]}
-    )
+    out = redact_value({"user": 1, "headers": {"Authorization": "x", "X-Other": "ok"}, "items": [{"password": "p"}]})
     assert out == {
         "user": 1,
         "headers": {"Authorization": REDACTED, "X-Other": "ok"},
