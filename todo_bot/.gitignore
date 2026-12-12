@@ -1,0 +1,9 @@
+node_modules/
+# tgcloud CLI state, including the saved access token: never commit
+.tgcloud/
+*.log
+# output of test/cloud/run-tests.mjs (raw `tgcloud run` logs and the summary)
+test/cloud/output/
+# the cloud tests' temporary devtools endpoint (test/cloud/run-tests.mjs copies it in for a run and
+# deletes it afterwards): never commit it, and never `tgcloud push` while it exists
+tgcloud/endpoints/zz_devtools.js
