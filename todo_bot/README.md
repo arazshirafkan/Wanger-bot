@@ -4,6 +4,9 @@
 ([Telegram Serverless](https://core.telegram.org/bots/serverless)) اجرا می‌شود؛ کد، دیتابیس و وبهوک
 همه داخل تلگرام است. بدون VPS، Vercel، Cloudflare، AWS یا GitHub Actions.
 
+> 📁 این ربات در پوشه‌ی `todo_bot/` مخزن است و هر ربات دیگر هم پوشه‌ی خودش را دارد. همه‌ی مسیرها و دستورهای
+> این راهنما نسبت به همین پوشه‌اند؛ پس اول `cd todo_bot`.
+
 ## ✨ ۱۰ قابلیت
 
 | # | قابلیت | نحوه‌ی استفاده |
@@ -69,7 +72,14 @@ BotFather ← ربات ← Serverless. هر فایل را **به همین ترت
 
 با Node.js ۱۸ به بالا:
 
+> ⚠️ پوشه‌ی `.tgcloud/` (وضعیت و توکن CLI) باید داخل `todo_bot/` باشد، نه در ریشه‌ی مخزن. CLI از پوشه‌ی فعلی
+> به بالا، نزدیک‌ترین پوشه‌ای را که `.tgcloud/` دارد پروژه حساب می‌کند. اگر از قبل در ریشه `.tgcloud/` مانده باشد
+> و داخل `todo_bot/` نباشد، `push` روی ریشه اجرا می‌شود و چون آنجا دیگر `tgcloud/` نیست، ماژول‌های ربات را در
+> ابر **حذف** می‌کند (فقط در ترمینال تعاملی قبلش تأیید می‌خواهد). چنین پوشه‌ای را به `todo_bot/` منتقل کنید،
+> یا پاکش کنید و داخل `todo_bot/` دوباره `npx tgcloud login` بزنید.
+
 ```bash
+cd todo_bot                    # همه‌ی دستورها داخل پوشه‌ی ربات
 npm install
 npx tgcloud login              # توکن: BotFather ← ربات ← Serverless ← CLI Access ← Access token
 npx tgcloud status && npx tgcloud diff

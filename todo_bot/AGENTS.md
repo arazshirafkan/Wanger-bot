@@ -159,6 +159,10 @@ A Persian to-do bot with mandatory channel membership. Only `handlers/message.js
 `handlers/callback_query.js` exist; both delegate to `lib/router.js`, which documents the order of
 checks and the table of `callback_data` codes. Rules this code follows:
 
+- **Location:** this project is the `todo_bot/` folder of a repository that holds several bots. Run every
+  command (`npm …`, `npx tgcloud …`) from `todo_bot/` and keep the CLI state in `todo_bot/.tgcloud/`. The
+  CLI uses the nearest folder with `.tgcloud/`: a leftover `.tgcloud/` at the repository root would make
+  `push` act on the root, which has no `tgcloud/` folder, and delete the deployed modules.
 - **Owner = numeric id `5557901897`** (`lib/config.js`), checked on every admin command and callback.
 - **Every user-data query filters by `user_id`** and is index-backed and `LIMIT`ed (`lib/store.js`);
   ids from `callback_data` are always re-checked against the user.

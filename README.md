@@ -1,0 +1,31 @@
+# ربات‌های Wanger
+
+این مخزن چند ربات تلگرام مستقل را نگه می‌دارد: **هر ربات در پوشه‌ی خودش**. هر پوشه README، تنظیمات،
+وابستگی‌ها، تست‌ها و روش استقرار خودش را دارد و از ریشه‌ی مخزن چیزی مستقر نمی‌شود.
+
+| پوشه | ربات | اجرا روی |
+|---|---|---|
+| [`todo_bot/`](todo_bot/) | تودو لیست فارسی با عضویت اجباری | Telegram Serverless |
+| [`aegis/`](aegis/) | Aegis، مدیریت و امنیت گروه و کانال | Telegram Serverless + ضربان در GitHub Actions |
+| [`game_bot/`](game_bot/) | شب بازی، بازی‌های گروهی با مینی‌اپ | Telegram Serverless |
+| [`memebot/`](memebot/) | میم با جستجوی اینلاین | Telegram Serverless |
+| [`relay_bot/`](relay_bot/) | پیام‌رسان «تماس با مدیر» | Telegram Serverless |
+| [`wanger-media/`](wanger-media/) | Wanger Media، دریافت رسانه از لینک | Telegram Serverless (+ سرویس جانبی اختیاری) |
+| [`wanger-music/`](wanger-music/) | Wanger Music، جستجو و انتشار موزیک | Telegram Serverless + تیک در GitHub Actions |
+| [`wanger-news/`](wanger-news/) | Wanger News، جمع‌آوری و انتشار خبر | پایتون روی GitHub Actions |
+| [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
+| [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
+
+## کار با هر ربات
+
+- اول وارد پوشه‌ی همان ربات شوید و README و AGENTS.md یا CLAUDE.md خودش را بخوانید.
+- دستورهای `npm` و `npx tgcloud` را فقط داخل پوشه‌ی ربات اجرا کنید، نه در ریشه. CLI تلگرام نزدیک‌ترین پوشه‌ی
+  دارای `.tgcloud/` را پروژه حساب می‌کند؛ پس هر ربات Serverless پوشه‌ی `.tgcloud/` خودش را دارد و در ریشه نباید
+  `.tgcloud/` باشد.
+
+## فایل‌های مشترک ریشه
+
+- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `relay_bot` و `wanger-music`)، `news.yml` (Wanger News)،
+  `aegis-heartbeat.yml` (Aegis) و `wanger-music-tick.yml` (Wanger Music).
+- `.gitignore`: قوانین مشترک برای همه‌ی پوشه‌ها؛ هر ربات `.gitignore` خودش را هم دارد.
+- `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی.
