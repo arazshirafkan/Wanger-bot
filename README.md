@@ -9,6 +9,7 @@
 | [`aegis/`](aegis/) | Aegis، مدیریت و امنیت گروه و کانال | Telegram Serverless + ضربان در GitHub Actions |
 | [`game_bot/`](game_bot/) | شب بازی، بازی‌های گروهی با مینی‌اپ | Telegram Serverless |
 | [`memebot/`](memebot/) | میم با جستجوی اینلاین | Telegram Serverless |
+| [`mother_bot/`](mother_bot/) | ربات مادر و Wanger Hub، همه‌ی ربات‌ها در یک‌جا | Telegram Serverless (`bot/`) + سرویس پایتون (`hub/`) |
 | [`relay_bot/`](relay_bot/) | پیام‌رسان «تماس با مدیر» | Telegram Serverless |
 | [`wanger-media/`](wanger-media/) | Wanger Media، دریافت رسانه از لینک | Telegram Serverless (+ سرویس جانبی اختیاری) |
 | [`wanger-music/`](wanger-music/) | Wanger Music، جستجو و انتشار موزیک | Telegram Serverless + تیک در GitHub Actions |
@@ -25,7 +26,8 @@
 
 ## فایل‌های مشترک ریشه
 
-- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `relay_bot` و `wanger-music`)، `news.yml` (Wanger News)،
-  `aegis-heartbeat.yml` (Aegis) و `wanger-music-tick.yml` (Wanger Music).
+- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `relay_bot`، `wanger-music` و `mother_bot/bot`)، `news.yml` (Wanger News)،
+  `aegis-heartbeat.yml` (Aegis)، `wanger-music-tick.yml` (Wanger Music)، `mother-tick.yml` (ربات مادر؛ فعلاً فقط اجرای
+  دستی) و `wanger-hub.yml` (CI ‏Wanger Hub).
 - `.gitignore`: قوانین مشترک برای همه‌ی پوشه‌ها؛ هر ربات `.gitignore` خودش را هم دارد.
 - `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی.

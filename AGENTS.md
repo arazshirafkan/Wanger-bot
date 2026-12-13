@@ -10,6 +10,7 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 | `aegis/` | Aegis: group & channel management / security bot (tgcloud) |
 | `game_bot/` | Game bot with a Mini App (tgcloud) |
 | `memebot/` | Meme bot with inline search (tgcloud) |
+| `mother_bot/` | Wanger mother bot: `bot/` (tgcloud) and `hub/` (Wanger Hub, a Python service, not tgcloud); spec in `docs/` |
 | `relay_bot/` | Contact / relay bot (tgcloud) |
 | `wanger-media/` | Wanger Media: media from links (tgcloud) |
 | `wanger-music/` | Wanger Music: music search and channel publishing (tgcloud) |
@@ -22,13 +23,15 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 - Before changing a bot, read that folder's own AGENTS.md / CLAUDE.md and follow it. One folder's
   rules (tgcloud module rules, Python tooling, …) don't apply to the others.
 - Change only the folder of the bot you are working on, unless the task says otherwise.
-- Run `npm` and `npx tgcloud` only from inside a bot's folder, never at the repository root. The
+- Run `npm` and `npx tgcloud` only from inside a bot's folder (for the mother bot, `mother_bot/bot/`),
+  never at the repository root. The
   tgcloud CLI acts on the nearest folder, from the current one upward, that contains `.tgcloud/`, so
   each tgcloud bot keeps its own `<folder>/.tgcloud/` and there must be no `.tgcloud/` at the root.
 
 ## Shared at the root
 
-- `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `relay_bot/` and `wanger-music/`),
-  `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`), `wanger-music-tick.yml`
-  (`wanger-music/`).
+- `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `relay_bot/`, `wanger-music/` and
+  `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
+  `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
+  now) and `wanger-hub.yml` (`mother_bot/hub/`).
 - `.gitignore`: shared safety rules; every bot folder also has its own.
