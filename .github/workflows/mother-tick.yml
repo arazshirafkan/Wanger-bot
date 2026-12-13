@@ -1,6 +1,6 @@
 name: Mother bot tick
 
-# Optional clock for the Wanger mother bot (mother_bot/). Telegram Serverless has no cron; the bot does
+# Optional clock for the Wanger mother bot (mother_bot/bot/). Telegram Serverless has no cron; the bot does
 # its due work on the side of updates (and wakes itself for broadcasts), so this only matters when it
 # is quiet: every 30 minutes it runs the DEPLOYED code's endpoints/tick with `tgcloud run` — health
 # checks of every child bot, ends of maintenance windows, the monthly club gift, queued broadcasts.
@@ -41,21 +41,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: mother_bot/package-lock.json
+          cache-dependency-path: mother_bot/bot/package-lock.json
       - if: steps.gate.outputs.run == 'true'
         name: Install the tgcloud CLI
-        working-directory: mother_bot
+        working-directory: mother_bot/bot
         run: npm ci
       - if: steps.gate.outputs.run == 'true'
         name: Use the deployed modules, not the checkout
-        working-directory: mother_bot
+        working-directory: mother_bot/bot
         run: |
           rm -rf tgcloud .tgcloud
           mkdir .tgcloud
           npx tgcloud pull --force
       - if: steps.gate.outputs.run == 'true'
         name: Run the tick
-        working-directory: mother_bot
+        working-directory: mother_bot/bot
         run: |
           npx tgcloud run endpoints/tick '{}' --ctx '{ initData: { user: { id: 5557901897 } } }' | tee tick.log
           grep -q 'ok:true' tick.log

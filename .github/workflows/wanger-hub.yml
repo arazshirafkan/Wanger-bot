@@ -1,12 +1,12 @@
 name: Wanger Hub CI
 
-# wanger-hub/ (FastAPI + PostgreSQL + Redis): lint, format, types, migrations up/down, tests on a real
+# mother_bot/hub/ (FastAPI + PostgreSQL + Redis): lint, format, types, migrations up/down, tests on a real
 # PostgreSQL 16 and Redis 7, dependency audit. Runs only when the hub (or this file) changes.
 on:
   push:
-    paths: ['wanger-hub/**', '.github/workflows/wanger-hub.yml']
+    paths: ['mother_bot/hub/**', '.github/workflows/wanger-hub.yml']
   pull_request:
-    paths: ['wanger-hub/**', '.github/workflows/wanger-hub.yml']
+    paths: ['mother_bot/hub/**', '.github/workflows/wanger-hub.yml']
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: wanger-hub
+        working-directory: mother_bot/hub
     services:
       postgres:
         image: postgres:16-alpine
@@ -42,7 +42,7 @@ jobs:
         with:
           version: '0.11.32'
           enable-cache: true
-          cache-dependency-glob: wanger-hub/uv.lock
+          cache-dependency-glob: mother_bot/hub/uv.lock
       - name: Install
         run: uv sync --frozen
       - name: Lint
