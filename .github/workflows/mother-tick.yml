@@ -7,8 +7,11 @@ name: Mother bot tick
 # Does nothing until the repository secret MOTHER_TGCLOUD_TOKEN (the CLI access token) exists.
 
 on:
-  schedule:
-    - cron: '7,37 * * * *'
+  # The 30-minute schedule is off. Until now this file lived only on a side branch, so the tick has
+  # never run by itself, and merging must not start it. Turning it on is the owner's decision (it
+  # calls the deployed mother bot every 30 minutes); to do that, restore these two lines:
+  # schedule:
+  #   - cron: '7,37 * * * *'
   workflow_dispatch:
 
 concurrency:
