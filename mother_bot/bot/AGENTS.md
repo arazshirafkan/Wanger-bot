@@ -5,6 +5,12 @@ system, `sdk`, db, endpoints) are the same as every tgcloud bot here: see [docs/
 and the repository root's AGENTS.md. Run the CLI **inside this folder** (`mkdir -p .tgcloud` first, or it acts on
 the parent project); behind an HTTPS proxy use `NODE_USE_ENV_PROXY=1`.
 
+**Location:** this project is `mother_bot/bot/` (until 2026-12-14 it was `mother_bot/`). Its siblings are
+`mother_bot/hub/` (Wanger Hub, a separate Python service) and `mother_bot/docs/WANGER_ECOSYSTEM.md` (the
+ecosystem spec); `mother_bot/README.md` explains how they relate. Keep the CLI state in `mother_bot/bot/.tgcloud/`:
+a leftover `mother_bot/.tgcloud/` from before the move would make `push` act on `mother_bot/`, which has no
+`tgcloud/` folder, and delete the deployed modules.
+
 ## What it is
 
 One place for every Wanger bot. Users: an assistant that answers questions about the bots (keyword search over

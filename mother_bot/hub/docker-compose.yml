@@ -1,4 +1,8 @@
 # Local development: PostgreSQL 16, Redis 7, the API and the arq worker. `docker compose up --build`
+# The project name is fixed so containers and the pgdata volume keep the names they had when this
+# folder was wanger-hub/ (the folder is now mother_bot/hub/).
+name: wanger-hub
+
 services:
   postgres:
     image: postgres:16-alpine

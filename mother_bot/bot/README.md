@@ -73,9 +73,9 @@
 با Node.js ۱۸ به بالا، **داخل همین پوشه**:
 
 ```bash
-cd mother_bot
+cd mother_bot/bot
 npm install
-mkdir -p .tgcloud              # مهم: وگرنه CLI ممکن است پروژه‌ی ریشه‌ی مخزن را بردارد
+mkdir -p .tgcloud              # مهم: وگرنه CLI ممکن است پروژه‌ی دیگری در پوشه‌های بالاتر را بردارد
 npx tgcloud login              # یا متغیر TGCLOUD_TOKEN (BotFather ← ربات ← Serverless ← CLI Access)
 npx tgcloud status             # فقط ماژول‌های همین پوشه
 npx tgcloud push
@@ -97,9 +97,9 @@ npx tgcloud webhook            # باید in sync باشد: message, callback_qu
 5. **ربات‌ها را یکی‌یکی وصل کنید**: [client/README.md](client/README.md).
 6. (اختیاری) **توکن** هر ربات (🔑)، **هوش مصنوعی** با `/aikey KEY` (کلید رایگان Gemini از aistudio.google.com؛ پیام
    فوراً پاک می‌شود)، **هدیه‌ی ماهانه** (🎁 ← 📅).
-7. (اختیاری) **ساعت بیرونی**: secret مخزن `MOTHER_TGCLOUD_TOKEN` را بگذارید تا
-   `.github/workflows/mother-tick.yml` هر ۳۰ دقیقه کارهای زمان‌دار را اجرا کند (بدون آن هم این کارها با هر پیام/پست
-   هاب انجام می‌شوند).
+7. (اختیاری) **ساعت بیرونی**: secret مخزن `MOTHER_TGCLOUD_TOKEN` را بگذارید و دو خط `schedule` را در
+   `.github/workflows/mother-tick.yml` از حالت کامنت دربیاورید (فعلاً خاموش است) تا هر ۳۰ دقیقه کارهای زمان‌دار
+   را اجرا کند (بدون آن هم این کارها با هر پیام/پست هاب انجام می‌شوند).
 
 ## 🔒 امنیت و محدودیت‌ها
 

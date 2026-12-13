@@ -9,7 +9,7 @@ FastAPI · PostgreSQL 16 · Redis 7 · SQLAlchemy 2 (async) · Alembic · arq ·
 ## Run locally
 
 ```bash
-cd wanger-hub
+cd mother_bot/hub
 docker compose up -d postgres redis      # PostgreSQL + Redis
 uv sync                                  # Python 3.12 environment
 uv run alembic upgrade head              # schema

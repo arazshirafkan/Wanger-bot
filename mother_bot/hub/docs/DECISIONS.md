@@ -139,3 +139,15 @@ Short records: context → decision → why → alternatives.
 ### ADR-028 — Coverage measures greenlets
 - **Decision:** `concurrency = ["thread", "greenlet"]`: SQLAlchemy's async engine runs code inside greenlets, which
   coverage otherwise reports as unexecuted.
+
+## Repository layout
+
+### ADR-029 — The Hub moves to `mother_bot/hub/`
+- **Context:** the owner treats the mother bot, the Hub and the ecosystem spec as one product, and wants them in
+  one folder (2026-12-14). This is a structural move only; the two designs (the mother bot's private hub channel
+  and the Hub's HTTPS Service API) are not merged here.
+- **Decision:** `wanger-hub/` becomes `mother_bot/hub/`, next to `mother_bot/bot/` (the tgcloud mother bot) and
+  `mother_bot/docs/WANGER_ECOSYSTEM.md`. Nothing inside the Hub changes except paths in docs. `docker-compose.yml`
+  pins `name: wanger-hub`, so containers and the `pgdata` volume keep their old names. The CI workflow keeps its
+  file name (`.github/workflows/wanger-hub.yml`) and now filters on `mother_bot/hub/**`. A Render service built
+  from this code needs the root directory `mother_bot/hub` (ADR-001's `wanger-hub/` is superseded).
