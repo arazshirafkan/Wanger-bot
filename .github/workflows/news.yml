@@ -6,8 +6,8 @@ name: Wanger News
 #   the service database (no bot token there, so nothing can be posted).
 # - run:  started every 10 minutes by an external timer (cron-job.org calls the GitHub API:
 #   workflow_dispatch with command=run-once, trigger=cron — README "Regular runs"), with
-#   GitHub's own schedule hourly as a fallback (GitHub starts it late, often by hours), and on
-#   demand. The design does not depend on timing. Does nothing until the
+#   GitHub schedule has been retired after migration to public-bot-wanger; manual dispatch
+#   remains available for rollback. Does nothing until the
 #   WANGER_NEWS_DATABASE_URL secret exists. Scheduled runs only happen for the copy of this file
 #   on the DEFAULT branch, and GitHub disables schedules of a public repository after 60 days
 #   without activity (the external timer is not affected).
@@ -17,8 +17,6 @@ on:
     paths: ["wanger-news/**", ".github/workflows/news.yml"]
   pull_request:
     paths: ["wanger-news/**", ".github/workflows/news.yml"]
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       command:
