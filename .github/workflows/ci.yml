@@ -6,14 +6,19 @@ on:
   pull_request:
 
 jobs:
+  # The to-do bot (todo_bot/). The job keeps its old name, `test`.
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: todo_bot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: todo_bot/package-lock.json
       - run: npm ci
       - run: npm test
       - run: npm run test:cloud:local

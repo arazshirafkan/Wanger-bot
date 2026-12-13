@@ -1,119 +1,31 @@
-# 🤖 ربات تودو لیست تلگرام — فقط روی Telegram Serverless
+# ربات‌های Wanger
 
-ربات مدیریت کارها (فارسی) با **عضویت اجباری** که فقط روی **سرورلس خود تلگرام**
-([Telegram Serverless](https://core.telegram.org/bots/serverless)) اجرا می‌شود؛ کد، دیتابیس و وبهوک
-همه داخل تلگرام است. بدون VPS، Vercel، Cloudflare، AWS یا GitHub Actions.
+این مخزن چند ربات تلگرام مستقل را نگه می‌دارد: **هر ربات در پوشه‌ی خودش**. هر پوشه README، تنظیمات،
+وابستگی‌ها، تست‌ها و روش استقرار خودش را دارد و از ریشه‌ی مخزن چیزی مستقر نمی‌شود.
 
-## ✨ ۱۰ قابلیت
-
-| # | قابلیت | نحوه‌ی استفاده |
+| پوشه | ربات | اجرا روی |
 |---|---|---|
-| 1 | ➕ افزودن کار | هر متنی بفرستید، یا `/add متن` (حداکثر ۵۰۰ کاراکتر، سقف ۵۰۰ کار برای هر کاربر) |
-| 2 | 📋 لیست کارها | `/list` — صفحه‌بندی ۸تایی با دکمه‌های «قبلی / بعدی» |
-| 3 | ✅ انجام‌شده / انجام‌نشده | دکمه‌ی ⬜️/✅ کنار هر کار در لیست، یا داخل صفحه‌ی کار |
-| 4 | ✏️ ویرایش متن | صفحه‌ی کار ← «✏️ ویرایش متن» |
-| 5 | 🗑 حذف | صفحه‌ی کار ← «🗑 حذف» ← تأیید |
-| 6 | 🔥 اولویت | 🔴 بالا / 🟡 متوسط / 🟢 پایین؛ مرتب‌سازی بر اساس اولویت، تاریخ یا جدیدترین |
-| 7 | 📅 سررسید | `1405/08/10` (شمسی) یا `2026-11-01` (میلادی) یا دکمه‌های امروز/فردا/هفته بعد؛ کار عقب‌افتاده هنگام باز کردن لیست ⏰ می‌گیرد |
-| 8 | 🗂 دسته‌بندی | `/cats` — ساخت دسته و فیلتر لیست بر اساس دسته |
-| 9 | 🔍 جستجو | `/search نان` |
-| 10 | 📊 آمار و پاک‌سازی | `/stats` — کل، انجام‌شده، باز، عقب‌افتاده + «پاک‌کردن کارهای انجام‌شده» با تأیید |
+| [`todo_bot/`](todo_bot/) | تودو لیست فارسی با عضویت اجباری | Telegram Serverless |
+| [`aegis/`](aegis/) | Aegis، مدیریت و امنیت گروه و کانال | Telegram Serverless + ضربان در GitHub Actions |
+| [`game_bot/`](game_bot/) | شب بازی، بازی‌های گروهی با مینی‌اپ | Telegram Serverless |
+| [`memebot/`](memebot/) | میم با جستجوی اینلاین | Telegram Serverless |
+| [`relay_bot/`](relay_bot/) | پیام‌رسان «تماس با مدیر» | Telegram Serverless |
+| [`wanger-media/`](wanger-media/) | Wanger Media، دریافت رسانه از لینک | Telegram Serverless (+ سرویس جانبی اختیاری) |
+| [`wanger-music/`](wanger-music/) | Wanger Music، جستجو و انتشار موزیک | Telegram Serverless + تیک در GitHub Actions |
+| [`wanger-news/`](wanger-news/) | Wanger News، جمع‌آوری و انتشار خبر | پایتون روی GitHub Actions |
+| [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
+| [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
 
-> سرورلس تلگرام زمان‌بند (cron) ندارد، پس ربات **یادآور خودکار نمی‌فرستد**؛ سررسیدها هر بار که لیست باز می‌شود بررسی می‌شوند.
+## کار با هر ربات
 
-## 🔒 عضویت اجباری و پنل مالک
+- اول وارد پوشه‌ی همان ربات شوید و README و AGENTS.md یا CLAUDE.md خودش را بخوانید.
+- دستورهای `npm` و `npx tgcloud` را فقط داخل پوشه‌ی ربات اجرا کنید، نه در ریشه. CLI تلگرام نزدیک‌ترین پوشه‌ی
+  دارای `.tgcloud/` را پروژه حساب می‌کند؛ پس هر ربات Serverless پوشه‌ی `.tgcloud/` خودش را دارد و در ریشه نباید
+  `.tgcloud/` باشد.
 
-- هر کاربر (جز مالک) قبل از استفاده باید عضو **همه‌ی** کانال‌ها باشد. پیام قفل فقط کانال‌هایی را که هنوز عضو
-  نشده با دکمه‌ی لینک نشان می‌دهد، به‌همراه دکمه‌ی «✅ عضو شدم».
-- عضو = `member`، `administrator`، `creator`، یا `restricted` با `is_member: true`. `left` و `kicked` عضو نیستند.
-- کانال‌های اولیه در اولین اجرا (فقط اگر جدول خالی باشد و قبلاً پر نشده باشد) ثبت می‌شوند:
-  `@HIDE_i_SEEK`، `@Nepenthw_ir`، `@wangerBots`.
-- اگر بررسی یک کانال خطا بدهد (مثلاً ربات ادمین نیست)، آن کانال برای کاربران نادیده گرفته می‌شود تا همه قفل نشوند،
-  و به مالک حداکثر هر ۳ ساعت یک‌بار هشدار داده می‌شود.
-- **مالک فقط آیدی عددی `5557901897`** است (یوزرنیم هیچ‌جا بررسی نمی‌شود). `/admin` فقط برای مالک و فقط در پی‌وی:
-  لیست کانال‌ها با وضعیت ادمین بودن ربات، افزودن (یوزرنیم یا لینک t.me؛ با `getChat` و `getChatMember` بررسی
-  می‌شود که کانال وجود دارد و ربات ادمین است)، حذف با تأیید، سقف **۱۰ کانال**، و خاموش/روشن کردن عضویت اجباری.
-- **📣 پیام همگانی** (پنل مالک): هر نوع پیام (متن، عکس، ویدیو، فایل، فوروارد؛ آلبوم نه) بعد از تأیید برای همه‌ی
-  کاربران کپی می‌شود. چون سرورلس زمان‌بند ندارد، ارسال دسته‌ای است: هر بار زدن «▶️ ارسال دسته‌ی بعدی» برای ۲۵
-  کاربر بعدی می‌فرستد و پیشرفت (ارسال‌شده / ناموفق) را نشان می‌دهد. اگر تلگرام سرعت را محدود کند، دسته همان‌جا
-  می‌ایستد و دفعه‌ی بعد از همان کاربر ادامه می‌دهد، پس به کسی دو بار نمی‌رسد.
+## فایل‌های مشترک ریشه
 
-## 🚀 راه‌اندازی
-
-پیش‌نیاز در تلگرام:
-1. [@BotFather](https://t.me/BotFather) ← ربات ← **Serverless** ← روشن.
-2. ربات را در هر سه کانال **ادمین** کنید (بدون ادمین بودن، تلگرام اجازه‌ی بررسی عضویت نمی‌دهد).
-
-### روش ۱: چسباندن کد در BotFather (بدون CLI و توکن)
-
-BotFather ← ربات ← Serverless. هر فایل را **به همین ترتیب** بچسبانید و Save کنید؛ هر ماژول فقط ماژول‌های
-قبل از خودش را import می‌کند، پس موقع Save وابستگی‌هایش از قبل وجود دارند:
-
-| # | بخش در BotFather | نام | فایل |
-|---|---|---|---|
-| 1 | Database | — | `tgcloud/schema.js` (بعد از Save، در Migration «Start Migration»: ۷ جدول) |
-| 2 | Library | `config` | `tgcloud/lib/config.js` |
-| 3 | Library | `text` | `tgcloud/lib/text.js` |
-| 4 | Library | `tg` | `tgcloud/lib/tg.js` |
-| 5 | Library | `dates` | `tgcloud/lib/dates.js` |
-| 6 | Library | `store` | `tgcloud/lib/store.js` |
-| 7 | Library | `ui` | `tgcloud/lib/ui.js` |
-| 8 | Library | `join` | `tgcloud/lib/join.js` |
-| 9 | Library | `todo` | `tgcloud/lib/todo.js` |
-| 10 | Library | `admin` | `tgcloud/lib/admin.js` |
-| 11 | Library | `router` | `tgcloud/lib/router.js` |
-| 12 | Handlers | `message` | `tgcloud/handlers/message.js` |
-| 13 | Handlers | `callback_query` | `tgcloud/handlers/callback_query.js` |
-
-### روش ۲: با CLI رسمی
-
-با Node.js ۱۸ به بالا:
-
-```bash
-npm install
-npx tgcloud login              # توکن: BotFather ← ربات ← Serverless ← CLI Access ← Access token
-npx tgcloud status && npx tgcloud diff
-npx tgcloud push               # آپلود کد
-npx tgcloud migrate --dry-run  # دیدن تغییرات دیتابیس
-npx tgcloud migrate --safe     # ساخت ۷ جدول: users, tasks, categories, channels, settings, user_state, broadcasts
-npx tgcloud webhook            # باید in sync باشد؛ وگرنه: npx tgcloud webhook sync
-```
-
-(در محیط CI یا ابری به‌جای `login` متغیر `TGCLOUD_TOKEN` را تنظیم کنید.)
-
-## 🧪 تست
-
-```bash
-npm test                  # تست واحد + ۴۸ سناریوی سرتاسری روی شبیه‌ساز محلی sdk
-npm run test:cloud        # همه‌ی سناریوها روی خود Telegram Serverless با `npx tgcloud run`
-npm run test:cloud:local  # بررسی خود اسکریپت تست ابری روی شبیه‌ساز (بدون توکن)
-```
-
-`test:cloud` روی دیتابیس واقعی ربات اجرا می‌شود ولی فقط با کاربران آزمایشی (آیدی‌های `990000001` تا `990000003`)
-کار می‌کند و در پایان همه چیز را برمی‌گرداند (کاربران آزمایشی، کانال‌های ساختگی، کانال حذف‌شده، وضعیت عضویت اجباری).
-سناریوهای مالک با آیدی واقعی مالک اجرا می‌شوند، پس صفحه‌هایشان در تلگرام مالک هم دیده می‌شود.
-خروجی خام هر اجرا در `test/cloud/output/run.log` و خلاصه در `test/cloud/output/summary.md` ذخیره می‌شود.
-
-## 🏗 ساختار
-
-```
-tgcloud/
-  schema.js                  جدول‌ها (بدون کلید خارجی؛ همه‌ی کوئری‌ها با user_id و ایندکس)
-  handlers/message.js        پیام‌ها
-  handlers/callback_query.js دکمه‌های شیشه‌ای (هر دکمه answerCallbackQuery می‌گیرد)
-  lib/
-    router.js   ترتیب بررسی‌ها و جدول کدهای callback_data
-    todo.js     ۱۰ قابلیت تودو
-    admin.js    پنل مالک و پیام همگانی
-    join.js     عضویت اجباری
-    store.js    همه‌ی کوئری‌های دیتابیس
-    tg.js       فراخوانی Bot API + ردگیری (trace) برای خروجی tgcloud run
-    ui.js       متن‌ها و کیبوردهای مشترک
-    dates.js    تقویم شمسی و تشخیص تاریخ
-    text.js     ارقام فارسی، escape، نرمال‌سازی
-    config.js   مالک، کانال‌های اولیه و سقف‌ها
-test/
-  unit.mjs, e2e.mjs          تست‌های محلی (test/sdk = شبیه‌ساز sdk، mock-telegram.mjs = شبیه‌ساز Bot API)
-  cloud/run-tests.mjs        تست روی خود سرورلس تلگرام
-  cloud/devtools.js          endpoint کمکی فقط برای مدت اجرای تست (هرگز push نمی‌شود)
-```
+- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `relay_bot` و `wanger-music`)، `news.yml` (Wanger News)،
+  `aegis-heartbeat.yml` (Aegis) و `wanger-music-tick.yml` (Wanger Music).
+- `.gitignore`: قوانین مشترک برای همه‌ی پوشه‌ها؛ هر ربات `.gitignore` خودش را هم دارد.
+- `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی.
