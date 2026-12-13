@@ -1,0 +1,65 @@
+name: Wanger Hub CI
+
+# wanger-hub/ (FastAPI + PostgreSQL + Redis): lint, format, types, migrations up/down, tests on a real
+# PostgreSQL 16 and Redis 7, dependency audit. Runs only when the hub (or this file) changes.
+on:
+  push:
+    paths: ['wanger-hub/**', '.github/workflows/wanger-hub.yml']
+  pull_request:
+    paths: ['wanger-hub/**', '.github/workflows/wanger-hub.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: wanger-hub
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wanger
+          POSTGRES_PASSWORD: wanger
+          POSTGRES_DB: wanger
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U wanger" --health-interval 2s --health-timeout 3s --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://wanger:wanger@localhost:5432/wanger_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.32'
+          enable-cache: true
+          cache-dependency-glob: wanger-hub/uv.lock
+      - name: Install
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check .
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Types
+        run: uv run mypy
+      - name: Migrations upgrade, downgrade, upgrade
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+asyncpg://wanger:wanger@localhost:5432/wanger
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+      - name: Tests
+        run: uv run pytest --cov --cov-report=term
+      - name: Dependency audit
+        run: uv run pip-audit --progress-spinner off
