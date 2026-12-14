@@ -33,6 +33,9 @@ jobs:
       run:
         working-directory: mother_bot/bot
     steps:
+      - name: Check out the approved main branch
+        uses: actions/checkout@v4
+
       - name: Check deployment prerequisites
         shell: bash
         run: |
@@ -42,9 +45,6 @@ jobs:
             exit 1
           fi
           echo "Deployment prerequisites are present."
-
-      - name: Check out the approved main branch
-        uses: actions/checkout@v4
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
