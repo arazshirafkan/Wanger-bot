@@ -1,0 +1,67 @@
+name: Deploy Mother Bot diagnostic summary
+
+# Manual and opt-in only. This deploys exactly one endpoint module.
+# It does not run migrations, ticks, broadcasts, or scheduled work.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: "Type the explicit deployment choice"
+        required: true
+        type: choice
+        options:
+          - NO
+          - DEPLOY_DIAG_SUMMARY
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mother-diag-summary-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_deploy == 'DEPLOY_DIAG_SUMMARY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mother_bot/bot
+    steps:
+      - name: Check out the approved main branch
+        uses: actions/checkout@v4
+
+      - name: Check deployment prerequisites
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${TGCLOUD_TOKEN:-}" ]; then
+            echo "::error::Required repository secret MOTHER_TGCLOUD_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Deployment prerequisites are present."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mother_bot/bot/package-lock.json
+
+      - name: Install the pinned project dependencies
+        run: npm ci
+
+      - name: Fetch deployed revision without changing it
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+        run: npx tgcloud fetch
+
+      - name: Deploy only the diagnostic summary endpoint
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+        run: npx tgcloud push endpoints/diag-summary.js
