@@ -948,7 +948,7 @@ export async function setChatRole(ctx, role, ref) {
   await setKv(isLog ? 'log_chat' : 'hub_chat', chat.id);
   if (!isLog) await setKv('hub_title', truncate(chat.title || '', 64));
   if (!isLog) {
-    await send(ctx, 'adm_hub_ok', `✅ کانال هاب: ${esc(chat.title || '')}\nآیدی: <code>${chat.id}</code>\n\nحالا هر ربات فرزند را در این کانال ادمین کن (اجازه‌ی ارسال پیام) و فایل <code>client/mother-client.js</code> را با <code>HUB_CHAT = ${chat.id}</code> در آن قرار بده (راهنما: mother_bot/client/README.md). بعد برای هر ربات «🔄 همگام‌سازی هاب» را بزن.`, [[btn('⚙️ تنظیمات', 'ax')]]);
+    await send(ctx, 'adm_hub_ok', `✅ کانال هاب: ${esc(chat.title || '')}\nآیدی: <code>${chat.id}</code>\n\nحالا هر ربات فرزند را در این کانال ادمین کن (اجازه‌ی ارسال پیام) و فایل <code>client/mother-client.js</code> را با <code>HUB_CHAT = ${chat.id}</code> در آن قرار بده (راهنما: mother_bot/bot/client/README.md). بعد برای هر ربات «🔄 همگام‌سازی هاب» را بزن.`, [[btn('⚙️ تنظیمات', 'ax')]]);
     await pushAllConfigs(ctx);
   } else {
     await send(ctx, 'adm_log_ok', `✅ چت لاگ: ${esc(chat.title || '')}`, [[btn('⚙️ تنظیمات', 'ax')]]);

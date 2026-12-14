@@ -41,6 +41,6 @@ central forced join, broadcasts, stats and campaigns. Persian UI only.
 ## Tests
 
 `npm test`: static checks (`test/static.mjs`: syntax, platform imports, isolate globals, layout, callback_data,
-the client's imports) and 38 end-to-end scenarios (`test/e2e.mjs`) on the local sdk emulation (`test/sdk/`) with
+the client's imports) and 40 end-to-end scenarios (`test/e2e.mjs`) on the local sdk emulation (`test/sdk/`) with
 a strict mock Bot API (`test/mock-telegram.mjs`). The e2e suite runs the real `client/mother-client.js` as a
 child bot and delivers hub posts both ways; child Bot APIs and Gemini are answered by `fetchHooks.route`.

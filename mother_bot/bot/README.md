@@ -117,7 +117,7 @@ npx tgcloud webhook            # باید in sync باشد: message, callback_qu
 ## 🧪 تست
 
 ```bash
-npm test     # بررسی‌های ایستا + ۳۸ سناریوی سرتاسری روی شبیه‌ساز محلی sdk
+npm test     # بررسی‌های ایستا + ۴۰ سناریوی سرتاسری روی شبیه‌ساز محلی sdk
 ```
 
 سناریوها یک ربات فرزند واقعی (همین `client/mother-client.js`) را هم شبیه‌سازی می‌کنند: پست‌های هاب بین دو طرف
@@ -130,6 +130,7 @@ tgcloud/
   schema.js                 جدول‌ها (بدون کلید خارجی؛ همه‌ی کوئری‌ها با ایندکس و LIMIT)
   handlers/                 message, callback_query, channel_post (هاب), poll (بیدار شدن), my_chat_member
   endpoints/tick.js         ساعت بیرونی (فقط مالک)
+  endpoints/diag.js         عیب‌یابی: آخرین آپدیت‌ها و خطاها (فقط مالک، با npx tgcloud run)
   lib/
     router.js      ترتیب بررسی‌ها و جدول callback_data
     menu.js        صفحه‌های کاربر          assistant.js  دستیار (کلمات + Gemini اختیاری)
@@ -140,7 +141,7 @@ tgcloud/
     activity.js    تاریخچه و آمار روزانه   moderation.js  سوءاستفاده، بن، اخطار، ضداسپم
     news.js        اطلاع‌رسانی اختیاری   club.js  باشگاه، کمپین‌ها، کدها   broadcast.js  صف ارسال
     admin.js / admin2.js  پنل   due.js  کارهای زمان‌دار   wake.js  بیدار کردن خود
-    ai.js, notify.js, store.js, tg.js, util.js, config.js
+    ai.js, notify.js, store.js, tg.js, util.js, config.js, diag.js (حافظه‌ی عیب‌یابی)
 client/
   mother-client.js          فایلی که در هر ربات فرزند قرار می‌گیرد
   README.md                 راهنمای وصل کردن
