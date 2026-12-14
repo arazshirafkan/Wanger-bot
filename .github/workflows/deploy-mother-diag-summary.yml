@@ -27,8 +27,6 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.confirm_deploy == 'DEPLOY_DIAG_SUMMARY'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
     defaults:
       run:
         working-directory: mother_bot/bot
@@ -38,6 +36,8 @@ jobs:
 
       - name: Check deployment prerequisites
         shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
         run: |
           set +x
           if [ -z "${TGCLOUD_TOKEN:-}" ]; then
@@ -57,7 +57,11 @@ jobs:
         run: npm ci
 
       - name: Fetch deployed revision without changing it
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
         run: npx tgcloud fetch
 
       - name: Deploy only the diagnostic summary endpoint
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
         run: npx tgcloud push endpoints/diag-summary.js
