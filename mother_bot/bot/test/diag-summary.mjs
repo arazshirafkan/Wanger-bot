@@ -12,7 +12,7 @@ db.prepare("INSERT INTO kv (key, value) VALUES ('log_chat', '-1009876543210')").
 db.prepare("INSERT INTO kv (key, value) VALUES ('diag_updates', ?)").run(JSON.stringify([{ kind: 'message', s: 'private update summary' }]));
 db.prepare("INSERT INTO kv (key, value) VALUES ('diag_errors', ?)").run(JSON.stringify([{ err: 'PRIVATE_EXCEPTION_TEXT' }]));
 
-const { default: diagSummary } = await import('../tgcloud/endpoints/diag-summary.js');
+const { default: diagSummary } = await import('../tgcloud/endpoints/diagSummary.js');
 const { EndpointError } = await import('sdk');
 
 await assert.rejects(

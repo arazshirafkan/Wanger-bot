@@ -64,4 +64,4 @@ jobs:
       - name: Deploy only the diagnostic summary endpoint
         env:
           TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
-        run: npx tgcloud push endpoints/diag-summary.js
+        run: npx tgcloud push endpoints/diagSummary.js

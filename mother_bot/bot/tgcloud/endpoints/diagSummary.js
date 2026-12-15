@@ -1,4 +1,5 @@
-// endpoints/diag-summary — owner-only, allowlisted diagnostics for CI.
+// endpoints/diagSummary — owner-only, allowlisted diagnostics for CI.
+// The platform only accepts identifier-like module names (letters, digits, _), so no hyphen.
 // Never return raw diagnostic entries, identifiers, names, settings, or exception text.
 import { EndpointError, db } from 'sdk';
 import { sql } from 'sdk/db';

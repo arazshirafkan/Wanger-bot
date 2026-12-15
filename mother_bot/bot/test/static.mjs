@@ -2,6 +2,7 @@
 // - syntax (node --check), imports only from `sdk*` or relative `.js` paths inside tgcloud/;
 // - no Node or web globals the bare V8 isolate doesn't have (Buffer, TextEncoder, timers, URL, Intl…);
 // - no foreign keys; handlers/ and endpoints/ flat; handler names are Bot API update types;
+//   endpoint names are identifier-like (letters, digits, _), as the server requires;
 // - literal callback_data is ASCII ≤ 64 bytes; client/mother-client.js imports only the sdk.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -48,6 +49,8 @@ for (const dir of ['handlers', 'endpoints']) {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
     if (e.isDirectory()) fail(path.join(d, e.name), `${dir}/ must be flat`);
     if (dir === 'handlers' && e.isFile() && !UPDATE_TYPES.has(e.name.replace(/\.js$/, ''))) fail(path.join(d, e.name), 'not a Bot API update type');
+    // The server rejects other names ("Invalid module name"): docs/tgcloud-sdk.md, Endpoints.
+    if (dir === 'endpoints' && e.isFile() && !/^[A-Za-z_][A-Za-z0-9_]*\.js$/.test(e.name)) fail(path.join(d, e.name), 'endpoint names must be identifier-like: letters, digits, _, not starting with a digit');
   }
 }
 
