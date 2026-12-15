@@ -30,4 +30,4 @@ Aegis و Wanger News گزارش‌هایشان را با HTTPS به آدرسی �
 | `.github/workflows/mother-tick.yml` | ساعت بیرونی ربات مادر؛ **فعلاً فقط اجرای دستی**، زمان‌بند ۳۰ دقیقه‌ای خاموش است |
 | `.github/workflows/wanger-hub.yml` | CI خود Hub (lint، type، migration، تست با PostgreSQL 16 و Redis 7) وقتی `mother_bot/hub/` تغییر کند |
 | `.github/workflows/deploy-mother-diag-summary.yml` | فقط دستی: استقرار همان یک فایل `endpoints/diagSummary.js` (باید `DEPLOY_DIAG_SUMMARY` را انتخاب کرد) |
-| `.github/workflows/read-mother-diag-summary.yml` | فقط دستی و فقط‌خواندنی: خلاصه‌ی عیب‌یابی ربات زنده (فقط عدد و true/false) را در صفحه‌ی همان اجرا نشان می‌دهد |
+| `.github/workflows/read-mother-diag-summary.yml` | فقط دستی و فقط‌خواندنی: خلاصه‌ی عیب‌یابی ربات زنده (فقط عدد و true/false) و وضعیت هاب هر ربات (کلید، چند دقیقه پیش گزارش داده، نسخه‌ها و تعدادها) را در صفحه‌ی همان اجرا نشان می‌دهد |
