@@ -23,6 +23,26 @@ jobs:
       - run: npm test
       - run: npm run test:cloud:local
 
+  # The X downloader bot (x_downloader_bot/). X_MOCK=1: the platform runs use the recorded X responses
+  # in test/mock-x.mjs instead of the real X APIs.
+  x_downloader_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: x_downloader_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: x_downloader_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:cloud:local
+        env:
+          X_MOCK: '1'
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:

@@ -155,9 +155,10 @@ The platform manages the bot's webhook for you, derived from your deployed
 
 ## This bot
 
-A Persian X/Twitter media downloader with mandatory channel membership and an owner panel. Only
-`handlers/message.js` and `handlers/callback_query.js` exist; both delegate to `lib/router.js`, which
-documents the order of checks and the table of `callback_data` codes. Rules this code follows:
+A Persian X/Twitter media downloader with mandatory channel membership and an owner panel.
+`handlers/message.js` and `handlers/callback_query.js` delegate to `lib/router.js`, which documents the
+order of checks and the table of `callback_data` codes; `handlers/channel_post.js` only reads the mother
+bot's hub. Rules this code follows:
 
 - **CLI token: `X_BOT_TGCLOUD_TOKEN`** (environment or `x_downloader_bot/.env`), never committed. Run the
   CLI through `npm run tg -- <command>` (`scripts/tg.mjs`), which hands it to the CLI as `TGCLOUD_TOKEN`
@@ -173,6 +174,17 @@ documents the order of checks and the table of `callback_data` codes. Rules this
   come from `counters`/`daily`, never from counting a table.
 - **No scheduler exists:** broadcasts advance in batches per button press, plus a small chunk on any
   other update (`lib/broadcast.js`).
+- **Mother bot:** `lib/mother.js` is a copy of `mother_bot/bot/client/mother-client.js`; only `BOT_KEY`
+  (`xdl`) and `HUB_CHAT` (the "Bot hub" channel) differ, so update it by copying the client again. The router
+  calls `gate` right after this bot's own ban check (the mother's ban, maintenance and slow mode; the owner
+  passes), `track` for every update the gate let through, and `reportError` in its catch blocks; `tg.send`
+  and the broadcast report users who blocked the bot. It never throws and is fail-open; `HUB_CHAT = 0`
+  disconnects it. Its state is the `mother_hub` table. Tests: the "mother hub" scenarios at the end of
+  `test/e2e.mjs`.
+- **Deploy from GitHub:** `.github/workflows/x-bot.yml` (manual, `main` only, secret `X_BOT_TGCLOUD_TOKEN`,
+  through `npm run tg`): `CHECK_ONLY` compares the live bot with `main` and changes nothing; `DEPLOY_X`
+  runs the tests, `migrate --local --safe`, then `push tgcloud` (every module, never deleting a
+  remote-only one), and shows the database and webhook state.
 - Handlers return `{ api, trace }` — every X API attempt and every Bot API call with its view name — so
   `npx tgcloud run` output shows what the bot did. `ctx.simulate` (only settable via `run --ctx`)
   fakes an API outage for tests.
