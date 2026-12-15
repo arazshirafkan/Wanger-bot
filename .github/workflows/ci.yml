@@ -59,6 +59,22 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The media bot (wanger-media/): Vitest (guard rules, unit and end-to-end tests against a fake Telegram).
+  wanger_media:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wanger-media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wanger-media/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:

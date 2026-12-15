@@ -5,8 +5,11 @@
 //   2. update_id handled before → skipped (Telegram may deliver an update twice)
 //   3. settings (first run: seed the forced-join channels), the user row (+ running counters)
 //   4. buttons only: same button on the same message within DOUBLE_TAP_MS → ignored
-//   5. ban (never the owner) → maintenance (staff exempt) → language (first run) → forced join
+//   5. ban (never the owner) → maintenance (staff exempt) → the mother bot's gate (its ban, maintenance and
+//      slow mode; staff exempt; lib/db/mother.js) → language (first run) → forced join
 //      (staff exempt) → disclaimer (first use; the owner is exempt) → the screen (lib/menu.js)
+// A served update is counted for the mother bot, errors are reported to it, and so are users who blocked
+// the bot. Group links: its ban and closed mode skip the link silently (lib/groups.js); payments never wait.
 // Handlers never throw: errors are stored in error_log, the owner gets a throttled alert, the user
 // a short "something went wrong", and the handler returns { ok: false }.
 //
@@ -28,6 +31,7 @@ import * as admin from './admin/index.js';
 import { ACTIVE_KEY, piggyback } from './broadcast.js';
 import * as inline from './inline.js';
 import * as monitor from './monitor.js';
+import * as mother from './db/mother.js';
 import * as referral from './referral.js';
 import * as vip from './vip.js';
 import { alertOwner } from './alerts.js';
@@ -45,7 +49,7 @@ import { extractLinks } from './url.js';
 import { actorOf, isOwnerId, isStaff } from './roles.js';
 import * as tg from './tg.js';
 import { disclaimer, formatTime, joinGate, languagePicker, plain } from './ui.js';
-import { clip, displayName, errorText, nowSec, tehranDay } from './util.js';
+import { clip, displayName, errorText, esc, nowSec, tehranDay } from './util.js';
 
 const SETTING_KEYS = [
   'seed.channels', 'switch.maintenance', 'switch.forced_join', 'switch.group_join', 'hk', ACTIVE_KEY,
@@ -108,8 +112,10 @@ async function boundary(source, sdkCtx, fn) {
     result = await fn(ctx);
   } catch (err) {
     await reportError(ctx, source, err);
+    await mother.reportError(`handlers/${source}`, err);
     return { ok: false, error: errorText(err), trace: ctx.trace };
   }
+  if (ctx.motherServed) await mother.track(ctx.motherServed.id, ctx.motherServed.isNew);
   const housekeeping = ctx.settingsLoaded ? await maybeHousekeep(ctx) : null;
   // A few messages of a running broadcast on the side of this update (there is no scheduler).
   const broadcast = ctx.settingsLoaded && ctx.settings[ACTIVE_KEY] && !ctx.broadcastRan ? await piggyback(ctx, ctx.settings[ACTIVE_KEY]) : null;
@@ -183,6 +189,24 @@ function preGates(ctx, user) {
   return null;
 }
 
+/**
+ * The mother bot's gate (lib/db/mother.js): → { view, screen, notice } when it stops this user, else null
+ * (and the update is counted for it). Staff pass. The notice is in the user's language unless the team wrote
+ * its own words in the mother bot.
+ */
+async function motherGate(ctx, user) {
+  const g = await mother.gate(user.id, { admin: isStaff(user.actor) });
+  if (g.ok) {
+    ctx.motherServed = { id: user.id, isNew: user.isNew };
+    return null;
+  }
+  const lang = user.lang || user.preselected || 'en';
+  const cfg = g.reason === 'ban' ? null : await mother.config();
+  const notice = cfg && cfg.msg ? g.text
+    : tp(lang, `mother.${g.reason}`, { n: Math.max(5, Number(cfg && cfg.slow) || 30) });
+  return { view: `mother_${g.reason}`, screen: { text: esc(notice) }, notice };
+}
+
 /** Sends to the user's private chat; a user who blocked the bot is marked, not treated as an error. */
 async function reply(ctx, user, view, screen) {
   try {
@@ -190,6 +214,7 @@ async function reply(ctx, user, view, screen) {
   } catch (err) {
     if (err && err.kind === 'blocked') {
       if (await users.setBlocked(user.id, true)) await system.count([['users_blocked', '', 1]]);
+      await mother.reportBlocked(user.id);
       return null;
     }
     if (err && err.kind === 'chat_not_found') return null; // e.g. a manual run with a fake id
@@ -263,7 +288,7 @@ export const onMessage = (msg, sdkCtx) => boundary('message', sdkCtx, async (ctx
   // A Stars payment is recorded whatever else applies (the money has moved).
   if (msg.successful_payment) return vip.onPaid(ctx, user, msg.successful_payment);
   if (user.isNew) await referral.remember(ctx, user, msg.text);
-  const gate = preGates(ctx, user);
+  const gate = preGates(ctx, user) || (await motherGate(ctx, user));
   if (gate) {
     await reply(ctx, user, gate.view, gate.screen);
     return { view: gate.view };
@@ -353,7 +378,7 @@ export const onCallback = (cq, sdkCtx) => boundary('callback_query', sdkCtx, asy
     await tg.answer(ctx, cq.id);
     return { doubleTap: true };
   }
-  const gate = preGates(ctx, user);
+  const gate = preGates(ctx, user) || (await motherGate(ctx, user));
   if (gate) {
     await tg.answer(ctx, cq.id);
     await tg.edit(ctx, gate.view, msg, gate.screen);
@@ -521,7 +546,9 @@ export const onInlineQuery = (iq, sdkCtx) => boundary('inline_query', sdkCtx, as
   if (!(await dedupe(ctx))) return { dup: true };
   await loadState(ctx);
   const user = await prepareUser(ctx, iq.from);
-  const blocked = !!preGates(ctx, user);
+  const own = preGates(ctx, user);
+  const fromMother = own ? null : await motherGate(ctx, user);
+  const blocked = !!(own || fromMother);
   const ready = !blocked && !!user.lang && !needsDisclaimer(user) && (await join.check(ctx, user)).pass;
-  return inline.answer(ctx, user, iq, { ready, blocked });
+  return inline.answer(ctx, user, iq, { ready, blocked, notice: fromMother && fromMother.notice });
 });

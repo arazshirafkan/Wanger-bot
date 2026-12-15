@@ -11,9 +11,10 @@ export const CHANNELS = [
 
 const err = (code, description, parameters) => new BotApiError(code, description, null, parameters);
 
-export function createTelegram({ channels = CHANNELS } = {}) {
+export function createTelegram({ channels = CHANNELS, hubChat = null } = {}) {
   const state = {
     calls: [],
+    hub: [], // posts to the mother bot's hub channel (lib/db/mother.js), kept out of `calls`
     channels: channels.map((c) => ({ ...c })),
     members: new Map(), // `${channelId}|${userId}` → status string or a BotApiError
     botStatus: new Map(), // channelId → the bot's own status (default administrator)
@@ -34,6 +35,11 @@ export function createTelegram({ channels = CHANNELS } = {}) {
   };
 
   async function handler(method, params) {
+    if (hubChat && Number(params && params.chat_id) === Number(hubChat)) {
+      state.hub.push({ method, params });
+      if (method === 'sendMessage') return { message_id: ++state.nextMessageId, chat: { id: hubChat, type: 'channel' }, text: params.text };
+      return true;
+    }
     state.calls.push({ method, params });
     if (state.failNext.has(method)) {
       const e = state.failNext.get(method);

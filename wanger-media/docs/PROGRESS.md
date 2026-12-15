@@ -4,6 +4,12 @@
 (2026-11-23, the improvements). Open with the owner: switching methods on in /admin → 🧩 Platforms (all are off), the
 Telegram test of Phase 3, and — only if wanted — a server for the large-file relay (Phase 8).**
 
+## Mother bot connection (2026-12-15) — waiting for the owner's merge and deploy
+
+- `lib/db/mother.js` (the mother client), `handlers/channel_post.js`, the `mother_hub` table, the gate in
+  private chats, buttons, inline mode and groups, reports (activity, new users, errors, blocked users),
+  `mother.*` texts in fa/en/ru, `test/e2e/mother.test.js` (272 tests pass). Deploy: `media-bot.yml`.
+
 ## Improvements (2026-11-23) ✅ deployed (revision 10, v1.3.0)
 
 - ⚙️ Settings: send as files (original quality), GIF preference, quality "ask every time".

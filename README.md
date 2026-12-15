@@ -26,9 +26,9 @@
 
 ## فایل‌های مشترک ریشه
 
-- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `x_downloader_bot`، `memebot`، `relay_bot`، `wanger-music` و `mother_bot/bot`)، `news.yml` (Wanger News)،
+- `.github/workflows/`: ‏`ci.yml` (تست `todo_bot`، `x_downloader_bot`، `memebot`، `wanger-media`، `relay_bot`، `wanger-music` و `mother_bot/bot`)، `news.yml` (Wanger News)،
   `aegis-heartbeat.yml` (Aegis)، `wanger-music-tick.yml` (Wanger Music)، `mother-tick.yml` (ربات مادر؛ فعلاً فقط اجرای
   دستی)، `deploy-mother-diag-summary.yml` و `read-mother-diag-summary.yml` (عیب‌یابی ربات مادر؛ فقط اجرای
-  دستی)، `todo-bot.yml`، `x-bot.yml` و `meme-bot.yml` (مقایسه یا استقرار ربات تودو، ربات دانلود X و ربات میم؛ فقط اجرای دستی) و `wanger-hub.yml` (CI ‏Wanger Hub).
+  دستی)، `todo-bot.yml`، `x-bot.yml`، `meme-bot.yml` و `media-bot.yml` (مقایسه یا استقرار ربات تودو، ربات دانلود X، ربات میم و ربات مدیا؛ فقط اجرای دستی) و `wanger-hub.yml` (CI ‏Wanger Hub).
 - `.gitignore`: قوانین مشترک برای همه‌ی پوشه‌ها؛ هر ربات `.gitignore` خودش را هم دارد.
 - `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی.

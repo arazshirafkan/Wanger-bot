@@ -47,12 +47,20 @@ export function urlResults(choices, caption, title) {
   return out;
 }
 
-/** ready = the user passed every gate; blocked = banned or maintenance. */
-export async function answer(ctx, user, iq, { ready, blocked }) {
+/** ready = the user passed every gate; blocked = banned or maintenance (notice: the mother bot's, if it stopped them). */
+export async function answer(ctx, user, iq, { ready, blocked, notice = null }) {
   const lang = user.lang || user.preselected || 'en';
   const send = (results, { cache = 30, button = null } = {}) => tg.call(ctx, 'inline', 'answerInlineQuery', {
     inline_query_id: iq.id, results, cache_time: cache, is_personal: true, ...(button ? { button: { text: tp(lang, button), start_parameter: 'inline' } } : {}),
   });
+  if (blocked && notice) {
+    // The mother bot stopped this user: its notice on the button above the (empty) results.
+    await tg.call(ctx, 'inline', 'answerInlineQuery', {
+      inline_query_id: iq.id, results: [], cache_time: 0, is_personal: true,
+      button: { text: Array.from(String(notice)).slice(0, 64).join(''), start_parameter: 'inline' },
+    });
+    return { view: 'inline', blocked: true };
+  }
   if (blocked) {
     await send([], { cache: 0 });
     return { view: 'inline', blocked: true };
