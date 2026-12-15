@@ -43,6 +43,22 @@ jobs:
         env:
           X_MOCK: '1'
 
+  # The meme bot (memebot/): gen-env, static platform checks, unit tests and the end-to-end scenarios.
+  memebot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: memebot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: memebot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:

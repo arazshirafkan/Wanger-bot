@@ -20,6 +20,9 @@
  *   8. text: a meme waits for keywords → upload.onKeywords; otherwise a hint
  *   9. other content (files, audio, round videos, …) → "unsupported"; service messages → nothing
  *  10. side tasks (lib/jobs.js): the next broadcast batch, the meme of the day
+ * Then (message, callback_query, inline_query) the mother bot's gate (lib/mother.js): its ban,
+ *   maintenance and slow mode; staff always pass. A served message or button and a chosen inline result
+ *   are counted for the mother bot's statistics; handler errors are reported to it.
  * callback_query — the user is ensured; banned / muted users get an alert. Outside the private
  *   chat (an inline message, a channel post) only 👍 (lk) works, and nothing is ever sent to that
  *   chat. "a:" buttons need a role (owner-only codes in admin.OWNER_ONLY; a moderator may only use
@@ -81,10 +84,12 @@ import * as mine from './mine.js';
 import { confirmDelete, doDelete, showCard, showList } from './mine.js';
 import { setAiKey, setup } from './owner.js';
 import * as review from './review.js';
+import * as mother from './mother.js';
+import { motherMayBlock } from './mothergate.js';
 import * as store from './store.js';
-import { answer, createCtx, edit, editKeyboard, send } from './tg.js';
+import { answer, call, createCtx, edit, editKeyboard, send } from './tg.js';
 import * as upload from './upload.js';
-import { now } from './util.js';
+import { cut, esc, now } from './util.js';
 
 const OTHER_CONTENT = ['document', 'audio', 'video_note', 'contact', 'location', 'venue', 'poll', 'dice', 'game', 'story', 'paid_media', 'invoice'];
 
@@ -181,6 +186,16 @@ async function onContent(ctx, user, msg, role, settings, nowSec) {
   if (OTHER_CONTENT.some((k) => msg[k] !== undefined)) await send(ctx, 'upload.unsupported', t(ctx.lang, 'upload.unsupported'));
 }
 
+/* The mother bot's notice (lib/mother.js gate) in the user's language: the team's own words when it wrote
+   some, else ours. Plain text: esc() it for an HTML message. */
+async function motherNotice(lang, gate) {
+  if (gate.reason === 'ban') return t(lang, 'mother.ban');
+  const cfg = await mother.config();
+  if (cfg && cfg.msg) return gate.text;
+  if (gate.reason === 'slow') return t(lang, 'mother.slow', { n: Math.max(5, Number(cfg && cfg.slow) || 30) });
+  return t(lang, 'mother.closed');
+}
+
 export async function onMessage(msg) {
   const ctx = createCtx();
   if (!msg || !msg.from || msg.from.is_bot || !msg.chat || msg.chat.type !== 'private') return { trace: ctx.trace };
@@ -200,6 +215,11 @@ export async function onMessage(msg) {
       return { trace: ctx.trace, muted: true };
     }
   }
+  const gate = await mother.gate(user.id, { admin: !!role });
+  if (!gate.ok) {
+    await send(ctx, 'mother.gate', esc(await motherNotice(ctx.lang, gate)));
+    return { trace: ctx.trace, mother: gate.reason };
+  }
   const cmd = parseCommand(msg.text);
   if (cmd && cmd.name === 'start') await maybeInvite(ctx, user, msg.from, cmd.arg, nowSec);
   if (cmd && (cmd.name === 'lang' || (cmd.name === 'start' && !isLang(user.lang)))) {
@@ -212,6 +232,7 @@ export async function onMessage(msg) {
     else if (cmd) await onCommand(ctx, user, msg, cmd, role, nowSec);
     else await onContent(ctx, user, msg, role, settings, nowSec);
   }
+  await mother.track(user.id, Number(user.created_at) === nowSec); /* created in this very update = a new user */
   await sideTasks(ctx, nowSec);
   return { trace: ctx.trace };
 }
@@ -427,6 +448,7 @@ export async function onCallback(cq) {
   const ctx = createCtx({ callbackId: cq && cq.id });
   if (!cq || !cq.from) return { trace: ctx.trace };
   const nowSec = now();
+  let served = null; /* set once the mother bot's gate let the user through */
   try {
     const user = await store.ensureUser(cq.from, nowSec);
     const inPrivate = !!cq.message && cq.message.chat && cq.message.chat.type === 'private';
@@ -435,24 +457,50 @@ export async function onCallback(cq) {
     const role = await roleOf(user.id);
     if (!role && user.banned) await answer(ctx, t(ctx.lang, 'ban.alert'), true);
     else if (!role && user.mute_until > nowSec) await answer(ctx, t(ctx.lang, 'spam.wait'), true);
-    else await onButton(ctx, user, role, cq, inPrivate, nowSec);
+    else {
+      const gate = await mother.gate(user.id, { admin: !!role });
+      if (!gate.ok) await answer(ctx, cut(await motherNotice(ctx.lang, gate), 190), true);
+      else {
+        served = { id: user.id, isNew: Number(user.created_at) === nowSec };
+        await onButton(ctx, user, role, cq, inPrivate, nowSec);
+      }
+    }
   } finally {
     await answer(ctx);
   }
+  if (served) await mother.track(served.id, served.isNew);
   await sideTasks(ctx, nowSec);
   return { trace: ctx.trace };
 }
 
 export async function onInline(q) {
   const ctx = createCtx();
-  if (q && q.from && typeof q.id === 'string') await onInlineQuery(ctx, q, now());
-  return { trace: ctx.trace };
+  if (!q || !q.from || typeof q.id !== 'string') return { trace: ctx.trace };
+  /* The mother bot's gate in one query on this hot path (lib/mothergate.js). Only when it would stop
+     someone: the full gate for its notice, and staff pass. */
+  let gate = { ok: true };
+  if (await motherMayBlock(q.from.id, now())) {
+    gate = await mother.gate(q.from.id);
+    if (!gate.ok && (await roleOf(q.from.id))) gate = { ok: true };
+  }
+  if (gate.ok) {
+    await onInlineQuery(ctx, q, now());
+    return { trace: ctx.trace };
+  }
+  try {
+    await call(ctx, 'answerInlineQuery', { inline_query_id: q.id, results: [], cache_time: 0, is_personal: true,
+      button: { text: cut(await motherNotice(langOf(null, q.from), gate), 64), start_parameter: 'mother' } }, 'inline.mother_gate');
+  } catch (err) {
+    console.warn(`answerInlineQuery(mother_gate) failed: ${String((err && err.description) || err)}`);
+  }
+  return { trace: ctx.trace, mother: gate.reason };
 }
 
 export async function onChosen(r) {
   const ctx = createCtx();
   const nowSec = now();
   const counted = r ? await onChosenResult(ctx, r, nowSec) : false;
+  if (r && r.from) await mother.track(r.from.id, false); /* a meme sent from inline mode: one use */
   await sideTasks(ctx, nowSec);
   return { trace: ctx.trace, counted };
 }
