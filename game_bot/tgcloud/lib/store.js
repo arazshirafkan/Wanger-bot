@@ -5,6 +5,7 @@
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import { pickLang } from './i18n/index.js';
+import { reportBlocked } from './mother.js';
 
 export const nowSec = () => Math.floor(Date.now() / 1000);
 
@@ -32,8 +33,10 @@ export async function setLang(userId, lang) {
   await db.run(sql`UPDATE users SET lang = ${lang}, lang_set = 1 WHERE user_id = ${userId}`);
 }
 
+/* blocked: from my_chat_member or a broadcast's 403; the mother bot counts it too (lib/mother.js). */
 export async function setBlocked(userId, blocked) {
   await db.run(sql`UPDATE users SET blocked = ${blocked ? 1 : 0} WHERE user_id = ${userId}`);
+  if (blocked) await reportBlocked(userId);
 }
 
 export async function setJoinOk(userId, at, rev) {

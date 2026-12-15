@@ -148,6 +148,11 @@ npx tgcloud webhook    # show the bot's webhook and whether it matches your hand
 After you change `tgcloud/schema.js`, `push` reports what the DB *would* change but applies
 nothing — run `npx tgcloud migrate` to actually apply it.
 
+From GitHub: `.github/workflows/game-bot.yml` (manual, main only, secret `GAME_BOT_TGCLOUD_TOKEN`):
+`CHECK_ONLY` compares the live bot with main; `DEPLOY_GAME` runs the tests, `migrate --safe --local` and
+`push tgcloud` (a targeted push: it never deletes a cloud-only module and leaves the Mini App's static
+site as it is — a Mini App change still needs `npm run deploy` from a machine that builds it).
+
 The platform manages the bot's webhook for you, derived from your deployed
 `handlers/*`, and refreshes it on `push`. If it ever drifts — e.g. someone called
 `setWebhook` with the raw bot token — `npx tgcloud webhook` shows the mismatch and
@@ -203,6 +208,16 @@ existing commercial games.
   the Mini App's log, channels (max 10, bot must be admin), broadcasts (`lib/broadcast.js`:
   copyMessage in locked batches with a cursor, resumed by the "next batch" button or by the Mini
   App's `?page=broadcast` page calling `broadcastTick` every second while open).
+- **Mother bot hub** (`lib/mother.js`: a copy of `mother_bot/bot/client/mother-client.js` in block comments,
+  `BOT_KEY` `games`, `HUB_CHAT` the private hub channel; table `mother_hub`; `handlers/channel_post.js` reads
+  the hub). `lib/mothergate.js` asks `mother.gate` right after the user is loaded for private messages,
+  buttons and inline queries (the owner passes; notices `mother_ban` / `mother_closed` / `mother_slow`, or
+  the team's own words, escaped for HTML). The Mini App's endpoints are **not** gated (no screen for it, and
+  slow mode would stop its polling); `boot` counts the visit (`endpoint(…, { track: true })`) and an
+  unexpected endpoint failure is reported. Served messages and buttons and chosen inline results are
+  counted, handler errors reported (`failure()`), and `store.setBlocked(…, true)` (my_chat_member, a
+  broadcast's 403) reports users who blocked the bot. `HUB_CHAT = 0` disconnects it. The e2e test keeps hub
+  posts out of each handler's calls (`hubDocs()` reads them).
 - **Codeword answers never reach the client** before the game ends; **Fusion scores are replayed**
   from the submitted moves and the server's seed (`lib/solo.js`).
 - `APP_URL` in `lib/config.js` must be the address `push` prints (thumbnails, Play buttons).

@@ -92,6 +92,23 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The game bot (game_bot/): static checks, the rule unit tests (chess perft, simulations) and the server
+  # end-to-end scenarios. The Mini App's browser test (npm run test:ui) needs a build and Chromium: run it locally.
+  game_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:
