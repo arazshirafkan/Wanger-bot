@@ -1,7 +1,9 @@
 // Entry points for the two handlers: decide who may do what, then dispatch.
 //
-// Order for every update: private chat only -> load the user -> (owner panel actions: owner only)
-// -> mandatory join (everyone but the owner) -> the feature.
+// Order for every update: private chat only -> load the user -> the mother bot's gate (its ban,
+// maintenance and slow mode; the owner always passes, lib/mother.js) -> (owner panel actions: owner only)
+// -> mandatory join (everyone but the owner) -> the feature. A served update is then counted for the
+// mother bot's statistics, and caught errors are reported to it.
 //
 // callback_data codes (all ASCII, far below 64 bytes; <b> = back context, see todo.parseBack):
 //   m menu · h help · add · x cancel · n no-op · j re-check join
@@ -20,6 +22,7 @@ import { answer, createCtx, describeError, send, show } from './tg.js';
 import { esc, short } from './text.js';
 import { ERROR_TEXT, joinScreen, menuBtn } from './ui.js';
 import * as admin from './admin.js';
+import * as mother from './mother.js';
 import * as store from './store.js';
 import * as todo from './todo.js';
 
@@ -38,13 +41,15 @@ export function parseCommand(text) {
   return m ? { name: m[1].toLowerCase(), arg: (m[2] || '').trim() } : null;
 }
 
+/** The user's row (created on first contact) and whether it was just created. */
 async function getUser(from) {
-  const user = (await store.loadUser(from.id)) || (await store.createUser(from.id, from.first_name));
+  const existing = await store.loadUser(from.id);
+  const user = existing || (await store.createUser(from.id, from.first_name));
   if (user.state && store.nowSec() - user.stateAt > STATE_TTL_SEC) {
     await store.clearState(user.id);
     user.state = null;
   }
-  return user;
+  return { user, isNew: !existing };
 }
 
 function unknownCommand(ctx) {
@@ -107,8 +112,15 @@ export async function handleMessage(message) {
   const from = message && message.from;
   if (!from || from.is_bot || !message.chat || message.chat.type !== 'private') return { ignored: true };
   const ctx = createCtx({ userId: from.id, chatId: message.chat.id, firstName: from.first_name || '' });
+  let served = null; // { isNew } once the mother bot's gate let the user through
   try {
-    const user = await getUser(from);
+    const { user, isNew } = await getUser(from);
+    const gate = await mother.gate(from.id, { admin: admin.isOwner(from.id) });
+    if (!gate.ok) {
+      await send(ctx, 'mother_gate', esc(gate.text));
+      return { trace: ctx.trace };
+    }
+    served = { isNew };
     const text = typeof message.text === 'string' ? message.text : null;
     const cmd = text !== null ? parseCommand(text) : null;
 
@@ -139,6 +151,10 @@ export async function handleMessage(message) {
   } catch (err) {
     console.error('message handler failed:', err);
     await send(ctx, 'error', errorText(ctx, err));
+    await mother.reportError('handlers/message', err);
+  } finally {
+    // Every update the gate let through counts, the join screen included (it returns early).
+    if (served) await mother.track(from.id, served.isNew);
   }
   return { trace: ctx.trace };
 }
@@ -203,7 +219,13 @@ async function dispatchCallback(ctx, cq) {
     return;
   }
   if (cq.message && cq.message.chat && cq.message.chat.type !== 'private') return;
-  const user = await getUser(cq.from);
+  const { user, isNew } = await getUser(cq.from);
+  const gate = await mother.gate(user.id, { admin: admin.isOwner(user.id) });
+  if (!gate.ok) {
+    await answer(ctx, short(gate.text, 190), true);
+    return;
+  }
+  ctx.served = { isNew }; // counted for the mother bot after the button is answered
   if (action === 'j') {
     await recheckJoin(ctx, user);
     return;
@@ -249,8 +271,10 @@ export async function handleCallback(cq) {
   } catch (err) {
     console.error('callback_query handler failed:', err);
     await answer(ctx, admin.isOwner(ctx.userId) ? short(`⚠️ ${describeError(err)}`, 190) : ERROR_TEXT, true);
+    await mother.reportError('handlers/callback_query', err);
   } finally {
     await answer(ctx); // every callback is answered exactly once
   }
+  if (ctx.served) await mother.track(ctx.userId, ctx.served.isNew);
   return { trace: ctx.trace };
 }

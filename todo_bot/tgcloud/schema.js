@@ -74,3 +74,10 @@ export const broadcasts = table('broadcasts', {
   lockedUntil: integer('locked_until').notNull().default(0), // a batch is being sent until then
   createdAt: integer('created_at').notNull(),
 });
+
+// The mother bot's hub (lib/mother.js): the config it posted for this bot, bans, discount codes and the
+// activity, errors and blocked users queued for its next batch. Keys are short strings like 'cfg' or 'u:<id>'.
+export const motherHub = table('mother_hub', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+});
