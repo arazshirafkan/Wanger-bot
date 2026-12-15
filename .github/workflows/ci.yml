@@ -75,6 +75,23 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # The whisper bot (whisper_bot/): static checks (imports, isolate globals, layout, i18n in 13 languages) and
+  # the end-to-end scenarios against the local SDK and a strict fake Bot API.
+  whisper_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: whisper_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: whisper_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:

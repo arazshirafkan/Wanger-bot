@@ -1,0 +1,130 @@
+name: Whisper bot (check or deploy)
+# Manual only, from main only. Uses the repository secret WHISPER_BOT_TGCLOUD_TOKEN: the whisper bot's CLI
+# access token (BotFather → @Wanger_Shadowbot → Serverless → CLI Access; it looks like app<id>:<secret>).
+#   CHECK_ONLY      read-only: compares the live bot with main (modules and database schema). Changes nothing.
+#   DEPLOY_WHISPER  runs the tests, applies only safe database changes from main's schema.js (new tables),
+#                   then pushes every module of main. The push names the module folder: a named push never
+#                   deletes a module that exists only in the cloud and leaves the Mini App's static site
+#                   (webapp/) as it is, so nothing on the live bot is removed. Finally it shows the database
+#                   and webhook state.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        options:
+          - NO
+          - CHECK_ONLY
+          - DEPLOY_WHISPER
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: whisper-bot-deploy
+  cancel-in-progress: false
+
+jobs:
+  whisper:
+    if: github.ref == 'refs/heads/main' && inputs.action != 'NO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: whisper_bot
+    env:
+      FORCE_COLOR: '0'
+    steps:
+      - name: Check out the approved main branch
+        uses: actions/checkout@v4
+
+      - name: Check prerequisites
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${TGCLOUD_TOKEN:-}" ]; then
+            echo "::error::Required repository secret WHISPER_BOT_TGCLOUD_TOKEN is not configured."
+            exit 1
+          fi
+          case "$TGCLOUD_TOKEN" in
+            app*:*) echo "Prerequisites are present." ;;
+            *) echo "::error::WHISPER_BOT_TGCLOUD_TOKEN is not a CLI access token (it looks like app<id>:<secret>, not the bot token)."; exit 1 ;;
+          esac
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: whisper_bot/package-lock.json
+
+      - name: Install the pinned project dependencies
+        run: npm ci
+
+      - name: Fetch the deployed revision (changes nothing)
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: npx tgcloud fetch
+
+      - name: Compare the live bot with main (read-only)
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: |
+          npx tgcloud status | tee "$RUNNER_TEMP/status.txt"
+          echo "::group::Line-by-line differences"
+          npx tgcloud diff || true
+          echo "::endgroup::"
+          npx tgcloud migrate --dry-run --local | tee "$RUNNER_TEMP/schema.txt"
+          {
+            echo "### Whisper bot: main compared with the live bot"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/status.txt"
+            echo '```'
+            echo
+            echo "#### Database changes main's schema.js would need"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/schema.txt"
+            echo '```'
+          } | sed -E 's/\x1b\[[0-9;]*m//g' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the tests before deploying
+        if: inputs.action == 'DEPLOY_WHISPER'
+        run: npm test
+
+      - name: Make sure no test helper is left in the module folder
+        if: inputs.action == 'DEPLOY_WHISPER'
+        shell: bash
+        run: |
+          if [ -e tgcloud/endpoints/zz_devtools.js ]; then
+            echo "::error::tgcloud/endpoints/zz_devtools.js must never be deployed."
+            exit 1
+          fi
+
+      - name: Apply only safe database changes from main's schema.js
+        if: inputs.action == 'DEPLOY_WHISPER'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: npx tgcloud migrate --safe --local
+
+      - name: Deploy every module of main (never deletes a cloud-only module)
+        if: inputs.action == 'DEPLOY_WHISPER'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: npx tgcloud push tgcloud
+
+      - name: Show the database and webhook state
+        if: inputs.action == 'DEPLOY_WHISPER'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.WHISPER_BOT_TGCLOUD_TOKEN }}
+        run: |
+          npx tgcloud migrate --dry-run
+          npx tgcloud webhook

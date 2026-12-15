@@ -40,6 +40,12 @@
 //
 // poll: the bot's own wake (lib/wake.js) → a step of the due work. channel_post: a post in the wake
 // channel ticks the outside clock → the due work; posts elsewhere only carry the usual side work.
+//
+// The mother bot (lib/mother.js): its hub posts are read first in channel_post. Its gate (ban, maintenance,
+// slow mode; staff pass) runs right after the user is loaded, for private messages (except reading a
+// whisper, /start w_…, and a ⭐ payment, which is always recorded), buttons (except opening a whisper, s:…)
+// and inline queries. Group messages are not gated. Served messages and buttons and sent whispers are
+// counted for it; errors and users who blocked the bot (store.markInactive) are reported to it.
 import { OWNER_ID } from './config.js';
 import * as admin from './admin.js';
 import { botInfo } from './bot.js';
@@ -49,10 +55,12 @@ import * as anonset from './anonset.js';
 import * as confess from './confess.js';
 import * as gbox from './gbox.js';
 import { showCards } from './card.js';
-import { langOf, t } from './i18n.js';
+import { langOf, num, t } from './i18n.js';
 import * as inbox from './inbox.js';
 import * as intro from './intro.js';
 import { afterUpdate } from './maint.js';
+import * as mother from './mother.js';
+import { esc } from './util.js';
 import * as menu from './menu.js';
 import * as profile from './profile.js';
 import * as qbox from './qbox.js';
@@ -118,6 +126,26 @@ function parseCommand(text) {
 
 // ---------- messages ----------
 
+/**
+ * The mother bot's gate (lib/mother.js) for this person: null when they may go on, else its notice as plain
+ * text, in their language unless the team wrote its own words. Staff pass (looked up only when it would stop
+ * someone).
+ */
+async function motherNotice(ctx, userId) {
+  const g = await mother.gate(userId);
+  if (g.ok || userId === OWNER_ID || (await getStaff(userId))) return null;
+  if (g.reason === 'ban') return t(ctx.lang, 'mother.ban');
+  const cfg = await mother.config();
+  if (cfg && cfg.msg) return g.text;
+  if (g.reason === 'slow') return t(ctx.lang, 'mother.slow', { n: num(ctx.lang, Math.max(5, Number(cfg && cfg.slow) || 30)) });
+  return t(ctx.lang, 'mother.closed');
+}
+
+/** Counts a served update for the mother bot (after the answer went out; not when it failed). */
+async function motherTrack(ctx) {
+  if (ctx.motherServed && !ctx.error) await mother.track(ctx.motherServed.id, ctx.motherServed.isNew);
+}
+
 export async function onMessage(message) {
   const ctx = createCtx({ userId: message && message.from && message.from.id, chatId: message && message.chat && message.chat.id });
   let kv = null;
@@ -139,8 +167,17 @@ export async function onMessage(message) {
     if (!message || !message.from || !message.chat || message.from.is_bot) return result(ctx);
     if (message.chat.type !== 'private') return result(ctx); // whispers work inline; groups need nothing else
     kv = await loadKv();
+    const since = Math.floor(Date.now() / 1000);
     const user = await touchUser(message.from, { started: true });
     ctx.lang = langOf(user, message.from);
+    // Never held back: reading a whisper (/start w_…) and a ⭐ payment (it must be recorded).
+    const exempt = !!message.successful_payment || (typeof message.text === 'string' && /^\/start\s+w_/i.test(message.text));
+    const notice = exempt ? null : await motherNotice(ctx, user.id);
+    if (notice) {
+      await send(ctx, 'mother_gate', esc(notice));
+      return result(ctx);
+    }
+    ctx.motherServed = { id: user.id, isNew: user.firstSeen >= since };
     await routeMessage(ctx, message, user, kv);
     await menu.ensureBotTexts(ctx, kv);
     await menu.syncChatCommands(ctx, user); // this chat's command menu in the language chosen in the bot
@@ -148,8 +185,10 @@ export async function onMessage(message) {
     console.error('message handler failed:', err);
     ctx.error = describeError(err);
     await send(ctx, 'error', t(ctx.lang, 'e.generic'));
+    await mother.reportError('handlers/message', err);
   } finally {
     await afterUpdate(ctx, kv);
+    await motherTrack(ctx);
   }
   return result(ctx);
 }
@@ -350,18 +389,26 @@ export async function onCallback(cq) {
       await touchUser(cq.from);
     } else {
       kv = await loadKv();
+      const since = Math.floor(Date.now() / 1000);
       const user = await touchUser(cq.from, { started: isPrivate });
       ctx.lang = langOf(user, cq.from);
-      await routeCallback(ctx, data, user, kv, isPrivate);
-      if (isPrivate) await menu.syncChatCommands(ctx, user);
+      const notice = await motherNotice(ctx, user.id);
+      if (notice) await answer(ctx, Array.from(notice).slice(0, 190).join(''), { alert: true });
+      else {
+        ctx.motherServed = { id: user.id, isNew: user.firstSeen >= since };
+        await routeCallback(ctx, data, user, kv, isPrivate);
+        if (isPrivate) await menu.syncChatCommands(ctx, user);
+      }
     }
   } catch (err) {
     console.error('callback handler failed:', err);
     ctx.error = describeError(err);
     await answer(ctx, t(ctx.lang, 'e.generic'), { alert: true });
+    await mother.reportError('handlers/callback_query', err);
   } finally {
     if (!ctx.answered) await answer(ctx); // Telegram keeps the button spinning until it is answered
     await afterUpdate(ctx, kv);
+    await motherTrack(ctx);
   }
   return result(ctx);
 }
@@ -784,6 +831,7 @@ export async function onChannelPost(post) {
   const ctx = createCtx({});
   try {
     if (!post || !post.chat) return result(ctx);
+    if (await mother.onHubPost(post)) return result(ctx); // the mother bot's hub: nothing else to do
     const tick = await isTickPost(post);
     if (tick) {
       ctx.wake = 'tick';
@@ -797,6 +845,7 @@ export async function onChannelPost(post) {
   } catch (err) {
     console.error('channel_post handler failed:', err);
     ctx.error = describeError(err);
+    await mother.reportError('handlers/channel_post', err);
   }
   return result(ctx);
 }
@@ -811,10 +860,17 @@ export async function onInlineQuery(q) {
     kv = await loadKv();
     const user = await touchUser(q.from);
     ctx.lang = langOf(user, q.from);
-    await handleInline(ctx, q, user, kv);
+    const notice = await motherNotice(ctx, user.id);
+    if (notice) {
+      await call(ctx, 'answerInlineQuery', {
+        inline_query_id: q.id, results: [], cache_time: 0, is_personal: true,
+        button: { text: Array.from(notice).slice(0, 64).join(''), start_parameter: 'help' },
+      }, 'inline_mother_gate');
+    } else await handleInline(ctx, q, user, kv);
   } catch (err) {
     console.error('inline handler failed:', err);
     ctx.error = describeError(err);
+    await mother.reportError('handlers/inline_query', err);
     if (!ctx.trace.some((e) => e.m === 'answerInlineQuery')) {
       try {
         await call(ctx, 'answerInlineQuery', {
@@ -843,11 +899,14 @@ export async function onChosenInlineResult(c) {
     const user = await touchUser(c.from);
     ctx.lang = langOf(user, c.from);
     ctx.chosen = await handleChosen(ctx, c, user, kv);
+    ctx.motherServed = { id: user.id, isNew: false }; // a whisper sent from inline mode
   } catch (err) {
     console.error('chosen_inline_result handler failed:', err);
     ctx.error = describeError(err);
+    await mother.reportError('handlers/chosen_inline_result', err);
   } finally {
     await afterUpdate(ctx, kv);
+    await motherTrack(ctx);
   }
   const out = result(ctx);
   if (ctx.chosen) out.chosen = ctx.chosen;
