@@ -4,6 +4,7 @@
 // them checks again, so a forged callback or a stale state can never act for someone else.
 import { MAX_CHANNELS, OWNER_ID } from './config.js';
 import { channelRef } from './join.js';
+import { reportBlocked } from './mother.js';
 import { answer, btn, call, describeError, isApiError, send, show } from './tg.js';
 import { asciiDigits, esc, fa, short } from './text.js';
 import { menuBtn } from './ui.js';
@@ -314,6 +315,7 @@ export async function sendBatch(ctx, id) {
           break;
         }
         failed += 1; // blocked, deactivated, chat not found: this user can't receive it
+        if (err.code === 403) await reportBlocked(uid); // counted by the mother bot
       }
     }
     lastUser = uid;

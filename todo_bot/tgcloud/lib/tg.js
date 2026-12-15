@@ -2,6 +2,7 @@
 // ctx.trace; the handlers return that trace, so `npx tgcloud run` shows exactly what the bot
 // sent (and what Telegram answered) for a test payload.
 import { api, BotApiError } from 'sdk';
+import { reportBlocked } from './mother.js';
 
 /** Per-update context: who we talk to, where, and what we have sent so far. */
 export function createCtx({ userId, chatId, firstName = '', messageId = null, callbackId = null }) {
@@ -60,6 +61,8 @@ export async function send(ctx, view, text, kb, chatId = ctx.chatId) {
     }, view);
   } catch (err) {
     console.warn(`sendMessage(${view}) failed: ${describeError(err)}`);
+    // A user who blocked the bot: the mother bot counts it (private chats have the user's id).
+    if (isApiError(err) && err.code === 403 && Number(chatId) > 0) await reportBlocked(chatId);
     return null;
   }
 }

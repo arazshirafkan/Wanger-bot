@@ -155,9 +155,10 @@ The platform manages the bot's webhook for you, derived from your deployed
 
 ## This bot
 
-A Persian to-do bot with mandatory channel membership. Only `handlers/message.js` and
-`handlers/callback_query.js` exist; both delegate to `lib/router.js`, which documents the order of
-checks and the table of `callback_data` codes. Rules this code follows:
+A Persian to-do bot with mandatory channel membership. `handlers/message.js` and
+`handlers/callback_query.js` delegate to `lib/router.js`, which documents the order of checks and the
+table of `callback_data` codes; `handlers/channel_post.js` only reads the mother bot's hub. Rules this
+code follows:
 
 - **Location:** this project is the `todo_bot/` folder of a repository that holds several bots. Run every
   command (`npm …`, `npx tgcloud …`) from `todo_bot/` and keep the CLI state in `todo_bot/.tgcloud/`. The
@@ -167,6 +168,16 @@ checks and the table of `callback_data` codes. Rules this code follows:
 - **Every user-data query filters by `user_id`** and is index-backed and `LIMIT`ed (`lib/store.js`);
   ids from `callback_data` are always re-checked against the user.
 - **No scheduler exists**, so nothing may depend on the bot waking up by itself (no reminders).
+- **Mother bot:** `lib/mother.js` is a copy of `mother_bot/bot/client/mother-client.js`; only `BOT_KEY`
+  (`todo`) and `HUB_CHAT` (the "Bot hub" channel) differ, so update it by copying the client again. The router
+  calls `gate` right after loading the user (ban, maintenance, slow mode; the owner passes), `track` for
+  every update the gate let through, and `reportError` in its catch blocks; `tg.send` and the broadcast
+  report users who blocked the bot. It never throws and is fail-open; `HUB_CHAT = 0` disconnects it. Its
+  state is the `mother_hub` table. Tests: the "mother hub" scenarios at the end of `test/e2e.mjs`; every
+  other scenario ignores hub posts.
+- **Deploy from GitHub:** `.github/workflows/todo-bot.yml` (manual, `main` only, secret `TODO_TGCLOUD_TOKEN`):
+  `CHECK_ONLY` compares the live bot with `main` and changes nothing; `DEPLOY_TODO` runs the tests,
+  `migrate --safe --local`, then `push tgcloud` (every module, never deleting a remote-only one).
 - Handlers return `{ trace }` — every Bot API call with its view name — so `npx tgcloud run`
   output shows what the bot sent.
 - Tests: `npm test` (local emulation in `test/sdk/`), `npm run test:cloud` (real platform via

@@ -34,6 +34,8 @@ for (const name of ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Blo
 
 const { default: onMessage } = await import('../tgcloud/handlers/message.js');
 const { default: onCallback } = await import('../tgcloud/handlers/callback_query.js');
+const { default: onChannelPost } = await import('../tgcloud/handlers/channel_post.js');
+const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
 
 const errors = [];
 console.error = (...args) => errors.push(args.map((a) => (a && a.stack) || String(a)).join(' '));
@@ -47,8 +49,12 @@ let messageId = 1;
 let updateId = 1;
 const person = (id) => ({ id, is_bot: false, first_name: `User${id}`, language_code: 'fa' });
 
+// Posts to the mother bot's hub channel are checked by the "mother hub" scenarios at the end; every
+// other scenario sees only what the users get.
+const isHub = (c) => Number(c.params && c.params.chat_id) === Number(HUB_CHAT);
+
 function since() {
-  const calls = mock.state.calls.slice(mark);
+  const calls = mock.state.calls.slice(mark).filter((c) => !isHub(c));
   mark = mock.state.calls.length;
   return calls;
 }
@@ -889,6 +895,134 @@ await step('handlers return a trace of every Bot API call', async () => {
   assert.equal(last.view, 'stats');
   assert.equal(last.ok, true);
   assert.ok(last.kb.flat().some((b) => b.includes('[l:0:0]')));
+});
+
+// ---------- the mother bot's hub (lib/mother.js) ----------
+
+/** The hub posts made since call index `from`, as parsed "#wg1 {json}" documents. */
+function hubDocs(from = 0) {
+  return mock.state.calls.slice(from).filter(isHub).map((c) => {
+    assert.equal(c.method, 'sendMessage');
+    assert.ok(String(c.params.text).startsWith('#wg1 '), c.params.text);
+    return JSON.parse(c.params.text.slice(5));
+  });
+}
+
+/** A post the mother bot makes in the hub channel, delivered to handlers/channel_post.js. */
+async function motherPost(k, d, to = 'todo') {
+  const post = {
+    message_id: messageId++,
+    chat: { id: HUB_CHAT, type: 'channel', title: 'Bot hub' },
+    date: Math.floor(clock / 1000),
+    text: `#wg1 ${JSON.stringify({ b: 'mother', k, to, t: Math.floor(clock / 1000), d })}`,
+  };
+  return onChannelPost(post, { update: { update_id: updateId++, channel_post: post } });
+}
+
+const U9 = 1009;
+const MAINTENANCE = 'به‌روزرسانی تا یک ساعت دیگر';
+
+await step('mother hub: the first served update says hello; activity, new users and a heartbeat go out in batches', async () => {
+  const all = hubDocs();
+  assert.ok(all.length > 0, 'the bot posted to the hub');
+  for (const d of all) {
+    assert.equal(d.b, 'todo');
+    assert.equal(d.to, 'mother');
+  }
+  assert.equal(all[0].k, 'hello');
+  assert.ok(all.some((d) => d.k === 'use' && d.d.u.some(([uid]) => uid === U1)), 'activity of U1 was reported');
+  assert.ok(all.some((d) => d.k === 'hb' && d.d.v), 'a heartbeat with the client version');
+
+  clock += 121 * 1000; // the next batch is due
+  let from = mock.state.calls.length;
+  await say(U1, '/help');
+  assert.ok(hubDocs(from).some((d) => d.k === 'use'), 'a due batch is posted at once');
+
+  from = mock.state.calls.length;
+  await say(U9, '/start'); // a new user
+  await say(U9, '/help');
+  assert.equal(hubDocs(from).length, 0, 'within two minutes nothing more is posted');
+
+  clock += 121 * 1000;
+  from = mock.state.calls.length;
+  await say(U2, '/help');
+  const use = hubDocs(from).find((d) => d.k === 'use');
+  assert.ok(use, 'the next batch');
+  assert.deepEqual(use.d.u.find(([uid]) => uid === U9), [U9, 2, 1], 'two updates, marked as a new user');
+  assert.deepEqual(use.d.u.find(([uid]) => uid === U2), [U2, 1, 0]);
+});
+
+await step('mother hub: the mother can close the bot for users, never for the owner, and open it again', async () => {
+  let from = mock.state.calls.length;
+  assert.deepEqual(await motherPost('cfg', { v: 2, mode: 'closed', msg: MAINTENANCE }), { hub: true });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 2]], 'the config is acknowledged');
+
+  const user = await say(U1, '/start');
+  assert.equal(user.calls.length, 1, 'only the maintenance notice');
+  assert.equal(screen(user.calls, U1).text, `🔧 ${MAINTENANCE}`);
+  assert.equal(user.result.trace[0].view, 'mother_gate');
+  const button = await press(U1, 'm');
+  assert.equal(button.calls.length, 1, 'only the answer, no screen');
+  assert.equal(button.answer.text, `🔧 ${MAINTENANCE}`);
+  assert.equal(button.answer.show_alert, true);
+
+  const owner = await say(OWNER, '/start');
+  assert.doesNotMatch(screen(owner.calls, OWNER).text, /🔧/, 'the owner is always served');
+
+  assert.deepEqual(await motherPost('cfg', { v: 3, mode: 'closed' }, 'music'), { hub: true }, 'a post for another bot');
+  assert.equal(screen((await say(U1, '/help')).calls, U1).text.includes(MAINTENANCE), true, 'still closed');
+
+  from = mock.state.calls.length;
+  await motherPost('cfg', { v: 4, mode: 'open' });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 4]]);
+  assert.doesNotMatch(screen((await say(U1, '/help')).calls, U1).text, /🔧/, 'open again');
+});
+
+await step('mother hub: a ban stops only that user (never the owner) until it is lifted', async () => {
+  await motherPost('ban', { u: [U2, OWNER], until: 0 });
+  assert.equal(screen((await say(U2, '/start')).calls, U2).text, '⛔️ دسترسی شما به این ربات محدود شده است.');
+  assert.match((await press(U2, 'l:0:0')).answer.text, /⛔️/);
+  assert.doesNotMatch(screen((await say(U1, '/help')).calls, U1).text, /⛔️/);
+  assert.doesNotMatch(screen((await say(OWNER, '/help')).calls, OWNER).text, /⛔️/);
+
+  await motherPost('unban', { u: [U2, OWNER] });
+  assert.doesNotMatch(screen((await say(U2, '/help')).calls, U2).text, /⛔️/);
+});
+
+await step('mother hub: posts from other channels, other bots or without the prefix change nothing', async () => {
+  const before = await qa`SELECT key, value FROM mother_hub ORDER BY key`;
+  const from = mock.state.calls.length;
+  const other = { message_id: messageId++, chat: { id: -1001234567890, type: 'channel' }, date: 1, text: '#wg1 {"b":"mother","k":"cfg","to":"todo","d":{"mode":"closed"}}' };
+  assert.deepEqual(await onChannelPost(other, {}), { ignored: true });
+  const plain = { message_id: messageId++, chat: { id: HUB_CHAT, type: 'channel' }, date: 1, text: 'hello everyone' };
+  assert.deepEqual(await onChannelPost(plain, {}), { hub: true });
+  const child = { ...plain, message_id: messageId++, text: '#wg1 {"b":"music","k":"cfg","to":"todo","d":{"mode":"closed"}}' };
+  assert.deepEqual(await onChannelPost(child, {}), { hub: true });
+  assert.deepEqual(await qa`SELECT key, value FROM mother_hub ORDER BY key`, before);
+  assert.equal(hubDocs(from).length, 0);
+});
+
+await step('mother hub: caught errors and users who blocked the bot are reported in the next batch', async () => {
+  const logged = errors.length;
+  await db.run(sql`ALTER TABLE users RENAME TO users_hidden`);
+  await say(U1, '/list');
+  await db.run(sql`ALTER TABLE users_hidden RENAME TO users`);
+  assert.equal(errors.length, logged + 1, 'logged for the developer');
+  errors.length = logged;
+
+  mock.state.blocked.add(U3);
+  await say(U3, '/list');
+  mock.state.blocked.delete(U3);
+
+  clock += 121 * 1000;
+  const from = mock.state.calls.length;
+  await say(U1, '/help');
+  const docs = hubDocs(from);
+  const err = docs.find((d) => d.k === 'err');
+  assert.ok(err, 'an error batch');
+  assert.ok(err.d.e.some(([sig, text, n]) => /^handlers\/message: /.test(sig) && /no such table: users/.test(text) && n === 1), JSON.stringify(err.d.e));
+  const blk = docs.find((d) => d.k === 'blk');
+  assert.deepEqual(blk && blk.d.u, [U3]);
 });
 
 await mock.close();
