@@ -79,6 +79,8 @@ code with a synthetic catalog (5000 tracks, ~2000 users) for load and restore te
 92 of ≤ 92 modules (full: merge before adding) (Phase 8: +2, `repositories/backup`, `backup/service`; then `music/artwork`; batch 2 of the
 owner's ideas: `repositories/listeners`, `listeners/service`, `bot/listener_ui`; batch 3: `handlers/message_reaction_count`,
 `admin/engage_ui`; batch 4: `bot/game_ui`, `handlers/pre_checkout_query`, `endpoints/miniApi`; the budget went from 85 to 92,
-still under the 94 another bot deployed). The platform
+still under the 94 another bot deployed; 2026-12-16: the flows repository moved into `repositories/users`, and its slot went to
+`repositories/mother`, the mother bot's hub client; a module-folder push from GitHub keeps the old `repositories/flows`
+in the cloud, unused, so 93 there until the next `npm run deploy` removes it). The platform
 refused a 104-module deploy for another bot. All eight phases are built; new features should first
 merge modules if they need room.

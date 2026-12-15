@@ -35,6 +35,7 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
   diagnostics, manual only), `todo-bot.yml` (`todo_bot/`), `x-bot.yml` (`x_downloader_bot/`), `meme-bot.yml` (`memebot/`), `media-bot.yml`
-  (`wanger-media/`), `whisper-bot.yml` (`whisper_bot/`) and `game-bot.yml` (`game_bot/`): manual check or deploy, and
+  (`wanger-media/`), `whisper-bot.yml` (`whisper_bot/`), `game-bot.yml` (`game_bot/`) and `music-bot.yml` (`wanger-music/`):
+  manual check or deploy, and
   `wanger-hub.yml` (`mother_bot/hub/`).
 - `.gitignore`: shared safety rules; every bot folder also has its own.

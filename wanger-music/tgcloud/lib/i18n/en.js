@@ -34,6 +34,10 @@ export default {
   'start.welcome': '🎵 <b>Welcome to Wanger Music!</b>\n\nSend any song or artist name here and I’ll find it 🎧\nIn any other chat, just type <code>@{bot} song name</code>.\n\nSend /help to see the commands.',
   'start.unlocked': '🎉 Great! Your membership is confirmed and the bot is unlocked.',
   'start.banned': '🚫 Your access to this bot has been blocked.',
+  // the mother bot's gate (search_ui.motherStop)
+  'mother.ban': '⛔ Your access to this bot is restricted.',
+  'mother.closed': '🔧 The bot is down for maintenance and updates for a while. Please come back a little later.',
+  'mother.slow': '⏳ The bot is busy right now. Please try again in {n} seconds.',
   'common.too_fast': '⏳ Too fast: please wait a few seconds (at most 30 messages in {s} seconds).',
   'start.btn_help': '❓ Help',
   'start.btn_lang': '🌐 زبان / Language',

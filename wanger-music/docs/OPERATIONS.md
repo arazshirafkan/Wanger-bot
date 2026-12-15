@@ -31,6 +31,11 @@ secret `WANGER_MUSIC_TGCLOUD_TOKEN`.
 `deploy` refuses while a temporary `tgcloud/endpoints/zz_*.js` exists (a smoke/backup run that was
 interrupted): delete it first.
 
+From GitHub (no local token needed): Actions → **Music bot (check or deploy)**, from `main` only, with the
+secret `WANGER_MUSIC_TGCLOUD_TOKEN`. `CHECK_ONLY` compares the live bot with `main` (changes nothing);
+`DEPLOY_MUSIC` = step 3 with a module-folder push (`push tgcloud`: never deletes a cloud-only module, leaves
+the Mini App's `webapp/` as deployed). Staging (step 2) still runs from a machine with the staging token.
+
 ## Roll back code
 
 Schema changes are additive, so older code runs on the newer schema (it ignores new columns).

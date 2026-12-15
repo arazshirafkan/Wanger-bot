@@ -472,3 +472,12 @@ export const donations = table('donations', {
 }, (t) => ({
   byTime: index('idx_donations_time').on(t.createdAt),
 }));
+
+/**
+ * The mother bot's hub (lib/repositories/mother.js): the config it posted for this bot, bans, discount codes and
+ * the activity, errors and blocked users queued for its next batch. Keys are short strings like 'cfg' or 'u:<id>'.
+ */
+export const motherHub = table('mother_hub', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+});

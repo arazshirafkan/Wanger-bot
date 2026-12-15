@@ -1,4 +1,5 @@
-// SQL for `users`. Telegram ids are the key everywhere (telegram_id UNIQUE).
+// SQL for `users` and `user_flows` (one pending multi-step input per user; merged here from its own module to
+// stay within the platform's module budget). Telegram ids are the key everywhere (telegram_id UNIQUE).
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 
@@ -98,5 +99,18 @@ export function createUsersRepo() {
     /** Broadcast recipients after a cursor, in id order. */
     recipientsAfter: (cursor, limit) => db.all(sql`
       SELECT id, telegram_id FROM users WHERE id > ${cursor} AND is_blocked = 0 AND is_banned = 0 ORDER BY id LIMIT ${limit}`),
+  };
+}
+
+/** `user_flows`: one pending multi-step input per user. */
+export function createFlowsRepo() {
+  return {
+    get: (userId, now) => db.get(sql`SELECT * FROM user_flows WHERE user_id = ${userId} AND expires_at > ${now}`),
+    set: (userId, flow, step, dataJson, expiresAt) => db.run(sql`
+      INSERT INTO user_flows (user_id, flow, step, data, expires_at) VALUES (${userId}, ${flow}, ${step}, ${dataJson}, ${expiresAt})
+      ON CONFLICT (user_id) DO UPDATE SET flow = excluded.flow, step = excluded.step, data = excluded.data, expires_at = excluded.expires_at`),
+    clear: (userId) => db.run(sql`DELETE FROM user_flows WHERE user_id = ${userId}`).then((r) => r.rowsAffected),
+    deleteExpired: (now, cap) => db.run(sql`
+      DELETE FROM user_flows WHERE user_id IN (SELECT user_id FROM user_flows WHERE expires_at <= ${now} LIMIT ${cap})`).then((r) => r.rowsAffected),
   };
 }

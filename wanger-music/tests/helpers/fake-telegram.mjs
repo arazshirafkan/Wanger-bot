@@ -1,13 +1,17 @@
 // A strict in-memory Bot API for tests: channels with members and the bot's status, users who
-// blocked the bot, scripted failures, and a log of every call.
+// blocked the bot, scripted failures, and a log of every call. Posts in the mother bot's hub channel
+// (lib/repositories/mother.js) are kept apart, in `hub`, so they never mix with what a test looks at.
 import { BotApiError } from '../sdk/api.mjs';
 import { chunked, mp3Audio } from './audio-files.mjs';
+import { HUB_CHAT } from '../../tgcloud/lib/repositories/mother.js';
 
 export const BOT_ID = 9280424458;
 
 export function createFakeTelegram() {
   let nextMessageId = 1000;
   const calls = [];
+  /** sendMessage calls to the mother bot's hub channel */
+  const hub = [];
   /** chatId → { id, type, title, username, invite_link, bot: status object, members: Map } */
   const channels = new Map();
   const blocked = new Set();
@@ -185,6 +189,10 @@ export function createFakeTelegram() {
   };
 
   function handler(method, params) {
+    if (method === 'sendMessage' && Number(params.chat_id) === HUB_CHAT) {
+      hub.push({ method, params });
+      return { message_id: ++nextMessageId, chat: { id: HUB_CHAT, type: 'channel' }, text: params.text };
+    }
     const call = { method, params, result: null };
     calls.push(call);
     const i = failures.findIndex((f) => f.method === method && (!f.match || f.match(params)));
@@ -203,6 +211,7 @@ export function createFakeTelegram() {
     /** The votes stopPoll reports, per option. @param {number[]} v */
     setPollVotes(v) { pollVotes = v; },
     calls,
+    hub,
     files,
     channels,
     blocked,

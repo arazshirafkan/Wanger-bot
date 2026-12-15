@@ -171,4 +171,13 @@ the code map is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   name, so `npm run tg -- run handlers/message '…'` shows what the bot did.
 - Tests: `npm test` (local emulation in `tests/sdk/`, fake Telegram in `tests/helpers/`); `npm run query-review`.
 - Operations (deploy, staging bot, backups, restore, recovery): [docs/OPERATIONS.md](docs/OPERATIONS.md).
+- **Mother bot hub** (`lib/repositories/mother.js`: a copy of `mother_bot/bot/client/mother-client.js`, `BOT_KEY`
+  `music`, `HUB_CHAT` the private hub channel; table `mother_hub`, not in backups). Only `core/context.js` imports
+  it, as `app.mother`. `onChannelPost` reads the hub first. `search_ui.motherStop` is its gate: the router asks it
+  right after the bot's own ban check for messages and buttons (a ⭐ payment is recorded before both), the inline
+  path uses `peek` (ban and maintenance only, one read, no writes); staff pass; notices `mother.*` (fa/en) or the
+  team's own words. The boundary counts what the router marked served (`app.motherServed`, also a chosen inline
+  result) and reports every error; `users.markBlocked(…, true)` reports users who blocked the bot. Group
+  messages are not gated. Tests: `tests/e2e/mother.e2e.test.mjs` (the fake keeps hub posts in `tg.hub`).
+  Deploy from GitHub: `.github/workflows/music-bot.yml` (manual, main only, secret `WANGER_MUSIC_TGCLOUD_TOKEN`).
 
