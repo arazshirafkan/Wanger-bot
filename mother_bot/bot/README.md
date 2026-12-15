@@ -131,6 +131,8 @@ tgcloud/
   handlers/                 message, callback_query, channel_post (هاب), poll (بیدار شدن), my_chat_member
   endpoints/tick.js         ساعت بیرونی (فقط مالک)
   endpoints/diag.js         عیب‌یابی: آخرین آپدیت‌ها و خطاها (فقط مالک، با npx tgcloud run)
+  endpoints/diagSummary.js  خلاصه‌ی عیب‌یابی فقط با عدد و true/false (برای workflow خواندن)
+  endpoints/hubStatus.js    وضعیت هاب هر ربات: کلید، دقیقه از آخرین گزارش، نسخه‌ها و تعدادها (برای همان workflow)
   lib/
     router.js      ترتیب بررسی‌ها و جدول callback_data
     menu.js        صفحه‌های کاربر          assistant.js  دستیار (کلمات + Gemini اختیاری)

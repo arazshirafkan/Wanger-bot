@@ -1,7 +1,8 @@
 name: Read Mother Bot diagnostic summary
-# Manual and read-only. Runs endpoints/diagSummary once against the live mother bot
-# and shows its answer on the run page: counts and true/false only (no names, ids,
-# settings or error text). It deploys nothing and writes nothing: no push, no
+# Manual and read-only. Runs endpoints/diagSummary and endpoints/hubStatus once against
+# the live mother bot and shows their answers on the run page: counts, true/false, and per
+# bot its catalog key, minutes since its last hub report, versions and counts (no names,
+# ids, tokens, settings or error text). It deploys nothing and writes nothing: no push, no
 # migration, no tick, no broadcast. `tgcloud run` sends the checked-out code to the
 # platform for this one call, so it runs only from main.
 
@@ -67,5 +68,27 @@ jobs:
             echo
             echo '```'
             cat "$RUNNER_TEMP/summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the hub status of every bot (read-only)
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+          FORCE_COLOR: '0'
+        run: |
+          owner="$(grep -oE 'OWNER_ID = [0-9]+' tgcloud/lib/config.js | grep -oE '[0-9]+$' || true)"
+          if [ -z "$owner" ]; then
+            echo "::error::OWNER_ID was not found in tgcloud/lib/config.js."
+            exit 1
+          fi
+          npx tgcloud run endpoints/hubStatus '{}' --ctx "{ initData: { user: { id: ${owner} } } }" \
+            | sed -E 's/\x1b\[[0-9;]*m//g' | tee "$RUNNER_TEMP/hub.txt"
+          {
+            echo
+            echo '### Hub status of every bot'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/hub.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
