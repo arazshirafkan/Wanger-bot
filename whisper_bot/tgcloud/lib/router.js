@@ -44,7 +44,8 @@
 // The mother bot (lib/mother.js): its hub posts are read first in channel_post. Its gate (ban, maintenance,
 // slow mode; staff pass) runs right after the user is loaded, for private messages (except reading a
 // whisper, /start w_…, and a ⭐ payment, which is always recorded), buttons (except opening a whisper, s:…)
-// and inline queries. Group messages are not gated. Served messages and buttons and sent whispers are
+// and inline queries (there mother.peek: ban and maintenance only, nothing written; a query comes with every
+// keystroke, so slow mode would stop the typing). Group messages are not gated. Served messages and buttons and sent whispers are
 // counted for it; errors and users who blocked the bot (store.markInactive) are reported to it.
 import { OWNER_ID } from './config.js';
 import * as admin from './admin.js';
@@ -129,10 +130,10 @@ function parseCommand(text) {
 /**
  * The mother bot's gate (lib/mother.js) for this person: null when they may go on, else its notice as plain
  * text, in their language unless the team wrote its own words. Staff pass (looked up only when it would stop
- * someone).
+ * someone). `inline`: mother.peek, ban and maintenance only.
  */
-async function motherNotice(ctx, userId) {
-  const g = await mother.gate(userId);
+async function motherNotice(ctx, userId, { inline = false } = {}) {
+  const g = inline ? await mother.peek(userId) : await mother.gate(userId);
   if (g.ok || userId === OWNER_ID || (await getStaff(userId))) return null;
   if (g.reason === 'ban') return t(ctx.lang, 'mother.ban');
   const cfg = await mother.config();
@@ -860,7 +861,7 @@ export async function onInlineQuery(q) {
     kv = await loadKv();
     const user = await touchUser(q.from);
     ctx.lang = langOf(user, q.from);
-    const notice = await motherNotice(ctx, user.id);
+    const notice = await motherNotice(ctx, user.id, { inline: true });
     if (notice) {
       await call(ctx, 'answerInlineQuery', {
         inline_query_id: q.id, results: [], cache_time: 0, is_personal: true,

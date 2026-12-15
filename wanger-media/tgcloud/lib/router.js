@@ -6,7 +6,8 @@
 //   3. settings (first run: seed the forced-join channels), the user row (+ running counters)
 //   4. buttons only: same button on the same message within DOUBLE_TAP_MS → ignored
 //   5. ban (never the owner) → maintenance (staff exempt) → the mother bot's gate (its ban, maintenance and
-//      slow mode; staff exempt; lib/db/mother.js) → language (first run) → forced join
+//      slow mode; inline queries: ban and maintenance only; staff exempt; lib/db/mother.js) → language (first
+//      run) → forced join
 //      (staff exempt) → disclaimer (first use; the owner is exempt) → the screen (lib/menu.js)
 // A served update is counted for the mother bot, errors are reported to it, and so are users who blocked
 // the bot. Group links: its ban and closed mode skip the link silently (lib/groups.js); payments never wait.
@@ -192,10 +193,12 @@ function preGates(ctx, user) {
 /**
  * The mother bot's gate (lib/db/mother.js): → { view, screen, notice } when it stops this user, else null
  * (and the update is counted for it). Staff pass. The notice is in the user's language unless the team wrote
- * its own words in the mother bot.
+ * its own words in the mother bot. Inline queries use mother.peek: ban and maintenance only (an inline query
+ * comes with every keystroke, so slow mode would stop the typing) and nothing is written.
  */
-async function motherGate(ctx, user) {
-  const g = await mother.gate(user.id, { admin: isStaff(user.actor) });
+async function motherGate(ctx, user, { inline = false } = {}) {
+  const admin = isStaff(user.actor);
+  const g = inline ? await mother.peek(user.id, { admin }) : await mother.gate(user.id, { admin });
   if (g.ok) {
     ctx.motherServed = { id: user.id, isNew: user.isNew };
     return null;
@@ -547,7 +550,7 @@ export const onInlineQuery = (iq, sdkCtx) => boundary('inline_query', sdkCtx, as
   await loadState(ctx);
   const user = await prepareUser(ctx, iq.from);
   const own = preGates(ctx, user);
-  const fromMother = own ? null : await motherGate(ctx, user);
+  const fromMother = own ? null : await motherGate(ctx, user, { inline: true });
   const blocked = !!(own || fromMother);
   const ready = !blocked && !!user.lang && !needsDisclaimer(user) && (await join.check(ctx, user)).pass;
   return inline.answer(ctx, user, iq, { ready, blocked, notice: fromMother && fromMother.notice });

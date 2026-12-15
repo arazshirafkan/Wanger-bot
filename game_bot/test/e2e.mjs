@@ -815,6 +815,9 @@ await scenario('mother hub: a ban stops that user (never the owner) until it is 
   tick(31);
   assert.notEqual(sent(await dm(U.ali, '/start'))[0].params.text, slow);
   assert.equal(sent(await dm(U.ali, '/start'))[0].params.text, slow);
+  rawDatabase().prepare("UPDATE settings SET value = '0' WHERE key = 'join'").run(); /* forced join aside for this check */
+  assert.ok((await inlineAnswer(U.ali)).results.length > 0, 'inline queries are never slowed down (one per keystroke)');
+  rawDatabase().prepare("UPDATE settings SET value = '1' WHERE key = 'join'").run();
   await dm(U.owner, '/start');
   assert.doesNotMatch(sent(await dm(U.owner, '/start')).at(-1).params.text, /^⏳/, 'the owner is never slowed down');
   await motherPost('cfg', { v: 7, mode: 'off' });

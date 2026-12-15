@@ -207,7 +207,8 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   refunds through `refundStarPayment` take it back; the owner's list never names buyers. Never sell identity.
 - **Mother bot hub** (`lib/mother.js`: a copy of `mother_bot/bot/client/mother-client.js`, `BOT_KEY` `whisper`,
   `HUB_CHAT` the private hub channel; table `mother_hub`). `channel_post` reads the hub first. The router asks
-  `mother.gate` right after the user is loaded for private messages, buttons and inline queries; the owner and
+  `mother.gate` right after the user is loaded for private messages and buttons, and `mother.peek` (ban and
+  maintenance only, no writes: a query comes with every keystroke) for inline queries; the owner and
   admins (`getStaff`) always pass; reading a whisper (`s:…`, `/start w_…`) and `successful_payment` are never held
   back; group messages are not gated. Notices: `mother.ban` / `mother.closed` / `mother.slow` in all thirteen
   languages, or the team's own words (`cfg.msg`). Served messages and buttons and chosen inline results are

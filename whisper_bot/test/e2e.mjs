@@ -3185,6 +3185,7 @@ await scenario('mother hub: a ban stops that user (never the owner) until it is 
   assert.notEqual((await say(U.sara, '/start')).text, slow);
   assert.equal((await say(U.sara, '/start')).text, slow);
   assert.equal((await press(U.sara, 'hp')).answer.text, slow);
+  assert.ok((await inline(U.sara, 'سلام @ali_t')).results.length > 0, 'inline queries are never slowed down (one per keystroke)');
   await say(U.ivan, '/start');
   assert.equal((await say(U.ivan, '/start')).text, '⏳ Бот сейчас перегружен. Попробуйте снова через 30 сек.');
   for (const staff of [U.owner, U.mina]) { // the owner and an admin (lib/staff.js) are never slowed down

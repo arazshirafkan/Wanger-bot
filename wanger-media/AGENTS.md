@@ -196,7 +196,8 @@ state in [docs/PROGRESS.md](docs/PROGRESS.md) — read PROGRESS first.
 - **Mother bot:** `lib/db/mother.js` is a copy of `mother_bot/bot/client/mother-client.js` (in `lib/db/`
   because all SQL lives there); only `BOT_KEY` (`media`) and `HUB_CHAT` differ, and invisible characters
   are escapes. `lib/router.js` asks its gate after the bot's own ban and maintenance (`motherGate`; staff
-  pass) for messages, buttons and inline mode; `lib/groups.js` asks it for a group link that would be
+  pass) for messages, buttons and inline mode (inline: `mother.peek`, ban and maintenance only, no writes:
+  a query comes with every keystroke); `lib/groups.js` asks it for a group link that would be
   served (ban and closed mode skip it silently, slow mode never holds a link back); payments never wait.
   The boundary counts served updates (`track`) and reports errors; `reply` and the broadcast report users
   who blocked the bot. Notices: `mother.*` in the i18n files unless the team wrote its own words.

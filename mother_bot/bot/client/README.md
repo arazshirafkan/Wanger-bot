@@ -64,6 +64,13 @@
    // … کار عادی ربات …
    await track(from.id, isNewUser);   // isNewUser: اولین بار است که این کاربر را می‌بیند
    ```
+   برای **حالت اینلاین** به‌جای `gate` از `peek` استفاده کنید (از نسخه‌ی 1.1.0 کلاینت): فقط بن و تعمیر را بررسی
+   می‌کند، حالت آهسته را نه (هر حرفی که کاربر تایپ می‌کند یک درخواست اینلاین است و حالت آهسته تایپ را متوقف می‌کرد)
+   و چیزی در دیتابیس نمی‌نویسد:
+   ```js
+   const g = await peek(from.id, { admin: isAdmin });
+   if (!g.ok) return answerInlineQuery({ results: [], button: { text: g.text, start_parameter: 'help' } });
+   ```
    و در `catch`ها:
    ```js
    } catch (err) {

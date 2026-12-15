@@ -53,7 +53,7 @@ export async function onInlineQuery(iq) {
   try {
     const user = await store.touchUser(iq.from);
     const lang = user.lang;
-    const notice = await motherNotice(iq.from.id, lang);
+    const notice = await motherNotice(iq.from.id, lang, { inline: true });
     if (notice) {
       await call(ctx, 'answerInlineQuery', {
         inline_query_id: iq.id, results: [], cache_time: 0, is_personal: true,

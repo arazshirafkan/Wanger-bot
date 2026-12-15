@@ -121,7 +121,7 @@ uploader findings: [docs/PHASE8.md](docs/PHASE8.md). Without it, nothing changes
 
 The bot reports to the Wanger mother bot (catalog key `media`) through the private hub channel "Bot hub".
 The team's ban, maintenance and slow mode there apply here too, after the bot's own (staff are never
-stopped; in groups a stopped link is skipped silently; payments never wait), in the user's language unless
+stopped; inline mode is never slowed down; in groups a stopped link is skipped silently; payments never wait), in the user's language unless
 the team wrote its own words. Activity, new users, errors and users who blocked the bot go to the hub in one
 post every two minutes at most. A hub problem never stops the bot. To disconnect: `HUB_CHAT = 0` in
 `tgcloud/lib/db/mother.js`, then deploy. From GitHub: the manual workflow `.github/workflows/media-bot.yml`

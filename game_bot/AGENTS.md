@@ -210,8 +210,8 @@ existing commercial games.
   App's `?page=broadcast` page calling `broadcastTick` every second while open).
 - **Mother bot hub** (`lib/mother.js`: a copy of `mother_bot/bot/client/mother-client.js` in block comments,
   `BOT_KEY` `games`, `HUB_CHAT` the private hub channel; table `mother_hub`; `handlers/channel_post.js` reads
-  the hub). `lib/mothergate.js` asks `mother.gate` right after the user is loaded for private messages,
-  buttons and inline queries (the owner passes; notices `mother_ban` / `mother_closed` / `mother_slow`, or
+  the hub). `lib/mothergate.js` asks `mother.gate` right after the user is loaded for private messages and
+  buttons, and `mother.peek` (ban and maintenance only, no writes) for inline queries (the owner passes; notices `mother_ban` / `mother_closed` / `mother_slow`, or
   the team's own words, escaped for HTML). The Mini App's endpoints are **not** gated (no screen for it, and
   slow mode would stop its polling); `boot` counts the visit (`endpoint(…, { track: true })`) and an
   unexpected endpoint failure is reported. Served messages and buttons and chosen inline results are

@@ -119,6 +119,8 @@ describe('the mother bot hub', () => {
     expect((await h.send(ALICE, '/start')).view).not.toMatch(/^mother_/);
     expect((await h.send(ALICE, '/start')).view).toBe('mother_slow');
     expect(h.lastScreen(ALICE.id).text).toBe('⏳ The bot is busy right now. Please try again in 30 seconds.');
+    await inline(ALICE, PHOTOS); // inline queries are never slowed down (one comes with every keystroke)
+    expect(lastInline().button.text).not.toMatch(/^⏳/); // the bot's own answer for this link, not the mother's
   });
 
   it('in groups its ban and closed mode skip a link silently; slow mode never holds a link back', async () => {
