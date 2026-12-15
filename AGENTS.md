@@ -30,10 +30,12 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 
 ## Shared at the root
 
-- `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `x_downloader_bot/`, `relay_bot/`, `wanger-music/`
-  and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
+- `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
+  `whisper_bot/`, `game_bot/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
-  diagnostics, manual only), `todo-bot.yml` (`todo_bot/`) and `x-bot.yml` (`x_downloader_bot/`): manual check or deploy, and
+  diagnostics, manual only), `todo-bot.yml` (`todo_bot/`), `x-bot.yml` (`x_downloader_bot/`), `meme-bot.yml` (`memebot/`), `media-bot.yml`
+  (`wanger-media/`), `whisper-bot.yml` (`whisper_bot/`), `game-bot.yml` (`game_bot/`) and `music-bot.yml` (`wanger-music/`):
+  manual check or deploy, and
   `wanger-hub.yml` (`mother_bot/hub/`).
 - `.gitignore`: shared safety rules; every bot folder also has its own.

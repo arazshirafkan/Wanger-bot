@@ -147,7 +147,7 @@ test('inline path cost: few indexed queries, exactly one Bot API call, no tick',
   const before = stats.queries;
   const r = await h.inline(U, 'song');
   const queries = stats.queries - before;
-  assert.ok(queries <= 4, `${queries} DB queries`);
+  assert.ok(queries <= 5, `${queries} DB queries`); // 4 + the mother bot's gate (app.mother.peek: one keyed read)
   assert.deepEqual(r.calls.map((c) => c.method), ['answerInlineQuery']);
   assert.equal(r.result.tick, null, 'never a tick on inline_query');
 });

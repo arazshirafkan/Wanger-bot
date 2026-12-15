@@ -5,8 +5,8 @@ import { UserError } from '../core/util.js';
 import { normLang } from '../i18n/index.js';
 import { NOOP_STATS } from '../stats/service.js';
 
-/** @param {{repo: any, clock: any, audit: any, settings: any, stats?: any}} deps */
-export function createUsersService({ repo, clock, audit, settings, stats = NOOP_STATS }) {
+/** @param {{repo: any, clock: any, audit: any, settings: any, stats?: any, onBlocked?: ((tid: number) => Promise<any>)|null}} deps */
+export function createUsersService({ repo, clock, audit, settings, stats = NOOP_STATS, onBlocked = null }) {
   /** Counts a user's first activity of the local day (see repo.markActive). @param {any} row */
   async function noteActive(row, now) {
     const start = await stats.dayStart(now);
@@ -86,7 +86,12 @@ export function createUsersService({ repo, clock, audit, settings, stats = NOOP_
       user.ui_language = normLang(lang);
     },
 
-    markBlocked: (tid, flag) => repo.setBlocked(tid, flag),
+    /** Blocked (a 403, or my_chat_member): also reported to the mother bot through `onBlocked`. */
+    async markBlocked(tid, flag) {
+      const r = await repo.setBlocked(tid, flag);
+      if (flag && onBlocked) await onBlocked(tid);
+      return r;
+    },
 
     /**
      * Flood guard for private messages and button presses (staff are never limited).

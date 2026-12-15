@@ -21,7 +21,19 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
 - **One channel**: the bot posts only to `ENV.backupChannelId` / `ENV.motdChannelId` (both default
   to @WangerChaos, -1004475337598, in `scripts/gen-env.mjs`). It is public, so `backupMode` is
   `public`: only approved memes, as clean copies, never the uploader's name; removals delete the
-  post. Never post to forced-join channels or anywhere else.
+  post. Never post to forced-join channels or anywhere else. The one exception is the mother bot's
+  private hub channel ("Bot hub"): `lib/mother.js` posts its `#wg1` reports there (activity counts,
+  error signatures, user ids of people who blocked the bot) — never a meme or anything a user wrote.
+- **Mother bot**: `lib/mother.js` is a copy of `mother_bot/bot/client/mother-client.js`; only `BOT_KEY`
+  (`meme`) and `HUB_CHAT` differ, plus what `test/static.mjs` needs (block comments, escapes for invisible
+  characters), so update it by copying the client again the same way. The router asks its `gate` right
+  after this bot's own ban / mute / spam checks (staff pass), counts every served message and button and
+  every chosen inline result with `track`, and the handlers' catch blocks call `reportError`; `tg.send` and
+  the broadcast report users who blocked the bot. Inline queries use `lib/mothergate.js` instead: one query
+  for the mother's ban or closed mode (slow mode never slows typing), and the full gate only when it would
+  stop someone. The notices are in the locales (`mother.*`) unless the team wrote its own words.
+  `HUB_CHAT = 0` disconnects it; its state is the `mother_hub` table. Deploy from GitHub:
+  `.github/workflows/meme-bot.yml` (manual, `main` only, secret `MEME_BOT_TGCLOUD_TOKEN`).
 - **Secrets never go into files.** The Gemini key lives only in kv `secret:gemini` (owner `/aikey`);
   never put it in code, `env.js`, `.env`, tests or commits, and never print it.
 - **Free only.** Anything a free tier or the platform can't do goes into `docs/PLATFORM.md` with an
@@ -98,11 +110,12 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
 ## Tests
 
 `npm test` = `gen-env` → `test/static.mjs` (platform rules) → `test/unit.test.mjs` (normalisation,
-locales, query syntax, calendar) → `test/e2e.mjs` (58 scenarios: Phases 1–3 with the channel as an
+locales, query syntax, calendar) → `test/e2e.mjs` (63 scenarios: Phases 1–3 with the channel as an
 archive and moderation first off, then on; Phases 4–7 in public mode; Gemini is faked by the mock
 at `/gemini/`, file downloads at `/file/`: the real handlers against `test/sdk/`, a local
 SQLite stand-in for the SDK, and `test/mock-telegram.mjs`, a strict mock Bot API, with web and timer
-globals removed like the isolate).
+globals removed like the isolate). The last five scenarios are the mother bot's hub; the others ignore hub posts, and each inline
+budget allows one more query for its gate.
 
 To check SQL on the real database without deploying, put a temporary module in
 `tgcloud/endpoints/` and `npm run tg -- run endpoints/<name> '{}' --ctx '{ initData: { user: { id: 1 } } }'`

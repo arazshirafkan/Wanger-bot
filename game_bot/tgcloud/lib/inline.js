@@ -7,12 +7,16 @@
  * messaged to come and play. chosen_inline_result (inline feedback on) adds the inline_message_id,
  * so the message can be edited with the game's progress and result.
  * "room <id>" (from the Mini App's invite sheet) lists just that room.
- * Users who haven't joined the forced-join channels get no games, only a button to the bot's chat.
+ * Users who haven't joined the forced-join channels get no games, only a button to the bot's chat; so do
+ * users the mother bot's gate stops (lib/mothergate.js), with its notice on the button. A sent invitation
+ * is counted for the mother bot; errors are reported to it.
  */
 import { APP_URL, GAMES, GAME_SEATS, ROOM_GAMES } from './config.js';
 import { GAME_ICONS, t } from './i18n/index.js';
 import { joinStatus } from './join.js';
 import { botInfo, gameLink, payloadFor } from './links.js';
+import * as mother from './mother.js';
+import { motherNotice } from './mothergate.js';
 import { ensureRoom, loadRoom, newRoomId, playerName, reserveRooms } from './rooms.js';
 import * as store from './store.js';
 import { call, createCtx, esc, short } from './tg.js';
@@ -49,6 +53,14 @@ export async function onInlineQuery(iq) {
   try {
     const user = await store.touchUser(iq.from);
     const lang = user.lang;
+    const notice = await motherNotice(iq.from.id, lang, { inline: true });
+    if (notice) {
+      await call(ctx, 'answerInlineQuery', {
+        inline_query_id: iq.id, results: [], cache_time: 0, is_personal: true,
+        button: { text: Array.from(notice).slice(0, 64).join(''), start_parameter: 'help' },
+      }, 'inline-mother');
+      return { trace: ctx.trace };
+    }
     const join = await joinStatus(ctx, iq.from.id);
     if (!join.ok) {
       await call(ctx, 'answerInlineQuery', {
@@ -74,6 +86,7 @@ export async function onInlineQuery(iq) {
   } catch (err) {
     ctx.error = String((err && err.stack) || err);
     console.error(err);
+    await mother.reportError('handlers/inline_query', err);
   }
   const out = { trace: ctx.trace };
   if (ctx.error) out.error = ctx.error;
@@ -89,9 +102,11 @@ export async function onChosenInlineResult(chosen) {
       const user = await store.touchUser(chosen.from);
       await ensureRoom({ id: roomId, game, creator: chosen.from.id, inlineId: chosen.inline_message_id || null, lang: user.lang });
     }
+    await mother.track(chosen.from.id, false); /* an invitation (or a solo game) sent from inline mode */
   } catch (err) {
     ctx.error = String((err && err.stack) || err);
     console.error(err);
+    await mother.reportError('handlers/chosen_inline_result', err);
   }
   const out = { trace: ctx.trace };
   if (ctx.error) out.error = ctx.error;

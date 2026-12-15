@@ -1,5 +1,8 @@
 // Routing for private-chat messages, button presses and my_chat_member.
 // Order (spec §5): user upsert → ban check → /cancel → force-join gate → flow step → command → text.
+// The mother bot's gate (search_ui.motherStop: its ban, maintenance and slow mode; staff pass) comes right
+// after the bot's own ban check (a ⭐ payment is recorded before both); a served update is counted for it
+// (app.motherServed, by the boundary). Group messages and group game buttons are not gated.
 import { t, tp } from '../i18n/index.js';
 import { decode, parseArgs } from './codec.js';
 import { findRoute, FLOWS } from './routes.js';
@@ -10,7 +13,8 @@ import { LIMITS } from '../config/static.js';
 import { continueStart, sendJoinPrompt, helpView, langView } from './user.js';
 import { openPanel } from '../admin/panel.js';
 import { handleMedia } from '../admin/import_ui.js';
-import { searchFromText } from './search_ui.js';
+import { searchFromText, motherStop } from './search_ui.js';
+import { esc } from '../telegram/html.js';
 import { promptBotAdded } from '../admin/sources_ui.js';
 import { botBecameAdmin, isGroupChat } from '../publishing/sources.js';
 import { onGroupGame, onGroupGameCallback } from './game_ui.js';
@@ -25,6 +29,7 @@ export async function onMessage(app, message) {
   // a group where the bot is admin: only a registered source group matters (no user rows, no replies)
   if (message && isGroupChat(message.chat)) return (await onGroupGame(app, message)) || app.sources.handlePost(message);
   if (!message || !message.chat || message.chat.type !== 'private' || !message.from || message.from.is_bot) return 'ignored';
+  const since = app.clock.now();
   const user = await app.users.touch(message.from);
   app.user = user;
   app.lang = await app.users.languageOf(user);
@@ -40,11 +45,17 @@ export async function onMessage(app, message) {
     if (cmd && cmd.name === 'start') await app.tg.send(chat, { text: t(app.lang, 'start.banned') }, 'banned');
     return 'banned';
   }
+  const stop = await motherStop(app, user);
+  if (stop) {
+    await app.tg.send(chat, { text: esc(stop.text) }, 'mother_gate');
+    return `mother_${stop.reason}`;
+  }
   const flood = await app.users.flood(user);
   if (flood !== 'ok') {
     if (flood === 'notify') await app.tg.send(chat, { text: t(app.lang, 'common.too_fast', { s: LIMITS.floodWindowSeconds }) }, 'too_fast');
     return 'flood';
   }
+  app.motherServed = { id: user.telegram_id, isNew: Number(user.created_at) >= since };
   if (cmd && cmd.name === 'cancel') {
     const n = await app.flows.clear(chat);
     await app.tg.send(chat, { text: t(app.lang, n ? 'common.cancelled' : 'common.nothing_to_cancel') }, 'cancel');
@@ -132,13 +143,17 @@ export async function onCallback(app, cq) {
     if (!cq || !cq.from || cq.from.is_bot) return answer();
     // 🎮 game buttons in a group: no user rows for group players
     if (cq.message && isGroupChat(cq.message.chat) && String(cq.data || '').startsWith('g:')) return onGroupGameCallback(app, cq, answer);
+    const since = app.clock.now();
     const user = await app.users.touch(cq.from);
     app.user = user;
     app.lang = await app.users.languageOf(user);
     const staff = isStaff(user);
     const expired = () => answer({ text: tp(app.lang, staff ? 'common.expired' : 'common.expired_user'), alert: true });
     if (user.is_banned) return answer({ text: tp(app.lang, 'start.banned') });
+    const stop = await motherStop(app, user);
+    if (stop) return answer({ text: stop.text, alert: true });
     if ((await app.users.flood(user)) !== 'ok') return answer({ text: tp(app.lang, 'common.too_fast', { s: LIMITS.floodWindowSeconds }) });
+    app.motherServed = { id: user.telegram_id, isNew: Number(user.created_at) >= since };
 
     const d = decode(cq.data);
     const route = d && findRoute(d.ns, d.action);
@@ -196,8 +211,8 @@ export async function onMyChatMember(app, upd) {
   return 'other_chat';
 }
 
-/** channel_post: only registered, enabled sources import; everything else is ignored. */
-export const onChannelPost = (app, post) => app.sources.handlePost(post);
+/** channel_post: the mother bot's hub first (app.mother); then only registered, enabled sources import. */
+export const onChannelPost = async (app, post) => ((await app.mother.onHubPost(post)) ? 'hub' : app.sources.handlePost(post));
 
 /**
  * message_reaction_count (2026-11-23): a channel post's reactions changed (in channels they are

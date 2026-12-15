@@ -19,7 +19,8 @@ lib/bot/user.js, lib/admin/*_ui.js   screens (views + routes + flows); no SQL, n
 services: users/ forcejoin/ broadcast/ settings/ audit/ alerts/ bot/flows.js jobs/ core/health.js
           music/catalog.js music/ingest.js music/providers/catalog.js stats/service.js
         │
-lib/repositories/*.js                ALL SQL (raw sql`…`, one statement per state change)
+lib/repositories/*.js                ALL SQL (raw sql`…`, one statement per state change); mother.js is the mother
+                                     bot's hub client (app.mother: gate/peek, track, reports; its own Bot API posts)
 lib/telegram/client.js               ALL outbound Bot API calls (+ trace, blocked hook)
         │
 sdk  (db, api)

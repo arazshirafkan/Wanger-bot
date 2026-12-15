@@ -532,6 +532,8 @@ await scenario('maintenance: closing a bot reaches the child, reports say "under
   assert.equal(g.reason, 'closed');
   assert.match(g.text, /به‌روزرسانی سرور جستجو/);
   assert.equal((await child.gate(U.ali.id, { admin: true })).ok, true, 'the bot\'s admins pass');
+  assert.deepEqual(await child.peek(U.ali.id), { ok: false, reason: 'closed', text: g.text }, 'inline queries too');
+  assert.equal((await child.peek(U.ali.id, { admin: true })).ok, true);
   // a report during maintenance
   await press(U.nima, 'r:music');
   const rep = await say(U.nima, 'جواب نمیده');
@@ -556,6 +558,9 @@ await scenario('slow mode: one request per interval per user', async () => {
   const second = await child.gate(U.reza.id);
   assert.equal(second.reason, 'slow');
   assert.match(second.text, /45 ثانیه/);
+  const before = rows('SELECT key, value FROM mother_hub ORDER BY key');
+  assert.equal((await child.peek(U.reza.id)).ok, true, 'inline queries are never slowed down');
+  assert.deepEqual(rows('SELECT key, value FROM mother_hub ORDER BY key'), before, 'peek writes nothing');
   advance(50);
   assert.equal((await child.gate(U.reza.id)).ok, true);
   await press(U.owner, 'abmm:music:off');
@@ -595,6 +600,7 @@ await scenario('abuse: a child flags a spammer, the team reviews and bans them e
   await hubDeliver();
   const g = await child.gate(U.spammer.id);
   assert.equal(g.reason, 'ban');
+  assert.equal((await child.peek(U.spammer.id)).reason, 'ban', 'inline queries too');
   // banned from the mother too
   const st = await say(U.spammer, '/start');
   assert.match(st.text, /دسترسی شما به ربات‌های Wanger تا/);

@@ -36,7 +36,10 @@ for (const name of ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Blo
   'setTimeout', 'setInterval', 'setImmediate', 'structuredClone', 'atob', 'btoa', 'crypto', 'Buffer', 'Intl']) delete globalThis[name];
 
 const H = {};
-for (const h of ['message', 'callback_query', 'inline_query', 'chosen_inline_result', 'my_chat_member']) H[h] = (await import(`../tgcloud/handlers/${h}.js`)).default;
+for (const h of ['message', 'callback_query', 'inline_query', 'chosen_inline_result', 'my_chat_member', 'channel_post']) H[h] = (await import(`../tgcloud/handlers/${h}.js`)).default;
+const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
+/** A post in the mother bot's hub channel (lib/mother.js): not in a handler's trace, kept out of its calls. */
+const isHub = (c) => Number(c.params && c.params.chat_id) === HUB_CHAT;
 const E = {};
 for (const e of ['boot', 'setLanguage', 'checkJoin', 'createRoom', 'joinRoom', 'getState', 'move', 'roomAction', 'leaderboard', 'profile', 'codeword', 'fusion', 'broadcastTick', 'prepareInvite']) {
   E[e] = (await import(`../tgcloud/endpoints/${e}.js`)).default;
@@ -67,7 +70,7 @@ async function run(handler, payload) {
   const r = await handler(payload, { update: { update_id: seq++ } });
   assert.ok(r && Array.isArray(r.trace), 'no trace');
   assert.equal(r.error, undefined, `handler error: ${r.error}`);
-  const calls = mock.state.calls.slice(start);
+  const calls = mock.state.calls.slice(start).filter((c) => !isHub(c));
   assert.deepEqual(r.trace.map((e) => e.m), calls.map((c) => c.method), 'trace differs from calls');
   return calls;
 }
@@ -283,7 +286,7 @@ await scenario('invitation, the way people use it: the inviter only sends it, th
   assert.deepEqual(buttonOf(ping[0]).web_app, { url: `${APP_URL}?sp=t_${room}` }, 'a button that opens the room directly');
   const again = mock.state.calls.length;
   ok(await api('joinRoom', U.ivan, { room, game: 'ttt' }, 'chatI'));
-  assert.equal(mock.state.calls.slice(again).filter((c) => c.method === 'sendMessage').length, 0, 'told once');
+  assert.equal(mock.state.calls.slice(again).filter((c) => c.method === 'sendMessage' && !isHub(c)).length, 0, 'told once');
   const g = ok(await api('joinRoom', U.bea, { room, game: 'ttt' }, 'chatI'));
   assert.equal(g.status, 'playing');
   assert.equal(g.you, 0);
@@ -720,6 +723,139 @@ await scenario('my_chat_member: blocking the bot is recorded, unblocking clears 
   assert.equal(row('SELECT blocked FROM users WHERE user_id = ?', U.eve.id).blocked, 1);
   await run(H.my_chat_member, { chat: { id: U.eve.id, type: 'private' }, from: U.eve, date: 0, old_chat_member: { status: 'kicked' }, new_chat_member: { status: 'member' } });
   assert.equal(row('SELECT blocked FROM users WHERE user_id = ?', U.eve.id).blocked, 0);
+});
+
+// ---------- the mother bot's hub (lib/mother.js) ----------
+
+/** The hub posts so far (from index `from` of mock.state.calls), as parsed "#wg1 {json}" documents. */
+function hubDocs(from = 0) {
+  return mock.state.calls.slice(from).filter((c) => c.method === 'sendMessage' && isHub(c)).map((c) => {
+    assert.ok(String(c.params.text).startsWith('#wg1 '), c.params.text);
+    return JSON.parse(c.params.text.slice(5));
+  });
+}
+let hubPostId = 1;
+const channelPost = (chat, text) => run(H.channel_post, { message_id: hubPostId++, chat, date: 0, text });
+/** A post the mother bot makes in the hub channel. */
+const motherPost = (k, d, to = 'games') => channelPost({ id: HUB_CHAT, type: 'channel', title: 'Bot hub' },
+  `#wg1 ${JSON.stringify({ b: 'mother', k, to, t: Math.floor(clock / 1000), d })}`);
+const HUB_MSG = 'Back at 18:00 <maybe> & soon';
+const inlineAnswer = async (u) => (await run(H.inline_query, { id: `hq${seq++}`, from: u, query: '', offset: '' })).find((c) => c.method === 'answerInlineQuery').params;
+
+await scenario('mother hub: hello on the first update; activity (new users, invitations, Mini App visits) and blocked users in two-minute batches', async () => {
+  const all = hubDocs();
+  assert.deepEqual([all[0].b, all[0].to, all[0].k], ['games', 'mother', 'hello']);
+  assert.ok(all.some((d) => d.k === 'hb' && d.d.v), 'a heartbeat with the client version');
+
+  tick(121);
+  let from = mock.state.calls.length;
+  await dm(U.ali, '/start');
+  assert.ok(hubDocs(from).find((d) => d.k === 'use').d.u.some(([id, n, fresh]) => id === U.ali.id && n >= 1 && fresh === 0));
+  const blk = hubDocs().filter((d) => d.k === 'blk').flatMap((d) => d.d.u);
+  assert.ok(blk.includes(810000007) && blk.includes(U.eve.id), `the broadcast's 403 and my_chat_member: ${blk}`);
+
+  const neo = person(800000099, 'Neo');
+  from = mock.state.calls.length;
+  await dm(neo, '/start'); /* a brand-new user (the join screen is still an answer) */
+  const ans = await inlineAnswer(U.owner); /* the owner: never stopped by the forced join */
+  const ttt = resultOf({ params: ans }, 'ttt');
+  await run(H.chosen_inline_result, { result_id: ttt.id, from: U.owner, query: '', inline_message_id: mock.chooseInline(ans.inline_query_id, ttt.id) });
+  ok(await api('boot', U.bea)); /* the Mini App opened */
+  assert.deepEqual(hubDocs(from), [], 'within two minutes nothing more is posted');
+  tick(121);
+  await dm(U.ivan, '/start');
+  const use = hubDocs(from).find((d) => d.k === 'use').d.u;
+  for (const [id, fresh] of [[neo.id, 1], [OWNER, 0], [U.bea.id, 0], [U.ivan.id, 0]]) {
+    assert.ok(use.some((x) => x[0] === id && x[1] === 1 && x[2] === fresh), `${id} in ${JSON.stringify(use)}`);
+  }
+});
+
+await scenario('mother hub: maintenance stops messages, buttons and inline mode in each language, never the owner; the Mini App keeps working', async () => {
+  let from = mock.state.calls.length;
+  await motherPost('cfg', { v: 2, mode: 'closed', msg: HUB_MSG });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 2]]);
+
+  const closed = sent(await dm(U.bea, '/start'));
+  assert.deepEqual(closed.map((c) => c.params.text), ['🔧 Back at 18:00 &lt;maybe&gt; &amp; soon'], 'only the notice, HTML-escaped');
+  const tap = await press(U.bea, 'lg', closed[0].result.result.message_id);
+  assert.equal(tap.toast, `🔧 ${HUB_MSG}`);
+  assert.equal(tap.calls.find((c) => c.method === 'answerCallbackQuery').params.show_alert, true);
+  const inl = await inlineAnswer(U.bea);
+  assert.deepEqual([inl.results, inl.button], [[], { text: `🔧 ${HUB_MSG}`, start_parameter: 'help' }]);
+  assert.equal(ok(await api('boot', U.bea)).me.id, U.bea.id, 'the Mini App is not gated');
+  assert.match(sent(await dm(U.owner, '/start')).at(-1).params.text, /Welcome|Bienvenue|خوش|Добро/, 'the owner passes');
+
+  await motherPost('cfg', { v: 3, mode: 'off' }, 'music');
+  assert.match(sent(await dm(U.bea, '/start'))[0].params.text, /^🔧 Back at/, 'a post for another bot changes nothing');
+
+  await motherPost('cfg', { v: 4, mode: 'closed' }); /* no words of the team's own: ours, in each language */
+  assert.equal(sent(await dm(U.bea, '/start'))[0].params.text, '🔧 Le bot est en maintenance et mise à jour pour un moment. Revenez un peu plus tard.');
+  assert.match(sent(await dm(U.ivan, '/start'))[0].params.text, /^🔧 Бот временно недоступен/);
+  assert.equal(sent(await dm(U.ali, '/start'))[0].params.text, '🔧 ربات برای تعمیر و به‌روزرسانی موقتاً در دسترس نیست. کمی بعد دوباره سر بزن.');
+
+  from = mock.state.calls.length;
+  await motherPost('cfg', { v: 5, mode: 'off' });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 5]]);
+  assert.doesNotMatch(sent(await dm(U.bea, '/start'))[0].params.text, /^🔧/);
+});
+
+await scenario('mother hub: a ban stops that user (never the owner) until it is lifted; slow mode holds back quick repeats', async () => {
+  const ban = '⛔ Ваш доступ к этому боту ограничен.';
+  await motherPost('ban', { u: [U.ivan.id, OWNER], until: 0 });
+  const stopped = sent(await dm(U.ivan, '/start'));
+  assert.equal(stopped[0].params.text, ban);
+  assert.equal((await press(U.ivan, 'lg', stopped[0].result.result.message_id)).toast, ban);
+  assert.equal((await inlineAnswer(U.ivan)).button.text, ban);
+  assert.doesNotMatch(sent(await dm(U.owner, '/start')).at(-1).params.text, /⛔/);
+  await motherPost('unban', { u: [U.ivan.id, OWNER] });
+  assert.notEqual(sent(await dm(U.ivan, '/start'))[0].params.text, ban);
+
+  const slow = '⏳ ربات الان شلوغ است؛ ۳۰ ثانیه دیگر دوباره امتحان کن.';
+  await motherPost('cfg', { v: 6, mode: 'slow', slow: 30 });
+  tick(31);
+  assert.notEqual(sent(await dm(U.ali, '/start'))[0].params.text, slow);
+  assert.equal(sent(await dm(U.ali, '/start'))[0].params.text, slow);
+  rawDatabase().prepare("UPDATE settings SET value = '0' WHERE key = 'join'").run(); /* forced join aside for this check */
+  assert.ok((await inlineAnswer(U.ali)).results.length > 0, 'inline queries are never slowed down (one per keystroke)');
+  rawDatabase().prepare("UPDATE settings SET value = '1' WHERE key = 'join'").run();
+  await dm(U.owner, '/start');
+  assert.doesNotMatch(sent(await dm(U.owner, '/start')).at(-1).params.text, /^⏳/, 'the owner is never slowed down');
+  await motherPost('cfg', { v: 7, mode: 'off' });
+  assert.notEqual(sent(await dm(U.ali, '/start'))[0].params.text, slow);
+});
+
+await scenario('mother hub: a handler error and an endpoint failure are reported in the next batch', async () => {
+  const before = errors.length;
+  rawDatabase().prepare('ALTER TABLE rooms RENAME TO rooms_hidden').run();
+  rawDatabase().prepare('ALTER TABLE stats RENAME TO stats_hidden').run();
+  try {
+    const r = await H.inline_query({ id: `hq${seq++}`, from: U.owner, query: '', offset: '' }, { update: { update_id: seq++ } });
+    assert.match(String(r.error), /no such table: rooms/);
+    await assert.rejects(api('profile', U.owner), /no such table: stats/);
+  } finally {
+    rawDatabase().prepare('ALTER TABLE rooms_hidden RENAME TO rooms').run();
+    rawDatabase().prepare('ALTER TABLE stats_hidden RENAME TO stats').run();
+  }
+  assert.match(errors.splice(before).join('\n'), /no such table: rooms/);
+  tick(121);
+  const from = mock.state.calls.length;
+  await dm(U.bea, '/start');
+  const e = hubDocs(from).find((d) => d.k === 'err');
+  assert.ok(e, 'an err batch');
+  assert.ok(e.d.e.some(([sig, text, n]) => /^handlers\/inline_query: /.test(sig) && /no such table: rooms/.test(text) && n === 1), JSON.stringify(e));
+  assert.ok(e.d.e.some(([sig, text, n]) => /^endpoints: /.test(sig) && /no such table: stats/.test(text) && n === 1), JSON.stringify(e));
+});
+
+await scenario('mother hub: posts from other channels, from other bots or without the prefix change nothing', async () => {
+  const before = rawDatabase().prepare('SELECT key, value FROM mother_hub ORDER BY key').all();
+  const from = mock.state.calls.length;
+  await channelPost({ id: -1001, type: 'channel', title: 'Hide' }, '#wg1 {"b":"mother","k":"cfg","to":"games","d":{"mode":"closed"}}');
+  await channelPost({ id: HUB_CHAT, type: 'channel' }, 'hello everyone');
+  await channelPost({ id: HUB_CHAT, type: 'channel' }, '#wg1 {"b":"music","k":"cfg","to":"games","d":{"mode":"closed"}}');
+  await channelPost({ id: HUB_CHAT, type: 'channel' }, '#wg1 not json');
+  assert.deepEqual(rawDatabase().prepare('SELECT key, value FROM mother_hub ORDER BY key').all(), before);
+  assert.deepEqual(hubDocs(from), []);
+  assert.doesNotMatch(sent(await dm(U.bea, '/start'))[0].params.text, /^🔧/);
 });
 
 await scenario('every refused Bot API call was an expected one; no unexpected console.error', async () => {

@@ -7,6 +7,7 @@ import myChatMember from '../../tgcloud/handlers/my_chat_member.js';
 import { setApiHandler } from '../sdk/api.js';
 import { rawDatabase, resetStats, setupDatabase, stats } from '../sdk/db.js';
 import { createTelegram } from './telegram.js';
+import { HUB_CHAT } from '../../tgcloud/lib/db/mother.js';
 
 export const OWNER = { id: 5557901897, is_bot: false, first_name: 'Owner', username: 'owner_wanger', language_code: 'fa' };
 export const ALICE = { id: 1001, is_bot: false, first_name: 'Alice', username: 'alice', language_code: 'en-US' };
@@ -20,7 +21,7 @@ export function setup(options = {}) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(T0);
   setupDatabase(schema);
-  const tg = createTelegram(options);
+  const tg = createTelegram({ hubChat: HUB_CHAT, ...options });
   setApiHandler(tg.handler);
   let updateId = 10_000;
   let messageId = 1;

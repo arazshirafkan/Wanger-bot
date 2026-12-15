@@ -2,6 +2,8 @@
 // analytics counters buffered during the update (one statement), and on any
 // error: structured log → error_log row → throttled owner alert → normal return (never rethrows,
 // since platform redelivery after a throw is undocumented; see docs/PLATFORM_NOTES.md).
+// The mother bot (app.mother): an update the router served (app.motherServed) is counted, and every
+// error is reported to it as well.
 import { createApp } from './context.js';
 import { maybePiggyback } from '../jobs/tick.js';
 import { createLogger } from './logger.js';
@@ -33,6 +35,7 @@ async function report(app, handler, updateId, userId, err) {
     return;
   }
   const log = app ? app.log : createLogger({ update_id: updateId, handler });
+  if (app) await app.mother.reportError(handler, err);
   log.error('handler_failed', { handler, user_id: userId, error_code: String((err && (err.code || err.name)) || 'Error'), error: String((err && (err.description || err.message)) || err) });
   if (!app) return;
   await app.alerts.recordError({ handler, updateId, userId, err, context: { kind: app.kind } });
@@ -71,6 +74,7 @@ export async function runHandler(kind, payload, ctx, fn, { dedupe = true, tick =
       }
     }
     await app.stats.flush();
+    if (app.motherServed) await app.mother.track(app.motherServed.id, app.motherServed.isNew);
     app.log.info('handled', { user_id: userId, status: typeof result === 'string' ? result : 'ok', duration_ms: Date.now() - started });
     return { ok: true, result, tick: tickSummary ? tickSummary.results : null, trace: app.tg.trace };
   } catch (e) {

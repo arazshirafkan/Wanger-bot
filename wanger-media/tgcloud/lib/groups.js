@@ -12,6 +12,7 @@
 import { BOT_USERNAME, BUILT_PLATFORMS, JOIN_PASS_S, LANGS, MEDIA_PLATFORMS, PLATFORM_NAMES } from './config.js';
 import * as channelsDb from './db/channels.js';
 import * as groupsDb from './db/groups.js';
+import * as mother from './db/mother.js';
 import * as system from './db/system.js';
 import * as users from './db/users.js';
 import { handleLink } from './download.js';
@@ -221,6 +222,11 @@ export async function onGroupMessage(ctx, msg) {
     return id.kind === 'post' && usable.includes(id.adapter.id);
   }).slice(0, Math.max(1, Number(gs.max_links) || 1));
   if (!links.length) return { ignored: 'no_usable_link' };
+  // The mother bot's ban or closed mode (lib/db/mother.js) skip this link silently; its slow mode never holds
+  // a link back in a group. A link that is served counts for the mother bot's statistics.
+  const mg = await mother.gate(from.id, { admin: isOwnerId(from.id) });
+  if (!mg.ok && mg.reason !== 'slow') return { ignored: `mother_${mg.reason}` };
+  ctx.motherServed = { id: from.id, isNew: false };
 
   if (ctx.settings['switch.group_join'] && ctx.settings['switch.group_join'].value === true && from.id !== ANONYMOUS_ADMIN && !isOwnerId(from.id)) {
     const j = await memberJoined(ctx, chat.id, from.id);

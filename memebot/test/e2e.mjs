@@ -44,6 +44,9 @@ const { default: onMessage } = await import('../tgcloud/handlers/message.js');
 const { default: onCallback } = await import('../tgcloud/handlers/callback_query.js');
 const { default: onInline } = await import('../tgcloud/handlers/inline_query.js');
 const { default: onChosen } = await import('../tgcloud/handlers/chosen_inline_result.js');
+const { default: onChannelPost } = await import('../tgcloud/handlers/channel_post.js');
+const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
+mock.addChannel(HUB_CHAT, { title: 'Bot hub' }); // the mother bot's hub: the bot is an admin there
 
 const errors = [];
 console.error = (...args) => errors.push(args.map((a) => (a && a.stack) || String(a)).join(' '));
@@ -62,8 +65,14 @@ let mark = 0;
 let seq = 1;
 const pressed = [];
 
+// Posts to the mother bot's hub are checked by the "mother hub" scenarios at the end; every other
+// scenario sees only what the users and channels get.
+const isHub = (c) => Number(c.params && c.params.chat_id) === Number(HUB_CHAT);
+// The inline budgets below allow one more query: the mother bot's gate (lib/mothergate.js) on every answer.
+const MOTHER_Q = 1;
+
 function since() {
-  const calls = mock.state.calls.slice(mark);
+  const calls = mock.state.calls.slice(mark).filter((c) => !isHub(c));
   mark = mock.state.calls.length;
   return calls;
 }
@@ -252,12 +261,12 @@ scenario('inline search finds it with every spelling (ZWNJ, Arabic letters, digi
     assert.equal(p.cache_time, INLINE_CACHE);
     assert.equal(p.next_offset, '');
     assert.equal(p.button, undefined);
-    assert.ok(queries <= 3, `search used ${queries} queries (user, settings, search)`);
+    assert.ok(queries <= 3 + MOTHER_Q, `search used ${queries} queries (user, settings, mother gate, search)`);
   }
   const none = await inline(U.sara, 'گربه سگ');
   assert.deepEqual(none.ids, []);
   assert.deepEqual(none.p.button, { text: '🙋 نداریمش — درخواست بده یا خودت آپلود کن', start_parameter: 'req' });
-  assert.ok(none.queries <= 3);
+  assert.ok(none.queries <= 3 + MOTHER_Q);
   const en = await inline(U.ann, 'zzz');
   assert.match(en.p.button.text, /Not here yet/);
 });
@@ -404,7 +413,7 @@ scenario('empty inline query: recently sent, then own uploads, then popular — 
   assert.deepEqual(ids.slice(1, 1 + own.length), own, 'then own latest uploads');
   assert.equal(new Set(ids).size, ids.length, 'no duplicates');
   assert.ok(ids.includes(`m${gif}`));
-  assert.ok(queries <= 5, `home page used ${queries} queries (user, settings, recent, own, popular)`);
+  assert.ok(queries <= 5 + MOTHER_Q, `home page used ${queries} queries (user, settings, mother gate, recent, own, popular)`);
   const stranger = await inline(U.nima, '');
   assert.equal(stranger.ids[0], `m${gif}`, 'nima sent the gif');
   assert.equal(new Set(stranger.ids).size, stranger.ids.length);
@@ -1084,7 +1093,7 @@ scenario('phase 3 — hashtags and type filter: #tag finds tags only, words find
   assert.deepEqual((await inline(U.nima, 'عکس #فوتبال')).ids, [`m${h1}`]);
   const gifs = await inline(U.nima, 'گیف');
   assert.ok(gifs.ids.length > 0 && gifs.p.results.every((r) => r.type === 'gif'), 'only GIFs');
-  assert.ok(gifs.queries <= 3, `type filter used ${gifs.queries} queries`);
+  assert.ok(gifs.queries <= 3 + MOTHER_Q, `type filter used ${gifs.queries} queries`);
   assert.ok((await inline(U.nima, 'sticker')).p.results.every((r) => r.type === 'sticker'));
   assert.ok((await inline(U.ann, 'voice')).p.results.every((r) => r.type === 'voice'));
 
@@ -1747,7 +1756,7 @@ scenario('phase 7 — search: plural and comparative forms find the word; admins
   assert.equal(status(id), 'approved');
   const plural = await inline(U.sara, `قهقهه‌ها`);
   assert.ok(plural.ids.includes(`m${id}`), 'a plural finds the word');
-  assert.ok(plural.queries <= 3, `${plural.queries} queries`);
+  assert.ok(plural.queries <= 3 + MOTHER_Q, `${plural.queries} queries`);
   const p = await panel(U.owner);
   const pid = p.result.message_id;
   assert.match(edited((await press(U.owner, 'a:sy', pid)).calls).params.text, /هنوز مترادفی/);
@@ -1758,7 +1767,7 @@ scenario('phase 7 — search: plural and comparative forms find the word; admins
   assert.match(lastText(add.calls), /هرهر/, 'the list again');
   const syn = await inline(U.sara, 'هرهر');
   assert.ok(syn.ids.includes(`m${id}`), 'a synonym finds it');
-  assert.ok(syn.queries <= 3, `${syn.queries} queries`);
+  assert.ok(syn.queries <= 3 + MOTHER_Q, `${syn.queries} queries`);
   await press(U.owner, 'a:sya', pid);
   assert.match(sends((await say(U.owner, 'خنده دار = بامزه')).calls)[0].params.text, /هر مورد یک کلمه/);
   const rid = one("SELECT id FROM synonyms WHERE word = 'هرهر'").id;
@@ -1981,6 +1990,146 @@ scenario('phase 7 — settings: free sends before the join in steps of 5; the da
 });
 
 // ---------- run ----------
+
+// ---------- the mother bot's hub (lib/mother.js, lib/mothergate.js) ----------
+
+/** The hub posts made since call index `from`, as parsed "#wg1 {json}" documents. */
+const hubDocs = (from = 0) => mock.state.calls.slice(from).filter((c) => isHub(c) && c.method === 'sendMessage').map((c) => {
+  assert.ok(String(c.params.text).startsWith('#wg1 '), c.params.text);
+  return JSON.parse(c.params.text.slice(5));
+});
+/** A post the mother bot makes in the hub channel, delivered to handlers/channel_post.js. */
+async function motherPost(k, d, to = 'meme') {
+  const post = { message_id: 300000 + seq++, chat: { id: HUB_CHAT, type: 'channel', title: 'Bot hub' }, date: nowSec(),
+    text: `#wg1 ${JSON.stringify({ b: 'mother', k, to, t: nowSec(), d })}` };
+  return onChannelPost(post);
+}
+const hubA = person(810000101, 'Huba');
+const hubB = person(810000102, 'Hubb');
+const hubNew = person(810000103, 'Hubnew');
+const hubEn = person(810000104, 'Hubeng', 'en');
+const HUB_MSG = 'به‌روزرسانی تا یک ساعت دیگر';
+
+scenario('mother hub: the first served update says hello; activity (inline sends too), new users and a heartbeat go out in batches', async () => {
+  const all = hubDocs();
+  assert.ok(all.length > 0, 'the bot posted to the hub');
+  for (const d of all) assert.deepEqual([d.b, d.to], ['meme', 'mother']);
+  assert.equal(all[0].k, 'hello');
+  assert.ok(all.some((d) => d.k === 'use' && d.d.u.some(([uid]) => uid === U.ali.id)), 'activity was reported');
+  assert.ok(all.some((d) => d.k === 'hb' && d.d.v), 'a heartbeat with the client version');
+
+  advance(121);
+  let from = mock.state.calls.length;
+  await say(hubA, '/help');
+  assert.ok(hubDocs(from).some((d) => d.k === 'use'), 'a due batch is posted at once');
+
+  from = mock.state.calls.length;
+  await say(hubNew, '/start'); // a brand-new user
+  const meme = one("SELECT id FROM memes WHERE status = 'approved' ORDER BY id LIMIT 1").id;
+  await chosen(hubB, `m${meme}`); // a meme sent from inline mode by someone who never wrote to the bot
+  assert.equal(hubDocs(from).length, 0, 'within two minutes nothing more is posted');
+
+  advance(121);
+  from = mock.state.calls.length;
+  await say(hubA, '/help');
+  const use = hubDocs(from).find((d) => d.k === 'use');
+  assert.ok(use, 'the next batch');
+  assert.deepEqual(use.d.u.find(([uid]) => uid === hubNew.id), [hubNew.id, 1, 1], 'a new user');
+  assert.deepEqual(use.d.u.find(([uid]) => uid === hubB.id), [hubB.id, 1, 0], 'the inline send');
+  assert.deepEqual(use.d.u.find(([uid]) => uid === hubA.id), [hubA.id, 1, 0]);
+});
+
+scenario('mother hub: closing the bot stops messages, buttons and inline search for users, never for staff; slow mode spares typing', async () => {
+  let from = mock.state.calls.length;
+  assert.deepEqual(await motherPost('cfg', { v: 2, mode: 'closed', msg: HUB_MSG }), { hub: true });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 2]], 'the config is acknowledged');
+
+  const m = await say(hubA, '/help');
+  assert.equal(m.calls.length, 1, 'only the notice');
+  assert.equal(sends(m.calls)[0].params.text, `🔧 ${HUB_MSG}`);
+  const b = await press(hubA, 'm:help', 1);
+  assert.equal(b.answer.text, `🔧 ${HUB_MSG}`);
+  assert.equal(b.answer.show_alert, true);
+  const i = await inline(hubA, 'قهقهه');
+  assert.deepEqual(i.p.results, [], 'no results while closed');
+  assert.deepEqual(i.p.button, { text: `🔧 ${HUB_MSG}`, start_parameter: 'mother' });
+  assert.equal(i.p.cache_time, 0);
+  assert.equal(i.p.is_personal, true);
+
+  assert.doesNotMatch(lastText((await say(U.owner, '/help')).calls), /🔧/, 'staff are always served');
+  assert.notEqual((await inline(U.owner, '')).p.button?.start_parameter, 'mother', 'staff search inline as usual');
+
+  await motherPost('cfg', { v: 3, mode: 'closed' }, 'music');
+  assert.equal(sends((await say(hubA, '/help')).calls)[0].params.text, `🔧 ${HUB_MSG}`, 'a post for another bot changes nothing');
+
+  await motherPost('cfg', { v: 4, mode: 'slow', slow: 30 });
+  assert.doesNotMatch(lastText((await say(hubA, '/help')).calls), /⏳/, 'the first message in slow mode is served');
+  assert.match(lastText((await say(hubA, '/help')).calls), /⏳.*۳۰ ثانیه/, 'the next one within 30 s waits');
+  assert.notEqual((await inline(hubA, '')).p.button?.start_parameter, 'mother', 'typing is never slowed down');
+
+  await motherPost('cfg', { v: 5, mode: 'closed' }); // no words of the team's own: ours, in the user's language
+  const closedEn = '🔧 The bot is down for maintenance and updates for a while. Please come back a little later.';
+  assert.equal(sends((await say(hubEn, '/help')).calls)[0].params.text, closedEn);
+  assert.match(sends((await say(hubA, '/help')).calls)[0].params.text, /^🔧 ربات برای تعمیر/);
+  const btn = (await inline(hubEn, 'x')).p.button.text;
+  assert.ok(btn.startsWith('🔧 The bot is down') && Array.from(btn).length <= 64, btn);
+
+  from = mock.state.calls.length;
+  await motherPost('cfg', { v: 6, mode: 'off' });
+  assert.deepEqual(hubDocs(from).map((d) => [d.k, d.d.v]), [['ack', 6]]);
+  advance(31);
+  assert.doesNotMatch(lastText((await say(hubA, '/help')).calls), /🔧|⏳/, 'open again');
+});
+
+scenario('mother hub: a ban stops that user everywhere (never staff) until it is lifted', async () => {
+  await motherPost('ban', { u: [hubB.id, OWNER], until: 0 });
+  assert.equal(sends((await say(hubB, '/help')).calls)[0].params.text, '⛔️ دسترسی شما به این ربات محدود شده است.');
+  assert.match((await press(hubB, 'm:help', 1)).answer.text, /⛔️/);
+  assert.equal((await inline(hubB, '')).p.button.text, '⛔️ دسترسی شما به این ربات محدود شده است.');
+  assert.doesNotMatch(lastText((await say(hubA, '/help')).calls), /⛔️/, 'other users are served');
+  assert.doesNotMatch(lastText((await say(U.owner, '/help')).calls), /⛔️/, 'the owner is never banned');
+  assert.notEqual((await inline(U.owner, '')).p.button?.start_parameter, 'mother');
+  await motherPost('unban', { u: [hubB.id, OWNER] });
+  assert.doesNotMatch(lastText((await say(hubB, '/help')).calls), /⛔️/, 'lifted');
+  assert.notEqual((await inline(hubB, '')).p.button?.start_parameter, 'mother');
+});
+
+scenario('mother hub: posts from other channels, other bots or without the prefix change nothing', async () => {
+  const before = JSON.stringify(sql('SELECT key, value FROM mother_hub ORDER BY key'));
+  const from = mock.state.calls.length;
+  const other = { message_id: 1, chat: { id: BACKUP, type: 'channel' }, date: nowSec(), text: '#wg1 {"b":"mother","k":"cfg","to":"meme","d":{"mode":"closed"}}' };
+  assert.deepEqual(await onChannelPost(other), { ignored: true });
+  const plain = { message_id: 2, chat: { id: HUB_CHAT, type: 'channel' }, date: nowSec(), text: 'hello everyone' };
+  assert.deepEqual(await onChannelPost(plain), { hub: true });
+  const child = { ...plain, message_id: 3, text: '#wg1 {"b":"music","k":"cfg","to":"meme","d":{"mode":"closed"}}' };
+  assert.deepEqual(await onChannelPost(child), { hub: true });
+  assert.equal(JSON.stringify(sql('SELECT key, value FROM mother_hub ORDER BY key')), before, 'nothing stored');
+  assert.equal(hubDocs(from).length, 0, 'nothing posted');
+});
+
+scenario('mother hub: handler errors and users who blocked the bot are reported in the next batch', async () => {
+  const logged = errors.length;
+  rawDatabase().prepare('ALTER TABLE users RENAME TO users_hidden').run();
+  const message = { message_id: 100000 + seq++, from: hubA, chat: { id: hubA.id, type: 'private', first_name: hubA.first_name }, date: nowSec(), text: '/help' };
+  const r = await onMessage(message);
+  rawDatabase().prepare('ALTER TABLE users_hidden RENAME TO users').run();
+  assert.ok(r.error, 'the handler failed');
+  assert.equal(errors.length, logged + 1, 'logged for the developer');
+  errors.length = logged;
+
+  mock.state.blocked.add(hubB.id);
+  await say(hubB, '/help');
+  mock.state.blocked.delete(hubB.id);
+
+  advance(121);
+  const from = mock.state.calls.length;
+  await say(hubA, '/help');
+  const docs = hubDocs(from);
+  const err = docs.find((d) => d.k === 'err');
+  assert.ok(err && err.d.e.some(([sig, text, n]) => /^handlers\/message: /.test(sig) && /no such table: users/.test(text) && n === 1), JSON.stringify(err));
+  const blk = docs.find((d) => d.k === 'blk');
+  assert.ok(blk && blk.d.u.includes(hubB.id), JSON.stringify(blk));
+});
 
 let failedCount = 0;
 for (const s of scenarios) {

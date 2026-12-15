@@ -5,6 +5,8 @@
 //   onHubPost(post)          first thing in handlers/channel_post.js — true = it was a hub message
 //   gate(userId, { admin })  before serving a user: { ok } or { ok: false, reason, text } (ban,
 //                            maintenance, slow mode) — send `text` to the user and stop
+//   peek(userId, { admin })  the same for an inline query: ban and maintenance only, and it writes
+//                            nothing (inline queries come one per keystroke; slow mode would stop typing)
 //   track(userId, isNew)     after serving a user: batched activity for the mother's statistics
 //   reportError(where, err)  in catch blocks: batched errors for the team's log chat and health checks
 //   reportBlocked(userId)    when sending to a user fails with 403
@@ -20,9 +22,11 @@ import { api, db } from 'sdk';
 import { sql } from 'sdk/db';
 
 // ---------- set these two ----------
+/** @type {string} */
 export const BOT_KEY = 'change_me'; // this bot's key in the mother's catalog (/admin → 🤖 ربات‌ها)
+/** @type {number} */
 export const HUB_CHAT = 0; // the hub channel's id, -100…; 0 = not connected (every call does nothing)
-export const VERSION = '1.0.0'; // shown in the mother's panel
+export const VERSION = '1.1.0'; // shown in the mother's panel
 
 const PREFIX = '#wg1';
 const FLUSH_SEC = 120; // buffered activity and errors are posted at most this often
@@ -159,6 +163,31 @@ export async function gate(userId, { admin = false } = {}) {
     return { ok: true };
   } catch (err) {
     console.warn(`mother gate failed: ${String((err && err.message) || err)}`);
+    return { ok: true };
+  }
+}
+
+/**
+ * gate() for inline queries: { ok: true } or { ok: false, reason: 'ban'|'closed', text }. Never slow mode (an
+ * inline query comes with every keystroke, so it would stop the typing), never a write (no hello either), and
+ * one keyed read.
+ */
+export async function peek(userId, { admin = false } = {}) {
+  try {
+    if (!on() || admin) return { ok: true };
+    const t = now();
+    const banKey = `ban:${Number(userId)}`;
+    const rows = await db.all(sql`SELECT key, value FROM mother_hub WHERE key IN ('cfg', ${banKey}) LIMIT 2`);
+    const ban = rows.find((r) => r.key === banKey);
+    if (ban && (Number(ban.value) === 0 || Number(ban.value) > t)) return { ok: false, reason: 'ban', text: DEFAULT_TEXT.ban };
+    const row = rows.find((r) => r.key === 'cfg');
+    const cfg = row ? parse(row.value, null) : null;
+    if (cfg && cfg.mode === 'closed' && (!Number(cfg.until) || Number(cfg.until) > t)) {
+      return { ok: false, reason: 'closed', text: cfg.msg ? `🔧 ${cfg.msg}` : DEFAULT_TEXT.closed };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.warn(`mother peek failed: ${String((err && err.message) || err)}`);
     return { ok: true };
   }
 }

@@ -2,10 +2,9 @@
 // Services receive their dependencies as arguments, so unit tests can pass fakes.
 import { createLogger } from './logger.js';
 import { OWNER_ID } from '../config/static.js';
-import { createUsersRepo } from '../repositories/users.js';
+import { createUsersRepo, createFlowsRepo } from '../repositories/users.js';
 import { createForceJoinRepo } from '../repositories/forcejoin.js';
 import { createSettingsRepo } from '../repositories/settings.js';
-import { createFlowsRepo } from '../repositories/flows.js';
 import { createBroadcastsRepo } from '../repositories/broadcasts.js';
 import { createSystemRepo } from '../repositories/system.js';
 import { createTracksRepo } from '../repositories/tracks.js';
@@ -38,6 +37,7 @@ import { createStatsService } from '../stats/service.js';
 import { createListenersRepo } from '../repositories/listeners.js';
 import { createListenersService } from '../listeners/service.js';
 import { createBackupRepo, BACKUP_TABLES } from '../repositories/backup.js';
+import * as mother from '../repositories/mother.js';
 import { createBackupService } from '../backup/service.js';
 
 /** Bumped when bootstrap() learns something new to set up. */
@@ -75,7 +75,9 @@ export async function createApp({ kind, updateId = null, clock = systemClock }) 
     repo: repos.stats, settings: app.settings, clock, log,
     live: { userStats: () => app.users.stats(), trackCounts: () => app.catalog.counts(), channels: () => repos.destinations.list(), sources: () => repos.sources.list() },
   });
-  app.users = createUsersService({ repo: repos.users, clock, audit: app.audit, settings: app.settings, stats: app.stats });
+  app.users = createUsersService({ repo: repos.users, clock, audit: app.audit, settings: app.settings, stats: app.stats, onBlocked: (tid) => mother.reportBlocked(tid) });
+  /** The mother bot's hub client (lib/repositories/mother.js): gate / peek, track, reports. Never throws. */
+  app.mother = mother;
   app.tg = createTelegramClient({ log, onBlocked: (chatId) => app.users.markBlocked(chatId, true) });
   app.alerts = createAlertsService({
     repo: repos.system, tg: app.tg, clock, log,
