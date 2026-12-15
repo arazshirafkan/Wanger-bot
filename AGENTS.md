@@ -33,5 +33,6 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 - `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `relay_bot/`, `wanger-music/` and
   `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
-  now) and `wanger-hub.yml` (`mother_bot/hub/`).
+  now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
+  diagnostics, manual only) and `wanger-hub.yml` (`mother_bot/hub/`).
 - `.gitignore`: shared safety rules; every bot folder also has its own.
