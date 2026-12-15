@@ -27,7 +27,9 @@ import { api, db } from 'sdk';
 import { sql } from 'sdk/db';
 
 /* ---------- set these two ---------- */
+/** @type {string} */
 export const BOT_KEY = 'games'; /* this bot's key in the mother's catalog (/admin, the bots list) */
+/** @type {number} */
 export const HUB_CHAT = -1005942693401; /* the hub channel's id ("Bot hub"); 0 = not connected (every call does nothing) */
 export const VERSION = '1.1.0'; /* shown in the mother's panel */
 
@@ -172,15 +174,19 @@ export async function gate(userId, { admin = false } = {}) {
 
 /**
  * gate() for inline queries: { ok: true } or { ok: false, reason: 'ban'|'closed', text }. Never slow mode (an
- * inline query comes with every keystroke, so it would stop the typing) and never a write (no hello either).
+ * inline query comes with every keystroke, so it would stop the typing), never a write (no hello either), and
+ * one keyed read.
  */
 export async function peek(userId, { admin = false } = {}) {
   try {
     if (!on() || admin) return { ok: true };
     const t = now();
-    const ban = await get(`ban:${Number(userId)}`);
-    if (ban !== null && (Number(ban) === 0 || Number(ban) > t)) return { ok: false, reason: 'ban', text: DEFAULT_TEXT.ban };
-    const cfg = await config();
+    const banKey = `ban:${Number(userId)}`;
+    const rows = await db.all(sql`SELECT key, value FROM mother_hub WHERE key IN ('cfg', ${banKey}) LIMIT 2`);
+    const ban = rows.find((r) => r.key === banKey);
+    if (ban && (Number(ban.value) === 0 || Number(ban.value) > t)) return { ok: false, reason: 'ban', text: DEFAULT_TEXT.ban };
+    const row = rows.find((r) => r.key === 'cfg');
+    const cfg = row ? parse(row.value, null) : null;
     if (cfg && cfg.mode === 'closed' && (!Number(cfg.until) || Number(cfg.until) > t)) {
       return { ok: false, reason: 'closed', text: cfg.msg ? `🔧 ${cfg.msg}` : DEFAULT_TEXT.closed };
     }
