@@ -23,11 +23,14 @@ setupDatabase(schema);
 
 const { default: onMessage } = await import('../tgcloud/handlers/message.js');
 const { default: onCallback } = await import('../tgcloud/handlers/callback_query.js');
+const { default: onChannelPost } = await import('../tgcloud/handlers/channel_post.js');
+const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
 
 for (const [name, title] of [['HIDE_i_SEEK', 'HIDE'], ['Nepenthw_ir', 'Nepenthe'], ['wangerBots', 'Wanger Bots']]) tg.addChat(name, { title });
 tg.addChat('extra_chan', { title: 'Extra' });
 tg.addChat('noadmin_chan', { title: 'No admin', admin: false });
 for (const u of [OWNER, U1, U2, U3, ...BCAST]) tg.state.users.add(u);
+tg.state.users.add(HUB_CHAT); // the mother bot's hub channel: the bot may post there (checked at the end)
 for (const ch of ['HIDE_i_SEEK', 'Nepenthw_ir', 'wangerBots']) {
   tg.setMember(ch, U1, { status: 'member' });
   tg.setMember(ch, U3, { status: 'restricted', is_member: true });
@@ -524,6 +527,132 @@ await scenario('unknown / stale buttons are answered, never crash', async () => 
     answeredOnce(r);
     expect(!r.error, `${d} errored`);
   }
+});
+
+// ---------- the mother bot's hub (lib/mother.js) ----------
+
+// The client batches by time; these scenarios move the clock forward instead of waiting.
+let shift = 0;
+const realNow = Date.now.bind(Date);
+Date.now = () => realNow() + shift * 1000;
+const isHub = (c) => c.method === 'sendMessage' && Number(c.params && c.params.chat_id) === Number(HUB_CHAT);
+/** The hub posts made since call index `from`, as parsed "#wg1 {json}" documents. */
+const hubDocs = (from = 0) => tg.state.calls.slice(from).filter(isHub).map((c) => {
+  expect(String(c.params.text).startsWith('#wg1 '), `not a hub document: ${c.params.text}`);
+  return JSON.parse(c.params.text.slice(5));
+});
+/** A post the mother bot makes in the hub channel, delivered to handlers/channel_post.js. */
+async function motherPost(k, d, to = 'xdl') {
+  const post = { message_id: 300000 + seq, chat: { id: HUB_CHAT, type: 'channel', title: 'Bot hub' }, date: now(),
+    text: `#wg1 ${JSON.stringify({ b: 'mother', k, to, t: now(), d })}` };
+  seq += 1;
+  return onChannelPost(post, { update: { update_id: seq, channel_post: post } });
+}
+const U9 = 990000009; // a brand-new user
+tg.state.users.add(U9);
+const MAINTENANCE = 'به‌روزرسانی تا یک ساعت دیگر';
+
+await scenario('mother hub: the first served update says hello; activity, new users and a heartbeat go out in batches', async () => {
+  const all = hubDocs();
+  expect(all.length > 0, 'the bot posted to the hub');
+  expect(all.every((d) => d.b === 'xdl' && d.to === 'mother'), 'every post is from xdl to the mother');
+  expect(all[0].k === 'hello', `first post: ${all[0].k}`);
+  expect(all.some((d) => d.k === 'use' && d.d.u.some(([uid]) => uid === U2)), 'activity was reported');
+  expect(all.some((d) => d.k === 'hb' && d.d.v), 'a heartbeat with the client version');
+
+  shift += 121; // the next batch is due
+  let from = tg.state.calls.length;
+  okScreen(await text(U1, '/help'));
+  expect(hubDocs(from).some((d) => d.k === 'use'), 'a due batch is posted at once');
+
+  from = tg.state.calls.length;
+  await text(U9, '/start');
+  await text(U9, '/help');
+  expect(hubDocs(from).length === 0, 'within two minutes nothing more is posted');
+
+  shift += 121;
+  from = tg.state.calls.length;
+  await text(U2, '/help');
+  const use = hubDocs(from).find((d) => d.k === 'use');
+  expect(use, 'the next batch');
+  const u9 = use.d.u.find(([uid]) => uid === U9);
+  const u2 = use.d.u.find(([uid]) => uid === U2);
+  expect(JSON.stringify(u9) === JSON.stringify([U9, 2, 1]), `U9: two updates, a new user — got ${JSON.stringify(u9)}`);
+  expect(JSON.stringify(u2) === JSON.stringify([U2, 1, 0]), `U2: one update — got ${JSON.stringify(u2)}`);
+});
+
+await scenario('mother hub: the mother can close the bot for users, never for the owner, and open it again', async () => {
+  let from = tg.state.calls.length;
+  const res = await motherPost('cfg', { v: 2, mode: 'closed', msg: MAINTENANCE });
+  expect(res && res.hub === true, `handled as a hub post: ${JSON.stringify(res)}`);
+  expect(JSON.stringify(hubDocs(from).map((d) => [d.k, d.d.v])) === '[["ack",2]]', 'the config is acknowledged');
+
+  const user = await text(U1, '/start');
+  expect(user.view === 'mother_gate' && user.text === `🔧 ${MAINTENANCE}`, `user gets the notice: ${user.view} ${user.text}`);
+  expect(user.trace.length === 1, `only the notice, got ${user.trace.length} calls`);
+  const button = await press(U1, 'm');
+  answeredOnce(button);
+  expect(button.answers[0].text === `🔧 ${MAINTENANCE}`, `button answer: ${button.answers[0].text}`);
+  expect(button.trace.length === 1, 'no screen behind the answer');
+
+  const owner = await text(OWNER, '/start');
+  expect(owner.view !== 'mother_gate', 'the owner is always served');
+
+  await motherPost('cfg', { v: 3, mode: 'closed' }, 'music');
+  expect((await text(U1, '/help')).view === 'mother_gate', 'a post for another bot changes nothing');
+
+  from = tg.state.calls.length;
+  await motherPost('cfg', { v: 4, mode: 'open' });
+  expect(JSON.stringify(hubDocs(from).map((d) => [d.k, d.d.v])) === '[["ack",4]]', 'acknowledged');
+  expect((await text(U1, '/help')).view !== 'mother_gate', 'open again');
+});
+
+await scenario('mother hub: a ban stops only that user (never the owner) until it is lifted', async () => {
+  await motherPost('ban', { u: [U1, OWNER], until: 0 });
+  const banned = await text(U1, '/start');
+  expect(banned.view === 'mother_gate' && banned.text === '⛔️ دسترسی شما به این ربات محدود شده است.', `banned: ${banned.text}`);
+  const button = await press(U1, 'hi');
+  answeredOnce(button);
+  expect(/⛔️/.test(button.answers[0].text || ''), 'the button says so too');
+  expect((await text(U3, '/help')).view !== 'mother_gate', 'other users are served');
+  expect((await text(OWNER, '/help')).view !== 'mother_gate', 'the owner is never banned');
+  await motherPost('unban', { u: [U1, OWNER] });
+  expect((await text(U1, '/help')).view !== 'mother_gate', 'lifted');
+});
+
+await scenario('mother hub: posts from other channels, other bots or without the prefix change nothing', async () => {
+  const snapshot = async () => JSON.stringify(await db.all('SELECT key, value FROM mother_hub ORDER BY key'));
+  const before = await snapshot();
+  const from = tg.state.calls.length;
+  const other = { message_id: 1, chat: { id: -1001234567890, type: 'channel' }, date: now(), text: '#wg1 {"b":"mother","k":"cfg","to":"xdl","d":{"mode":"closed"}}' };
+  expect(JSON.stringify(await onChannelPost(other, {})) === '{"ignored":true}', 'another channel is ignored');
+  const plain = { message_id: 2, chat: { id: HUB_CHAT, type: 'channel' }, date: now(), text: 'hello everyone' };
+  expect((await onChannelPost(plain, {})).hub === true, 'a plain hub post is skipped');
+  const child = { ...plain, message_id: 3, text: '#wg1 {"b":"music","k":"cfg","to":"xdl","d":{"mode":"closed"}}' };
+  expect((await onChannelPost(child, {})).hub === true, "another bot's post is skipped");
+  expect((await snapshot()) === before, 'nothing stored');
+  expect(hubDocs(from).length === 0, 'nothing posted');
+});
+
+await scenario('mother hub: caught errors and users who blocked the bot are reported in the next batch', async () => {
+  await db.run('ALTER TABLE users RENAME TO users_hidden');
+  const failed = await text(U1, '/help');
+  await db.run('ALTER TABLE users_hidden RENAME TO users');
+  expect(failed.view === 'error', `the user saw the friendly error: ${failed.view}`);
+
+  tg.state.blocked.add(U3);
+  await text(U3, '/help');
+  tg.state.blocked.delete(U3);
+
+  shift += 121;
+  const from = tg.state.calls.length;
+  await text(U1, '/help');
+  const docs = hubDocs(from);
+  const err = docs.find((d) => d.k === 'err');
+  expect(err && err.d.e.some(([sig, txt, n]) => /^handlers\/message: /.test(sig) && /no such table: users/.test(txt) && n === 1), `error batch: ${JSON.stringify(err)}`);
+  const blk = docs.find((d) => d.k === 'blk');
+  expect(blk && blk.d.u.includes(U3), `blocked batch: ${JSON.stringify(blk)}`);
+  expect(hubDocs().some((d) => d.k === 'blk' && d.d.u.includes(BLOCKER)), 'the broadcast reported the user who blocked the bot');
 });
 
 const failed = results.filter((r) => r.status !== 'PASS');

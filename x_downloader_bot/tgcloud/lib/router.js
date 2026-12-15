@@ -1,8 +1,10 @@
 // Entry points for the two handlers: decide who may do what, then dispatch.
 //
-// Order for every update: private chat only -> load/record the user -> banned? -> owner-only
+// Order for every update: private chat only -> load/record the user -> banned? -> the mother bot's
+// gate (its ban, maintenance and slow mode; the owner always passes, lib/mother.js) -> owner-only
 // actions (by numeric id) -> mandatory join (everyone but the owner) -> the feature -> a small
-// chunk of a running broadcast (there is no scheduler, so any update moves it along).
+// chunk of a running broadcast (there is no scheduler, so any update moves it along). A served
+// update is counted for the mother bot's statistics, and caught errors are reported to it.
 //
 // callback_data codes (ASCII, far below 64 bytes; ids of posts are digit strings):
 //   m menu · h help · n no-op · j re-check join
@@ -20,6 +22,7 @@ import { ERROR_TEXT, joinScreen, menuBtn } from './ui.js';
 import * as admin from './admin.js';
 import * as broadcast from './broadcast.js';
 import * as features from './features.js';
+import * as mother from './mother.js';
 import * as store from './store.js';
 
 // Users only ever see the friendly text. The owner also sees the technical reason, so a problem on
@@ -37,14 +40,16 @@ export function parseCommand(text) {
   return m ? { name: m[1].toLowerCase(), arg: (m[2] || '').trim() } : null;
 }
 
+/** The user's row (created on first contact) and whether it was just created. */
 async function getUser(from) {
-  const user = (await store.loadUser(from.id)) || (await store.createUser(from));
+  const existing = await store.loadUser(from.id);
+  const user = existing || (await store.createUser(from));
   await store.touchUser(user, from);
   if (user.state && nowSec() - user.stateAt > STATE_TTL_SEC) {
     await store.clearState(user.id);
     user.state = null;
   }
-  return user;
+  return { user, isNew: !existing };
 }
 
 const BANNED_TEXT = '⛔️ دسترسی شما به این ربات مسدود شده است.';
@@ -93,13 +98,20 @@ export async function handleMessage(message, platformCtx = {}) {
   if (!from || from.is_bot || !message.chat || message.chat.type !== 'private') return { ignored: true };
   const ctx = createCtx({ userId: from.id, chatId: message.chat.id, firstName: from.first_name || '', simulate: platformCtx.simulate || null });
   const out = {};
+  let served = null; // { isNew } once the mother bot's gate let the user through
   try {
-    const user = await getUser(from);
+    const { user, isNew } = await getUser(from);
     const owner = admin.isOwner(from.id);
     if (user.banned && !owner) {
       await send(ctx, 'banned', BANNED_TEXT);
       return { trace: ctx.trace };
     }
+    const gate = await mother.gate(from.id, { admin: owner });
+    if (!gate.ok) {
+      await send(ctx, 'mother_gate', esc(gate.text));
+      return { trace: ctx.trace };
+    }
+    served = { isNew };
     const text = typeof message.text === 'string' ? message.text : typeof message.caption === 'string' ? message.caption : null;
     const cmd = typeof message.text === 'string' ? parseCommand(message.text) : null;
 
@@ -139,7 +151,10 @@ export async function handleMessage(message, platformCtx = {}) {
   } catch (err) {
     console.error('message handler failed:', err);
     await send(ctx, 'error', errorText(ctx, err));
+    await mother.reportError('handlers/message', err);
   } finally {
+    // Every update the gate let through counts, the join screen and the owner's early exits included.
+    if (served) await mother.track(from.id, served.isNew);
     await broadcast.tick(ctx);
   }
   return { ...out, api: ctx.apiLog, trace: ctx.trace };
@@ -194,11 +209,17 @@ async function dispatchCallback(ctx, cq, action, parts) {
     await answer(ctx);
     return;
   }
-  const user = await getUser(cq.from);
+  const { user, isNew } = await getUser(cq.from);
   if (user.banned && !admin.isOwner(user.id)) {
     await answer(ctx, BANNED_TEXT, true);
     return;
   }
+  const gate = await mother.gate(user.id, { admin: admin.isOwner(user.id) });
+  if (!gate.ok) {
+    await answer(ctx, short(gate.text, 190), true);
+    return;
+  }
+  ctx.motherServed = { isNew }; // counted for the mother bot after the button is answered
   if (action === 'j') {
     await recheckJoin(ctx, user);
     return;
@@ -251,8 +272,10 @@ export async function handleCallback(cq, platformCtx = {}) {
     // Already answered (e.g. "⏳ در حال ارسال…" before a download): say it in the chat instead.
     if (ctx.answered) await send(ctx, 'error', errorText(ctx, err));
     else await answer(ctx, admin.isOwner(ctx.userId) ? short(`⚠️ ${describeError(err)}`, 190) : ERROR_TEXT, true);
+    await mother.reportError('handlers/callback_query', err);
   } finally {
     await answer(ctx); // every callback is answered exactly once
+    if (ctx.motherServed) await mother.track(ctx.userId, ctx.motherServed.isNew);
     if (!['bs', 'bn', 'bx'].includes(action)) await broadcast.tick(ctx);
   }
   return { api: ctx.apiLog, trace: ctx.trace };
