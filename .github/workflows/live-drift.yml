@@ -3,7 +3,8 @@ name: Live bots vs main (drift check)
 # scripts/live-drift.mjs. A red run means a bot runs code that main never had (deployed from a branch or
 # a local copy): the next deploy from main would remove it, so it has to be brought into main first (the
 # "Branches and deploys" rules in AGENTS.md). Modules main changed but hasn't deployed yet are fine.
-# Each bot uses its own repository secret (its CLI access token); a bot whose secret is missing is skipped.
+# Each bot uses its own repository secret (its CLI access token); a bot whose secret is missing is skipped,
+# and a live bot (its secret is set) whose folder isn't in main at all fails at once.
 # Nothing is ever pushed, migrated or run on the bots.
 
 on:
@@ -34,6 +35,7 @@ jobs:
           - { folder: game_bot, secret: GAME_BOT_TGCLOUD_TOKEN }
           - { folder: wanger-music, secret: WANGER_MUSIC_TGCLOUD_TOKEN }
           - { folder: mother_bot/bot, secret: MOTHER_TGCLOUD_TOKEN }
+          - { folder: wanger-stickers, secret: STICKERS_BOT_TGCLOUD_TOKEN }
     defaults:
       run:
         working-directory: ${{ matrix.folder }}
@@ -47,9 +49,10 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Is this bot's secret set?
+      - name: Is this bot's secret set, and its folder in main?
         id: token
         shell: bash
+        working-directory: .
         run: |
           set +x
           if [ -z "${TGCLOUD_TOKEN:-}" ]; then
@@ -57,6 +60,11 @@ jobs:
             echo "### ${{ matrix.folder }}: not checked (no ${{ matrix.secret }})" >> "$GITHUB_STEP_SUMMARY"
             echo "ok=false" >> "$GITHUB_OUTPUT"
             exit 0
+          fi
+          if [ ! -f "${{ matrix.folder }}/package.json" ]; then
+            echo "::error::${{ matrix.folder }} is live (its secret is set) but its code is not in main: bring it into main."
+            echo "### ${{ matrix.folder }}: ⚠️ live, but its code is not in main" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
           case "$TGCLOUD_TOKEN" in
             app*:*) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
