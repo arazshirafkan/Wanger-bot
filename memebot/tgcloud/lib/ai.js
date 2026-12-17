@@ -19,7 +19,7 @@
 import { api, fetch } from 'sdk';
 import {
   AI_ALT_MAX, AI_DAILY, AI_IMG_MAX, AI_MAX_BYTES, AI_MODEL, AI_OCR_MAX, AI_PAUSE, AI_RPM_PAUSE_MAX, AI_SPEECH_MAX, AI_SUGGEST, AI_URL,
-  AI_VIDEO_MAX, AI_VIDEO_SECONDS, AI_VOICE_MAX,
+  AI_USER_DAILY, AI_VIDEO_MAX, AI_VIDEO_SECONDS, AI_VOICE_MAX,
 } from './config.js';
 import { bumpDay, sumsSince } from './statsstore.js';
 import * as store from './store.js';
@@ -177,12 +177,8 @@ function pauseFor(body) {
 
 const fail = (retry) => ({ ok: false, retry });
 
-/*
- * Analyses one file. Returns { ok: true, keywords, ocr, speech, alt, nsfw, reason }, or
- * { ok: false, retry } — retry = the failure may go away (quota, network); otherwise this file
- * can't be analysed (too big, a format Gemini can't read, a broken file id).
- */
-export async function analyze(media, key, nowSec) {
+/* Downloads a file for the AI: { ok: true, bytes, mime } or a failure (see analyze). */
+export async function download(media) {
   if (!media) return fail(false);
   let bytes;
   try {
@@ -197,7 +193,11 @@ export async function analyze(media, key, nowSec) {
   }
   if (!bytes || !bytes.length || bytes.length > media.max) return fail(false);
   const mime = sniff(bytes, media.mime);
-  if (!mime) return fail(false);
+  return mime ? { ok: true, bytes, mime } : fail(false);
+}
+
+/* One generateContent call that answers JSON: { ok: true, data } | { ok: true, blocked: true } | a failure. */
+async function generate(key, nowSec, parts, schema, temperature) {
   await bumpDay('ai', nowSec);
   let res;
   let body;
@@ -206,8 +206,8 @@ export async function analyze(media, key, nowSec) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: base64(bytes) } }, { text: PROMPT }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA },
+        contents: [{ role: 'user', parts }],
+        generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: schema },
       }),
     });
     body = await res.json();
@@ -220,14 +220,50 @@ export async function analyze(media, key, nowSec) {
     return fail(true);
   }
   const blocked = (body.promptFeedback && body.promptFeedback.blockReason) || (body.candidates && body.candidates[0] && body.candidates[0].finishReason === 'SAFETY');
-  if (res.ok && blocked) return { ok: true, keywords: [], ocr: '', speech: '', alt: [], nsfw: true, reason: 'blocked by the safety filter' };
+  if (res.ok && blocked) return { ok: true, blocked: true };
   if (!res.ok || !body.candidates || !body.candidates[0] || !body.candidates[0].content) {
     console.warn(`AI: ${res.status} ${body.error ? String(body.error.message).slice(0, 120) : 'no answer'}`);
     return fail(res.status >= 500 || res.ok);
   }
   try {
-    return clean(JSON.parse(body.candidates[0].content.parts.map((p) => p.text || '').join('')));
+    return { ok: true, data: JSON.parse(body.candidates[0].content.parts.map((p) => p.text || '').join('')) };
   } catch (err) {
     return fail(true);
   }
+}
+
+/*
+ * Analyses one file. Returns { ok: true, keywords, ocr, speech, alt, nsfw, reason }, or
+ * { ok: false, retry } — retry = the failure may go away (quota, network); otherwise this file
+ * can't be analysed (too big, a format Gemini can't read, a broken file id).
+ */
+export async function analyze(media, key, nowSec) {
+  const f = await download(media);
+  if (!f.ok) return f;
+  const r = await generate(key, nowSec, [{ inline_data: { mime_type: f.mime, data: base64(f.bytes) } }, { text: PROMPT }], SCHEMA, 0.2);
+  if (!r.ok) return r;
+  if (r.blocked) return { ok: true, keywords: [], ocr: '', speech: '', alt: [], nsfw: true, reason: 'blocked by the safety filter' };
+  return clean(r.data);
+}
+
+/* Phase 8: a JSON answer to a prompt (optionally about a file): { ok: true, data } or a failure. */
+export async function askJson(key, nowSec, prompt, schema, { media = null, temperature = 0.7 } = {}) {
+  const parts = [];
+  if (media) {
+    const f = await download(media);
+    if (f.ok) parts.push({ inline_data: { mime_type: f.mime, data: base64(f.bytes) } });
+  }
+  parts.push({ text: prompt });
+  const r = await generate(key, nowSec, parts, schema, temperature);
+  if (!r.ok) return r;
+  return r.blocked ? fail(false) : r;
+}
+
+/* Phase 8: the AI for one person's request (fortune reading, finder, story, captions):
+   { key } when AI is on and they have allowance left today (staff: always), else { why: 'off' | 'limit' }. */
+export async function allowance(uid, role, settings, nowSec) {
+  const key = await ready(settings, nowSec);
+  if (!key) return { why: 'off' };
+  if (role) return { key };
+  return (await store.consumeAi(uid, tehranDay(nowSec), AI_USER_DAILY)) === null ? { why: 'limit' } : { key };
 }

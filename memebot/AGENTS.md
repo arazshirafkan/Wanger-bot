@@ -8,6 +8,9 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
 
 - **Isolation**: everything for this bot lives in `memebot/`. Never import from, edit, or reuse the
   config of the other bots in this repository.
+- **A fresh container has no CLI snapshot** (`memebot/.tgcloud/` is not in git): run
+  `npm run tg -- fetch` (snapshot only, never touches files) and check `npm run tg -- status` lists
+  only your own changes before deploying. Never `push --force`.
 - **CLI only through `npm run tg -- …` / `npm run deploy`.** The wrapper reads
   `Meme_BOT_TGCLOUD_TOKEN` (the CLI access token `app<id>:<secret>`, never the bot token) and runs
   from `memebot/` with `memebot/.tgcloud/`. A bare `npx tgcloud` at the repository root hits the to-do bot.
@@ -17,7 +20,9 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
   score ranking, profiles, weekly leaderboard, meme of the day), 5 (stats; moderator role), 6
   (AI with Gemini: keyword suggestions, OCR, "may be inappropriate" flag) and 7 (speech and
   Finglish, AI for older memes, bulk upload, word forms and synonyms, requests, soft forced join,
-  invites, random and hot, /export, daily report) are built and deployed.
+  invites, random and hot, /export, daily report) and 8 (Hafez meme fortune and Yalda, smart
+  finder, groups, daily battle, levels and badges, weekly challenge, year card, meme stories,
+  keyword alerts, sticker pack, the meme maker Mini App) are built and deployed.
 - **One channel**: the bot posts only to `ENV.backupChannelId` / `ENV.motdChannelId` (both default
   to @WangerChaos, -1004475337598, in `scripts/gen-env.mjs`). It is public, so `backupMode` is
   `public`: only approved memes, as clean copies, never the uploader's name; removals delete the
@@ -28,8 +33,9 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
   (`meme`) and `HUB_CHAT` differ, plus what `test/static.mjs` needs (block comments, escapes for invisible
   characters), so update it by copying the client again the same way. The router asks its `gate` right
   after this bot's own ban / mute / spam checks (staff pass), counts every served message and button and
-  every chosen inline result with `track`, and the handlers' catch blocks call `reportError`; `tg.send` and
-  the broadcast report users who blocked the bot. Inline queries use `lib/mothergate.js` instead: one query
+  every chosen inline result with `track`, and the handlers' catch blocks call `reportError`; `tg.send`, the
+  broadcast and my_chat_member (a block in private) report users who blocked the bot. Group messages
+  (Phase 8, `lib/groups.js`) and the meme maker Mini App's endpoints are not gated. Inline queries use `lib/mothergate.js` instead: one query
   for the mother's ban or closed mode (slow mode never slows typing), and the full gate only when it would
   stop someone. The notices are in the locales (`mother.*`) unless the team wrote its own words.
   `HUB_CHAT = 0` disconnects it; its state is the `mother_hub` table. Deploy from GitHub:
@@ -104,14 +110,28 @@ plan's constraints: [docs/PLATFORM.md](docs/PLATFORM.md). Features and setup: [R
   join. Inline use never creates a user row (broadcasts go only to people who opened the bot).
 - Bulk mode (`users.state` bulk, owner and admins) and its replies (kv `bulk:<uid>:<msg id>`)
   live in `lib/bulk.js`; requests remember "I have it" in kv `reqfor:<uid>`.
+- Phase 8: AI features asked for by a person (fortune reading, finder, story, caption ideas) go
+  through `ai.allowance` (AI_USER_DAILY a day, staff unlimited) and `ai.askJson`; groups use their
+  own allowance. Uploads' own analysis does not count against it.
+- Phase 8: "a meme became public for the first time" (`lib/events.js onPublic`: XP, keyword
+  alerts) runs from `backup.backupMeme` / `backup.memePublished` and is compare-and-set on
+  `memes.pub_at` — publish only through those two.
+- Phase 8: XP goes through `levels.giveXp` (announces level-ups); awards are once per
+  (user, kind, ref). Side tasks also run the battle, the challenge's end, Yalda and the groups'
+  daily meme (`lib/jobs.js`); tests switch the battle and the daily report off until their scenarios.
+- Groups (`lib/groups.js`): only commands addressed to this bot; never create user rows from
+  groups; one /meme per GROUP_COOLDOWN per group. `bt:` (battle votes) works in any chat, like `lk`.
+- The Mini App lives in `webapp/` (static, no build) and talks only to `tgcloud/endpoints/maker*.js`
+  (`lib/maker.js`); saving follows the upload rules. `tgcloud/endpoints/` is permanent now: delete
+  only your own temporary `zz_*` files, never the folder.
 - Stats (`lib/statsstore.js`): a search is counted once per typed query (settled on send, on a
   non-continuation, or on clearing), after the inline answer is sent — keep it after the answer.
 
 ## Tests
 
 `npm test` = `gen-env` → `test/static.mjs` (platform rules) → `test/unit.test.mjs` (normalisation,
-locales, query syntax, calendar) → `test/e2e.mjs` (63 scenarios: Phases 1–3 with the channel as an
-archive and moderation first off, then on; Phases 4–7 in public mode; Gemini is faked by the mock
+locales, query syntax, calendar) → `test/e2e.mjs` (75 scenarios: Phases 1–3 with the channel as an
+archive and moderation first off, then on; Phases 4–8 in public mode; Gemini is faked by the mock
 at `/gemini/`, file downloads at `/file/`: the real handlers against `test/sdk/`, a local
 SQLite stand-in for the SDK, and `test/mock-telegram.mjs`, a strict mock Bot API, with web and timer
 globals removed like the isolate). The last five scenarios are the mother bot's hub; the others ignore hub posts, and each inline

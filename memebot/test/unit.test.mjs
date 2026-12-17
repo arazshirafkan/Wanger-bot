@@ -102,8 +102,9 @@ test('t(): digits, plural forms, fallback; langOf()', () => {
 });
 
 test('parseCommand', () => {
-  assert.deepEqual(parseCommand('/start upload'), { name: 'start', arg: 'upload' });
-  assert.deepEqual(parseCommand('/My@meme_bot'), { name: 'my', arg: '' });
+  assert.deepEqual(parseCommand('/start upload'), { name: 'start', arg: 'upload', to: '' });
+  assert.deepEqual(parseCommand('/My@meme_bot'), { name: 'my', arg: '', to: 'meme_bot' });
+  assert.deepEqual(parseCommand('/meme@Meme_Bot خنده'), { name: 'meme', arg: 'خنده', to: 'meme_bot' });
   assert.equal(parseCommand('hello /start'), null);
 });
 
@@ -126,9 +127,9 @@ test('query modifiers come from every locale\'s _words: fav, hot, random and a t
   const A = aliasMap(LOCALES);
   for (const loc of Object.values(LOCALES)) {
     assert.ok(loc._words, `${loc._name}: _words`);
-    for (const k of Object.keys(loc._words)) assert.ok(['fav', 'hot', 'random'].includes(k) || KINDS.includes(k), `${loc._name}: _words.${k}`);
+    for (const k of Object.keys(loc._words)) assert.ok(['fav', 'hot', 'random', 'fal'].includes(k) || KINDS.includes(k), `${loc._name}: _words.${k}`);
   }
-  const Q = (o) => ({ fav: false, hot: false, random: false, kind: null, words: [], ...o });
+  const Q = (o) => ({ fav: false, hot: false, random: false, fal: false, kind: null, words: [], ...o });
   assert.deepEqual(parseQuery('gif خنده', A), Q({ kind: 'animation', words: ['خنده'] }));
   assert.deepEqual(parseQuery('گیف', A), Q({ kind: 'animation' }));
   assert.deepEqual(parseQuery('fav', A), Q({ fav: true }));
@@ -144,6 +145,8 @@ test('query modifiers come from every locale\'s _words: fav, hot, random and a t
   assert.deepEqual(parseQuery('🎲 sticker', A), Q({ random: true, kind: 'sticker' }));
   assert.deepEqual(parseQuery('تصادفی', A), Q({ random: true }));
   assert.deepEqual(parseQuery('trending lol', A), Q({ hot: true, words: ['lol'] }));
+  assert.deepEqual(parseQuery('🔮', A), Q({ fal: true }));
+  assert.deepEqual(parseQuery('فال', A), Q({ fal: true }));
 });
 
 test('phase 7: stems for search (plural and comparative endings, only when 3 letters stay; English -s)', async () => {
@@ -199,4 +202,57 @@ test('calendar: Jalali dates, Saturday-first weeks, Tehran hours, dates in each 
   assert.equal(tehranDay(Date.UTC(2026, 9, 31, 20, 30) / 1000), sat + 1, '00:00 Tehran is the next day');
   assert.equal(date('fa', sat), '۱۴۰۵/۰۸/۰۹');
   assert.equal(date('en', sat), '2026/10/31');
+});
+
+test('phase 8: the Hafez couplets — 248 ghazals, four non-empty hemistichs each, clean Persian text', async () => {
+  const { GHAZALS } = await import('../tgcloud/lib/hafez.js');
+  assert.equal(GHAZALS.length, 248);
+  const nums = new Set();
+  for (const g of GHAZALS) {
+    assert.equal(g.length, 5);
+    assert.ok(Number.isInteger(g[0]) && g[0] >= 1 && g[0] <= 495);
+    nums.add(g[0]);
+    for (const h of g.slice(1)) {
+      assert.ok(h.length > 10, `ghazal ${g[0]}`);
+      assert.ok([...h].every((c) => ' !:«»'.includes(c) || c === ZWNJ || (c >= '\u0600' && c <= '\u06ff')), `ghazal ${g[0]}: Persian text`);
+      assert.ok(!h.includes(`${ZWNJ}${ZWNJ}`) && !h.includes(` ${ZWNJ}`) && !h.includes(`${ZWNJ} `), `ghazal ${g[0]}: clean half-spaces`);
+      assert.ok(!/ {2}/.test(h));
+    }
+  }
+  assert.equal(nums.size, 248, 'no ghazal twice');
+  const { themeWords, ganjoorUrl } = await import('../tgcloud/lib/fal.js');
+  assert.deepEqual(themeWords([1, 'ساقی بیار باده', 'که عِشق آسان نمود', 'غم مخور', 'x']), ['عشق', 'جشن', 'غم'], 'vowel marks don\'t matter');
+  const g193 = GHAZALS.find((g) => g[0] === 193);
+  assert.ok(g193[1].endsWith('حیرانند'), 'a hemistich is never split (ghazal 193)');
+  assert.deepEqual(themeWords([1, 'a', 'b', 'c', 'd']), ['خنده']);
+  assert.equal(ganjoorUrl([101]), 'https://ganjoor.net/hafez/ghazal/sh101');
+});
+
+test('phase 8: levels and the progress bar', async () => {
+  const { levelOf, progress } = await import('../tgcloud/lib/levels.js');
+  assert.deepEqual([0, 19, 20, 99, 100, 299, 300, 999, 1000, 2999, 3000, 1e6].map(levelOf), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  assert.deepEqual(progress(60), { bar: '▰▰▰▰▰▱▱▱▱▱', next: 100 });
+  assert.equal(progress(5000).next, null);
+});
+
+test('phase 8: year card — the Solar Hijri year starts on 1 Farvardin; personalities', async () => {
+  const { yearStart, persona } = await import('../tgcloud/lib/wrapped.js');
+  const { jalali, tehranDay } = await import('../tgcloud/lib/util.js');
+  const day = tehranDay(Date.UTC(2026, 11, 21, 12) / 1000);
+  assert.deepEqual(jalali(yearStart(day)), [1405, 1, 1]);
+  assert.deepEqual(jalali(yearStart(day) - 1), [1404, 12, 29]);
+  assert.equal(persona({ likes: 60, memes: 1 }, [], 0), 'star');
+  assert.equal(persona({ likes: 0, memes: 5 }, [{ kind: 'voice' }], 0), 'voice');
+  assert.equal(persona({ likes: 0, memes: 0 }, [], 30), 'sender');
+  assert.equal(persona({ likes: 0, memes: 0 }, [], 0), 'new');
+});
+
+test('phase 8: alert words are search stems; base64 decoding', async () => {
+  const { alertWord } = await import('../tgcloud/lib/alerts.js');
+  assert.equal(alertWord(`گربه${ZWNJ}ها بامزه`), 'گربه');
+  assert.equal(alertWord('#Football'), 'football');
+  const { base64, fromBase64 } = await import('../tgcloud/lib/util.js');
+  const b = new Uint8Array([0, 1, 2, 250, 255, 128, 7]);
+  assert.deepEqual([...fromBase64(base64(b))], [...b]);
+  assert.equal(fromBase64('not base64!'), null);
 });

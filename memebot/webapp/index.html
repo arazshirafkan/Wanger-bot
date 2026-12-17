@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Meme maker</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <main id="app">
+    <h1 id="title"></h1>
+    <div id="stage">
+      <canvas id="canvas" width="1024" height="1024"></canvas>
+      <label id="pick" class="pick"><input id="file" type="file" accept="image/*" hidden><span id="pickText"></span></label>
+    </div>
+    <section id="editor" class="hidden">
+      <input id="top" type="text" maxlength="80" autocomplete="off">
+      <input id="bottom" type="text" maxlength="80" autocomplete="off">
+      <div class="row">
+        <label id="sizeLabel" for="size"></label>
+        <input id="size" type="range" min="4" max="20" value="10">
+        <button id="color" type="button" class="chip"></button>
+      </div>
+      <button id="ideas" type="button" class="secondary"></button>
+      <div id="ideaList"></div>
+      <input id="keywords" type="text" maxlength="200" autocomplete="off">
+      <label class="check"><input id="private" type="checkbox"> <span id="privateText"></span></label>
+      <button id="change" type="button" class="link"></button>
+    </section>
+    <section id="done" class="hidden">
+      <p id="doneText"></p>
+      <button id="share" type="button"></button>
+      <button id="again" type="button" class="secondary"></button>
+    </section>
+    <p id="msg" class="msg"></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

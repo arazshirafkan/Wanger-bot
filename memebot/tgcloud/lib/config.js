@@ -60,6 +60,9 @@ export const START_FAV = 'fav';
 /* Phase 7: "request this meme" (inline, nothing found) and invite links (/start r<inviter id>). */
 export const START_REQUEST = 'req';
 export const START_REF_RE = /^r(\d{4,15})$/;
+/* Phase 8: the Hafez meme fortune, and today's battle. */
+export const START_FAL = 'fal';
+export const START_BATTLE = 'battle';
 
 /* Phase 3: favourites per user, hashtags listed by /tags. */
 export const FAV_MAX = 500;
@@ -78,6 +81,8 @@ export const SETTINGS = {
      first, as before); uploading always needs the join. The owner's daily report. */
   joinfree: { key: 'set:joinfree', def: 10, min: 0, max: 100, step: 5 },
   digest: { key: 'set:digest', def: 1, min: 0, max: 1 },
+  /* Phase 8: the daily meme battle in the channel and the private chat. */
+  battle: { key: 'set:battle', def: 1, min: 0, max: 1 },
 };
 
 /* Reports: reasons a user can pick, and how many reports one user may file per day. */
@@ -180,3 +185,45 @@ export const RANDOM_INLINE = 20;
 
 /* Phase 7: the owner's daily report, sent by the first update after DIGEST_HOUR (Tehran). */
 export const DIGEST_HOUR = 9;
+
+/* Phase 8: each user's own AI allowance a day (the meme fortune's reading, the smart finder, meme
+   stories, caption ideas); staff have none. A group may ask the AI AI_GROUP_DAILY times a day. */
+export const AI_USER_DAILY = 15;
+export const AI_GROUP_DAILY = 30;
+
+/* Phase 8: the smart finder ("describe the situation"): at most FIND_CANDIDATES memes go to the AI
+   to choose from, FIND_SHOW are shown; the mode waits FIND_TTL seconds for the description. */
+export const FIND_CANDIDATES = 15;
+export const FIND_SHOW = 3;
+export const FIND_TTL = 600;
+
+/* Phase 8: groups — at most one /meme every GROUP_COOLDOWN seconds per group; the daily meme goes
+   to GROUP_DAILY_BATCH groups per update after MOTD_HOUR. */
+export const GROUP_COOLDOWN = 3;
+export const GROUP_DAILY_BATCH = 10;
+
+/* Phase 8: battles start with the first update after BATTLE_HOUR (Tehran); a meme is not in a
+   battle again for BATTLE_NO_REPEAT days. The winner's uploader gets BATTLE_XP. */
+export const BATTLE_HOUR = 17;
+export const BATTLE_NO_REPEAT = 14;
+export const BATTLE_XP = 10;
+
+/* Phase 8: experience points and levels (thresholds; names in the locales as level.<i>). */
+export const LEVELS = [0, 20, 100, 300, 1000, 3000];
+export const XP = { use: 1, like: 3, public: 5, request: 5, battle: BATTLE_XP, challenge: 20 };
+export const MILESTONES = [10, 50, 100, 500, 1000, 5000];
+
+/* Phase 8: keyword alerts — words per user, alerts per user a day. */
+export const ALERT_WORDS = 5;
+export const ALERT_DAILY = 5;
+export const ALERT_BATCH = 30;
+
+/* Phase 8: the Hafez meme fortune: Yalda (30 Azar) is celebrated with a channel post after YALDA_HOUR. */
+export const YALDA_HOUR = 18;
+
+/* Phase 8: personal sticker pack — at most PACK_STEP stickers per press (Telegram: 120 per set). */
+export const PACK_STEP = 30;
+export const PACK_MAX = 120;
+
+/* Phase 8: the meme maker (Mini App): the largest image it may save, base64 characters. */
+export const MAKER_MAX_B64 = 1400000;

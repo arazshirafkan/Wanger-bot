@@ -21,6 +21,8 @@ import * as social from './socialstore.js';
 import * as store from './store.js';
 import { answer, captionable, edit, send, sendMeme } from './tg.js';
 import { dailyMax } from './upload.js';
+import { badges, levelOf, progress } from './levels.js';
+import { makerButton } from './maker.js';
 import { cut, esc, firstDayOfWeek, iso, tehranWeek } from './util.js';
 
 const MEDALS = ['🥇', '🥈', '🥉', '🏅', '🏅'];
@@ -34,6 +36,11 @@ async function profileText(lang, u, own, nowSec) {
     t(lang, 'profile.stats', { memes: st.memes, uses: st.uses, likes: st.likes }),
     wr.rank ? t(lang, 'profile.week', { n: wr.score, rank: wr.rank }) : t(lang, 'profile.week_none'),
   ];
+  const xp = u.xp || 0;
+  const pr = progress(xp);
+  lines.push(t(lang, 'profile.level', { level: t(lang, `level.${levelOf(xp)}`), bar: pr.bar, xp, next: pr.next === null ? '∞' : pr.next }));
+  const bd = await badges(lang, u);
+  if (bd) lines.push(t(lang, 'profile.badges', { list: bd }));
   if (own) {
     lines.push(t(lang, 'profile.invites', { n: u.ref_n || 0 }));
     lines.push(t(lang, u.lb_hidden ? 'profile.hidden' : 'profile.visible'));
@@ -107,8 +114,9 @@ export async function showPublicCard(ctx, user, id) {
   const m = await store.memeById(id);
   if (!m || m.status !== APPROVED) return answer(ctx, t(ctx.lang, 'fav.gone'), true);
   const kb = [
-    [favButton(ctx.lang, id, await store.isFav(user.id, id))],
+    [favButton(ctx.lang, id, await store.isFav(user.id, id)), storyButton(ctx.lang, id)],
     [likeButton(id, m.likes), { text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: firstWord(m.keywords) }],
+    ...remixRow(ctx.lang, m),
   ];
   const caption = captionable(m.kind) ? t(ctx.lang, 'card.public', { kw: iso(m.keywords), uses: m.uses, likes: m.likes }) : null;
   try {
@@ -117,6 +125,13 @@ export async function showPublicCard(ctx, user, id) {
     return answer(ctx, t(ctx.lang, 'error'), true);
   }
   return answer(ctx);
+}
+
+/* Phase 8: 📖 the meme's story (lib/story.js) and 🎨 remix in the meme maker (photos only). */
+export const storyButton = (lang, id) => ({ text: t(lang, 'story.btn'), callback_data: `ms:${id}` });
+export function remixRow(lang, m) {
+  const b = m.kind === 'photo' ? makerButton(lang, m.id) : null;
+  return b ? [[b]] : [];
 }
 
 /* ---------- Phase 7: invites, random memes ---------- */
@@ -163,8 +178,9 @@ export async function showRandom(ctx, user) {
     return send(ctx, 'random.none', t(ctx.lang, 'random.none'));
   }
   const kb = [
-    [favButton(ctx.lang, m.id, await store.isFav(user.id, m.id))],
+    [favButton(ctx.lang, m.id, await store.isFav(user.id, m.id)), storyButton(ctx.lang, m.id)],
     [likeButton(m.id, m.likes), { text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: firstWord(m.keywords) }],
+    ...remixRow(ctx.lang, m),
     [{ text: t(ctx.lang, 'random.again_btn'), callback_data: 'rnd' }],
   ];
   const caption = captionable(m.kind) ? t(ctx.lang, 'card.public', { kw: iso(m.keywords), uses: m.uses || 0, likes: m.likes || 0 }) : null;
