@@ -1,5 +1,5 @@
 /*
- * Phase 8: 📊 the year card (میم‌نامه) — a user's Solar Hijri year so far: memes uploaded and how
+ * Phase 8: 📊 the year card (میم\u200Cنامه) — a user's Solar Hijri year so far: memes uploaded and how
  * often they were sent and liked, the best one, memes they sent, favourites, invites, battles and
  * challenges won, their level and XP rank, and a "meme personality" from what they upload and
  * send (rules, no AI). With a share button. /wrapped, m:wr.

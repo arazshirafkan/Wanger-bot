@@ -1,10 +1,10 @@
 /*
- * Phase 8: ⚔️ the daily meme battle. With the first update after BATTLE_HOUR (Tehran) each day,
+ * Phase 8: ⚔\uFE0F the daily meme battle. With the first update after BATTLE_HOUR (Tehran) each day,
  * yesterday's battle closes (more votes wins; a tie has no winner) — the winner is announced in
  * the channel, its uploader gets BATTLE_XP and a 🥇 award — and a new one starts between two public
  * memes that weren't in a battle for BATTLE_NO_REPEAT days: both memes and a vote message go to
- * the channel. Anyone votes, once, and may switch sides: in the channel, or in private (⚔️ in the
- * menu, /battle). The vote buttons show the counts. Switched off in ⚙️ Settings.
+ * the channel. Anyone votes, once, and may switch sides: in the channel, or in private (⚔\uFE0F in the
+ * menu, /battle). The vote buttons show the counts. Switched off in ⚙\uFE0F Settings.
  *
  * callback_data: bt:<battle id>:a | bt:<battle id>:b (works in any chat, like 👍).
  */
@@ -23,8 +23,8 @@ import { cut, esc, iso, tehranDay, tehranHour } from './util.js';
 const channel = () => ENV.motdChannelId || ENV.backupChannelId || 0;
 
 export const voteKeyboard = (lang, b) => [[
-  { text: `🅰️ ${num(lang, b.a_votes)}`, callback_data: `bt:${b.id}:a` },
-  { text: `🅱️ ${num(lang, b.b_votes)}`, callback_data: `bt:${b.id}:b` },
+  { text: `🅰\uFE0F ${num(lang, b.a_votes)}`, callback_data: `bt:${b.id}:a` },
+  { text: `🅱\uFE0F ${num(lang, b.b_votes)}`, callback_data: `bt:${b.id}:b` },
 ]];
 
 async function postMeme(ctx, chatId, m, label, view) {
@@ -74,8 +74,8 @@ export async function maybeBattle(ctx, nowSec) {
   const lang = DEFAULT_LANG;
   const bot = await botUsername(ctx, nowSec);
   try {
-    await postMeme(ctx, chat, pair[0], '🅰️', 'battle.a');
-    await postMeme(ctx, chat, pair[1], '🅱️', 'battle.b');
+    await postMeme(ctx, chat, pair[0], '🅰\uFE0F', 'battle.a');
+    await postMeme(ctx, chat, pair[1], '🅱\uFE0F', 'battle.b');
     const b = await social.battleById(id);
     const kb = [...voteKeyboard(lang, b), [{ text: t(lang, 'battle.open_btn'), url: `https://t.me/${bot}?start=battle` }]];
     const r = await send(ctx, 'battle.vote', t(lang, 'battle.post', { date: date(lang, day) }), kb, { chatId: chat, rethrow: true });
@@ -99,8 +99,8 @@ export async function showBattle(ctx, nowSec) {
   const [a, c] = [await store.memeById(b.a_id), await store.memeById(b.b_id)];
   if (!a || !c) return;
   try {
-    await postMeme(ctx, ctx.chatId, a, '🅰️', 'battle.a');
-    await postMeme(ctx, ctx.chatId, c, '🅱️', 'battle.b');
+    await postMeme(ctx, ctx.chatId, a, '🅰\uFE0F', 'battle.a');
+    await postMeme(ctx, ctx.chatId, c, '🅱\uFE0F', 'battle.b');
   } catch (err) {
     console.warn(`battle in private failed: ${describeError(err)}`);
   }

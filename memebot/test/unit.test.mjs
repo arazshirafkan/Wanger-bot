@@ -127,9 +127,9 @@ test('query modifiers come from every locale\'s _words: fav, hot, random and a t
   const A = aliasMap(LOCALES);
   for (const loc of Object.values(LOCALES)) {
     assert.ok(loc._words, `${loc._name}: _words`);
-    for (const k of Object.keys(loc._words)) assert.ok(['fav', 'hot', 'random'].includes(k) || KINDS.includes(k), `${loc._name}: _words.${k}`);
+    for (const k of Object.keys(loc._words)) assert.ok(['fav', 'hot', 'random', 'fal'].includes(k) || KINDS.includes(k), `${loc._name}: _words.${k}`);
   }
-  const Q = (o) => ({ fav: false, hot: false, random: false, kind: null, words: [], ...o });
+  const Q = (o) => ({ fav: false, hot: false, random: false, fal: false, kind: null, words: [], ...o });
   assert.deepEqual(parseQuery('gif خنده', A), Q({ kind: 'animation', words: ['خنده'] }));
   assert.deepEqual(parseQuery('گیف', A), Q({ kind: 'animation' }));
   assert.deepEqual(parseQuery('fav', A), Q({ fav: true }));
@@ -145,6 +145,8 @@ test('query modifiers come from every locale\'s _words: fav, hot, random and a t
   assert.deepEqual(parseQuery('🎲 sticker', A), Q({ random: true, kind: 'sticker' }));
   assert.deepEqual(parseQuery('تصادفی', A), Q({ random: true }));
   assert.deepEqual(parseQuery('trending lol', A), Q({ hot: true, words: ['lol'] }));
+  assert.deepEqual(parseQuery('🔮', A), Q({ fal: true }));
+  assert.deepEqual(parseQuery('فال', A), Q({ fal: true }));
 });
 
 test('phase 7: stems for search (plural and comparative endings, only when 3 letters stay; English -s)', async () => {

@@ -25,6 +25,10 @@
  * settings.joinfree memes first (users.sends, counted on chosen_inline_result; for someone who never
  * opened the bot, their recent_uses rows).
  *
+ * Phase 8: "@bot 🔮" (or فال) — memes captioned with a Hafez fortune (lib/fal.js, no AI);
+ * "@bot m<id>" — exactly that meme (the smart finder's "Send" buttons); a search with no meme
+ * having every word shows those with the most words. A counted send gives the uploader XP.
+ *
  * Result ids are "m<meme id>"; chosen_inline_result (BotFather /setinlinefeedback) turns them into
  * usage counts and the user's recent list.
  */
@@ -33,6 +37,10 @@ import {
   USE_COOLDOWN,
 } from './config.js';
 import { addSend } from './socialstore.js';
+import { XP } from './config.js';
+import { botUsername } from './bot.js';
+import { inlineFortunes } from './fal.js';
+import { onUse } from './levels.js';
 import { START_FAV, START_JOIN } from './config.js';
 import * as admin from './adminstore.js';
 import { roleOf } from './bot.js';
@@ -51,10 +59,13 @@ const ALIASES = aliasMap(LOCALES);
 
 /* Video and voice results need a title (Bot API); stickers take none. With `like`, the sent
    message gets a 👍 button (lib/collection.js toggleLike). */
-export function toResult(m, like = false) {
+export function toResult(m, like = false, caption = null) {
   const id = `m${m.id}`;
   const title = cut(m.keywords, 64);
-  const extra = like ? { reply_markup: keyboard([[likeButton(m.id, m.likes || 0)]]) } : {};
+  const extra = {
+    ...(like ? { reply_markup: keyboard([[likeButton(m.id, m.likes || 0)]]) } : {}),
+    ...(caption && m.kind !== 'sticker' ? { caption, parse_mode: 'HTML' } : {}),
+  };
   switch (m.kind) {
     case 'photo': return { type: 'photo', id, photo_file_id: m.file_id, title, ...extra };
     case 'animation': return { type: 'gif', id, gif_file_id: m.file_id, title, ...extra };
@@ -74,9 +85,16 @@ function parseOffset(s, prefix = '') {
 async function searchPage(q, query, lang) {
   const off = parseOffset(q.offset);
   if (off > INLINE_MAX_OFFSET) return { results: [], next: '' };
-  const rows = await store.search(query, INLINE_PAGE + 1, off, q.from.id);
-  const out = { results: rows.slice(0, INLINE_PAGE), next: rows.length > INLINE_PAGE ? String(off + INLINE_PAGE) : '' };
-  if (!off && !rows.length) out.button = { text: t(lang, 'inline.none_req'), start_parameter: START_REQUEST };
+  let rows = await store.search(query, INLINE_PAGE + 1, off, q.from.id);
+  /* Phase 8: nothing has every word — memes with the most of them (a sentence typed as a search).
+     It still counts as "no result" in the stats, and the request button stays. */
+  let partial = false;
+  if (!off && !rows.length && query.words.length >= 2 && !query.fav) {
+    rows = await store.searchAny(query.words, INLINE_PAGE, q.from.id, query.kind);
+    partial = true;
+  }
+  const out = { results: rows.slice(0, INLINE_PAGE), next: !partial && rows.length > INLINE_PAGE ? String(off + INLINE_PAGE) : '', partial };
+  if (!off && (!rows.length || partial)) out.button = { text: t(lang, 'inline.none_req'), start_parameter: START_REQUEST };
   return out;
 }
 
@@ -156,7 +174,10 @@ export async function onInlineQuery(ctx, q, nowSec) {
   const user = await store.getUser(q.from.id);
   const lang = langOf(user, q.from);
   let mode = 'home';
-  if (query.random && !query.words.length) mode = 'random';
+  const exact = /^m(\d{1,12})$/.exec(String(q.query || '').trim());
+  if (exact) mode = 'one';
+  else if (query.fal && !query.words.length) mode = 'fal';
+  else if (query.random && !query.words.length) mode = 'random';
   else if (query.hot && !query.words.length) mode = 'hot';
   else if (query.fav && !query.words.length) mode = 'fav';
   else if (query.words.length || query.kind || query.fav) mode = 'search';
@@ -168,12 +189,21 @@ export async function onInlineQuery(ctx, q, nowSec) {
     hot: () => hotPage(q, query.kind, nowSec),
     random: () => randomPage(query.kind),
     home: () => homePage(q, lang),
+    one: async () => {
+      const m = await store.visibleMeme(Number(exact[1]), q.from.id);
+      return { results: m ? [m] : [], next: '' };
+    },
+    fal: async () => {
+      const bot = await botUsername(ctx, nowSec);
+      const list = await inlineFortunes(lang, 5, bot, nowSec);
+      return { results: list.map((x) => ({ ...x.meme, caption: x.caption })), next: '' };
+    },
   };
   const page = gated || (await pages[mode]());
   const params = {
     inline_query_id: q.id,
-    results: page.results.map((m) => toResult(m, !!settings.likebtn)).filter(Boolean),
-    cache_time: mode === 'random' ? 0 : mode === 'search' || mode === 'hot' ? INLINE_CACHE : INLINE_PERSONAL_CACHE,
+    results: page.results.map((m) => toResult(m, !!settings.likebtn, m.caption || null)).filter(Boolean),
+    cache_time: mode === 'random' || mode === 'fal' ? 0 : mode === 'search' || mode === 'hot' ? INLINE_CACHE : INLINE_PERSONAL_CACHE,
     is_personal: true,
     next_offset: page.next,
   };
@@ -185,7 +215,7 @@ export async function onInlineQuery(ctx, q, nowSec) {
   }
   /* Stats (Phase 5), after the answer so search stays fast: first pages of real searches only. */
   if (!gated && mode === 'search' && !query.fav && query.words.length && !q.offset) {
-    await trackQuery(q.from.id, query.words.join(' '), params.results.length, nowSec);
+    await trackQuery(q.from.id, query.words.join(' '), page.partial ? 0 : params.results.length, nowSec);
   }
 }
 
@@ -195,8 +225,9 @@ export async function onChosenResult(ctx, r, nowSec) {
   if (!m || !r.from) return false;
   const counted = await store.recordUse(r.from.id, Number(m[1]), nowSec, USE_COOLDOWN, RECENT_KEEP);
   await addSend(r.from.id);
+  await onUse(ctx, counted, XP.use);
   await bumpDay('send', nowSec);
   const query = parseQuery(r.query || '', ALIASES);
   await settleChosen(r.from.id, query.fav ? '' : query.words.join(' '), nowSec);
-  return counted;
+  return !!counted;
 }

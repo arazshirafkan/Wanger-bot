@@ -12,7 +12,8 @@
  *   rq:u:<id> I have it | rq:d:<id> delete | rq:x stop writing a request
  * Text input: users.state 'req' (state_data { q } = the search offered as the request).
  */
-import { APPROVED, REQ_CLAIM, REQ_DAYS, REQ_MAX_CHARS, REQ_OPEN_MAX, REQ_PAGE } from './config.js';
+import { APPROVED, REQ_CLAIM, REQ_DAYS, REQ_MAX_CHARS, REQ_OPEN_MAX, REQ_PAGE, XP } from './config.js';
+import { giveXp } from './levels.js';
 import { botUsername } from './bot.js';
 import { ago, langOf, t } from './i18n.js';
 import { cleanKeywords, firstWord, indexWords } from './normalize.js';
@@ -151,6 +152,7 @@ export async function fulfilClaimed(ctx, user, meme, nowSec) {
   const id = Number(claimRow.value);
   const r = await social.getRequest(id);
   if (!r || !(await social.closeRequest(id, meme.id, user.id, nowSec))) return false;
+  if (r.user_id !== user.id && (await social.addAward(user.id, 'request', id, nowSec))) await giveXp(ctx, user.id, XP.request);
   await send(ctx, 'req.fulfilled', t(ctx.lang, 'req.fulfilled', { text: iso(r.text) }));
   const asker = await store.getUser(r.user_id);
   if (asker && !asker.blocked && asker.id !== user.id) {

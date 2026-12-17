@@ -31,7 +31,7 @@ import * as store from './store.js';
 import { answer, call, edit, send } from './tg.js';
 import { cut, esc, iso, now, parseJson } from './util.js';
 
-export const OWNER_ONLY = ['ad', 'ada', 'adm', 'adt', 'adr', 'st', 'ch', 'cha', 'chr', 'bc', 'bcy', 'bcn', 'bcx', 'bcs', 'aib', 'aibx', 'ex'];
+export const OWNER_ONLY = ['ad', 'ada', 'adm', 'adt', 'adr', 'st', 'ch', 'cha', 'chr', 'bc', 'bcy', 'bcn', 'bcx', 'bcs', 'aib', 'aibx', 'ex', 'cg', 'cgs', 'cgx'];
 export const MOD_ALLOWED = ['p', 'x', 'q', 'qs', 'ok', 'no', 'qk'];
 export const STATE_USER = 'adm:user';
 export const STATE_ADMIN = 'adm:admin';
@@ -63,6 +63,7 @@ export async function showPanel(ctx, role, messageId = null) {
     kb.push([{ text: t(ctx.lang, 'adm.channels_btn'), callback_data: 'a:ch' }, { text: t(ctx.lang, 'adm.broadcast_btn'), callback_data: 'a:bc' }]);
     kb.push([{ text: t(ctx.lang, 'adm.settings_btn'), callback_data: 'a:st' }, { text: t(ctx.lang, 'adm.admins_btn'), callback_data: 'a:ad' }]);
     kb.push([{ text: t(ctx.lang, 'adm.backfill_btn'), callback_data: 'a:aib' }, { text: t(ctx.lang, 'adm.export_btn'), callback_data: 'a:ex' }]);
+    kb.push([{ text: t(ctx.lang, 'adm.challenge_btn'), callback_data: 'a:cg' }]);
   }
   if (messageId && (await edit(ctx, 'adm.panel', messageId, text, kb))) return;
   await send(ctx, 'adm.panel', text, kb);
@@ -218,7 +219,7 @@ export async function showSettings(ctx, messageId) {
   const joinfree = s.joinfree ? t(ctx.lang, 'adm.joinfree_n', { n: s.joinfree }) : t(ctx.lang, 'adm.joinfree_none');
   const text = t(ctx.lang, 'adm.settings_title', {
     moderation: onOff(ctx.lang, s.moderation), trust, hide, join: onOff(ctx.lang, s.join), likebtn: onOff(ctx.lang, s.likebtn), motd: onOff(ctx.lang, s.motd), ai: onOff(ctx.lang, s.ai), aistate,
-    joinfree, digest: onOff(ctx.lang, s.digest),
+    joinfree, digest: onOff(ctx.lang, s.digest), battle: onOff(ctx.lang, s.battle),
   });
   const step = (name, shown) => [
     { text: '➖', callback_data: `a:st:${name}:-` },
@@ -235,6 +236,7 @@ export async function showSettings(ctx, messageId) {
     [{ text: t(ctx.lang, 'adm.toggle_motd', { v: onOff(ctx.lang, s.motd) }), callback_data: 'a:st:motd:t' }],
     [{ text: t(ctx.lang, 'adm.toggle_ai', { v: onOff(ctx.lang, s.ai) }), callback_data: 'a:st:ai:t' }],
     [{ text: t(ctx.lang, 'adm.toggle_digest', { v: onOff(ctx.lang, s.digest) }), callback_data: 'a:st:digest:t' }],
+    [{ text: t(ctx.lang, 'adm.toggle_battle', { v: onOff(ctx.lang, s.battle) }), callback_data: 'a:st:battle:t' }],
     back(ctx.lang),
   ];
   if (messageId && (await edit(ctx, 'adm.settings', messageId, text, kb))) return;

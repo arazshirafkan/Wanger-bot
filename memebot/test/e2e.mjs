@@ -194,7 +194,7 @@ scenario('first /start asks for the language in every language; picking it shows
   const welcome = sends(r.calls)[0];
   assert.match(welcome.params.text, /@meme_test_bot/);
   assert.match(welcome.params.text, /سلام Ali/);
-  assert.deepEqual(buttons(welcome).map((b) => b.callback_data || 'inline'), ['m:up', 'm:my', 'm:fav', 'm:tags', 'm:top', 'm:me', 'm:rnd', 'inline', 'm:req', 'm:inv', 'inline', 'm:lang', 'm:help']);
+  assert.deepEqual(buttons(welcome).map((b) => b.callback_data || 'inline'), ['m:hf', 'm:up', 'm:fd', 'm:my', 'm:fav', 'm:fun', 'm:more', 'inline', 'm:lang', 'm:help']);
   assert.equal(one('SELECT lang FROM users WHERE id = ?', U.ali.id).lang, 'fa');
 });
 
@@ -254,10 +254,10 @@ scenario('inline search finds it with every spelling (ZWNJ, Arabic letters, digi
     assert.equal(p.button, undefined);
     assert.ok(queries <= 3, `search used ${queries} queries (user, settings, search)`);
   }
-  const none = await inline(U.sara, 'گربه سگ');
+  const none = await inline(U.sara, 'پنگوئن زرافه');
   assert.deepEqual(none.ids, []);
   assert.deepEqual(none.p.button, { text: '🙋 نداریمش — درخواست بده یا خودت آپلود کن', start_parameter: 'req' });
-  assert.ok(none.queries <= 3);
+  assert.ok(none.queries <= 4, `${none.queries} queries (nothing found: one more, for memes with any of the words)`);
   const en = await inline(U.ann, 'zzz');
   assert.match(en.p.button.text, /Not here yet/);
 });
@@ -328,9 +328,10 @@ scenario('unsupported content gets an explanation; groups, bots and service mess
   const audio = await say(U.ann, { audio: { file_id: 'A', file_unique_id: 'a' } });
   assert.match(lastText(audio.calls), /can't take this kind/);
   since();
-  check(await onMessage({ message_id: 1, from: U.sara, chat: { id: -100555, type: 'supergroup' }, date: nowSec(), text: '/start' }));
+  check(await onMessage({ message_id: 1, from: U.sara, chat: { id: -100555, type: 'supergroup' }, date: nowSec(), text: 'سلام همه' }));
+  check(await onMessage({ message_id: 3, from: U.sara, chat: { id: -100555, type: 'supergroup' }, date: nowSec(), text: '/start@other_bot' }));
   check(await onMessage({ message_id: 2, from: { id: 999, is_bot: true, first_name: 'B' }, chat: { id: 999, type: 'private' }, date: nowSec(), text: '/start' }));
-  assert.deepEqual(since(), []);
+  assert.deepEqual(since().filter((c) => c.method !== 'getMe'), [], 'plain group messages and other bots\' commands are ignored');
   assert.deepEqual((await say(U.sara, { pinned_message: { message_id: 1 } })).calls, []);
 });
 
@@ -544,10 +545,12 @@ scenario('owner /setup: commands and descriptions in both languages, inline mode
   const { calls } = await say(U.owner, '/setup');
   const fa = mock.state.botTexts.get('');
   const en = mock.state.botTexts.get('en');
-  assert.deepEqual(fa.commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel']);
-  assert.equal(fa.commands[1].description, 'میم‌های من');
-  assert.equal(en.commands[1].description, 'My memes');
-  assert.deepEqual(mock.state.botTexts.get(`chat:${OWNER}/`).commands.map((c) => c.command), ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel', 'admin', 'bulk', 'export'], 'the owner\'s own menu has /admin');
+  const COMMANDS = ['start', 'fal', 'find', 'my', 'fav', 'battle', 'challenge', 'random', 'top', 'wrapped', 'requests', 'alerts', 'invite', 'profile', 'tags', 'pack', 'lang', 'help', 'cancel'];
+  assert.deepEqual(fa.commands.map((c) => c.command), COMMANDS);
+  assert.deepEqual(mock.state.botTexts.get('all_group_chats:/').commands.map((c) => c.command), ['meme', 'daily', 'help'], 'groups get their own menu');
+  assert.equal(fa.commands.find((c) => c.command === 'my').description, 'میم‌های من');
+  assert.equal(en.commands.find((c) => c.command === 'my').description, 'My memes');
+  assert.deepEqual(mock.state.botTexts.get(`chat:${OWNER}/`).commands.map((c) => c.command), [...COMMANDS, 'admin', 'bulk', 'export'], 'the owner\'s own menu has /admin');
   assert.ok(fa.description && en.short);
   const report = lastText(calls);
   assert.match(report, /حالت اینلاین روشنه/);
@@ -596,7 +599,7 @@ async function panel(u) {
 
 scenario('phase 2 — settings: the owner turns moderation on and changes the thresholds from the panel', async () => {
   const p = await panel(U.owner);
-  assert.deepEqual(buttons(p).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss', 'a:sy', 'a:bk', 'a:ch', 'a:bc', 'a:st', 'a:ad', 'a:aib', 'a:ex']);
+  assert.deepEqual(buttons(p).map((b) => b.callback_data), ['a:q', 'a:r', 'a:u', 'a:bl:0', 'a:ss', 'a:sy', 'a:bk', 'a:ch', 'a:bc', 'a:st', 'a:ad', 'a:aib', 'a:ex', 'a:cg']);
   const id = p.result.message_id;
   const st = await press(U.owner, 'a:st', id);
   assert.match(st.calls.find((c) => c.method === 'editMessageText').params.text, /میم‌های جدید: خاموش/);
@@ -964,9 +967,9 @@ scenario('phase 3 — favourites: star a meme by sending it, the button flips in
 
   const list = sends((await say(U.sara, '/fav')).calls)[0];
   assert.match(list.params.text, /علاقه‌مندی‌ها<\/b> \(۲\)/);
-  assert.deepEqual(buttons(list).map((b) => b.callback_data), [`fo:${voice}:0`, `fo:${gif}:0`]);
+  assert.deepEqual(buttons(list).map((b) => b.callback_data), [`fo:${voice}:0`, `fo:${gif}:0`, 'pk'], 'with the sticker pack button');
   const card = (await press(U.sara, `fo:${gif}:0`, list.result.message_id)).calls.find((c) => c.method === 'sendAnimation');
-  assert.deepEqual(buttons(card).map((b) => b.callback_data || 'inline'), [`fv:${gif}`, 'inline']);
+  assert.deepEqual(buttons(card).map((b) => b.callback_data || 'inline'), [`fv:${gif}`, 'inline', `ms:${gif}`]);
   const off = await press(U.sara, `fv:${gif}`, card.result.message_id, markupOf(card));
   assert.equal(off.answer.text, 'از علاقه‌مندی‌ها حذف شد.');
   assert.deepEqual((await inline(U.sara, 'fav')).ids, [`m${voice}`]);
@@ -1227,7 +1230,7 @@ scenario('phase 4 — profile and weekly leaderboard: points this week, rank, hi
   assert.match(sends((await press(U.ann, `pf:${U.mina.id}`, 1)).calls)[0].params.text, /Mina[\s\S]*Public memes/);
 
   const card = (await press(U.ann, `lm:${r2}`, 1)).calls.find((c) => c.method === 'sendPhoto');
-  assert.deepEqual(buttons(card).map((b) => b.callback_data || 'inline'), [`fv:${r2}`, `lk:${r2}`, 'inline']);
+  assert.deepEqual(buttons(card).map((b) => b.callback_data || (b.web_app ? 'app' : 'inline')), [`fv:${r2}`, `ms:${r2}`, `lk:${r2}`, 'inline', 'app'], 'story and remix too');
 
   advance(7 * 86400);
   const lw = await press(U.ann, 'lb:l', top.result.message_id);
@@ -1515,7 +1518,7 @@ scenario('phase 6 — the user is faster than the AI: the late result goes on th
   assert.deepEqual([status(r2), one('SELECT ai_flag FROM memes WHERE id = ?', r2).ai_flag], ['pending', 1]);
   assert.ok(toChannel(calls, 'deleteMessage').some((c) => c.params.message_id === posted.result.message_id && c.ok), 'taken off the channel');
   assert.equal(backupOf(r2), null);
-  assert.deepEqual((await inline(U.sara, 'دیر پرچم')).ids, [], 'not public any more');
+  assert.ok(!(await inline(U.sara, 'دیر پرچم')).ids.includes(`m${r2}`), 'not public any more');
   mock.state.gemini.reply = null;
 
   advance(60);
@@ -1718,7 +1721,8 @@ scenario('phase 7 — bulk upload: owner and admins only; albums saved at once w
   assert.equal(one('SELECT count(*) AS n FROM memes WHERE file_unique_id = ?', 'BK5').n, 0);
   await say(U.owner, 'جواب ریپلای', { reply_to_message: { message_id: sends(ask.calls)[0].result.message_id } });
   assert.equal(one('SELECT keywords FROM memes WHERE file_unique_id = ?', 'BK5').keywords, 'جواب ریپلای');
-  const change = await say(U.owner, 'کلمه جدید', { reply_to_message: { message_id: sends(album[1].calls)[0].result.message_id } });
+  const savedMsg = sends(album[1].calls).find((c) => /^✅ #m/.test(c.params.text));
+  const change = await say(U.owner, 'کلمه جدید', { reply_to_message: { message_id: savedMsg.result.message_id } });
   assert.match(lastText(change.calls), /^✏️ #m\d+ · .*کلمه جدید/);
   assert.equal(one('SELECT keywords FROM memes WHERE file_unique_id = ?', 'BK2').keywords, 'کلمه جدید');
   assert.ok((await inline(U.sara, 'کلمه جدید')).ids.includes(`m${memeId('BK2')}`));
@@ -1894,7 +1898,8 @@ scenario('phase 7 — 🎲 random and 🔥 hot: a card with "another one", inlin
   assert.ok(buttons(card).some((b) => b.callback_data === 'rnd'));
   assert.equal(memeSends((await press(U.sara, 'rnd', card.result.message_id)).calls).length, 1);
   const menu = sends((await say(U.sara, '/start')).calls)[0];
-  assert.ok(buttons(menu).some((b) => b.switch_inline_query_current_chat === '🔥 '));
+  const fun = (await press(U.sara, 'm:fun', menu.result.message_id)).calls.find((c) => c.method === 'editMessageReplyMarkup');
+  assert.ok(buttons(fun).some((b) => b.switch_inline_query_current_chat === '🔥 '), '🔥 in the fun screen');
   const ri = await inline(U.sara, '🎲');
   assert.ok(ri.ids.length > 0 && ri.ids.length <= 20);
   assert.equal(ri.p.cache_time, 0);

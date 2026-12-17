@@ -35,8 +35,10 @@ export async function toggleLike(uid, memeId, t) {
   if (!m) return null;
   const prev = await db.get(sql`SELECT created_at FROM likes WHERE user_id = ${uid} AND meme_id = ${memeId}`);
   let liked;
+  let changed = false;
   if (prev) {
     const r = await db.run(sql`DELETE FROM likes WHERE user_id = ${uid} AND meme_id = ${memeId}`);
+    changed = r.rowsAffected > 0;
     if (r.rowsAffected) {
       await db.run(sql`UPDATE memes SET likes = likes - 1, score = score - ${LIKE_WEIGHT} WHERE id = ${memeId} AND likes > 0`);
       if (m.status === APPROVED) await bumpStats(memeId, m.uploader_id, prev.created_at, 0, -1);
@@ -44,6 +46,7 @@ export async function toggleLike(uid, memeId, t) {
     liked = false;
   } else {
     const r = await db.run(sql`INSERT INTO likes (user_id, meme_id, created_at) VALUES (${uid}, ${memeId}, ${t}) ON CONFLICT(user_id, meme_id) DO NOTHING`);
+    changed = r.rowsAffected > 0;
     if (r.rowsAffected) {
       await db.run(sql`UPDATE memes SET likes = likes + 1, score = score + ${LIKE_WEIGHT} WHERE id = ${memeId}`);
       if (m.status === APPROVED) await bumpStats(memeId, m.uploader_id, t, 0, 1);
@@ -51,7 +54,7 @@ export async function toggleLike(uid, memeId, t) {
     liked = true;
   }
   const after = await db.get(sql`SELECT likes FROM memes WHERE id = ${memeId}`);
-  return { liked, likes: after ? after.likes : 0 };
+  return { liked, likes: after ? after.likes : 0, changed };
 }
 
 /* ---------- leaderboards ---------- */

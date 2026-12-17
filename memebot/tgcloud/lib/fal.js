@@ -123,9 +123,9 @@ export async function draw(ctx, user, role, settings, nowSec) {
 }
 
 /* Inline "@bot 🔮": up to `n` memes, each captioned with its own fortune (ready readings, no AI). */
-export async function inlineFortunes(lang, n, bot) {
+export async function inlineFortunes(lang, n, bot, nowSec) {
   const rows = await store.randomMemes(n, null, true);
-  const yalda = false;
+  const yalda = isYalda(nowSec);
   return rows.map((m) => {
     const g = pickGhazal();
     return { meme: m, caption: `${falText(lang, g, readyReading(lang), yalda)}\n\n${t(lang, 'fal.inline_tail', { bot: esc(bot) })}` };

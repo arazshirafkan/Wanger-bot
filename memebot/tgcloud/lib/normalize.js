@@ -146,7 +146,7 @@ export function stem(word) {
 /* Modifier words (Phase 3) from every locale's _words ({ fav: [...], photo: [...], animation: [...] }),
    normalised like a query, plus the star emoji for favourites: word -> 'fav' | <kind>. */
 export function aliasMap(locales) {
-  const map = { '⭐': 'fav', '🔥': 'hot', '🎲': 'random' };
+  const map = { '⭐': 'fav', '🔥': 'hot', '🎲': 'random', '🔮': 'fal' };
   for (const loc of Object.values(locales)) {
     for (const [mod, list] of Object.entries(loc._words || {})) {
       for (const w of list) {
@@ -170,7 +170,7 @@ export function parseQuery(text, aliases = {}) {
     const c = clip(w.split(ZWNJ).join(''));
     if (c && !words.includes(c)) words.push(c);
   }
-  const flags = { fav: false, hot: false, random: false };
+  const flags = { fav: false, hot: false, random: false, fal: false };
   let kind = null;
   while (words.length && aliases[words[0]]) {
     const mod = aliases[words[0]];

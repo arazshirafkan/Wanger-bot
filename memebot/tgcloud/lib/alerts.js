@@ -3,7 +3,7 @@
  * ALERT_WORDS words (/alerts, the "more" menu); when a meme becomes public for the first time
  * (lib/events.js), everyone with a word that starts one of its search words is told, at most
  * ALERT_DAILY alerts a day each, ALERT_BATCH people per meme (never its uploader). Words are
- * stored as search stems (normalize.stem), so "گربه‌ها" also follows «گربه».
+ * stored as search stems (normalize.stem), so "گربه\u200Cها" also follows «گربه».
  *
  * callback_data: al:l list | al:a add (input users.state 'alert') | al:d:<sub id> remove.
  */

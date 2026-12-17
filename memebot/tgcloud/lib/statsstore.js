@@ -63,7 +63,7 @@ export async function sumsSince(fromDay) {
 /* Phase 7: the counters of one day (the owner's daily report). */
 export async function sumsDay(day) {
   const rows = await db.all(sql`SELECT name, n FROM stat_day WHERE day = ${day} LIMIT 20`);
-  const out = { upload: 0, search: 0, search_miss: 0, send: 0, like: 0, ai: 0 };
+  const out = { upload: 0, search: 0, search_miss: 0, send: 0, like: 0, ai: 0, fal: 0, find: 0, group_meme: 0, maker: 0 };
   for (const r of rows) out[r.name] = r.n;
   return out;
 }
