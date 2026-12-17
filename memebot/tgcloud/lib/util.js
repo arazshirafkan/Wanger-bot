@@ -130,3 +130,19 @@ export function utf8Bytes(str) {
   }
   return out.subarray(0, j);
 }
+
+/* Phase 8: bytes of a base64 string (no atob or Buffer in the isolate); null if it isn't base64. */
+export function fromBase64(str) {
+  const s = String(str || '').replace(/\s+/g, '');
+  if (!s || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null;
+  const pad = s.endsWith('==') ? 2 : s.endsWith('=') ? 1 : 0;
+  const out = new Uint8Array((s.length / 4) * 3 - pad);
+  let j = 0;
+  for (let i = 0; i < s.length; i += 4) {
+    const n = (B64.indexOf(s[i]) << 18) | (B64.indexOf(s[i + 1]) << 12) | ((s[i + 2] === '=' ? 0 : B64.indexOf(s[i + 2])) << 6) | (s[i + 3] === '=' ? 0 : B64.indexOf(s[i + 3]));
+    if (j < out.length) out[j++] = (n >> 16) & 255;
+    if (j < out.length) out[j++] = (n >> 8) & 255;
+    if (j < out.length) out[j++] = n & 255;
+  }
+  return out;
+}

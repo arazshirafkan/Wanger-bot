@@ -77,13 +77,22 @@ export async function consumeUpload(id, day, max) {
   return r.rows.length ? r.rows[0].up_count : null;
 }
 
+/* Phase 8: one use of the user's daily AI allowance (atomic, like consumeUpload). Today's count, or null. */
+export async function consumeAi(id, day, max) {
+  const r = await db.run(sql`
+    UPDATE users SET ai_n = CASE WHEN ai_day = ${day} THEN ai_n + 1 ELSE 1 END, ai_day = ${day}
+    WHERE id = ${id} AND (ai_day != ${day} OR ai_n < ${max})
+    RETURNING ai_n`);
+  return r.rows.length ? r.rows[0].ai_n : null;
+}
+
 export async function refundUpload(id, day) {
   await db.run(sql`UPDATE users SET up_count = up_count - 1 WHERE id = ${id} AND up_day = ${day} AND up_count > 0`);
 }
 
 /* ---------- memes ---------- */
 
-const MEME_COLS = sql`id, kind, file_id, file_unique_id, keywords, uploader_id, uses, likes, score, created_at, status, reports, backup_chat_id, backup_msg_id, ocr, ai_flag, ai_reason, speech, ai_alt, ai_at`;
+const MEME_COLS = sql`id, kind, file_id, file_unique_id, keywords, uploader_id, uses, likes, score, created_at, status, reports, backup_chat_id, backup_msg_id, ocr, ai_flag, ai_reason, speech, ai_alt, ai_at, story, pub_at`;
 
 export const memeByUniqueId = (uid) => db.get(sql`SELECT ${MEME_COLS} FROM memes WHERE file_unique_id = ${uid}`);
 
@@ -246,15 +255,45 @@ export const hot = (week, kind, limit, offset) => db.all(sql`
 
 /* Phase 7: a random public meme (or a run of `limit` from a random place): ids are dense enough
    for a random start; wraps around to the first ones. */
-export async function randomMemes(limit, kind = null) {
+export async function randomMemes(limit, kind = null, captioned = false) {
   const top = await db.get(sql`SELECT max(id) AS n FROM memes`);
   if (!top || !top.n) return [];
   const start = 1 + Math.floor(Math.random() * top.n);
-  const k = kind ? sql`AND kind = ${kind}` : sql``;
+  const k = sql`${kind ? sql`AND kind = ${kind}` : sql``} ${captioned ? sql`AND kind != 'sticker'` : sql``}`;
   const rows = await db.all(sql`SELECT ${INLINE_COLS}, uses FROM memes WHERE status = ${APPROVED} ${k} AND id >= ${start} ORDER BY id LIMIT ${limit}`);
   if (rows.length >= limit) return rows;
   const more = await db.all(sql`SELECT ${INLINE_COLS}, uses FROM memes WHERE status = ${APPROVED} ${k} AND id < ${start} ORDER BY id LIMIT ${limit - rows.length}`);
   return [...rows, ...more];
+}
+
+/* Phase 8: memes matching ANY of the words, the ones matching the most words first (the smart
+   finder, groups, and inline when every-word search finds nothing). One statement. */
+export function searchAny(words, limit, uid, kind = null) {
+  if (!words.length) return Promise.resolve([]);
+  let union = null;
+  for (const w of words) {
+    const part = sql`SELECT DISTINCT meme_id FROM meme_words WHERE ${wordMatch(w)}`;
+    union = union ? sql`${union} UNION ALL ${part}` : part;
+  }
+  return db.all(sql`
+    SELECT m.id AS id, m.kind AS kind, m.file_id AS file_id, m.keywords AS keywords, m.likes AS likes, m.uses AS uses,
+      m.ocr AS ocr, m.speech AS speech, h.hits AS hits
+    FROM (SELECT meme_id, count(*) AS hits FROM (${union}) GROUP BY meme_id) h JOIN memes m ON m.id = h.meme_id
+    WHERE ${visibleTo(uid)} ${kind ? sql`AND m.kind = ${kind}` : sql``}
+    ORDER BY h.hits DESC, m.score DESC, m.id DESC LIMIT ${limit}`);
+}
+
+/* Phase 8: one meme by id for inline mode ("@bot m123" — the buttons of the smart finder). */
+export const visibleMeme = (id, uid) => db.get(sql`SELECT ${INLINE_COLS} FROM memes WHERE id = ${id} AND ${visibleTo(uid)}`);
+
+/* Phase 8: the meme became public for the first time (compare-and-set on pub_at). */
+export async function markPublic(id, t) {
+  const r = await db.run(sql`UPDATE memes SET pub_at = ${t} WHERE id = ${id} AND pub_at IS NULL AND status = ${APPROVED} RETURNING uploader_id, keywords`);
+  return r.rows[0] || null;
+}
+
+export async function setStory(id, story) {
+  await db.run(sql`UPDATE memes SET story = ${story} WHERE id = ${id}`);
 }
 
 export const popular = (limit, offset) => db.all(sql`
@@ -323,9 +362,11 @@ export async function recordUse(uid, memeId, t, cooldown, keep) {
         SELECT used_at FROM recent_uses WHERE user_id = ${uid} ORDER BY used_at DESC LIMIT 1 OFFSET ${keep - 1})`);
   }
   if (prev && t - prev.used_at < cooldown) return false;
-  const r = await db.run(sql`UPDATE memes SET uses = uses + 1, score = score + 1 WHERE id = ${memeId} RETURNING status, uploader_id`);
-  if (r.rows[0] && r.rows[0].status === APPROVED) await bumpStats(memeId, r.rows[0].uploader_id, t, 1, 0);
-  return true;
+  const r = await db.run(sql`UPDATE memes SET uses = uses + 1, score = score + 1 WHERE id = ${memeId} RETURNING status, uploader_id, uses, keywords`);
+  const row = r.rows[0];
+  if (row && row.status === APPROVED) await bumpStats(memeId, row.uploader_id, t, 1, 0);
+  /* Phase 8: what lib/levels.js needs for XP and milestones */
+  return row ? { uses: row.uses, uploaderId: row.uploader_id, status: row.status, keywords: row.keywords } : true;
 }
 
 /* ---------- key/value ---------- */

@@ -2,7 +2,7 @@
  * Entry points of the four handlers and the order of checks. Each returns { trace } (every Bot
  * API call with its view name) so `npx tgcloud run` shows what the bot did.
  *
- * message — private chats only (groups, channels and bots are ignored):
+ * message — groups (Phase 8): only commands for this bot (lib/groups.js); private chats:
  *   1. upsert the user; role = owner | admin | null (fresh from the database)
  *   2. ordinary users: banned → one notice a day, then silence; muted → silence; over SPAM_MAX in
  *      SPAM_WINDOW → muted for SPAM_MUTE with one warning (admins are exempt from all three)
@@ -55,11 +55,31 @@
  *   m:inv | lb:i                      my invite link / top inviters                    lib/social.js
  *   m:req | rq:…                      meme requests (table in lib/requests.js)         lib/requests.js
  *   bk:x                              stop bulk mode                                   lib/bulk.js
+ *   m:hf | hf:o | hf:n                the Hafez meme fortune                           lib/fal.js
+ *   m:fd | fd:x                       the smart finder / stop                          lib/finder.js
+ *   bt:<id>:a|b                       battle vote (any chat, like 👍); m:bt            lib/battle.js
+ *   m:ch | m:wr                       the weekly challenge / the year card             lib/challenge.js, lib/wrapped.js
+ *   ms:<id>                           the story of a meme                              lib/story.js
+ *   al:l | al:a | al:d:<id>           keyword alerts                                   lib/alerts.js
+ *   pk                                the personal sticker pack                        lib/stickers.js
+ *   m:fun | m:more | m:home           the fun / more screens, back                     lib/menu.js
  *   a:…                               admin panel (table in lib/admin.js, lib/review.js, lib/broadcast.js,
  *                                     lib/synonyms.js a:sy*, lib/backfill.js a:aib*, a:bk bulk, a:ex export)
  *   nop                               a label button (does nothing)
  */
-import { BAN_NOTICE_EVERY, SPAM_MAX, SPAM_MUTE, SPAM_WINDOW, START_FAV, START_REF_RE, START_REQUEST, START_UPLOAD } from './config.js';
+import {
+  BAN_NOTICE_EVERY, FIND_TTL, SPAM_MAX, SPAM_MUTE, SPAM_WINDOW, START_BATTLE, START_FAL, START_FAV, START_REF_RE, START_REQUEST, START_UPLOAD,
+} from './config.js';
+import * as alerts from './alerts.js';
+import * as battle from './battle.js';
+import * as challenge from './challenge.js';
+import * as fal from './fal.js';
+import * as finder from './finder.js';
+import { isGroup, onGroupMessage } from './groups.js';
+import { makerButton } from './maker.js';
+import { buildPack } from './stickers.js';
+import { showStory } from './story.js';
+import { showWrapped } from './wrapped.js';
 import * as adminUi from './admin.js';
 import * as backfill from './backfill.js';
 import * as bulk from './bulk.js';
@@ -73,7 +93,7 @@ import { roleOf } from './bot.js';
 import { isLang, langOf, t } from './i18n.js';
 import { onChosenResult, onInlineQuery } from './inline.js';
 import { checkJoin, freePass, lockKey, lockKeyboard, sendLock } from './join.js';
-import { sendHelp, sendHint, sendLanguagePicker, sendUploadHow, sendWelcome } from './menu.js';
+import { funKeyboard, mainKeyboard, moreKeyboard, sendHelp, sendHint, sendLanguagePicker, sendUploadHow, sendWelcome } from './menu.js';
 import { showFavCard, showFavs, showTags, toggleFav, toggleLike } from './collection.js';
 import { sideTasks } from './jobs.js';
 import {
@@ -93,20 +113,42 @@ import { cut, esc, now } from './util.js';
 
 const OTHER_CONTENT = ['document', 'audio', 'video_note', 'contact', 'location', 'venue', 'poll', 'dice', 'game', 'story', 'paid_media', 'invoice'];
 
-/* "/cmd@bot arg" → { name, arg }, or null. */
+/* "/cmd@bot arg" → { name, arg, to } (to = the @bot it was addressed to, lowercased, or ''), or null. */
 export function parseCommand(text) {
-  const m = /^\/([A-Za-z0-9_]{1,32})(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/.exec(String(text || '').trim());
-  return m ? { name: m[1].toLowerCase(), arg: (m[2] || '').trim() } : null;
+  const m = /^\/([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/.exec(String(text || '').trim());
+  return m ? { name: m[1].toLowerCase(), arg: (m[3] || '').trim(), to: (m[2] || '').toLowerCase() } : null;
 }
 
 async function onCommand(ctx, user, msg, cmd, role, nowSec) {
   switch (cmd.name) {
     case 'start':
-      if (!isLang(user.lang)) return sendLanguagePicker(ctx, { [START_UPLOAD]: 'u', [START_FAV]: 'f', [START_REQUEST]: 'q' }[cmd.arg] || '');
+      if (!isLang(user.lang)) {
+        return sendLanguagePicker(ctx, { [START_UPLOAD]: 'u', [START_FAV]: 'f', [START_REQUEST]: 'q', [START_FAL]: 'h', [START_BATTLE]: 'b' }[cmd.arg] || '');
+      }
       if (cmd.arg === START_UPLOAD) return sendUploadHow(ctx);
       if (cmd.arg === START_FAV) return showFavs(ctx, user, 0, nowSec);
       if (cmd.arg === START_REQUEST) return requests.offerFromSearch(ctx, user, nowSec);
+      if (cmd.arg === START_FAL) return fal.showIntro(ctx, nowSec);
+      if (cmd.arg === START_BATTLE) return battle.showBattle(ctx, nowSec);
       return sendWelcome(ctx, msg.from, nowSec, role);
+    case 'fal':
+      return fal.showIntro(ctx, nowSec);
+    case 'find':
+      return finder.showFinder(ctx, user, nowSec);
+    case 'battle':
+      return battle.showBattle(ctx, nowSec);
+    case 'challenge':
+      return challenge.showChallenge(ctx, nowSec);
+    case 'wrapped':
+      return showWrapped(ctx, user, nowSec);
+    case 'alerts':
+      return alerts.showAlerts(ctx, user);
+    case 'pack':
+      return buildPack(ctx, user, nowSec);
+    case 'maker': {
+      const b = makerButton(ctx.lang);
+      return b ? send(ctx, 'maker', t(ctx.lang, 'maker.intro'), [[b]]) : sendHint(ctx, '', nowSec);
+    }
     case 'random':
       return showRandom(ctx, user);
     case 'requests':
@@ -150,6 +192,10 @@ async function onCommand(ctx, user, msg, cmd, role, nowSec) {
         return send(ctx, 'cancel', t(ctx.lang, 'req.cancelled'));
       }
       if (user.state === bulk.STATE_BULK) return bulk.stop(ctx, user);
+      if (user.state === finder.STATE_FIND || user.state === alerts.STATE_ALERT) {
+        await store.clearState(user.id);
+        return send(ctx, 'cancel', t(ctx.lang, 'cancel.input'));
+      }
       return send(ctx, 'cancel', t(ctx.lang, (await upload.cancel(ctx, user)) ? 'cancel.done' : 'cancel.none'));
     case 'admin':
       if (role) return adminUi.showPanel(ctx, role);
@@ -165,20 +211,25 @@ async function onCommand(ctx, user, msg, cmd, role, nowSec) {
   }
 }
 
+const inFind = (user, nowSec) => user.state === finder.STATE_FIND && nowSec - user.state_at < FIND_TTL;
+
 /* After the user checks: admin input, meme, keywords, hint, unsupported. */
 async function onContent(ctx, user, msg, role, settings, nowSec) {
   if (role && user.state && user.state.startsWith('adm:')) {
     if (user.state === bc.STATE_BROADCAST && role === 'owner') return bc.onDraft(ctx, user, msg, nowSec);
     if (user.state === synonyms.STATE_SYN && role !== 'mod' && typeof msg.text === 'string') return synonyms.onInput(ctx, user, msg, nowSec);
+    if (user.state === challenge.STATE_CHALLENGE && role === 'owner' && typeof msg.text === 'string') return challenge.onInput(ctx, user, msg, nowSec);
     if (await adminUi.onInput(ctx, user, role, msg, nowSec)) return;
   }
   if (bulk.inBulk(user, role, nowSec)) {
     if (upload.mediaOf(msg)) return bulk.onMedia(ctx, user, msg, settings, nowSec);
     if (typeof msg.text === 'string') return bulk.onText(ctx, user, msg, settings, nowSec);
   }
+  if (inFind(user, nowSec) && (typeof msg.text === 'string' || finder.findMedia(msg))) return finder.onInput(ctx, user, msg, role, settings, nowSec);
   if (upload.mediaOf(msg)) return upload.onMedia(ctx, user, msg, role, settings, nowSec);
   if (typeof msg.text === 'string') {
     if (user.state === requests.STATE_REQUEST) return requests.onText(ctx, user, msg, nowSec);
+    if (user.state === alerts.STATE_ALERT) return alerts.onInput(ctx, user, msg, nowSec);
     if (user.state === upload.STATE_KEYWORDS) return upload.onKeywords(ctx, user, msg, role, settings, nowSec);
     if (user.state === mine.STATE_EDIT) return mine.onEditKeywords(ctx, user, msg, role, settings, nowSec);
     return sendHint(ctx, msg.text, nowSec);
@@ -198,6 +249,7 @@ async function motherNotice(lang, gate) {
 
 export async function onMessage(msg) {
   const ctx = createCtx();
+  if (msg && msg.chat && isGroup(msg.chat)) return onGroupMessage(msg, parseCommand(msg.text));
   if (!msg || !msg.from || msg.from.is_bot || !msg.chat || msg.chat.type !== 'private') return { trace: ctx.trace };
   const nowSec = now();
   const user = await store.touchUser(msg.from, nowSec, SPAM_WINDOW);
@@ -226,7 +278,7 @@ export async function onMessage(msg) {
     await onCommand(ctx, user, msg, cmd, role, nowSec);
   } else {
     const settings = await adminStore.getSettings();
-    const uploading = !!upload.mediaOf(msg) && !bulk.inBulk(user, role, nowSec);
+    const uploading = !!upload.mediaOf(msg) && !bulk.inBulk(user, role, nowSec) && !inFind(user, nowSec);
     const join = freePass(user, role, settings, uploading) ? { ok: true } : await checkJoin(ctx, user, settings, nowSec, { role });
     if (!join.ok) await sendLock(ctx, join.missing, lockKey(user, settings, uploading), { n: settings.joinfree });
     else if (cmd) await onCommand(ctx, user, msg, cmd, role, nowSec);
@@ -309,6 +361,9 @@ async function onAdminButton(ctx, user, role, cq, [op, x, y], msgId, nowSec) {
     case 'aib': return backfill.showBackfill(ctx, msgId);
     case 'aibx': return backfill.runBatch(ctx, msgId, nowSec);
     case 'ex': await answer(ctx); return exportAll(ctx, nowSec);
+    case 'cg': return challenge.showAdmin(ctx, msgId);
+    case 'cgs': await answer(ctx); return adminUi.askInput(ctx, user, challenge.STATE_CHALLENGE, 'challenge.ask', nowSec);
+    case 'cgx': return challenge.end(ctx, msgId);
     default: return answer(ctx);
   }
 }
@@ -321,6 +376,8 @@ async function afterLanguage(ctx, user, role, from, next, nowSec) {
   if (next === 'u') return sendUploadHow(ctx);
   if (next === 'f') return showFavs(ctx, user, 0, nowSec);
   if (next === 'q') return requests.offerFromSearch(ctx, user, nowSec);
+  if (next === 'h') return fal.showIntro(ctx, nowSec);
+  if (next === 'b') return battle.showBattle(ctx, nowSec);
   return sendWelcome(ctx, from, nowSec, role);
 }
 
@@ -328,6 +385,7 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
   const parts = String(cq.data || '').split(':');
   const [code, a, b, c] = parts;
   if (code === 'lk') return int(a) === null ? undefined : toggleLike(ctx, user, int(a), cq, nowSec);
+  if (code === 'bt') return int(a) === null ? undefined : battle.onVote(ctx, user, int(a), b, cq, nowSec);
   if (!inPrivate || code === 'nop') return;
   const msgId = cq.message.message_id;
   if (code === 'a') return onAdminButton(ctx, user, role, cq, parts.slice(1), msgId, nowSec);
@@ -369,9 +427,30 @@ async function onButton(ctx, user, role, cq, inPrivate, nowSec) {
       if (a === 'rnd') return showRandom(ctx, user);
       if (a === 'req') return requests.showRequests(ctx, 0, nowSec);
       if (a === 'inv') return showInvite(ctx, user, nowSec);
+      if (a === 'hf') return fal.showIntro(ctx, nowSec);
+      if (a === 'fd') return finder.showFinder(ctx, user, nowSec);
+      if (a === 'bt') return battle.showBattle(ctx, nowSec);
+      if (a === 'ch') return challenge.showChallenge(ctx, nowSec);
+      if (a === 'wr') return showWrapped(ctx, user, nowSec);
+      if (a === 'fun') return editKeyboard(ctx, 'menu.fun', msgId, funKeyboard(ctx.lang));
+      if (a === 'more') return editKeyboard(ctx, 'menu.more', msgId, moreKeyboard(ctx.lang));
+      if (a === 'home') return editKeyboard(ctx, 'menu.home', msgId, mainKeyboard(ctx.lang, role, fal.isYalda(nowSec)));
       return;
     case 'rnd':
       return showRandom(ctx, user);
+    case 'hf':
+      return fal.draw(ctx, user, role, settings, nowSec);
+    case 'fd':
+      return finder.stop(ctx, user, msgId);
+    case 'ms':
+      if (int(a) === null) return;
+      return showStory(ctx, user, role, int(a), nowSec);
+    case 'al':
+      if (a === 'a') return alerts.askWord(ctx, user, nowSec);
+      if (a === 'd' && int(b) !== null) return alerts.remove(ctx, user, int(b), msgId);
+      return alerts.showAlerts(ctx, user, msgId);
+    case 'pk':
+      return buildPack(ctx, user, nowSec);
     case 'rq':
       if (a === 'l') {
         await answer(ctx);

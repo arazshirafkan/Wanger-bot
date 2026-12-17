@@ -18,11 +18,12 @@
  *
  * callback_data: fv:<id> | fl:<page> | fo:<id>:<page> | lk:<id>
  */
-import { APPROVED, FAV_MAX, KIND_ICON, MY_PAGE, PENDING, PRIVATE, TAGS_TOP } from './config.js';
+import { APPROVED, FAV_MAX, KIND_ICON, MY_PAGE, PENDING, PRIVATE, TAGS_TOP, XP } from './config.js';
 import { botUsername } from './bot.js';
 import { num, t } from './i18n.js';
 import { firstWord } from './normalize.js';
 import * as social from './socialstore.js';
+import { giveXp } from './levels.js';
 import { bumpDay } from './statsstore.js';
 import * as store from './store.js';
 import { answer, call, captionable, edit, editKeyboard, keyboard, send, sendMeme } from './tg.js';
@@ -83,6 +84,7 @@ export async function toggleLike(ctx, user, id, cq, nowSec) {
   const r = await social.toggleLike(user.id, id, nowSec);
   if (!r) return answer(ctx, t(ctx.lang, 'like.gone'), true);
   if (r.liked) await bumpDay('like', nowSec);
+  if (r.changed) await giveXp(ctx, m.uploader_id, r.liked ? XP.like : -XP.like);
   const button = likeButton(id, r.likes);
   if (cq.inline_message_id) {
     try {
@@ -113,6 +115,7 @@ export async function showFavs(ctx, user, page, nowSec, messageId = null) {
     if (p > 0) nav.push({ text: t(ctx.lang, 'my.prev'), callback_data: `fl:${p - 1}` });
     if (p < pages - 1) nav.push({ text: t(ctx.lang, 'my.next'), callback_data: `fl:${p + 1}` });
     if (nav.length) kb.push(nav);
+    kb.push([{ text: t(ctx.lang, 'menu.pack'), callback_data: 'pk' }]);
     text = t(ctx.lang, 'fav.title', { n, p: p + 1, pages, bot: esc(await botUsername(ctx, nowSec)) });
   }
   if (messageId && (await edit(ctx, 'fav.list', messageId, text, kb))) return;
@@ -123,7 +126,10 @@ export async function showFavs(ctx, user, page, nowSec, messageId = null) {
 export async function showFavCard(ctx, user, id) {
   const m = await store.memeById(id);
   if (!canSee(m, user.id)) return answer(ctx, t(ctx.lang, 'fav.gone'), true);
-  const kb = [[favButton(ctx.lang, id, await store.isFav(user.id, id)), { text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: firstWord(m.keywords) }]];
+  const kb = [
+    [favButton(ctx.lang, id, await store.isFav(user.id, id)), { text: t(ctx.lang, 'upload.try_btn'), switch_inline_query_current_chat: firstWord(m.keywords) }],
+    [{ text: t(ctx.lang, 'story.btn'), callback_data: `ms:${id}` }],
+  ];
   const caption = captionable(m.kind) ? t(ctx.lang, 'fav.card', { kw: iso(m.keywords) }) : null;
   try {
     await sendMeme(ctx, 'fav.card', ctx.chatId, m.kind, m.file_id, caption, kb);

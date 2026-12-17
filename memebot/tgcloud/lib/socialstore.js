@@ -35,8 +35,10 @@ export async function toggleLike(uid, memeId, t) {
   if (!m) return null;
   const prev = await db.get(sql`SELECT created_at FROM likes WHERE user_id = ${uid} AND meme_id = ${memeId}`);
   let liked;
+  let changed = false;
   if (prev) {
     const r = await db.run(sql`DELETE FROM likes WHERE user_id = ${uid} AND meme_id = ${memeId}`);
+    changed = r.rowsAffected > 0;
     if (r.rowsAffected) {
       await db.run(sql`UPDATE memes SET likes = likes - 1, score = score - ${LIKE_WEIGHT} WHERE id = ${memeId} AND likes > 0`);
       if (m.status === APPROVED) await bumpStats(memeId, m.uploader_id, prev.created_at, 0, -1);
@@ -44,6 +46,7 @@ export async function toggleLike(uid, memeId, t) {
     liked = false;
   } else {
     const r = await db.run(sql`INSERT INTO likes (user_id, meme_id, created_at) VALUES (${uid}, ${memeId}, ${t}) ON CONFLICT(user_id, meme_id) DO NOTHING`);
+    changed = r.rowsAffected > 0;
     if (r.rowsAffected) {
       await db.run(sql`UPDATE memes SET likes = likes + 1, score = score + ${LIKE_WEIGHT} WHERE id = ${memeId}`);
       if (m.status === APPROVED) await bumpStats(memeId, m.uploader_id, t, 0, 1);
@@ -51,7 +54,7 @@ export async function toggleLike(uid, memeId, t) {
     liked = true;
   }
   const after = await db.get(sql`SELECT likes FROM memes WHERE id = ${memeId}`);
-  return { liked, likes: after ? after.likes : 0 };
+  return { liked, likes: after ? after.likes : 0, changed };
 }
 
 /* ---------- leaderboards ---------- */
@@ -172,3 +175,179 @@ export async function deleteRequest(id) {
   const r = await db.run(sql`UPDATE requests SET status = 'deleted' WHERE id = ${id} AND status = 'open'`);
   return r.rowsAffected > 0;
 }
+
+/* ---------- Phase 8: experience points and awards ---------- */
+
+/* Adds XP (never below 0). Returns { before, after }, or null if the user has no row. */
+export async function addXp(uid, n) {
+  const r = await db.run(sql`
+    UPDATE users SET xp = CASE WHEN xp + ${n} < 0 THEN 0 ELSE xp + ${n} END WHERE id = ${uid} RETURNING xp`);
+  if (!r.rows.length) return null;
+  const after = r.rows[0].xp;
+  return { before: Math.max(0, after - n), after };
+}
+
+/* An award (battle / challenge / request) counted once. True when new. */
+export async function addAward(uid, kind, ref, t) {
+  const r = await db.run(sql`INSERT INTO awards (user_id, kind, ref, at) VALUES (${uid}, ${kind}, ${ref}, ${t}) ON CONFLICT(user_id, kind, ref) DO NOTHING`);
+  return r.rowsAffected > 0;
+}
+
+export async function awardCounts(uid) {
+  const rows = await db.all(sql`SELECT kind, count(*) AS n FROM awards WHERE user_id = ${uid} GROUP BY kind LIMIT 10`);
+  return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
+}
+
+/* The best meme and the totals of a user's public memes uploaded since `since` (the year card). */
+export const yearStats = (uid, since) => db.get(sql`
+  SELECT count(*) AS memes, coalesce(sum(uses), 0) AS uses, coalesce(sum(likes), 0) AS likes
+  FROM memes WHERE uploader_id = ${uid} AND created_at >= ${since} AND status = ${APPROVED}`);
+export const yearBest = (uid, since) => db.get(sql`
+  SELECT id, keywords, uses, likes FROM memes WHERE uploader_id = ${uid} AND created_at >= ${since} AND status = ${APPROVED}
+  ORDER BY score DESC, id DESC LIMIT 1`);
+export const yearKinds = (uid, since) => db.all(sql`
+  SELECT kind, count(*) AS n FROM memes WHERE uploader_id = ${uid} AND created_at >= ${since} GROUP BY kind ORDER BY n DESC LIMIT 5`);
+export const topMemeUses = async (uid) => (await db.get(sql`SELECT coalesce(max(uses), 0) AS n FROM memes WHERE uploader_id = ${uid} AND status = ${APPROVED}`)).n;
+export const xpRank = async (xp) => (await db.get(sql`SELECT count(*) AS n FROM users WHERE xp > ${xp}`)).n + 1;
+
+/* ---------- Phase 8: battles ---------- */
+
+const BATTLE_COLS = sql`id, day, a_id, b_id, a_votes, b_votes, status, winner_id, chat_id, msg_id, created_at`;
+export const openBattle = () => db.get(sql`SELECT ${BATTLE_COLS} FROM battles WHERE status = 'open' ORDER BY id DESC LIMIT 1`);
+export const battleById = (id) => db.get(sql`SELECT ${BATTLE_COLS} FROM battles WHERE id = ${id}`);
+export const battleOfDay = (day) => db.get(sql`SELECT ${BATTLE_COLS} FROM battles WHERE day = ${day}`);
+export const recentWinners = (limit) => db.all(sql`
+  SELECT b.id AS id, b.day AS day, b.a_votes AS a_votes, b.b_votes AS b_votes, m.id AS meme_id, m.keywords AS keywords
+  FROM battles b JOIN memes m ON m.id = b.winner_id WHERE b.status = 'done' ORDER BY b.id DESC LIMIT ${limit}`);
+
+/* Two public memes for a new battle: a random place among those not in a battle since `sinceDay`. */
+export async function battlePair(sinceDay) {
+  const top = await db.get(sql`SELECT max(id) AS n FROM memes`);
+  if (!top || !top.n) return [];
+  const start = 1 + Math.floor(Math.random() * top.n);
+  const fresh = sql`status = ${APPROVED} AND id NOT IN (SELECT a_id FROM battles WHERE day >= ${sinceDay}) AND id NOT IN (SELECT b_id FROM battles WHERE day >= ${sinceDay})`;
+  const cols = sql`id, kind, file_id, keywords, likes, uses, uploader_id`;
+  let rows = await db.all(sql`SELECT ${cols} FROM memes WHERE ${fresh} AND id >= ${start} ORDER BY id LIMIT 2`);
+  if (rows.length < 2) rows = [...rows, ...(await db.all(sql`SELECT ${cols} FROM memes WHERE ${fresh} AND id < ${start} ORDER BY id LIMIT ${2 - rows.length}`))];
+  return rows;
+}
+
+/* A new battle for `day` (null if one exists already: the day is UNIQUE). */
+export async function createBattle(day, aId, bId, t) {
+  const r = await db.run(sql`INSERT INTO battles (day, a_id, b_id, status, created_at) VALUES (${day}, ${aId}, ${bId}, 'open', ${t}) ON CONFLICT(day) DO NOTHING RETURNING id`);
+  return r.rows.length ? r.rows[0].id : null;
+}
+
+export async function setBattlePost(id, chatId, msgId) {
+  await db.run(sql`UPDATE battles SET chat_id = ${chatId}, msg_id = ${msgId} WHERE id = ${id}`);
+}
+
+/* open → done with the winner (null on a tie). Compare-and-set: only one update closes it. */
+export async function closeBattle(id, winnerId) {
+  const r = await db.run(sql`UPDATE battles SET status = 'done', winner_id = ${winnerId} WHERE id = ${id} AND status = 'open'`);
+  return r.rowsAffected > 0;
+}
+
+/* A vote (or a switch). Returns { a, b, pick, changed } with the new totals. */
+export async function vote(battleId, uid, pick, t) {
+  const prev = await db.get(sql`SELECT pick FROM battle_votes WHERE battle_id = ${battleId} AND user_id = ${uid}`);
+  if (prev && prev.pick === pick) {
+    const b = await battleById(battleId);
+    return { a: b.a_votes, b: b.b_votes, pick, changed: false };
+  }
+  await db.run(sql`
+    INSERT INTO battle_votes (battle_id, user_id, pick, at) VALUES (${battleId}, ${uid}, ${pick}, ${t})
+    ON CONFLICT(battle_id, user_id) DO UPDATE SET pick = excluded.pick, at = excluded.at`);
+  const da = (pick === 'a' ? 1 : 0) - (prev && prev.pick === 'a' ? 1 : 0);
+  const dbv = (pick === 'b' ? 1 : 0) - (prev && prev.pick === 'b' ? 1 : 0);
+  const r = await db.run(sql`UPDATE battles SET a_votes = a_votes + ${da}, b_votes = b_votes + ${dbv} WHERE id = ${battleId} AND status = 'open' RETURNING a_votes, b_votes`);
+  if (!r.rows.length) return null;
+  return { a: r.rows[0].a_votes, b: r.rows[0].b_votes, pick, changed: true };
+}
+
+/* ---------- Phase 8: keyword alerts ---------- */
+
+export const listSubs = (uid) => db.all(sql`SELECT id, word FROM subs WHERE user_id = ${uid} ORDER BY id LIMIT 20`);
+export const countSubs = async (uid) => (await db.get(sql`SELECT count(*) AS n FROM subs WHERE user_id = ${uid}`)).n;
+export async function addSub(uid, word, t) {
+  const r = await db.run(sql`INSERT INTO subs (user_id, word, created_at) VALUES (${uid}, ${word}, ${t}) ON CONFLICT(user_id, word) DO NOTHING`);
+  return r.rowsAffected > 0;
+}
+export async function removeSub(id, uid) {
+  const r = await db.run(sql`DELETE FROM subs WHERE id = ${id} AND user_id = ${uid}`);
+  return r.rowsAffected > 0;
+}
+
+const TOP = String.fromCodePoint(0x10ffff);
+
+/* Who wants to hear about this meme: a subscribed word is a prefix of one of its words. */
+export const subscribersOf = (memeId, limit) => db.all(sql`
+  SELECT s.user_id AS uid, min(s.id) AS sub_id, min(s.word) AS word FROM meme_words w
+  JOIN subs s ON s.word <= w.word AND w.word < s.word || ${TOP}
+  WHERE w.meme_id = ${memeId} GROUP BY s.user_id LIMIT ${limit}`);
+
+/* One of the user's alerts for today (atomic). Today's count, or null when the limit is reached. */
+export async function consumeAlert(uid, day, max) {
+  const r = await db.run(sql`
+    UPDATE users SET alert_n = CASE WHEN alert_day = ${day} THEN alert_n + 1 ELSE 1 END, alert_day = ${day}
+    WHERE id = ${uid} AND blocked = 0 AND banned = 0 AND (alert_day != ${day} OR alert_n < ${max})
+    RETURNING alert_n, lang`);
+  return r.rows.length ? r.rows[0] : null;
+}
+
+/* ---------- Phase 8: groups ---------- */
+
+export async function upsertGroup(chatId, title, t) {
+  await db.run(sql`
+    INSERT INTO groups (chat_id, title, added_at, active) VALUES (${chatId}, ${title || null}, ${t}, 1)
+    ON CONFLICT(chat_id) DO UPDATE SET title = excluded.title, active = 1`);
+}
+export async function leaveGroup(chatId) {
+  await db.run(sql`UPDATE groups SET active = 0, daily = 0 WHERE chat_id = ${chatId}`);
+}
+export const getGroup = (chatId) => db.get(sql`SELECT chat_id, title, active, daily, daily_day FROM groups WHERE chat_id = ${chatId}`);
+export async function setGroupDaily(chatId, on) {
+  await db.run(sql`UPDATE groups SET daily = ${on ? 1 : 0} WHERE chat_id = ${chatId}`);
+}
+export const countGroups = async () => (await db.get(sql`SELECT count(*) AS n FROM groups WHERE active = 1`)).n;
+
+/* Groups due their daily meme (partial index idx_groups_daily), claimed for `day` one by one. */
+export const dueGroups = (day, limit) => db.all(sql`SELECT chat_id FROM groups WHERE daily = 1 AND active = 1 AND daily_day < ${day} ORDER BY daily_day, chat_id LIMIT ${limit}`);
+export async function claimGroupDay(chatId, day) {
+  const r = await db.run(sql`UPDATE groups SET daily_day = ${day} WHERE chat_id = ${chatId} AND daily_day < ${day}`);
+  return r.rowsAffected > 0;
+}
+
+/* One AI request of a group today (atomic). Today's count, or null at the limit. */
+export async function consumeGroupAi(chatId, day, max) {
+  const r = await db.run(sql`
+    UPDATE groups SET ai_n = CASE WHEN ai_day = ${day} THEN ai_n + 1 ELSE 1 END, ai_day = ${day}
+    WHERE chat_id = ${chatId} AND (ai_day != ${day} OR ai_n < ${max})
+    RETURNING ai_n`);
+  return r.rows.length ? r.rows[0].ai_n : null;
+}
+
+/* ---------- Phase 8: personal sticker pack ---------- */
+
+/* The user's stickers (favourites they can see, and their own uploads) not in their pack yet. */
+export const packCandidates = (uid, limit) => db.all(sql`
+  SELECT m.id AS id, m.file_id AS file_id FROM memes m
+  WHERE m.kind = 'sticker' AND (m.status = ${APPROVED} OR m.uploader_id = ${uid})
+    AND (m.uploader_id = ${uid} OR m.id IN (SELECT meme_id FROM favorites WHERE user_id = ${uid}))
+    AND m.id NOT IN (SELECT meme_id FROM pack_items WHERE user_id = ${uid})
+  ORDER BY m.id LIMIT ${limit}`);
+export const countPack = async (uid) => (await db.get(sql`SELECT count(*) AS n FROM pack_items WHERE user_id = ${uid}`)).n;
+export async function addPackItem(uid, memeId, t) {
+  await db.run(sql`INSERT INTO pack_items (user_id, meme_id, at) VALUES (${uid}, ${memeId}, ${t}) ON CONFLICT(user_id, meme_id) DO NOTHING`);
+}
+
+/* ---------- Phase 8: the weekly challenge ---------- */
+
+/* Public memes tagged `tag` (an index word '#…') uploaded since `start`, by points of `week`. */
+export const challengeEntries = (tag, start, week, limit) => db.all(sql`
+  SELECT m.id AS id, m.kind AS kind, m.file_id AS file_id, m.keywords AS keywords, m.likes AS likes, m.uses AS uses,
+    m.uploader_id AS uploader_id, coalesce(w.score, 0) AS points
+  FROM meme_words t JOIN memes m ON m.id = t.meme_id
+  LEFT JOIN meme_week w ON w.meme_id = m.id AND w.week = ${week}
+  WHERE t.word = ${tag} AND m.status = ${APPROVED} AND m.created_at >= ${start}
+  ORDER BY points DESC, m.likes DESC, m.id LIMIT ${limit}`);

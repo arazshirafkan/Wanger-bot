@@ -14,10 +14,12 @@ import * as store from './store.js';
 import { call, describeError, remove, send } from './tg.js';
 import { esc } from './util.js';
 
-const COMMANDS = ['start', 'my', 'fav', 'tags', 'top', 'random', 'requests', 'invite', 'profile', 'lang', 'help', 'cancel'];
+const COMMANDS = ['start', 'fal', 'find', 'my', 'fav', 'battle', 'challenge', 'random', 'top', 'wrapped', 'requests', 'alerts', 'invite', 'profile', 'tags', 'pack', 'lang', 'help', 'cancel'];
+/* Phase 8: the commands groups see (lib/groups.js). */
+const GROUP_COMMANDS = ['meme', 'daily', 'help'];
 const OWNER_COMMANDS = ['admin', 'bulk', 'export'];
 /* Bump when COMMANDS or the descriptions change: the owner's next /start applies them again. */
-const MENUS_VER = 2;
+const MENUS_VER = 3;
 
 /* A staff member's own command menu: the usual commands plus /admin (on), or back to the
    default menu (off). Fails quietly if they never opened the bot. */
@@ -38,6 +40,8 @@ async function applyMenus(ctx, ownerLang, nowSec) {
     await call(ctx, 'setMyCommands', { commands: COMMANDS.map((c) => ({ command: c, description: t(lang, `cmd.${c}`) })), ...scope }, 'setup.commands');
     await call(ctx, 'setMyDescription', { description: t(lang, 'bot.description'), ...scope }, 'setup.description');
     await call(ctx, 'setMyShortDescription', { short_description: t(lang, 'bot.short'), ...scope }, 'setup.short');
+    const groupScope = { scope: { type: 'all_group_chats' }, ...(lang === DEFAULT_LANG ? {} : { language_code: lang }) };
+    await call(ctx, 'setMyCommands', { commands: GROUP_COMMANDS.map((c) => ({ command: c, description: t(lang, `gcmd.${c}`) })), ...groupScope }, 'setup.group_commands');
   }
   const ownerCommands = [...COMMANDS, ...OWNER_COMMANDS].map((c) => ({ command: c, description: t(ownerLang, `cmd.${c}`) }));
   await call(ctx, 'setMyCommands', { commands: ownerCommands, scope: { type: 'chat', chat_id: ENV.ownerId } }, 'setup.owner_commands');

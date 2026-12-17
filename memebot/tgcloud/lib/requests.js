@@ -12,7 +12,8 @@
  *   rq:u:<id> I have it | rq:d:<id> delete | rq:x stop writing a request
  * Text input: users.state 'req' (state_data { q } = the search offered as the request).
  */
-import { APPROVED, REQ_CLAIM, REQ_DAYS, REQ_MAX_CHARS, REQ_OPEN_MAX, REQ_PAGE } from './config.js';
+import { APPROVED, REQ_CLAIM, REQ_DAYS, REQ_MAX_CHARS, REQ_OPEN_MAX, REQ_PAGE, XP } from './config.js';
+import { giveXp } from './levels.js';
 import { botUsername } from './bot.js';
 import { ago, langOf, t } from './i18n.js';
 import { cleanKeywords, firstWord, indexWords } from './normalize.js';
@@ -84,7 +85,12 @@ export async function offerFromSearch(ctx, user, nowSec) {
   const last = await pendingQuery(user.id);
   const q = last && !last.hits ? cut(last.q, REQ_MAX_CHARS) : '';
   if (!q) return showRequests(ctx, 0, nowSec);
-  await store.setState(user.id, STATE_REQUEST, { q }, nowSec);
+  return offerRequest(ctx, user, q, nowSec);
+}
+
+/* Offers `q` as a request (also used by the smart finder when nothing fits). */
+export async function offerRequest(ctx, user, q, nowSec) {
+  await store.setState(user.id, STATE_REQUEST, { q: cut(q, REQ_MAX_CHARS) }, nowSec);
   await send(ctx, 'req.offer', t(ctx.lang, 'req.offer', { q: iso(q) }), [
     [{ text: t(ctx.lang, 'req.offer_btn'), callback_data: 'rq:q' }],
     [{ text: t(ctx.lang, 'req.upload_btn'), callback_data: 'm:up' }],
@@ -146,6 +152,7 @@ export async function fulfilClaimed(ctx, user, meme, nowSec) {
   const id = Number(claimRow.value);
   const r = await social.getRequest(id);
   if (!r || !(await social.closeRequest(id, meme.id, user.id, nowSec))) return false;
+  if (r.user_id !== user.id && (await social.addAward(user.id, 'request', id, nowSec))) await giveXp(ctx, user.id, XP.request);
   await send(ctx, 'req.fulfilled', t(ctx.lang, 'req.fulfilled', { text: iso(r.text) }));
   const asker = await store.getUser(r.user_id);
   if (asker && !asker.blocked && asker.id !== user.id) {
