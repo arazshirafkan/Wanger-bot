@@ -19,6 +19,15 @@ const step = (label, args, cmd = process.execPath) => {
 };
 const tg = (...args) => [path.join(ROOT, 'scripts/tg.mjs'), ...args];
 
+// What goes live must be in main (../scripts/deploy-guard.mjs; the root AGENTS.md): checked first, before the
+// version stamp changes a tracked file; the tg.mjs steps below then skip it.
+const guard = path.join(ROOT, '..', 'scripts', 'deploy-guard.mjs');
+if (fs.existsSync(guard)) {
+  const g = spawnSync(process.execPath, [guard, ROOT], { stdio: 'inherit' });
+  if (g.status !== 0) process.exit(g.status || 1);
+  process.env.DEPLOY_GUARD_PASSED = '1';
+}
+
 const leftovers = fs.readdirSync(path.join(ROOT, 'tgcloud/endpoints')).filter((f) => f.startsWith('zz_'));
 if (leftovers.length) {
   console.error(`✗ temporary modules present (${leftovers.join(', ')}): a smoke run is in progress or was interrupted. Remove them first.`);

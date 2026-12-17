@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Persian relay (contact) Telegram bot for Telegram Serverless (tgcloud): every message is forwarded and copied to the owner, who answers by replying",
   "scripts": {
+    "predeploy": "node ../scripts/deploy-guard.mjs .",
     "deploy": "tgcloud push && tgcloud migrate --safe",
     "status": "tgcloud status",
     "run": "tgcloud run",
