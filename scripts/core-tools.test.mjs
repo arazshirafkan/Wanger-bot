@@ -41,25 +41,34 @@ function filesUnder(dir) {
   return all;
 }
 
-test('new-bot makes a bot that follows the rules, is in sync, and passes its own tests', () => {
+const NAMES = 'WangerQuizBot,WangerQuiz2Bot,WangerQuiz3Bot';
+const SECRETS = ['QUIZ_BOT_TGCLOUD_TOKEN', 'QUIZ_BOT_2_TGCLOUD_TOKEN', 'QUIZ_BOT_3_TGCLOUD_TOKEN'];
+
+test('new-bot makes a three-copy bot that follows the rules, is in sync, and passes its own tests', () => {
   const root = makeRepo();
-  const r = run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz']);
+  const r = run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz', '--usernames', NAMES]);
   assert.equal(r.status, 0, out(r));
-  assert.match(r.stdout, /created quiz_bot \(key quiz_bot, secret QUIZ_BOT_TGCLOUD_TOKEN, deploy action DEPLOY_QUIZ_BOT\)/);
+  assert.match(r.stdout, new RegExp(`created quiz_bot \\(key quiz_bot, secrets ${SECRETS.join(', ')}, deploy action DEPLOY_QUIZ_BOT\\)`));
 
   for (const f of [...filesUnder(path.join(root, 'quiz_bot')), path.join(root, '.github/workflows/quiz_bot.yml')]) {
     assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /__[A-Z]+__/, `a placeholder is left in ${path.relative(root, f)}`);
   }
-  assert.deepEqual(JSON.parse(read(root, 'quiz_bot/bot.json')), { key: 'quiz_bot', title: 'Wanger Quiz', secret: 'QUIZ_BOT_TGCLOUD_TOKEN', hub: HUB });
+  const names = NAMES.split(',');
+  assert.deepEqual(JSON.parse(read(root, 'quiz_bot/bot.json')), {
+    key: 'quiz_bot', title: 'Wanger Quiz', hub: HUB, instances: SECRETS.map((secret, i) => ({ secret, username: names[i] })),
+  });
+  assert.match(read(root, 'quiz_bot/tgcloud/lib/core/instances.js'), /^export const INSTANCES = \["WangerQuizBot","WangerQuiz2Bot","WangerQuiz3Bot"\];$/m);
   assert.ok(fs.existsSync(path.join(root, 'quiz_bot/.gitignore')) && !fs.existsSync(path.join(root, 'quiz_bot/_gitignore')));
   const wf = read(root, '.github/workflows/quiz_bot.yml');
-  assert.match(wf, /secrets\.QUIZ_BOT_TGCLOUD_TOKEN/);
+  SECRETS.forEach((sec, i) => assert.match(wf, new RegExp(`^ {10}- \\{ copy: ${i + 1}, secret: ${sec} \\}$`, 'm')));
+  assert.match(wf, /secrets\[matrix\.secret\]/);
+  assert.match(wf, /max-parallel: 1/);
   assert.match(wf, /- DEPLOY_QUIZ_BOT/);
   assert.match(wf, /working-directory: quiz_bot/);
   assert.match(read(root, 'AGENTS.md'), /^\| `quiz_bot\/` \| Wanger Quiz/m);
   assert.match(read(root, 'README.md'), /^\| \[`quiz_bot\/`\]\(quiz_bot\/\) \| Wanger Quiz \|/m);
   if (fs.existsSync(path.join(root, '.github/workflows/live-drift.yml'))) {
-    assert.match(read(root, '.github/workflows/live-drift.yml'), /^ {10}- \{ folder: quiz_bot, secret: QUIZ_BOT_TGCLOUD_TOKEN \}$/m);
+    for (const sec of SECRETS) assert.match(read(root, '.github/workflows/live-drift.yml'), new RegExp(`^ {10}- \\{ folder: quiz_bot, secret: ${sec} \\}$`, 'm'));
   }
 
   // The mother client's copy differs from the original only in the header and the two settings.
@@ -71,6 +80,7 @@ test('new-bot makes a bot that follows the rules, is in sync, and passes its own
 
   let c = run(root, 'check-bots.mjs');
   assert.equal(c.status, 0, out(c));
+  assert.doesNotMatch(c.stdout, /⚠️/, 'no warnings when every copy has a username');
   c = run(root, 'core-sync.mjs', ['--check']);
   assert.equal(c.status, 0, out(c));
   assert.equal(run(root, 'check-bots.mjs', ['--list']).stdout.trim(), 'quiz_bot');
@@ -78,6 +88,7 @@ test('new-bot makes a bot that follows the rules, is in sync, and passes its own
   const t = spawnSync('npm', ['test'], { cwd: path.join(root, 'quiz_bot'), encoding: 'utf8' });
   assert.equal(t.status, 0, out(t));
   assert.match(t.stdout, /(\d+)\/\1 scenarios passed/);
+  assert.match(t.stdout, /copies share the owner's forced-join settings/);
 });
 
 test('a bot made with --hub 0 is not connected to the mother bot, and still passes its tests', () => {
@@ -87,14 +98,23 @@ test('a bot made with --hub 0 is not connected to the mother bot, and still pass
   assert.equal(JSON.parse(read(root, 'solo-bot/bot.json')).key, 'solo_bot');
   assert.match(read(root, 'solo-bot/tgcloud/lib/core/mother.js'), /^export const HUB_CHAT = 0;/m);
   assert.equal(JSON.parse(read(root, 'solo-bot/package.json')).name, 'solo-bot');
+  assert.match(read(root, 'solo-bot/tgcloud/lib/core/instances.js'), /^export const INSTANCES = \[\];$/m);
+  assert.match(r.stdout, /put the three copies' usernames in solo-bot\/bot\.json/);
+  const c = run(root, 'check-bots.mjs');
+  assert.equal(c.status, 0, out(c));
+  assert.match(c.stdout, /⚠️ solo-bot: bot\.json: copy 1, 2, 3 has no username yet/);
   const t = spawnSync('npm', ['test'], { cwd: path.join(root, 'solo-bot'), encoding: 'utf8' });
   assert.equal(t.status, 0, out(t));
 });
 
 test('new-bot refuses bad or taken names and changes nothing then', () => {
   const root = makeRepo();
-  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz']).status, 0);
+  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz', '--usernames', NAMES]).status, 0);
   const cases = [
+    [['quiz2', '--title', 'Quiz Two', '--usernames', 'not a bot'], /is not a bot username/],
+    [['quiz2', '--title', 'Quiz Two', '--usernames', 'a_bot,b_bot,c_bot,d_bot'], /at most 3 usernames/],
+    [['quiz2', '--title', 'Quiz Two', '--usernames', 'WangerQuiz2Bot'], /already a copy of another bot \(quiz_bot\/bot\.json\)/],
+    [['quiz2', '--title', 'Quiz Two', '--usernames', 'SameNameBot,samenamebot'], /is given twice/],
     [['quiz_bot', '--title', 'Again'], /already exists/],
     [['Quiz', '--title', 'Quiz'], /lowercase/],
     [['core', '--title', 'Core'], /reserved/],
@@ -104,6 +124,7 @@ test('new-bot refuses bad or taken names and changes nothing then', () => {
     [['quiz2', '--title', 'Quiz Two', '--key', 'quiz_bot'], /already used \(quiz_bot\/bot\.json\)/],
     [['quiz2', '--title', 'Quiz Two', '--key', 'Bad-Key'], /must match/],
     [['quiz2', '--title', 'Quiz Two', '--secret', 'QUIZ_BOT_TGCLOUD_TOKEN'], /already used by \.github\/workflows\/quiz_bot\.yml/],
+    [['quiz_bot_2', '--title', 'Quiz Two', '--key', 'quiz_bot_2', '--secret', 'QUIZ_BOT_2_TGCLOUD_TOKEN'], /QUIZ_BOT_2_TGCLOUD_TOKEN is already used/],
     [['quiz2', '--title', 'Quiz Two', '--secret', 'quiz_token'], /NAME_TGCLOUD_TOKEN/],
     [['quiz2', '--title', 'Quiz Two', '--hub', '123'], /--hub must be/],
     [['quiz2', '--title', 'Quiz Two', '--colour', 'red'], /unknown option/],
@@ -122,7 +143,7 @@ test('new-bot refuses bad or taken names and changes nothing then', () => {
 
 test('core-sync --check finds edited, missing and extra copies, and core-sync fixes them', () => {
   const root = makeRepo();
-  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz']).status, 0);
+  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz', '--usernames', NAMES]).status, 0);
   fs.appendFileSync(path.join(root, 'quiz_bot/tgcloud/lib/core/app.js'), '\n// a local fix\n');
   fs.rmSync(path.join(root, 'quiz_bot/test/core/harness.mjs'));
   fs.writeFileSync(path.join(root, 'quiz_bot/tgcloud/lib/core/extra.js'), 'export const x = 1;\n');
@@ -137,6 +158,13 @@ test('core-sync --check finds edited, missing and extra copies, and core-sync fi
   assert.equal(run(root, 'core-sync.mjs', ['--check']).status, 0);
   assert.ok(!fs.existsSync(path.join(root, 'quiz_bot/tgcloud/lib/core/extra.js')));
   assert.equal(run(root, 'core-sync.mjs', ['--bot', 'nope']).status, 2);
+  // a username changed in bot.json reaches instances.js through the sync
+  const bj = JSON.parse(read(root, 'quiz_bot/bot.json'));
+  bj.instances[2].username = 'WangerQuizThreeBot';
+  fs.writeFileSync(path.join(root, 'quiz_bot/bot.json'), JSON.stringify(bj));
+  assert.match(run(root, 'core-sync.mjs', ['--check']).stdout, /quiz_bot\/tgcloud\/lib\/core\/instances\.js differs/);
+  assert.equal(run(root, 'core-sync.mjs').status, 0);
+  assert.match(read(root, 'quiz_bot/tgcloud/lib/core/instances.js'), /"WangerQuizThreeBot"/);
 });
 
 test('a change to the core reaches every core bot', () => {
@@ -154,7 +182,7 @@ test('a change to the core reaches every core bot', () => {
 
 test('check-bots names every broken rule', () => {
   const root = makeRepo();
-  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz']).status, 0);
+  assert.equal(run(root, 'new-bot.mjs', ['quiz_bot', '--title', 'Wanger Quiz', '--usernames', NAMES]).status, 0);
   const edit = (rel, fn) => fs.writeFileSync(path.join(root, rel), fn(read(root, rel)));
   edit('quiz_bot/tgcloud/schema.js', (s) => s.replace("table('core_kv'", "table('settings'"));
   edit('quiz_bot/tgcloud/lib/bot.js', (s) => `import x from '../../src/x.js';\nimport y from 'lodash';\nimport z from './nothing.js';\n${s}`);
@@ -162,11 +190,16 @@ test('check-bots names every broken rule', () => {
   edit('AGENTS.md', (s) => s.replace(/^\| `quiz_bot\/` \|.*\n/m, ''));
   fs.mkdirSync(path.join(root, 'quiz_bot/tgcloud/handlers/sub'));
   fs.rmSync(path.join(root, '.github/workflows/quiz_bot.yml'));
-  fs.writeFileSync(path.join(root, 'quiz_bot/bot.json'), JSON.stringify({ key: 'quiz_bot', title: 'Wanger Quiz', secret: 'quiz', hub: HUB }));
+  const bj = JSON.parse(read(root, 'quiz_bot/bot.json'));
+  bj.instances = [bj.instances[0], { ...bj.instances[1], secret: bj.instances[0].secret }]; // two copies, one secret twice
+  fs.writeFileSync(path.join(root, 'quiz_bot/bot.json'), JSON.stringify(bj));
+  edit('.github/workflows/live-drift.yml', (s) => s.replace(/^.*folder: quiz_bot, secret: QUIZ_BOT_TGCLOUD_TOKEN.*\n/m, ''));
   const r = run(root, 'check-bots.mjs', ['quiz_bot']);
   assert.equal(r.status, 1);
   for (const message of [
-    /"secret" must be the repository secret/,
+    /"instances" must list 3 copies/,
+    /every copy needs its own secret/,
+    /live-drift\.yml does not check quiz_bot's copy with QUIZ_BOT_TGCLOUD_TOKEN/,
     /does not declare the core table core_kv/,
     /imports "lodash"/,
     /"\.\.\/\.\.\/src\/x\.js" is outside tgcloud\//,

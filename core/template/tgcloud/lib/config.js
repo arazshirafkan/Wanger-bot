@@ -3,8 +3,12 @@
 /** Owners by numeric Telegram id (never by username). The first one gets the bot's warnings. */
 export const OWNERS = [5557901897];
 
-/** 'fa' or 'en' for users who haven't picked a language, or 'auto' (from their Telegram language). */
-export const DEFAULT_LANG = 'fa';
+/**
+ * The language of users who haven't picked one: 'auto' (their Telegram language, if it is one of the 13)
+ * or a language code ('fa', 'en', 'ru', ...). FALLBACK_LANG is used when 'auto' finds none.
+ */
+export const DEFAULT_LANG = 'auto';
+export const FALLBACK_LANG = 'en';
 
 /** The owner's own forced-join channels (the mother bot's central channels come on top). */
 export const MAX_CHANNELS = 10;

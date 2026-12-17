@@ -6,7 +6,7 @@
 import * as config from '../config.js';
 import * as mother from './mother.js';
 import * as store from './store.js';
-import { pickLang, t } from './i18n.js';
+import { dir, pickLang, t } from './i18n.js';
 import { esc } from './text.js';
 import { btn, call, describeError, isApiError, send, urlBtn } from './tg.js';
 
@@ -91,7 +91,7 @@ export function joinScreen(lang, missing) {
   for (const ch of missing) if (ch.url) kb.push([urlBtn(`📢 ${ch.title}`, ch.url)]);
   kb.push([btn(t(lang, 'btn_joined'), '~j')]);
   const names = missing.map((ch) => `• ${esc(ch.title)}`).join('\n');
-  return { text: `${t(lang, 'join_title')}\n\n${names}\n\n${t(lang, 'join_after')}`, kb };
+  return { text: dir(lang, `${t(lang, 'join_title')}\n\n${names}\n\n${t(lang, 'join_after')}`), kb };
 }
 
 /** Tells the main owner which channels can't be checked, at most once per WARN_EVERY_SEC per channel. */
@@ -106,9 +106,10 @@ async function warnOwner(ctx, skipped) {
     if (claimed) fresh.push(ch);
   }
   if (!fresh.length || !owner) return;
-  const lang = pickLang(await store.userLang(owner), null);
+  const saved = await store.userLang(owner);
+  const lang = pickLang(saved.lang, saved.tgLang);
   const lines = fresh
     .map((ch) => `• ${esc(ch.title)}${ch.kind === 'central' ? ` ${t(lang, 'join_warn_central')}` : ''} — <code>${esc(ch.error)}</code>`)
     .join('\n');
-  await send(ctx, 'owner_join_warning', t(lang, 'join_warn', { lines }), null, owner);
+  await send(ctx, 'owner_join_warning', dir(lang, t(lang, 'join_warn', { lines })), null, owner);
 }

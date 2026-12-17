@@ -66,12 +66,12 @@ the same way in every new bot, and a fix reaches all of them at once. Bots made 
 code; moving one of them onto the core is a separate task, done only when the owner asks for it.
 
 1. **A new bot is started only with `node scripts/new-bot.mjs <folder> --title "<Title>"`**, never by copying
-   another bot's folder. It creates the folder from `core/template/` with its `bot.json` (key, title, secret,
-   hub), copies the core in, writes its workflow `.github/workflows/<folder>.yml` (`CHECK_ONLY` / `DEPLOY_<KEY>`,
-   `main` only), and adds the bot to the tables here and in `README.md` and to `live-drift.yml`.
+   another bot's folder. It creates the folder from `core/template/` with its `bot.json` (key, title, hub and
+   its three copies), copies the core in, writes its workflow `.github/workflows/<folder>.yml` (`CHECK_ONLY` /
+   `DEPLOY_<KEY>`, `main` only), and adds the bot to the tables here and in `README.md` and to `live-drift.yml`.
 2. **Build on the core, don't rebuild it.** Users, `/admin` (statistics, forced-join channels, broadcasts),
-   forced join (the bot's own channels and the mother bot's), the mother bot's gate and reports, Bot API calls
-   with traces and fa/en texts come from `createBot()`. The bot's own code lives in `tgcloud/lib/bot.js` (and
+   forced join (the bot's own channels and the mother bot's), the mother bot's gate and reports, the backup
+   copies, 13 languages and Bot API calls with traces come from `createBot()`. The bot's own code lives in `tgcloud/lib/bot.js` (and
    more `lib/` modules); something every bot needs goes into the core instead.
 3. **Never edit a bot's `tgcloud/lib/core/` or `test/core/`**: they are generated copies. The core changes only
    in `core/` (the mother bot's client only in `mother_bot/bot/client/`); `node scripts/core-sync.mjs` then
@@ -80,9 +80,15 @@ code; moving one of them onto the core is a separate task, done only when the ow
 4. **What belongs to the core:** the tables `core_*` and `mother_hub` (declared in every core bot's `schema.js`
    and not changed there), and `callback_data` and input names that start with `~`.
 5. **Each bot stays independent:** its own folder, README, AGENTS.md, `bot.json`, `package.json` and lockfile,
-   tests (`npm test`: unit and end-to-end with `test/core/`), its own repository secret `<KEY>_TGCLOUD_TOKEN`,
-   its own key in the mother bot's catalog, and at most 90 modules in `tgcloud/`.
-6. **CI enforces it** (job `core` in `ci.yml`): `node scripts/check-bots.mjs` (these rules),
+   tests (`npm test`: unit and end-to-end with `test/core/`), its own key in the mother bot's catalog, and at
+   most 90 modules in `tgcloud/`.
+6. **Every bot runs as three copies (three tokens)**, so one stands in when another is cut off: `bot.json`
+   lists three `instances`, each with its own repository secret (`<KEY>_TGCLOUD_TOKEN`, `<KEY>_2_…`, `<KEY>_3_…`)
+   and username; the bot's workflow deploys all three, and each is in `live-drift.yml`. The copies share the
+   bot's key in the mother bot and the owner's forced-join settings; their databases are separate.
+7. **Every text exists in all 13 languages** of the core (ru, en, fa, ar, zh, uz, es, uk, fr, id, de, pt, tr):
+   the core's in `core/runtime/lang/`, the bot's in its `tgcloud/lib/texts.js`.
+8. **CI enforces it** (job `core` in `ci.yml`): `node scripts/check-bots.mjs` (these rules),
    `node scripts/core-sync.mjs --check` (the copies), every core bot's tests and the scaffold's own tests.
 
 ## Shared at the root

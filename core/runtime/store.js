@@ -13,30 +13,34 @@ const n = (v) => Number(v || 0);
 
 // ---------- users ----------
 
-/** The user's row, created on first contact: { user: { id, lang, createdAt }, isNew }. */
+/**
+ * The user's row, created on first contact: { user: { id, lang, createdAt }, isNew }. lang is the language
+ * they picked (or null); their Telegram language_code is kept too, for messages the bot sends them unasked.
+ */
 export async function touchUser(from) {
   const id = Number(from.id);
   const name = String(from.first_name || '').slice(0, 64) || null;
+  const tgLang = from.language_code ? String(from.language_code).slice(0, 16) : null;
   const now = nowSec();
   const row = await db.get(sql`SELECT lang, blocked, created_at, last_seen FROM core_users WHERE id = ${id}`);
   if (!row) {
     const r = await db.run(sql`
-      INSERT OR IGNORE INTO core_users (id, first_name, lang, blocked, created_at, last_seen)
-      VALUES (${id}, ${name}, NULL, 0, ${now}, ${now})`);
+      INSERT OR IGNORE INTO core_users (id, first_name, lang, tg_lang, blocked, created_at, last_seen)
+      VALUES (${id}, ${name}, NULL, ${tgLang}, 0, ${now}, ${now})`);
     const isNew = r.rowsAffected > 0;
     if (isNew) await kvAdd('users', 1);
     return { user: { id, lang: null, createdAt: now }, isNew };
   }
   if (n(row.blocked) === 1 || n(row.last_seen) <= now - SEEN_EVERY_SEC) {
-    await db.run(sql`UPDATE core_users SET last_seen = ${now}, blocked = 0, first_name = ${name} WHERE id = ${id}`);
+    await db.run(sql`UPDATE core_users SET last_seen = ${now}, blocked = 0, first_name = ${name}, tg_lang = ${tgLang} WHERE id = ${id}`);
   }
   return { user: { id, lang: row.lang || null, createdAt: n(row.created_at) }, isNew: false };
 }
 
-/** The language a user picked, or null (also for someone who never used the bot). */
+/** { lang (picked, or null), tgLang (Telegram's language_code, or null) } — nulls for someone who never used the bot. */
 export async function userLang(userId) {
-  const r = await db.get(sql`SELECT lang FROM core_users WHERE id = ${userId}`);
-  return (r && r.lang) || null;
+  const r = await db.get(sql`SELECT lang, tg_lang FROM core_users WHERE id = ${userId}`);
+  return { lang: (r && r.lang) || null, tgLang: (r && r.tg_lang) || null };
 }
 
 export async function setLang(userId, lang) {

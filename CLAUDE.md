@@ -17,4 +17,5 @@ the same, in short:
   code into `main` first, as above.
 - **A new bot is started only with `node scripts/new-bot.mjs`** and built on the shared core (`core/`): never copy
   another bot's folder, never edit a bot's `tgcloud/lib/core/` or `test/core/` (change `core/`, then run
-  `node scripts/core-sync.mjs`), and `node scripts/check-bots.mjs` must pass ("New bots" in `AGENTS.md`).
+  `node scripts/core-sync.mjs`), and `node scripts/check-bots.mjs` must pass ("New bots" in `AGENTS.md`). Every
+  bot runs as three copies (three tokens, `bot.json` "instances") and every text exists in all 13 languages.

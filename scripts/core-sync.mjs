@@ -3,6 +3,7 @@
 //   core/runtime/**                          -> <bot>/tgcloud/lib/core/**   (what the platform runs)
 //   mother_bot/bot/client/mother-client.js   -> <bot>/tgcloud/lib/core/mother.js, with BOT_KEY and HUB_CHAT
 //                                               set from the bot's bot.json ("key", "hub")
+//   bot.json "instances" (the bot's copies)  -> <bot>/tgcloud/lib/core/instances.js (their usernames)
 //   core/testkit/**                          -> <bot>/test/core/**          (SDK emulator, mock Bot API, harness)
 // Every copy starts with a line saying where it comes from. A file in those two folders that the core no
 // longer has is removed. The copies are committed with the bot, so each bot folder stays self-contained.
@@ -20,6 +21,9 @@ const MOTHER_CLIENT = 'mother_bot/bot/client/mother-client.js';
 const KEY_LINE = /^export const BOT_KEY = 'change_me';/m;
 const HUB_LINE = /^export const HUB_CHAT = 0;/m;
 export const KEY_RE = /^[a-z][a-z0-9_]{1,31}$/;
+export const SECRET_RE = /^[A-Z][A-Z0-9_]*_TGCLOUD_TOKEN$/;
+export const USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{1,28}[Bb][Oo][Tt]$/; // Telegram: 5-32 characters, ends in "bot"
+export const COPIES = 3; // every bot runs as three copies (three tokens), so one can stand in for another
 
 const posix = (p) => p.split(path.sep).join('/');
 
@@ -57,6 +61,13 @@ export function readManifest(root, folder) {
   if (!Number.isSafeInteger(m.hub) || (m.hub !== 0 && m.hub > -1000000000000)) {
     throw new Error(`${folder}/bot.json: "hub" must be the hub channel's id (-100…) or 0 (not connected)`);
   }
+  if (!Array.isArray(m.instances) || m.instances.length < 1 || m.instances.length > COPIES) {
+    throw new Error(`${folder}/bot.json: "instances" must list the bot's copies (${COPIES}): [{ "secret": "…_TGCLOUD_TOKEN", "username": "…bot" }, …]`);
+  }
+  m.instances.forEach((inst, i) => {
+    if (!inst || !SECRET_RE.test(String(inst.secret || ''))) throw new Error(`${folder}/bot.json: instances[${i}].secret must be a repository secret named NAME_TGCLOUD_TOKEN`);
+    if (inst.username && !USERNAME_RE.test(String(inst.username))) throw new Error(`${folder}/bot.json: instances[${i}].username "${inst.username}" is not a bot username (5-32 letters, digits and _, ending in "bot", without @)`);
+  });
   return m;
 }
 
@@ -77,6 +88,11 @@ export function expectedFiles(root, folder) {
   }
   files['tgcloud/lib/core/mother.js'] = header(MOTHER_CLIENT, ' (BOT_KEY and HUB_CHAT from bot.json)')
     + client.replace(KEY_LINE, `export const BOT_KEY = '${m.key}';`).replace(HUB_LINE, `export const HUB_CHAT = ${m.hub};`);
+  const names = m.instances.map((inst) => String(inst.username || '')).filter(Boolean);
+  files['tgcloud/lib/core/instances.js'] = `${header(`${folder}/bot.json`, ' ("instances")')}`
+    + '// The bot\'s copies: the same code on three Telegram bots, so one can stand in for another (peers.js).\n'
+    + '// Their usernames without @, in order (the first is the main one); a copy without a username yet is left out.\n'
+    + `export const INSTANCES = ${JSON.stringify(names)};\n`;
   for (const rel of listFiles(path.join(root, 'core/testkit'))) {
     files[`test/core/${rel}`] = header(`core/testkit/${rel}`) + fs.readFileSync(path.join(root, 'core/testkit', rel), 'utf8');
   }

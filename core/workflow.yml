@@ -1,11 +1,14 @@
 name: __TITLE__ (check or deploy)
-# __FOLDER__/ — made by scripts/new-bot.mjs from core/workflow.yml. Manual only, from main only. Uses the
-# repository secret __SECRET__: the bot's CLI access token (BotFather → the bot → Serverless → CLI Access;
-# it looks like app<id>:<secret>).
-#   CHECK_ONLY     read-only: compares the live bot with main (modules and database schema). Changes nothing.
-#   __ACTION__  runs the tests, applies only safe database changes from main's schema.js (new tables and
-#                  columns), then pushes every module of main. The push names the module folder, and a named
-#                  push never deletes a module that exists only in the cloud.
+# __FOLDER__/ — made by scripts/new-bot.mjs from core/workflow.yml. Manual only, from main only. The bot runs
+# as three copies (three Telegram bots with the same code, bot.json "instances"); each copy's CLI access token
+# is a repository secret (BotFather → that bot → Serverless → CLI Access; it looks like app<id>:<secret>):
+#   copy 1 __SECRET__ · copy 2 __SECRET_2__ · copy 3 __SECRET_3__
+# A copy whose secret isn't set yet is skipped.
+#   CHECK_ONLY     read-only: compares each live copy with main (modules and database schema). Changes nothing.
+#   __ACTION__  for each copy in turn: runs the tests, applies only safe database changes from main's
+#                  schema.js (new tables and columns), then pushes every module of main. The push names the
+#                  module folder, so it never deletes a module that exists only in the cloud. If a copy fails,
+#                  the copies after it are not touched and keep running the code they had.
 
 on:
   workflow_dispatch:
@@ -28,35 +31,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  bot:
+  copy:
+    name: copy ${{ matrix.copy }} (${{ matrix.secret }})
     if: github.ref == 'refs/heads/main' && inputs.action != 'NO'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      max-parallel: 1 # one copy at a time, in order
+      fail-fast: true # a failed copy stops the ones after it
+      matrix:
+        include:
+__MATRIX__
     defaults:
       run:
         working-directory: __FOLDER__
     env:
       FORCE_COLOR: '0'
     steps:
-      - name: Check out the approved main branch
-        uses: actions/checkout@v4
-
-      - name: Check prerequisites
+      - name: Is this copy's secret set?
+        id: token
         shell: bash
+        working-directory: .
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: |
           set +x
           if [ -z "${TGCLOUD_TOKEN:-}" ]; then
-            echo "::error::Required repository secret __SECRET__ is not configured."
-            exit 1
+            echo "::notice::${{ matrix.secret }} is not set: copy ${{ matrix.copy }} is skipped."
+            echo "### __TITLE__, copy ${{ matrix.copy }}: skipped (no ${{ matrix.secret }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           case "$TGCLOUD_TOKEN" in
-            app*:*) echo "Prerequisites are present." ;;
-            *) echo "::error::__SECRET__ is not a CLI access token (it looks like app<id>:<secret>, not the bot token)."; exit 1 ;;
+            app*:*) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::${{ matrix.secret }} is not a CLI access token (it looks like app<id>:<secret>, not the bot token)."; exit 1 ;;
           esac
 
+      - name: Check out the approved main branch
+        if: steps.token.outputs.ok == 'true'
+        uses: actions/checkout@v4
+
       - name: Set up Node.js
+        if: steps.token.outputs.ok == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -64,17 +80,20 @@ jobs:
           cache-dependency-path: __FOLDER__/package-lock.json
 
       - name: Install the pinned project dependencies
+        if: steps.token.outputs.ok == 'true'
         run: npm ci
 
       - name: Fetch the deployed revision (changes nothing)
+        if: steps.token.outputs.ok == 'true'
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: npx tgcloud fetch
 
-      - name: Compare the live bot with main (read-only)
+      - name: Compare the live copy with main (read-only)
+        if: steps.token.outputs.ok == 'true'
         shell: bash
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: |
           npx tgcloud status | tee "$RUNNER_TEMP/status.txt"
           echo "::group::Line-by-line differences"
@@ -82,7 +101,7 @@ jobs:
           echo "::endgroup::"
           npx tgcloud migrate --dry-run --local | tee "$RUNNER_TEMP/schema.txt"
           {
-            echo "### __TITLE__: main compared with the live bot"
+            echo "### __TITLE__, copy ${{ matrix.copy }}: main compared with the live bot"
             echo
             echo '```'
             cat "$RUNNER_TEMP/status.txt"
@@ -96,26 +115,26 @@ jobs:
           } | sed -E 's/\x1b\[[0-9;]*m//g' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the tests and the core checks before deploying
-        if: inputs.action == '__ACTION__'
+        if: steps.token.outputs.ok == 'true' && inputs.action == '__ACTION__'
         run: |
           npm test
           node ../scripts/core-sync.mjs --check --bot __FOLDER__
           node ../scripts/check-bots.mjs __FOLDER__
 
       - name: Apply only safe database changes from main's schema.js
-        if: inputs.action == '__ACTION__'
+        if: steps.token.outputs.ok == 'true' && inputs.action == '__ACTION__'
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: npx tgcloud migrate --safe --local
 
       - name: Deploy every module of main (never deletes a cloud-only module)
-        if: inputs.action == '__ACTION__'
+        if: steps.token.outputs.ok == 'true' && inputs.action == '__ACTION__'
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: npx tgcloud push tgcloud
 
       - name: Confirm the database matches the deployed schema
-        if: inputs.action == '__ACTION__'
+        if: steps.token.outputs.ok == 'true' && inputs.action == '__ACTION__'
         env:
-          TGCLOUD_TOKEN: ${{ secrets.__SECRET__ }}
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
         run: npx tgcloud migrate --dry-run

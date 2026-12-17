@@ -15,11 +15,18 @@ const WEB_GLOBALS = ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Bl
  * Starts the mock Bot API, creates the bot's tables (what `npx tgcloud migrate` does) and loads its handlers.
  * botDir: the bot's folder as a file URL ending in "/" (new URL('..', import.meta.url) from test/e2e.mjs).
  */
-export async function createHarness(botDir, { botId = 7000000001, start = Date.UTC(2026, 11, 1, 8, 0), bare = true } = {}) {
-  const tg = createMockTelegram({ botId });
-  process.env.TG_MOCK_URL = `http://127.0.0.1:${await tg.listen()}`;
+export async function createHarness(botDir, { botId = 7000000001, start = Date.UTC(2026, 11, 1, 8, 0), bare = true, copy = 1 } = {}) {
   const KINDS = ['message', 'callback_query', 'channel_post', 'my_chat_member', 'inline_query'];
-  const paths = { schema: new URL('tgcloud/schema.js', botDir).href, mother: new URL('tgcloud/lib/core/mother.js', botDir).href, config: new URL('tgcloud/lib/config.js', botDir).href };
+  const paths = {
+    schema: new URL('tgcloud/schema.js', botDir).href,
+    mother: new URL('tgcloud/lib/core/mother.js', botDir).href,
+    config: new URL('tgcloud/lib/config.js', botDir).href,
+    instances: new URL('tgcloud/lib/core/instances.js', botDir).href,
+  };
+  // The mock Bot API is this bot's copy number `copy` (bot.json "instances"): getMe answers with its username.
+  const { INSTANCES } = await import(paths.instances);
+  const tg = createMockTelegram({ botId, botUsername: INSTANCES[copy - 1] || 'core_test_bot' });
+  process.env.TG_MOCK_URL = `http://127.0.0.1:${await tg.listen()}`;
   for (const kind of KINDS) paths[kind] = new URL(`tgcloud/handlers/${kind}.js`, botDir).href; // before the web globals go
   const schema = await import(paths.schema);
   setupDatabase(schema);
@@ -105,11 +112,22 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
     };
   }
 
+  const hubPost = (text) => run('channel_post', { message_id: messageId++, chat: { id: mother.HUB_CHAT, type: 'channel', title: 'Bot hub' }, date: nowSec(), text });
   const hub = {
     /** The mother bot posts to this bot in the hub: kind 'cfg' (with d.join = channels), 'ban', 'unban', ... */
     async post(kind, d, to = mother.BOT_KEY) {
-      const text = `#wg1 ${JSON.stringify({ b: 'mother', k: kind, to, t: nowSec(), d })}`;
-      return run('channel_post', { message_id: messageId++, chat: { id: mother.HUB_CHAT, type: 'channel', title: 'Bot hub' }, date: nowSec(), text });
+      return hubPost(`#wg1 ${JSON.stringify({ b: 'mother', k: kind, to, t: nowSec(), d })}`);
+    },
+    /** Another copy of this bot posts in the hub (peers.js): kind 'set' (d = { v, join, ch }) or 'ask'. */
+    async peer(kind, d = {}, { b = mother.BOT_KEY, from = 'other_copy_bot' } = {}) {
+      return hubPost(`#wc1 ${JSON.stringify({ b, k: kind, from, t: nowSec(), d })}`);
+    },
+    /** What this copy posted for its other copies: [{ k, d, from }], optionally of one kind. */
+    peers(kind) {
+      return tg.state.calls
+        .filter((c) => isHub(c) && c.method === 'sendMessage' && c.result.ok && String(c.params.text).startsWith('#wc1 '))
+        .map((c) => JSON.parse(String(c.params.text).slice(5)))
+        .filter((doc) => !kind || doc.k === kind);
     },
     /** What this bot posted to the hub: [{ k, d }], optionally of one kind. */
     sent(kind) {
@@ -125,6 +143,7 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
     hub,
     mother,
     config,
+    instances: INSTANCES,
     handlers,
     user,
     run,

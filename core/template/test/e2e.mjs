@@ -11,6 +11,8 @@ const { faDigits } = await import('../tgcloud/lib/core/text.js');
 const { bot } = await import('../tgcloud/lib/bot.js');
 const OWNER = h.config.OWNERS[0];
 const hubOn = !!h.mother.HUB_CHAT && h.mother.BOT_KEY !== 'change_me'; // bot.json "hub": 0 disconnects the mother bot
+const copies = h.instances; // bot.json "instances" usernames; this test runs as copy 1
+const shared = hubOn && copies.length > 1; // copies share the owner's settings through the hub
 const fa = (key, vars) => t('fa', key, vars);
 const en = (key, vars) => t('en', key, vars);
 
@@ -43,34 +45,70 @@ async function press(u, data, opts) {
 
 // ---------- the bot's own features ----------
 
-await scenario('a new user gets the menu in Persian, and is saved', async () => {
+await scenario('a new user gets the menu in their Telegram language (Persian here), and is saved', async () => {
   const u = h.user(1001);
   const { calls, result } = await u.send('/start');
   const s = lastScreen(calls);
   has(s.text, 'سلام User1001');
-  assert.deepEqual(s.buttons, [['ℹ️ درباره', '✍️ ارسال نظر'], ['🌐 English']]);
+  assert.deepEqual(s.buttons, [[fa('btn_about'), fa('btn_feedback')], [fa('btn_backups'), fa('btn_lang')]]);
   assert.ok(result.trace.some((e) => e.m === 'sendMessage' && e.view === 'menu' && e.ok), 'the trace lists the menu');
   const row = await userRow(1001);
   assert.equal(row.blocked, 0);
   assert.equal(row.lang, null);
 });
 
-await scenario('🌐 switches to English and /lang back; /help follows the language', async () => {
+await scenario('🌐 shows the 13 languages; a pick is saved and the menu follows; /lang too', async () => {
   const u = h.user(1001);
-  let out = await press(u, '~l:en');
-  assert.equal(toast(out.calls), en('lang_set'));
+  let out = await press(u, '~L');
   let s = lastScreen(out.calls);
+  assert.equal(s.text, fa('lang_title'));
+  assert.equal(allData(s).filter((d) => d.startsWith('~l:')).length, 13);
+  assert.ok(s.buttons.flat().includes('✅ فارسی'));
+  out = await press(u, '~l:en');
+  assert.equal(toast(out.calls), en('lang_set'));
+  s = lastScreen(out.calls);
   assert.equal(s.method, 'editMessageText');
   has(s.text, 'Hi User1001');
-  assert.deepEqual(s.buttons, [['ℹ️ About', '✍️ Send feedback'], ['🌐 فارسی']]);
+  assert.deepEqual(s.buttons, [[en('btn_about'), en('btn_feedback')], [en('btn_backups'), en('btn_lang')]]);
   assert.equal((await userRow(1001)).lang, 'en');
   out = await u.send('/help');
   has(lastScreen(out.calls).text, 'Help');
   out = await u.send('/lang');
-  s = screens(out.calls);
-  assert.equal(s[0].text, fa('lang_set'));
-  has(s[1].text, 'سلام User1001');
+  assert.equal(lastScreen(out.calls).text, en('lang_title'));
+  out = await press(u, '~l:ru');
+  has(lastScreen(out.calls).text, 'Привет, User1001');
+  out = await press(u, '~l:xx');
+  assert.equal(toast(out.calls), t('ru', 'expired'));
+  await press(u, '~l:fa');
   assert.equal((await userRow(1001)).lang, 'fa');
+});
+
+await scenario("new users get their Telegram language when we have it, else the fallback", async () => {
+  let out = await h.user(2101, { languageCode: 'zh-hans' }).send('/start');
+  has(lastScreen(out.calls).text, '你好，User2101');
+  out = await h.user(2102, { languageCode: 'pt-br' }).send('/start');
+  has(lastScreen(out.calls).text, 'Olá, User2102');
+  out = await h.user(2103, { languageCode: 'ja' }).send('/start');
+  has(lastScreen(out.calls).text, t(h.config.FALLBACK_LANG, 'menu', { name: 'User2103' }).split('\n')[0]);
+  out = await h.user(2104, { languageCode: 'ar' }).send('/nope');
+  assert.equal(lastScreen(out.calls).text, t('ar', 'unknown_command'));
+  assert.ok(lastScreen(out.calls).text.startsWith('\u200F'), 'Arabic lines start right to left');
+});
+
+await scenario("🛟 lists the bot's other copies (and /backup does too)", async () => {
+  const u = h.user(1001);
+  let out = await press(u, '~bk');
+  const s = lastScreen(out.calls);
+  has(s.text, fa('bk_title'));
+  const others = copies.slice(1);
+  if (others.length) {
+    has(s.text, fa('bk_text').split('\n')[0]);
+    assert.deepEqual(allData(s), [...others.map((x) => `https://t.me/${x}?start=backup`), '~m']);
+  } else {
+    has(s.text, fa('bk_none'));
+  }
+  out = await u.send('/backup');
+  has(lastScreen(out.calls).text, fa('bk_title'));
 });
 
 await scenario('about and echo; what a user wrote is escaped', async () => {
@@ -78,7 +116,7 @@ await scenario('about and echo; what a user wrote is escaped', async () => {
   let out = await press(u, 'about');
   has(lastScreen(out.calls).text, 'Telegram Serverless');
   out = await u.send('<b>hi</b> & co');
-  assert.equal(lastScreen(out.calls).text, 'شما نوشتید: &lt;b&gt;hi&lt;/b&gt; &amp; co');
+  assert.equal(lastScreen(out.calls).text, fa('echo', { text: '&lt;b&gt;hi&lt;/b&gt; &amp; co' }));
 });
 
 await scenario('feedback: a state reaches the owner; a command cancels it; it expires; text only', async () => {
@@ -132,7 +170,11 @@ await scenario('the owner panel is for owners only', async () => {
   out = await owner.send('/admin');
   const s = lastScreen(out.calls);
   has(s.text, fa('adm_title'));
-  has(s.text, 'کاربران: ۲');
+  has(s.text, 'کاربران: ');
+  if (copies.length > 1) {
+    has(s.text, fa('adm_copy', { n: '۱', total: faDigits(copies.length), me: `@${copies[0]}` }));
+    has(s.text, fa('adm_backups', { list: copies.slice(1).map((x) => `@${x}`).join(' · ') }));
+  }
   assert.deepEqual(allData(s), ['~c', '~b', '~a', '~m']);
 });
 
@@ -164,6 +206,12 @@ await scenario('forced join: the owner adds a channel (every check), users must 
   assert.deepEqual(allData(lock), ['https://t.me/wanger_chan', '~j']);
   out = await press(u, '~j');
   assert.equal(toast(out.calls), fa('join_still'));
+  out = await press(u, '~L'); // the language picker works before joining
+  assert.equal(lastScreen(out.calls).text, fa('lang_title'));
+  out = await press(u, '~l:ar');
+  has(lastScreen(out.calls).text, t('ar', 'join_title'));
+  assert.equal(toast(out.calls), t('ar', 'join_still'));
+  await press(u, '~l:fa');
   h.tg.join('wanger_chan', 1002);
   out = await press(u, '~j');
   assert.equal(toast(out.calls), fa('join_ok'));
@@ -209,6 +257,42 @@ await scenario('forced join: the off switch and removing a channel', async () =>
   assert.equal(toast(out.calls), fa('ch_gone'));
   out = await u.send('/start');
   has(lastScreen(out.calls).text, 'سلام User1005');
+});
+
+await scenario("the bot's copies share the owner's forced-join settings through the hub, newest first", async () => {
+  if (!shared) return;
+  const before = h.hub.peers('set').length;
+  await press(owner, '~ct');
+  await press(owner, '~ct');
+  const sets = h.hub.peers('set').slice(before);
+  assert.deepEqual(sets.map((d) => d.d.join), ['0', '1']);
+  assert.ok(sets.every((d) => d.b === h.mother.BOT_KEY && d.from === copies[0] && d.d.v > 0));
+  const mine = Number(sets[1].d.v);
+
+  const sib = h.tg.addChat('sibling_chan', { title: 'Sibling Channel' });
+  let out = await h.hub.peer('set', { v: mine + 1000, join: '1', ch: [['sibling_chan', sib.id, 'Sibling Channel']] });
+  assert.deepEqual(out.result.peer, true);
+  const names = async () => (await db.all(sql`SELECT username FROM core_channels ORDER BY id`)).map((r) => r.username);
+  assert.deepEqual(await names(), ['sibling_chan']);
+  out = await h.user(1009).send('/start');
+  has(lastScreen(out.calls).text, 'Sibling Channel');
+
+  await h.hub.peer('set', { v: mine + 500, join: '0', ch: [] }); // older: ignored
+  assert.deepEqual(await names(), ['sibling_chan']);
+  await h.hub.peer('set', { v: mine + 9000, join: '1', ch: [] }, { b: 'another_bot' }); // another bot's copies
+  assert.deepEqual(await names(), ['sibling_chan']);
+
+  const count = h.hub.peers('set').length;
+  await h.hub.peer('ask');
+  assert.equal(h.hub.peers('set').length, count + 1, 'a copy asking for the settings gets them');
+  assert.deepEqual(h.hub.peers('set').at(-1).d.ch.map((c) => c[0]), ['sibling_chan']);
+
+  await h.hub.peer('set', { v: mine + 2000, join: '1', ch: [] });
+  assert.deepEqual(await names(), []);
+  out = await h.user(1009).send('/start');
+  has(lastScreen(out.calls).text, 'سلام User1009');
+  const deleted = callsOf(h.tg.state.calls, 'deleteMessage').filter((c) => Number(c.params.chat_id) === Number(h.mother.HUB_CHAT));
+  assert.ok(deleted.length >= 1, "a copy deletes its previous post, so the hub keeps one per copy");
 });
 
 await scenario("the mother bot: central channels, ban, maintenance and slow mode; owners pass", async () => {

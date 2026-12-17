@@ -5,11 +5,12 @@ import { table, integer, text, index } from 'sdk/db';
 // ---------- the Wanger core's tables (lib/core/): don't change them here ----------
 // scripts/check-bots.mjs checks they are all declared; the core's code and tests rely on every column.
 
-/** Everyone who used the bot. lang: the language they picked ('fa' / 'en'), else null. */
+/** Everyone who used the bot. lang: the language they picked (one of 13), else null. */
 export const coreUsers = table('core_users', {
   id: integer('id').primaryKey(), // Telegram user id
   firstName: text('first_name'),
   lang: text('lang'),
+  tgLang: text('tg_lang'), // their Telegram language_code, for messages the bot sends them unasked
   blocked: integer('blocked').notNull().default(0), // 1 = they blocked the bot; broadcasts skip them
   createdAt: integer('created_at').notNull(),
   lastSeen: integer('last_seen').notNull().default(0), // written at most once an hour per user

@@ -5,7 +5,9 @@
 //   owners pass) -> the owner panel (/admin and its inputs, owners only) -> forced join (everyone but the
 //   owners) -> the bot's own feature -> activity counted for the mother bot. A thrown error is reported to
 //   the mother bot and the user gets a friendly message (owners also see the technical reason).
-// Channel posts go to the mother bot's hub reader first; a user who blocks the bot is marked and reported.
+// Channel posts go to the bot's other copies (peers.js) and the mother bot's hub reader first; a user who
+// blocks the bot is marked and reported. The core also answers /lang (13 languages), /backup (the bot's
+// other copies), /cancel and /admin itself.
 //
 // The bot describes only its features (see the template's tgcloud/lib/bot.js):
 //   createBot({
@@ -25,8 +27,9 @@
 import * as config from '../config.js';
 import * as admin from './admin.js';
 import * as mother from './mother.js';
+import * as peers from './peers.js';
 import * as store from './store.js';
-import { addTexts, LANGS, otherLang, pickLang, t } from './i18n.js';
+import { addTexts, dir, langPicker, LANGS, pickLang, t } from './i18n.js';
 import { checkJoin, isOwner, joinScreen } from './join.js';
 import { charLength, esc, normalize, num, parseCommand, short } from './text.js';
 import { answer, btn, call, describeError, send, show, urlBtn } from './tg.js';
@@ -69,8 +72,10 @@ function context({ userId, chatId, firstName = '', messageId = null, callbackId 
     return store.setState(c.userId, name, data);
   };
   c.clear = () => store.clearState(c.userId);
+  c.dir = (text) => dir(c.lang, text);
   c.menuBtn = () => btn(t(c.lang, 'btn_menu'), '~m');
-  c.langBtn = () => btn(t(c.lang, 'btn_lang'), `~l:${otherLang(c.lang)}`);
+  c.langBtn = () => btn(t(c.lang, 'btn_lang'), '~L');
+  c.backupBtn = () => btn(t(c.lang, 'btn_backups'), '~bk');
   c.kv = { get: store.kvGet, set: store.kvSet, add: store.kvAdd, claim: store.kvClaim };
   return c;
 }
@@ -81,7 +86,7 @@ const done = (c, extra) => ({ trace: c.trace, ...(extra || {}) });
 async function failed(c, where, err) {
   console.error(`${where} failed:`, err);
   await mother.reportError(where, err);
-  const details = `${t(c.lang, 'error_details')}\n<code>${esc(short(describeError(err), 300))}</code>`;
+  const details = dir(c.lang, `${t(c.lang, 'error_details')}\n<code>${esc(short(describeError(err), 300))}</code>`);
   if (c.callbackId && !c.answered) {
     await c.answer(t(c.lang, 'error'), true);
     if (c.isOwner) await c.send('error', details);
@@ -98,9 +103,35 @@ async function admit(c, from) {
   c.lang = pickLang(user.lang, from.language_code);
   const gate = await mother.gate(from.id, { admin: c.isOwner });
   if (gate.ok) return true;
-  if (c.callbackId) await c.answer(gate.text, true);
-  else await c.send('mother_gate', esc(gate.text));
+  const say = await gateText(c.lang, gate);
+  if (c.callbackId) await c.answer(say.plain, true);
+  else await c.send('mother_gate', say.html);
   return false;
+}
+
+/** Why the mother bot's gate stopped the user, in their language; the owner's own words when they wrote some. */
+async function gateText(lang, gate) {
+  let cfg = null;
+  if (gate.reason !== 'ban') cfg = await mother.config();
+  if (cfg && cfg.msg) return { plain: gate.text, html: esc(gate.text) };
+  let s = null;
+  if (gate.reason === 'ban') s = t(lang, 'gate_ban');
+  else if (gate.reason === 'closed') s = t(lang, 'gate_closed');
+  else if (gate.reason === 'slow') s = t(lang, 'gate_slow', { n: num(lang, Math.max(5, Number(cfg && cfg.slow) || 30)) });
+  return s ? { plain: s, html: s } : { plain: gate.text, html: esc(gate.text) };
+}
+
+async function showBackups(c) {
+  const others = await peers.backups(c);
+  const kb = others.map((u) => [urlBtn(`🤖 @${u}`, `https://t.me/${u}?start=backup`)]);
+  kb.push([c.menuBtn()]);
+  return c.show('backups', `${t(c.lang, 'bk_title')}\n\n${t(c.lang, others.length ? 'bk_text' : 'bk_none')}`, kb);
+}
+
+function showLanguages(c) {
+  const p = langPicker(c.lang);
+  p.kb.push([c.menuBtn()]);
+  return c.show('languages', p.text, p.kb);
 }
 
 /** Forced join for everyone but the owners; shows the join screen and returns false while it's missing. */
@@ -131,11 +162,8 @@ export function createBot(spec) {
     if (cmd.name === 'start') return start(c, cmd.arg);
     if (own(spec.commands, cmd.name)) return spec.commands[cmd.name](c, cmd.arg, message);
     if (cmd.name === 'cancel') return c.send('cancelled', t(c.lang, 'cancelled'), [[c.menuBtn()]]);
-    if (cmd.name === 'lang' || cmd.name === 'language') {
-      await setLanguage(c, otherLang(c.lang));
-      await c.send('lang_set', t(c.lang, 'lang_set'));
-      return start(c, '');
-    }
+    if (cmd.name === 'lang' || cmd.name === 'language') return showLanguages(c);
+    if (cmd.name === 'backup' || cmd.name === 'backups') return showBackups(c);
     return c.send('unknown_command', t(c.lang, 'unknown_command'), [[c.menuBtn()]]);
   }
 
@@ -186,7 +214,10 @@ export function createBot(spec) {
     } catch (err) {
       await failed(c, 'handlers/message', err);
     } finally {
-      if (served) await mother.track(from.id, c.isNew);
+      if (served) {
+        await mother.track(from.id, c.isNew);
+        await peers.keepInSync(c);
+      }
     }
     return done(c);
   }
@@ -217,6 +248,8 @@ export function createBot(spec) {
       if (!(await joined(c))) return null;
       return start(c, '');
     }
+    if (code === '~L') return showLanguages(c); // open to everyone, before forced join too
+    if (code === '~bk') return showBackups(c);
     if (code === '~l') {
       if (!LANGS.includes(arg)) return c.answer(t(c.lang, 'expired'), true);
       await setLanguage(c, arg);
@@ -255,13 +288,18 @@ export function createBot(spec) {
       await failed(c, 'handlers/callback_query', err);
     } finally {
       if (!c.answered) await c.answer();
-      if (served) await mother.track(from.id, c.isNew);
+      if (served) {
+        await mother.track(from.id, c.isNew);
+        await peers.keepInSync(c);
+      }
     }
     return done(c);
   }
 
   // ---------- handlers/channel_post ----------
   async function channel_post(post) {
+    const c = context({ userId: 0, chatId: post && post.chat ? post.chat.id : 0 });
+    if (await peers.onPeerPost(c, post)) return done(c, { peer: true });
     if (await mother.onHubPost(post)) return { hub: true };
     if (typeof spec.channelPost !== 'function') return { ignored: true };
     try {

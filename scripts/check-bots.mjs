@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // The rule for bots built on the Wanger core (root AGENTS.md, "New bots"), checked: every top-level folder
 // with a bot.json must have its files, its up-to-date core copies, the core's tables, imports the platform
-// can load, at most MAX_MODULES modules, a deploy that runs the guard and never fully pushes, its own
-// check/deploy workflow from main with its own secret, a unique key, and its rows in the root docs and the
-// drift check. Bots made before the core (no bot.json) are not checked.
+// can load, at most MAX_MODULES modules, a deploy that runs the guard and never fully pushes, three copies
+// (three tokens) with their own secrets, its own check/deploy workflow from main for every copy, a unique key,
+// and its rows in the root docs and every copy in the drift check. Bots made before the core (no bot.json) are
+// not checked. A copy without a username yet is only a warning.
 //
 //   node scripts/check-bots.mjs             every core bot; exit 1 if any rule is broken
 //   node scripts/check-bots.mjs <folder>…   only these
@@ -12,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { coreBots, diffBot, readManifest, ROOT } from './core-sync.mjs';
+import { COPIES, coreBots, diffBot, readManifest, ROOT } from './core-sync.mjs';
 
 export const MAX_MODULES = 90; // the platform refused a deploy at 104 modules; leave room
 const CORE_TABLES = ['core_users', 'core_state', 'core_kv', 'core_channels', 'core_broadcasts', 'mother_hub'];
@@ -35,8 +36,8 @@ function jsFiles(dir) {
 
 const IMPORT_RE = /(?:^|[\s;])(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 
-/** Problems with one bot, as readable strings. */
-export function checkBot(root, folder, { allManifests = new Map() } = {}) {
+/** Problems with one bot, as readable strings; `warnings` gets what isn't wrong but still to do. */
+export function checkBot(root, folder, { allManifests = new Map(), warnings = [] } = {}) {
   const dir = path.join(root, folder);
   const problems = [];
   let m;
@@ -46,11 +47,20 @@ export function checkBot(root, folder, { allManifests = new Map() } = {}) {
     return [err.message];
   }
   if (!/^[\p{L}\p{M}\p{N} ._()!-]{2,40}$/u.test(String(m.title || ''))) problems.push('bot.json: "title" is missing or has characters other than letters, digits, spaces and . _ ( ) ! -');
-  if (!/^[A-Z][A-Z0-9_]*_TGCLOUD_TOKEN$/.test(String(m.secret || ''))) problems.push('bot.json: "secret" must be the repository secret NAME_TGCLOUD_TOKEN');
+  const secrets = m.instances.map((i) => i.secret);
+  const names = m.instances.map((i) => String(i.username || '').toLowerCase()).filter(Boolean);
+  if (m.instances.length !== COPIES) problems.push(`bot.json: "instances" must list ${COPIES} copies (three tokens), not ${m.instances.length}`);
+  if (new Set(secrets).size !== secrets.length) problems.push('bot.json: every copy needs its own secret');
+  if (new Set(names).size !== names.length) problems.push('bot.json: every copy needs its own username');
+  const missing = m.instances.map((inst, i) => (inst.username ? null : i + 1)).filter(Boolean);
+  if (missing.length) warnings.push(`bot.json: copy ${missing.join(', ')} has no username yet, so users aren't shown it as a backup`);
   for (const [other, om] of allManifests) {
     if (other === folder) continue;
     if (om.key === m.key) problems.push(`bot.json: the key "${m.key}" is also ${other}'s`);
-    if (om.secret === m.secret) problems.push(`bot.json: the secret ${m.secret} is also ${other}'s`);
+    for (const inst of om.instances || []) {
+      if (secrets.includes(inst.secret)) problems.push(`bot.json: the secret ${inst.secret} is also ${other}'s`);
+      if (inst.username && names.includes(String(inst.username).toLowerCase())) problems.push(`bot.json: @${inst.username} is also a copy of ${other}`);
+    }
   }
 
   for (const rel of REQUIRED) if (!fs.existsSync(path.join(dir, rel))) problems.push(`${rel} is missing`);
@@ -104,7 +114,7 @@ export function checkBot(root, folder, { allManifests = new Map() } = {}) {
   const wf = read(path.join(root, '.github/workflows', `${folder}.yml`));
   if (!wf) problems.push(`.github/workflows/${folder}.yml is missing (its CHECK_ONLY / DEPLOY workflow)`);
   else {
-    if (!wf.includes(`secrets.${m.secret}`)) problems.push(`.github/workflows/${folder}.yml does not use the secret ${m.secret}`);
+    for (const sec of secrets) if (!new RegExp(`secret: ${sec}\\b`).test(wf)) problems.push(`.github/workflows/${folder}.yml does not deploy the copy with the secret ${sec}`);
     if (!wf.includes("github.ref == 'refs/heads/main'")) problems.push(`.github/workflows/${folder}.yml must run from main only`);
     if (!wf.includes(`working-directory: ${folder}`)) problems.push(`.github/workflows/${folder}.yml must work in ${folder}/`);
     if (!/push tgcloud\b/.test(wf) || /tgcloud push\s*$/m.test(wf)) problems.push(`.github/workflows/${folder}.yml must deploy with "push tgcloud" only`);
@@ -115,8 +125,8 @@ export function checkBot(root, folder, { allManifests = new Map() } = {}) {
   if (!agents.split('\n').some((l) => l.startsWith(`| \`${folder}/\` |`))) problems.push(`the root AGENTS.md table has no row for \`${folder}/\``);
   if (!(read(path.join(root, 'README.md')) || '').includes(`\`${folder}/\``)) problems.push(`the root README.md does not list \`${folder}/\``);
   const drift = read(path.join(root, '.github/workflows/live-drift.yml'));
-  if (drift && !new RegExp(`- \\{ folder: ${folder.replace(/[-]/g, '\\-')}, secret: ${m.secret} \\}`).test(drift)) {
-    problems.push(`.github/workflows/live-drift.yml does not check ${folder} (add { folder: ${folder}, secret: ${m.secret} })`);
+  for (const sec of drift ? secrets : []) {
+    if (!drift.includes(`- { folder: ${folder}, secret: ${sec} }`)) problems.push(`.github/workflows/live-drift.yml does not check ${folder}'s copy with ${sec} (add { folder: ${folder}, secret: ${sec} })`);
   }
   return problems;
 }
@@ -147,7 +157,9 @@ function main(argv) {
       bad += 1;
       continue;
     }
-    const problems = checkBot(ROOT, folder, { allManifests: manifests });
+    const warnings = [];
+    const problems = checkBot(ROOT, folder, { allManifests: manifests, warnings });
+    for (const w of warnings) console.log(`  ⚠️ ${folder}: ${w}`);
     if (!problems.length) {
       console.log(`✓ ${folder} follows the rules for new bots`);
       continue;

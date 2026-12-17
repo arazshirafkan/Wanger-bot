@@ -11,13 +11,21 @@ A Telegram bot on **Telegram Serverless** (tgcloud), built on the **Wanger core*
 JavaScript modules in `tgcloud/` in a bare V8 isolate; the `tgcloud` CLI syncs this folder with the bot's
 cloud environment. Run every command (`npm …`, `npx tgcloud …`) from `__FOLDER__/`, never from the root.
 
+It runs as **three copies**: three Telegram bots (three tokens) with the same code, listed in `bot.json`
+(`instances`), so that when one is cut off its users carry on in another. Users see the other copies under
+«🛟 Backup bots» (and `/backup`); the owner's forced-join settings are shared between the copies through the
+mother bot's hub. Each copy has its own database on the platform, so users, their data and broadcasts are
+per copy. It speaks **13 languages** (ru, en, fa, ar, zh, uz, es, uk, fr, id, de, pt, tr): the core's texts
+are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
+
 | Path | What it is |
 |---|---|
-| `bot.json` | The bot's identity for the repository's tools: `key` (its key in the mother bot's catalog), `title`, `secret` (the GitHub secret with its CLI token), `hub` (the mother bot's hub channel, `0` = not connected) |
+| `bot.json` | The bot's identity for the repository's tools: `key` (its key in the mother bot's catalog, shared by the three copies), `title`, `hub` (the mother bot's hub channel, `0` = not connected) and `instances`: the three copies, each with its `secret` (the GitHub secret with its CLI token) and `username` |
 | `tgcloud/schema.js` | Tables: the core's (`core_*`, `mother_hub`; don't change them) and this bot's own, below them |
 | `tgcloud/lib/config.js` | Owners (numeric ids), default language, limits. The core reads every name in it |
 | `tgcloud/lib/bot.js` | **This bot's features**: one `createBot({ … })` call (see the comment at its top) |
-| `tgcloud/lib/core/` | **Generated** copy of the repository's `core/runtime/` (+ `mother.js` from the mother bot's client). Never edit it |
+| `tgcloud/lib/texts.js` | This bot's texts in the 13 languages |
+| `tgcloud/lib/core/` | **Generated** copy of the repository's `core/runtime/` (+ `mother.js` from the mother bot's client and `instances.js` from `bot.json`). Never edit it |
 | `tgcloud/handlers/` | One-line handlers that hand each update to the core (`bot.message(…)`, …) |
 | `test/e2e.mjs`, `test/unit.test.mjs` | Tests: the real handlers against an emulated SDK and a strict mock Bot API |
 | `test/core/` | **Generated** copy of `core/testkit/` (SDK emulator, mock Bot API, harness). Never edit it |
@@ -33,8 +41,11 @@ cloud environment. Run every command (`npm …`, `npx tgcloud …`) from `__FOLD
 - `callback_data` and pending-input names starting with `~` belong to the core; `createBot` refuses them.
 - **Owners by numeric id only** (`config.OWNERS`); every user-data query filters by `user_id`, is served by
   an index and is `LIMIT`ed; ids that come back in `callback_data` are checked against the user again.
-- Texts are HTML (`parse_mode: HTML`): escape whatever a user wrote with `c.esc()`. Every text exists in
-  `fa` and `en` (`texts` in `lib/bot.js`).
+- Texts are HTML (`parse_mode: HTML`): escape whatever a user wrote with `c.esc()`. Every text exists in all
+  13 languages (`lib/texts.js`; `test/unit.test.mjs` checks keys, placeholders and tags). Persian and Arabic
+  lines get a right-to-left mark from `c.t()`; a text built from pieces goes through `c.dir()`.
+- Nothing may depend on data being shared between the three copies, except the owner's forced-join settings
+  (the core shares those): each copy has its own database.
 - **No scheduler** exists on the platform: nothing may depend on the bot waking up by itself.
 - Keep the module count low (`scripts/check-bots.mjs` allows at most 90 modules in `tgcloud/`).
 
@@ -52,8 +63,11 @@ cloud environment. Run every command (`npm …`, `npx tgcloud …`) from `__FOLD
 ## Test and deploy
 
 - `npm test` runs `test/unit.test.mjs` and `test/e2e.mjs` locally (no network, no real bot).
-- Deploy from GitHub: `.github/workflows/__FOLDER__.yml` (manual, `main` only, secret `__SECRET__`):
-  `CHECK_ONLY` compares the live bot with `main` and changes nothing; `__ACTION__` runs the tests,
-  `migrate --safe --local`, then `push tgcloud` (never deletes a module that exists only in the cloud).
-- A local `npm run deploy` runs `scripts/deploy-guard.mjs` first: it refuses code that isn't the latest
-  `main`, isn't committed or isn't pushed (root `AGENTS.md`, "Branches and deploys").
+- Deploy from GitHub: `.github/workflows/__FOLDER__.yml` (manual, `main` only; secrets `__SECRET__`,
+  `__SECRET_2__`, `__SECRET_3__`, one per copy, a missing one skips its copy): `CHECK_ONLY` compares each live
+  copy with `main` and changes nothing; `__ACTION__` goes through the copies one at a time: the tests,
+  `migrate --safe --local`, then `push tgcloud` (never deletes a module that exists only in the cloud). A copy
+  that fails stops the ones after it, so they keep the code they had.
+- A local `npm run deploy` deploys the one copy this folder's `.tgcloud/` is linked to, and runs
+  `scripts/deploy-guard.mjs` first: it refuses code that isn't the latest `main`, isn't committed or isn't
+  pushed (root `AGENTS.md`, "Branches and deploys"). Prefer the workflow, which deploys all three.

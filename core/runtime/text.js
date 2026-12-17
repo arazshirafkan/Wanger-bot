@@ -12,9 +12,18 @@ export function faDigits(value) {
   return String(value).replace(/[0-9]/g, (d) => FA_DIGITS[d]);
 }
 
-/** A number in the reader's digits: Persian for 'fa', unchanged otherwise. */
+// Thousands separators by language (there is no Intl in the isolate).
+const GROUP = { fa: '٬', en: ',', zh: ',', ar: ',', ru: '\u202F', fr: '\u202F', uz: '\u202F', uk: '\u202F', es: '.', id: '.', de: '.', pt: '.', tr: '.' };
+
+/** A whole number the reader's way: grouped thousands, and Persian digits for 'fa'. Anything else as it is. */
 export function num(lang, value) {
-  return lang === 'fa' ? faDigits(value) : String(value);
+  const s = String(value);
+  if (!/^-?\d+$/.test(s)) return lang === 'fa' ? faDigits(s) : s;
+  const neg = s.startsWith('-');
+  const digits = neg ? s.slice(1) : s;
+  const grouped = digits.length > 4 ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, GROUP[lang] || ',') : digits;
+  const out = `${neg ? '-' : ''}${grouped}`;
+  return lang === 'fa' ? faDigits(out) : out;
 }
 
 /** Persian (۰-۹) and Arabic-Indic (٠-٩) digits to ASCII, for parsing what users type. */

@@ -7,9 +7,10 @@
 // ~bc (the message to broadcast).
 import * as config from '../config.js';
 import * as mother from './mother.js';
+import * as peers from './peers.js';
 import * as store from './store.js';
 import { isOwner, requiredChannels } from './join.js';
-import { t } from './i18n.js';
+import { dir, t } from './i18n.js';
 import { asciiDigits, esc, num } from './text.js';
 import { answer, btn, call, describeError, isApiError, retryAfter, send, show } from './tg.js';
 
@@ -42,12 +43,26 @@ export async function showPanel(ctx, notice) {
     join: t(L, joinFlag === '0' ? 'off' : 'on'),
     mother: motherState,
     core: CORE_VERSION,
-  })}`;
+  })}${await copiesLines(ctx)}`;
   const kb = [
     [btn(t(L, 'btn_channels'), '~c'), btn(t(L, 'btn_broadcast'), '~b')],
     [btn(t(L, 'btn_refresh'), '~a'), btn(t(L, 'btn_menu'), '~m')],
   ];
-  return show(ctx, 'admin_panel', withNotice(notice, text), kb);
+  return show(ctx, 'admin_panel', dir(L, withNotice(notice, text)), kb);
+}
+
+/** The panel's lines about the bot's copies (empty for a bot with one copy). */
+async function copiesLines(ctx) {
+  const L = ctx.lang;
+  const me = await peers.whoAmI(ctx);
+  const total = Number(me.total) || 0;
+  if (total < 2) return '';
+  const at = (u) => `@${esc(u)}`;
+  const first = me.index >= 0
+    ? t(L, 'adm_copy', { n: num(L, me.index + 1), total: num(L, total), me: at(me.username) })
+    : t(L, 'adm_copy_unknown', { me: at(me.username || '?') });
+  const others = await peers.backups(ctx);
+  return `\n\n${first}\n${t(L, 'adm_backups', { list: others.map(at).join(' · ') })}\n${t(L, 'adm_copy_note')}`;
 }
 
 // ---------- channels ----------
@@ -66,7 +81,7 @@ export async function showChannels(ctx, notice) {
   kb.push([btn(t(L, 'btn_ch_add'), '~ca')]);
   kb.push([btn(t(L, joinFlag === '0' ? 'btn_join_on' : 'btn_join_off'), '~ct')]);
   kb.push([btn(t(L, 'btn_panel'), '~a')]);
-  return show(ctx, 'admin_channels', withNotice(notice, text), kb);
+  return show(ctx, 'admin_channels', dir(L, withNotice(notice, text)), kb);
 }
 
 async function promptAddChannel(ctx) {
@@ -129,7 +144,8 @@ async function addChannelInput(ctx, text) {
   await store.clearState(ctx.userId);
   ctx.messageId = null; // the list goes out as a new message under the owner's input
   if (!saved) return showChannels(ctx, t(L, 'ch_add_exists', { u: esc(username) }));
-  return showChannels(ctx, t(L, 'ch_added', { title: esc(title) }));
+  await peers.changed(ctx);
+  return showChannels(ctx, sharedNotice(ctx, t(L, 'ch_added', { title: esc(title) })));
 }
 
 async function confirmRemoveChannel(ctx, id) {
@@ -145,15 +161,25 @@ async function confirmRemoveChannel(ctx, id) {
 
 async function removeChannel(ctx, id) {
   const removed = await store.removeChannel(id);
-  if (!removed) await answer(ctx, t(ctx.lang, 'ch_gone'), true);
-  return showChannels(ctx, removed ? t(ctx.lang, 'ch_removed') : null);
+  if (!removed) {
+    await answer(ctx, t(ctx.lang, 'ch_gone'), true);
+    return showChannels(ctx);
+  }
+  await peers.changed(ctx);
+  return showChannels(ctx, sharedNotice(ctx, t(ctx.lang, 'ch_removed')));
 }
 
 async function toggleJoin(ctx) {
   const off = (await store.kvGet('join')) === '0';
   await store.kvSet('join', off ? '1' : '0');
+  await peers.changed(ctx);
   await answer(ctx, t(ctx.lang, off ? 'join_turned_on' : 'join_turned_off'));
-  return showChannels(ctx);
+  return showChannels(ctx, peers.shared() ? t(ctx.lang, 'ch_shared') : null);
+}
+
+/** A settings notice, plus "the other copies get it too" when the bot has copies to share with. */
+function sharedNotice(ctx, notice) {
+  return peers.shared() ? `${notice}\n${t(ctx.lang, 'ch_shared')}` : notice;
 }
 
 // ---------- broadcasts ----------
@@ -181,7 +207,7 @@ function broadcastScreen(ctx, bc, notice) {
   } else {
     kb = [[btn(t(L, 'btn_bc_new'), '~b'), btn(t(L, 'btn_panel'), '~a')]];
   }
-  return show(ctx, 'admin_broadcast', withNotice(notice, text), kb);
+  return show(ctx, 'admin_broadcast', dir(L, withNotice(notice, text)), kb);
 }
 
 /** "📣 Broadcast": the running broadcast if there is one, else ask for the message. */
@@ -189,7 +215,8 @@ async function openBroadcast(ctx) {
   const bc = await store.latestBroadcast();
   if (bc && bc.status === 'running') return broadcastScreen(ctx, bc, t(ctx.lang, 'bc_running_now'));
   await store.setState(ctx.userId, '~bc');
-  return show(ctx, 'admin_broadcast_prompt', `${t(ctx.lang, 'bc_title')}\n\n${t(ctx.lang, 'bc_prompt')}`, [[btn(t(ctx.lang, 'btn_cancel'), '~x')]]);
+  const note = (await peers.backups(ctx)).length ? `\n\n${t(ctx.lang, 'bc_copies_note')}` : '';
+  return show(ctx, 'admin_broadcast_prompt', `${t(ctx.lang, 'bc_title')}\n\n${t(ctx.lang, 'bc_prompt')}${note}`, [[btn(t(ctx.lang, 'btn_cancel'), '~x')]]);
 }
 
 /** The owner sent the message to broadcast: keep it as a draft and ask for confirmation. */
