@@ -36,9 +36,23 @@
 - هر روز workflow فقط‌خواندنیِ **Live bots vs main** (`live-drift.yml`) کد زنده‌ی هر ربات را با `main` مقایسه می‌کند؛
   اگر قرمز شد یعنی رباتی کدی اجرا می‌کند که در `main` نیست و باید اول به `main` آورده شود.
 
+## ربات‌های جدید: هسته‌ی مشترک
+
+از این به بعد هر ربات تازه روی **هسته‌ی مشترک Wanger** (`core/`) ساخته می‌شود؛ ربات‌های قبلی همان‌طور که هستند می‌مانند:
+
+- ربات جدید فقط با این دستور شروع می‌شود (نه با کپی کردن پوشه‌ی یک ربات دیگر):
+  `node scripts/new-bot.mjs quiz_bot --title "Wanger Quiz"`. پوشه، `bot.json`، workflow مقایسه و استقرار، ردیف
+  جدول‌ها و بررسی روزانه‌ی Live bots vs main را خودش می‌سازد و کارهای باقی‌مانده را چاپ می‌کند.
+- کاربران، پنل مدیر (`/admin`: آمار، کانال‌های عضویت اجباری، پیام همگانی)، عضویت اجباری (کانال‌های خود ربات و
+  ربات مادر)، اتصال به ربات مادر، فارسی و انگلیسی و ابزار تست از هسته می‌آیند؛ کد خود ربات در `tgcloud/lib/bot.js` است.
+- `tgcloud/lib/core/` و `test/core/` هر ربات کپی ساخته‌شده‌اند و دستی تغییر نمی‌کنند. هسته فقط در `core/` تغییر
+  می‌کند و `node scripts/core-sync.mjs` آن را در همه‌ی ربات‌های جدید کپی می‌کند.
+- CI (کار `core`) قانون‌ها (`scripts/check-bots.mjs`)، به‌روز بودن کپی‌ها و تست همه‌ی ربات‌های جدید را بررسی می‌کند.
+  جزئیات: بخش «New bots» در `AGENTS.md` و `core/README.md`.
+
 ## فایل‌های مشترک ریشه
 
-- `.github/workflows/`: ‏`ci.yml` (تست نگهبان استقرار، `todo_bot`، `x_downloader_bot`، `memebot`، `wanger-media`، `whisper_bot`، `game_bot`، `wanger-stickers`، `relay_bot`، `wanger-music` و `mother_bot/bot`)، `news.yml` (Wanger News)،
+- `.github/workflows/`: ‏`ci.yml` (تست نگهبان استقرار، بررسی‌های هسته و تست ربات‌های جدید، `todo_bot`، `x_downloader_bot`، `memebot`، `wanger-media`، `whisper_bot`، `game_bot`، `wanger-stickers`، `relay_bot`، `wanger-music` و `mother_bot/bot`)، `news.yml` (Wanger News)،
   `aegis-heartbeat.yml` (Aegis)، `wanger-music-tick.yml` (Wanger Music)، `mother-tick.yml` (ربات مادر؛ فعلاً فقط اجرای
   دستی)، `deploy-mother-diag-summary.yml` و `read-mother-diag-summary.yml` (عیب‌یابی ربات مادر؛ فقط اجرای
   دستی)، `todo-bot.yml`، `x-bot.yml`، `meme-bot.yml`، `media-bot.yml`، `whisper-bot.yml`، `game-bot.yml` و `music-bot.yml` (مقایسه یا استقرار ربات تودو، ربات دانلود X، ربات میم، ربات مدیا، ربات نجوا، ربات بازی و ربات موزیک؛ فقط اجرای دستی) و `wanger-hub.yml` (CI ‏Wanger Hub).
@@ -46,3 +60,5 @@
 - `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی؛ `CLAUDE.md` آن را برای Claude Code بار می‌کند.
 - `scripts/deploy-guard.mjs`: نگهبان استقرار (تست: `node --test scripts/deploy-guard.test.mjs`).
 - `scripts/live-drift.mjs`: مقایسه‌ی روزانه‌ی کد زنده‌ی ربات‌ها با `main` (تست: `node --test scripts/live-drift.test.mjs`).
+- `core/`: هسته‌ی مشترک ربات‌های جدید؛ `scripts/new-bot.mjs` (ساخت ربات)، `scripts/core-sync.mjs` (کپی هسته) و
+  `scripts/check-bots.mjs` (بررسی قانون‌ها) (تست: `node --test scripts/core-tools.test.mjs`).

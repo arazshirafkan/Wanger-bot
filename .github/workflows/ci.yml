@@ -18,6 +18,30 @@ jobs:
       - run: node --test scripts/deploy-guard.test.mjs
       - run: node --test scripts/live-drift.test.mjs
 
+  # The shared core (core/) and every bot built on it (a top-level folder with a bot.json): the "New bots"
+  # rules in the root AGENTS.md. The bots' tests need no npm packages (node:sqlite and a mock Bot API).
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The core's tools, and a bot freshly made from the template
+        run: node --test scripts/core-tools.test.mjs
+      - name: Every core bot's copy of the core is up to date
+        run: node scripts/core-sync.mjs --check
+      - name: Every core bot follows the rules for new bots
+        run: node scripts/check-bots.mjs
+      - name: Every core bot's tests
+        shell: bash
+        run: |
+          for bot in $(node scripts/check-bots.mjs --list); do
+            echo "::group::$bot"
+            (cd "$bot" && npm test) || exit 1
+            echo "::endgroup::"
+          done
+
   # The to-do bot (todo_bot/). The job keeps its old name, `test`.
   test:
     runs-on: ubuntu-latest
