@@ -3,6 +3,8 @@
 Orientation for AI coding assistants (and humans). This repository holds **several independent
 Telegram bots, one per top-level folder**. Each folder is its own project with its own README,
 AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at the root is deployed.
+Two top-level folders aren't bots: `core/` (the shared core new bots are built on, see "New bots" below) and
+`scripts/` (the repository's tools).
 
 | Folder | Project |
 |---|---|
@@ -56,9 +58,45 @@ would have removed the other's work.)
    open its pull request, and deploy that bot from `main` only after the merge. Modules `main` changed but
    hasn't deployed yet are fine. Run it by hand (Actions → "Live bots vs main") before a big deploy.
 
+## New bots: the shared core
+
+Every bot added from now on is built on the **Wanger core** (`core/`, see `core/README.md`): users, the owner
+panel, forced join, broadcasts, the mother-bot connection, Persian and English texts and the test kit then work
+the same way in every new bot, and a fix reaches all of them at once. Bots made before the core keep their own
+code; moving one of them onto the core is a separate task, done only when the owner asks for it.
+
+1. **A new bot is started only with `node scripts/new-bot.mjs <folder> --title "<Title>"`**, never by copying
+   another bot's folder. It creates the folder from `core/template/` with its `bot.json` (key, title, hub and
+   its three copies), copies the core in, writes its workflow `.github/workflows/<folder>.yml` (`CHECK_ONLY` /
+   `DEPLOY_<KEY>`, `main` only), and adds the bot to the tables here and in `README.md` and to `live-drift.yml`.
+2. **Build on the core, don't rebuild it.** Users, `/admin` (statistics, forced-join channels, broadcasts),
+   forced join (the bot's own channels and the mother bot's), the mother bot's gate and reports, the backup
+   copies, 13 languages and Bot API calls with traces come from `createBot()`. The bot's own code lives in `tgcloud/lib/bot.js` (and
+   more `lib/` modules); something every bot needs goes into the core instead.
+3. **Never edit a bot's `tgcloud/lib/core/` or `test/core/`**: they are generated copies. The core changes only
+   in `core/` (the mother bot's client only in `mother_bot/bot/client/`); `node scripts/core-sync.mjs` then
+   updates every core bot in the same pull request, and every core bot's tests must pass. A change in behaviour
+   bumps `CORE_VERSION` (`core/runtime/admin.js`).
+4. **What belongs to the core:** the tables `core_*` and `mother_hub` (declared in every core bot's `schema.js`
+   and not changed there), and `callback_data` and input names that start with `~`.
+5. **Each bot stays independent:** its own folder, README, AGENTS.md, `bot.json`, `package.json` and lockfile,
+   tests (`npm test`: unit and end-to-end with `test/core/`), its own key in the mother bot's catalog, and at
+   most 90 modules in `tgcloud/`.
+6. **Every bot runs as three copies (three tokens)**, so one stands in when another is cut off: `bot.json`
+   lists three `instances`, each with its own repository secret (`<KEY>_TGCLOUD_TOKEN`, `<KEY>_2_…`, `<KEY>_3_…`)
+   and username; the bot's workflow deploys all three, and each is in `live-drift.yml`. The copies share the
+   bot's key in the mother bot and the owner's forced-join settings; their databases are separate.
+7. **Every text exists in all 13 languages** of the core (ru, en, fa, ar, zh, uz, es, uk, fr, id, de, pt, tr):
+   the core's in `core/runtime/lang/`, the bot's in its `tgcloud/lib/texts.js`.
+8. **CI enforces it** (job `core` in `ci.yml`): `node scripts/check-bots.mjs` (these rules),
+   `node scripts/core-sync.mjs --check` (the copies), every core bot's tests and the scaffold's own tests.
+
 ## Shared at the root
 
-- `.github/workflows/`: `ci.yml` (the deploy guard's tests, and tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
+- `core/`: the shared core of new bots (`core/README.md`), and `scripts/new-bot.mjs` (start a bot),
+  `scripts/core-sync.mjs` (copy the core into the core bots) and `scripts/check-bots.mjs` (their rules): the
+  "New bots" section above (tests: `node --test scripts/core-tools.test.mjs`, CI job `core`).
+- `.github/workflows/`: `ci.yml` (the deploy guard's tests, the core's checks and every core bot's tests, and tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
   `whisper_bot/`, `game_bot/`, `wanger-stickers/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`

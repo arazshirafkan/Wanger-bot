@@ -15,3 +15,7 @@ the same, in short:
   session's deploy) is brought into `main` before anything else is deployed for that bot.
 - **A red "Live bots vs main" run** (`live-drift.yml`, daily) means a bot runs code `main` never had: bring that
   code into `main` first, as above.
+- **A new bot is started only with `node scripts/new-bot.mjs`** and built on the shared core (`core/`): never copy
+  another bot's folder, never edit a bot's `tgcloud/lib/core/` or `test/core/` (change `core/`, then run
+  `node scripts/core-sync.mjs`), and `node scripts/check-bots.mjs` must pass ("New bots" in `AGENTS.md`). Every
+  bot runs as three copies (three tokens, `bot.json` "instances") and every text exists in all 13 languages.
