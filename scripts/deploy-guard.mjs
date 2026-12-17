@@ -49,17 +49,18 @@ if (!top.ok) {
 }
 
 const problems = [];
-const fetched = git(['fetch', '--quiet', 'origin', 'main'], { timeout: 60000 });
+// An explicit refspec, so a single-branch clone (whose configured refspec leaves main out) still gets origin/main.
+const fetched = git(['fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main'], { timeout: 60000 });
 if (!fetched.ok) console.error(`! deploy guard: couldn't fetch origin/main (${fetched.err.split('\n')[0] || 'no answer'}); checking against the last known origin/main.`);
 
 if (!git(['rev-parse', '--verify', '--quiet', 'origin/main']).ok) {
-  problems.push('there is no origin/main to compare with: run `git fetch origin main`.');
+  problems.push('there is no origin/main to compare with: run `git fetch origin +refs/heads/main:refs/remotes/origin/main`.');
 } else if (!git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD']).ok) {
   const behind = git(['rev-list', '--count', 'HEAD..origin/main']).out;
   const missing = git(['log', '--format=%h %s', '--max-count=5', 'HEAD..origin/main']).out.split('\n').filter(Boolean);
   problems.push(`this code is ${behind} commit(s) behind origin/main; deploying it would undo them on the live bot:`
     + missing.map((l) => `\n      ${l.slice(0, 110)}`).join('')
-    + '\n    Bring main in first: `git fetch origin && git merge origin/main`, run the tests, then deploy.');
+    + '\n    Bring main in first: `git pull --no-rebase origin main`, run the tests, push, then deploy.');
 }
 
 const dirty = git(['status', '--porcelain', '--untracked-files=all', '--', '.']).out.split('\n').filter(Boolean);
@@ -69,7 +70,18 @@ if (dirty.length) {
     + '\n    Commit them (or discard them), then deploy.');
 }
 
-if (!git(['branch', '--remotes', '--contains', 'HEAD']).out) {
+/**
+ * Pushed: a remote-tracking branch contains HEAD, or (in a single-branch clone, whose push doesn't update
+ * other remote-tracking refs) a branch on GitHub points at HEAD right now.
+ */
+function pushed() {
+  if (git(['branch', '--remotes', '--contains', 'HEAD']).out) return true;
+  const head = git(['rev-parse', 'HEAD']).out;
+  const ls = git(['ls-remote', '--heads', 'origin'], { timeout: 60000 });
+  return ls.ok && ls.out.split('\n').some((l) => l.split(/\s+/)[0] === head);
+}
+
+if (!pushed()) {
   problems.push('this commit is not on GitHub yet: `git push` it first, so it can reach main through a pull request.');
 }
 

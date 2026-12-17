@@ -103,6 +103,23 @@ test('a commit that is not on GitHub is refused', () => {
   assert.match(r.out, /not on GitHub yet/);
 });
 
+test('a single-branch clone of another branch (as a session may have): origin/main is fetched, a push counts', () => {
+  const t = setup();
+  git(t.work, 'push', '--quiet', 'origin', 'main:old-session');
+  const single = path.join(t.base, 'single');
+  git(t.base, 'clone', '--quiet', '--single-branch', '--branch', 'old-session', t.origin, single);
+  assert.equal(spawnSync('git', ['rev-parse', '--verify', '--quiet', 'origin/main'], { cwd: single }).status, 1, 'no origin/main at first');
+  git(single, 'checkout', '--quiet', '-b', 'feature');
+  fs.writeFileSync(path.join(single, 'bot', 'app.js'), 'export const v = 6;\n');
+  git(single, 'commit', '--quiet', '-am', 'feature');
+  assert.match(guard(path.join(single, 'bot')).out, /not on GitHub yet/);
+  assert.equal(git(single, 'rev-parse', 'origin/main'), git(t.work, 'rev-parse', 'main'), 'the guard fetched origin/main');
+  git(single, 'push', '--quiet', 'origin', 'feature');
+  assert.equal(git(single, 'branch', '--remotes', '--contains', 'HEAD'), '', 'no remote-tracking ref for the pushed branch');
+  const r = guard(path.join(single, 'bot'));
+  assert.equal(r.code, 0, r.out);
+});
+
 test('ALLOW_UNSAFE_DEPLOY=1 lets an emergency through, saying what is wrong', () => {
   const t = setup();
   fs.writeFileSync(path.join(t.bot, 'app.js'), 'export const v = 5;\n');
