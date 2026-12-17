@@ -81,6 +81,11 @@ const MEDIA_METHODS = {
   sendVoice: ['voice', true],
 };
 
+/** A Gemini generateContent answer carrying any JSON object (askJson calls). */
+export function geminiJson(obj) {
+  return { status: 200, json: { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify(obj) }] }, finishReason: 'STOP' }] } };
+}
+
 /** A Gemini generateContent answer carrying our JSON fields. */
 export function geminiAnswer({ keywords = ['گربه', 'خنده دار'], text = 'وقتی سلام می کنی', speech = '', latin = [], nsfw = false, reason = '' }) {
   const json = JSON.stringify({ keywords, text, speech, latin, nsfw, reason });
@@ -113,6 +118,11 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
     downloads: [], // file ids downloaded
     files: new Map(), // file id -> Buffer, to give a file real bytes (default: "IMG:<file id>")
     documents: [], // sendDocument: { chat_id, name, type, bytes, caption }
+    // Phase 8
+    groups: new Map(), // group chat id -> title (the bot is a member)
+    filePaths: new Map(), // file id -> file_path getFile returns (default files/<id>)
+    stickerSets: new Map(), // name -> { user_id, title, stickers: [{ sticker, format, emoji_list }] }
+    uploads: 0, // files uploaded with InputFile (new file ids UP<n>)
     gemini: {
       keys: new Set(), // API keys Google accepts
       calls: [], // { method, path, key, body }
@@ -137,6 +147,7 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
   function reachable(chatId) {
     const ch = channelOf(chatId);
     if (ch) return ch.admin ? null : err(403, 'Forbidden: bot is not a member of the channel chat');
+    if (state.groups.has(Number(chatId))) return null;
     if (String(chatId).startsWith('-')) return err(400, 'Bad Request: chat not found');
     const id = Number(chatId);
     if (state.blocked.has(id)) return err(403, 'Forbidden: bot was blocked by the user');
@@ -168,7 +179,9 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
 
   function chatObject(chatId) {
     const ch = channelOf(chatId);
-    return ch ? { id: ch.id, type: 'channel', title: ch.title, ...(ch.username ? { username: ch.username } : {}) } : { id: Number(chatId), type: 'private' };
+    if (ch) return { id: ch.id, type: 'channel', title: ch.title, ...(ch.username ? { username: ch.username } : {}) };
+    if (state.groups.has(Number(chatId))) return { id: Number(chatId), type: 'supergroup', title: state.groups.get(Number(chatId)) };
+    return { id: Number(chatId), type: 'private' };
   }
 
   function mediaSend(method) {
@@ -177,6 +190,13 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
       const r = reachable(p.chat_id);
       if (r) return r;
       if (!p[field]) return err(400, `Bad Request: there is no ${field} in the request`);
+      if (typeof p[field] === 'object' && p[field].bytes) {
+        // an InputFile upload (multipart): Telegram gives the file new ids
+        state.uploads += 1;
+        const id = `UP${state.uploads}`;
+        state.files.set(id, p[field].bytes);
+        p[field] = id;
+      }
       if (state.badFiles.has(p[field])) return err(400, 'Bad Request: wrong file identifier/HTTP URL specified');
       if (p.caption !== undefined) {
         if (!captionable) return err(400, 'Bad Request: caption is not allowed');
@@ -187,7 +207,9 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
       if (m) return err(400, `Bad Request: ${m}`);
       const message_id = newMessage(p.chat_id, { media: field, file: p[field], caption: p.caption, markup: JSON.stringify(p.reply_markup || null) });
       state.sent.push({ chat_id: chatKey(p.chat_id), method, file: p[field], caption: p.caption, new_id: message_id });
-      return ok({ message_id, chat: chatObject(p.chat_id), date: 0, [field]: { file_id: p[field] } });
+      const file = { file_id: p[field], file_unique_id: `u${p[field]}` };
+      const media = field === 'photo' ? [{ ...file, file_id: `${p[field]}_s`, file_unique_id: `u${p[field]}_s`, width: 90, height: 90 }, { ...file, width: 800, height: 600 }] : file;
+      return ok({ message_id, chat: chatObject(p.chat_id), date: 0, [field]: media });
     };
   }
 
@@ -311,15 +333,44 @@ export function createMockTelegram({ botId = 7100000001, botUsername = 'meme_tes
       state.documents.push({ chat_id: Number(p.chat_id), name: p.document.filename, type: p.document.type, bytes: p.document.bytes, caption: p.caption });
       return ok({ message_id, chat: { id: Number(p.chat_id) }, document: { file_name: p.document.filename, file_size: p.document.bytes.length } });
     },
+    getStickerSet: (p) => {
+      const set = state.stickerSets.get(p.name);
+      return set ? ok({ name: p.name, title: set.title, stickers: set.stickers.map((x, i) => ({ file_id: `${p.name}_${i}` })) }) : err(400, 'Bad Request: STICKERSET_INVALID');
+    },
+    createNewStickerSet: (p) => {
+      if (!new RegExp(`^[a-zA-Z][a-zA-Z0-9_]*_by_${botUsername}$`).test(p.name || '') || p.name.length > 64) return err(400, 'Bad Request: invalid sticker set name is specified');
+      if (state.stickerSets.has(p.name)) return err(400, 'Bad Request: sticker set name is already occupied');
+      if (!state.privateChats.has(Number(p.user_id))) return err(400, 'Bad Request: PEER_ID_INVALID');
+      if (!p.title || p.title.length > 64) return err(400, 'Bad Request: STICKERSET_TITLE_INVALID');
+      const list = p.stickers;
+      if (!Array.isArray(list) || !list.length || list.length > 50) return err(400, 'Bad Request: stickers must be 1-50');
+      if (!list.every((x) => ['static', 'animated', 'video'].includes(x.format) && Array.isArray(x.emoji_list) && x.emoji_list.length && x.sticker)) return err(400, 'Bad Request: invalid InputSticker');
+      state.stickerSets.set(p.name, { user_id: Number(p.user_id), title: p.title, stickers: list.slice() });
+      return ok(true);
+    },
+    addStickerToSet: (p) => {
+      const set = state.stickerSets.get(p.name);
+      if (!set) return err(400, 'Bad Request: STICKERSET_INVALID');
+      if (set.user_id !== Number(p.user_id)) return err(400, 'Bad Request: STICKERSET_NOT_MODIFIED');
+      const x = p.sticker;
+      if (!x || !['static', 'animated', 'video'].includes(x.format) || !Array.isArray(x.emoji_list) || !x.sticker) return err(400, 'Bad Request: invalid InputSticker');
+      if (set.stickers.length >= 120) return err(400, 'Bad Request: STICKERS_TOO_MUCH');
+      set.stickers.push(x);
+      return ok(true);
+    },
     getFile: (p) => {
       if (!p.file_id || state.badFiles.has(p.file_id)) return err(400, 'Bad Request: wrong file_id or the file is temporarily unavailable');
-      return ok({ file_id: p.file_id, file_unique_id: `u${p.file_id}`, file_size: fileBytes(p.file_id).length, file_path: `files/${p.file_id}` });
+      return ok({ file_id: p.file_id, file_unique_id: `u${p.file_id}`, file_size: fileBytes(p.file_id).length, file_path: state.filePaths.get(p.file_id) || `files/${p.file_id}` });
     },
     getChat: (p) => {
       const ch = channelOf(p.chat_id);
       return ch ? ok(chatObject(ch.id)) : err(400, 'Bad Request: chat not found');
     },
     getChatMember: (p) => {
+      if (state.groups.has(Number(p.chat_id))) {
+        const gm = state.members.get(`${Number(p.chat_id)}:${Number(p.user_id)}`);
+        return ok({ ...(gm || { status: 'member' }), user: { id: Number(p.user_id) } });
+      }
       const ch = channelOf(p.chat_id);
       if (!ch) return err(400, 'Bad Request: chat not found');
       if (Number(p.user_id) === botId) return ok(ch.admin ? { status: 'administrator', can_post_messages: true, user: { id: botId } } : { status: 'left', user: { id: botId } });

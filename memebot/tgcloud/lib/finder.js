@@ -3,7 +3,7 @@
  * teacher says there's an exam tomorrow"), says the line in a voice message, or sends a screenshot
  * of a meme. The AI turns that into search words (for a voice or picture: what is said, the text in
  * it, and keywords — lib/ai.js analyze), memes matching any of the words are gathered (most words
- * first, store.searchAny), and the AI picks the FIND_SHOW that fit best. Without AI (off, paused,
+ * first, store.searchAny), and the AI picks (and orders) up to FIND_SHOW that fit. Without AI (off, paused,
  * or the user's daily allowance used) the plain words of the text are searched.
  * Used in private (users.state 'find', FIND_TTL) and by groups (lib/groups.js, /meme as a reply).
  * Each result has "📨 Send" (inline "@bot m<id>" = exactly that meme) and "📖 Story".
@@ -68,7 +68,7 @@ export async function findMemes(key, nowSec, input, uid) {
   if (!list.length) return { picks: [], heard, want };
   const rows = await store.searchAny(list, FIND_CANDIDATES, uid);
   let picks = rows.slice(0, FIND_SHOW);
-  if (key && rows.length > FIND_SHOW) {
+  if (key && rows.length > 1) {
     const r = await ai.askJson(key, nowSec, rankPrompt(cut(want, 300), rows), RANK, { temperature: 0.1 });
     if (r.ok && Array.isArray(r.data.ids)) {
       const byId = new Map(rows.map((m) => [m.id, m]));

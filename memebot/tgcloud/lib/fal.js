@@ -50,7 +50,7 @@ const THEMES = [
   [/زر|گنج|سیم|دولت/, 'پول'],
 ];
 export function themeWords(g) {
-  const text = g.slice(1).join(' ');
+  const text = normalize(g.slice(1).join(' '));
   const out = THEMES.filter(([re]) => re.test(text)).map(([, w]) => w);
   return out.length ? out : ['خنده'];
 }
