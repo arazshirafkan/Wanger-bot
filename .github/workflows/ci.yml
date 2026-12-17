@@ -6,6 +6,16 @@ on:
   pull_request:
 
 jobs:
+  # scripts/deploy-guard.mjs: what goes live must contain origin/main, be committed and pushed (root AGENTS.md).
+  deploy_guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/deploy-guard.test.mjs
+
   # The to-do bot (todo_bot/). The job keeps its old name, `test`.
   test:
     runs-on: ubuntu-latest

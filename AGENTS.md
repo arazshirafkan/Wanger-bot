@@ -28,9 +28,32 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
   tgcloud CLI acts on the nearest folder, from the current one upward, that contains `.tgcloud/`, so
   each tgcloud bot keeps its own `<folder>/.tgcloud/` and there must be no `.tgcloud/` at the root.
 
+## Branches and deploys (every bot)
+
+What runs live on Telegram Serverless must always be in `main`, and nothing may be deployed that `main`
+has moved past. (In Dec 2026 the meme bot's Phase 8 went live from a branch 37 commits behind `main`:
+`main` didn't have Phase 8 and the branch didn't have the mother-bot connection, so a deploy of either
+would have removed the other's work.)
+
+1. **Start from the latest `main`.** Before any work, `git fetch origin` and branch from `origin/main`. When
+   you continue an older branch or session, first `git merge origin/main` into it and run the tests.
+2. **Deploy only code that contains the latest `origin/main`, is committed and is pushed.**
+   `scripts/deploy-guard.mjs` checks all three: every bot's `npm run deploy`, and `push` / `deploy` through
+   its `scripts/tg.mjs`, run it first. A bare `npx tgcloud push` skips it, so don't deploy that way. Only in
+   an emergency: `ALLOW_UNSAFE_DEPLOY=1`, and that exact code goes into `main` right after.
+3. **Prefer deploying from `main`** through the bot's GitHub workflow (`CHECK_ONLY`, then `DEPLOY_<BOT>`),
+   which runs from `main` only.
+4. **A deploy from a branch is followed at once by its pull request to `main`.** A deployed branch never
+   stays unmerged; until it is merged, that bot is deployed only from it (or from a branch containing it).
+5. **Compare the live bot with your code before deploying** (`CHECK_ONLY`, or `status` / `diff` through
+   the CLI): every difference must be your own change. Live code that isn't in `main` (another session's
+   deploy) goes into `main` first.
+6. **No full `tgcloud push` you haven't compared**: it deletes cloud-only modules. The GitHub workflows
+   push the module folder only (`push tgcloud`), which never deletes.
+
 ## Shared at the root
 
-- `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
+- `.github/workflows/`: `ci.yml` (the deploy guard's tests, and tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
   `whisper_bot/`, `game_bot/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
@@ -39,3 +62,6 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
   manual check or deploy, and
   `wanger-hub.yml` (`mother_bot/hub/`).
 - `.gitignore`: shared safety rules; every bot folder also has its own.
+- `CLAUDE.md`: loads this file for Claude Code sessions and repeats the branch and deploy rules.
+- `scripts/deploy-guard.mjs`: the deploy guard above (tests: `node --test scripts/deploy-guard.test.mjs`, CI job
+  `deploy_guard`).
