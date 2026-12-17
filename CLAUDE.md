@@ -13,3 +13,5 @@ the same, in short:
 - **After a deploy from a branch, open its pull request to `main` at once.**
 - **Compare the live bot with your code before a deploy.** Live code that isn't in `main` (another
   session's deploy) is brought into `main` before anything else is deployed for that bot.
+- **A red "Live bots vs main" run** (`live-drift.yml`, daily) means a bot runs code `main` never had: bring that
+  code into `main` first, as above.

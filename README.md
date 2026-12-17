@@ -32,6 +32,8 @@
 - `scripts/deploy-guard.mjs` جلوی deploy کدی را می‌گیرد که آخرین `main` را ندارد، commit نشده یا روی GitHub نیست؛
   `npm run deploy` و `push` هر ربات اول آن را اجرا می‌کنند. بهترین راه: workflow همان ربات از `main`.
 - اگر از یک برنچ deploy شد، PR آن بلافاصله به `main` می‌رود. جزئیات: بخش «Branches and deploys» در `AGENTS.md`.
+- هر روز workflow فقط‌خواندنیِ **Live bots vs main** (`live-drift.yml`) کد زنده‌ی هر ربات را با `main` مقایسه می‌کند؛
+  اگر قرمز شد یعنی رباتی کدی اجرا می‌کند که در `main` نیست و باید اول به `main` آورده شود.
 
 ## فایل‌های مشترک ریشه
 
@@ -42,3 +44,4 @@
 - `.gitignore`: قوانین مشترک برای همه‌ی پوشه‌ها؛ هر ربات `.gitignore` خودش را هم دارد.
 - `AGENTS.md`: راهنمای کوتاه کل مخزن برای ابزارهای هوش مصنوعی؛ `CLAUDE.md` آن را برای Claude Code بار می‌کند.
 - `scripts/deploy-guard.mjs`: نگهبان استقرار (تست: `node --test scripts/deploy-guard.test.mjs`).
+- `scripts/live-drift.mjs`: مقایسه‌ی روزانه‌ی کد زنده‌ی ربات‌ها با `main` (تست: `node --test scripts/live-drift.test.mjs`).

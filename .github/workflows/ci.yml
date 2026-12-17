@@ -6,7 +6,8 @@ on:
   pull_request:
 
 jobs:
-  # scripts/deploy-guard.mjs: what goes live must contain origin/main, be committed and pushed (root AGENTS.md).
+  # scripts/deploy-guard.mjs (what goes live must contain origin/main, be committed and pushed) and
+  # scripts/live-drift.mjs (the daily check that every live bot's code is in main): root AGENTS.md.
   deploy_guard:
     runs-on: ubuntu-latest
     steps:
@@ -15,6 +16,7 @@ jobs:
         with:
           node-version: 22
       - run: node --test scripts/deploy-guard.test.mjs
+      - run: node --test scripts/live-drift.test.mjs
 
   # The to-do bot (todo_bot/). The job keeps its old name, `test`.
   test:

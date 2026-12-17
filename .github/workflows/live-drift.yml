@@ -1,0 +1,87 @@
+name: Live bots vs main (drift check)
+# Read-only. Every day (and on demand) each tgcloud bot's live code is fetched and compared with main by
+# scripts/live-drift.mjs. A red run means a bot runs code that main never had (deployed from a branch or
+# a local copy): the next deploy from main would remove it, so it has to be brought into main first (the
+# "Branches and deploys" rules in AGENTS.md). Modules main changed but hasn't deployed yet are fine.
+# Each bot uses its own repository secret (its CLI access token); a bot whose secret is missing is skipped.
+# Nothing is ever pushed, migrated or run on the bots.
+
+on:
+  schedule:
+    - cron: '23 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-drift
+  cancel-in-progress: false
+
+jobs:
+  drift:
+    name: ${{ matrix.folder }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { folder: todo_bot, secret: TODO_TGCLOUD_TOKEN }
+          - { folder: x_downloader_bot, secret: X_BOT_TGCLOUD_TOKEN }
+          - { folder: memebot, secret: MEME_BOT_TGCLOUD_TOKEN }
+          - { folder: wanger-media, secret: MEDIA_BOT_TGCLOUD_TOKEN }
+          - { folder: whisper_bot, secret: WHISPER_BOT_TGCLOUD_TOKEN }
+          - { folder: game_bot, secret: GAME_BOT_TGCLOUD_TOKEN }
+          - { folder: wanger-music, secret: WANGER_MUSIC_TGCLOUD_TOKEN }
+          - { folder: mother_bot/bot, secret: MOTHER_TGCLOUD_TOKEN }
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    env:
+      FORCE_COLOR: '0'
+      TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+    steps:
+      - name: Check out main with its whole history
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Is this bot's secret set?
+        id: token
+        shell: bash
+        run: |
+          set +x
+          if [ -z "${TGCLOUD_TOKEN:-}" ]; then
+            echo "::notice::${{ matrix.secret }} is not set: ${{ matrix.folder }} is not checked."
+            echo "### ${{ matrix.folder }}: not checked (no ${{ matrix.secret }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$TGCLOUD_TOKEN" in
+            app*:*) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::${{ matrix.secret }} is not a CLI access token (app<id>:<secret>)."; exit 1 ;;
+          esac
+
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.folder }}/package-lock.json
+
+      - name: Install the bot's tools (for its tgcloud CLI)
+        if: steps.token.outputs.ok == 'true'
+        run: npm ci --ignore-scripts
+
+      - name: Fetch what is live (read-only)
+        if: steps.token.outputs.ok == 'true'
+        run: node node_modules/@tgcloud/cli/bin/tgcloud.js fetch
+
+      - name: Generate the deploy-time settings to compare with (memebot's lib/env.js)
+        if: steps.token.outputs.ok == 'true' && hashFiles(format('{0}/scripts/gen-env.mjs', matrix.folder)) != ''
+        run: node scripts/gen-env.mjs --quiet
+
+      - name: Compare every live module with main
+        if: steps.token.outputs.ok == 'true'
+        run: node "$GITHUB_WORKSPACE/scripts/live-drift.mjs" . --ref origin/main --summary "$GITHUB_STEP_SUMMARY"

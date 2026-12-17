@@ -50,6 +50,10 @@ would have removed the other's work.)
    deploy) goes into `main` first.
 6. **No full `tgcloud push` you haven't compared**: it deletes cloud-only modules. The GitHub workflows
    push the module folder only (`push tgcloud`), which never deletes.
+7. **Every day `live-drift.yml` compares every live bot with `main`** (`scripts/live-drift.mjs`, read-only).
+   A red run names the live modules `main` never had: find the branch with that code, merge `main` into it,
+   open its pull request, and deploy that bot from `main` only after the merge. Modules `main` changed but
+   hasn't deployed yet are fine. Run it by hand (Actions → "Live bots vs main") before a big deploy.
 
 ## Shared at the root
 
@@ -65,3 +69,5 @@ would have removed the other's work.)
 - `CLAUDE.md`: loads this file for Claude Code sessions and repeats the branch and deploy rules.
 - `scripts/deploy-guard.mjs`: the deploy guard above (tests: `node --test scripts/deploy-guard.test.mjs`, CI job
   `deploy_guard`).
+- `scripts/live-drift.mjs` and `.github/workflows/live-drift.yml`: the daily read-only check that every live bot's
+  code is in `main` (rule 7; tests: `node --test scripts/live-drift.test.mjs`, in the same CI job).
