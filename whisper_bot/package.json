@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Persian whisper (نجوا) Telegram bot with forced channel join, for Telegram Serverless (tgcloud)",
   "scripts": {
+    "predeploy": "node ../scripts/deploy-guard.mjs .",
     "deploy": "tgcloud push && tgcloud migrate --safe",
     "status": "tgcloud status",
     "run": "tgcloud run",

@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Wanger mother bot: one place for every Wanger bot (catalog, help assistant, error reports, status, maintenance, news, club, moderation, central forced join, broadcasts), on Telegram Serverless (tgcloud)",
   "scripts": {
+    "predeploy": "node ../../scripts/deploy-guard.mjs .",
     "deploy": "tgcloud push && tgcloud migrate --safe",
     "status": "tgcloud status",
     "run": "tgcloud run",
