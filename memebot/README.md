@@ -101,6 +101,26 @@ Platform limits, and what in the plan has to work differently: **[docs/PLATFORM.
 | Daily report | The owner gets yesterday's numbers (uploads, searches, sends, likes, new users, AI calls) and what waits (queue, reports, open requests, memes not analysed) with the first update after 09:00 Tehran. ⚙️ Settings → **📊 Daily report** turns it off. |
 | No-moderator hint | While nobody is staff, the owner's panel and daily report suggest adding a moderator. |
 
+## Phase 8 — fun, groups and the meme maker
+
+| Feature | How |
+|---|---|
+| 🔮 Hafez meme fortune | Menu (top button), **/fal**, or `/start fal`. Make a wish → 🔮: the first two couplets of a random ghazal (248 ghazals, text from Ganjoor, split correctly by verse), a short funny reading by the AI (without AI: a ready one), and a meme that fits the reading's mood. Buttons: another one, send a fortune to a friend (inline `@bot 🔮`, memes captioned with a fortune), the whole ghazal on Ganjoor. |
+| 🍉 Yalda | On 29–30 Azar and 1 Dey the button and the fortune become "🍉 فال یلدایی". On the night of 30 Azar (after 18:00) the channel gets one Yalda fortune post with a button to the bot (off with the meme-of-the-day switch). |
+| 🧠 Smart finder | **/find** or 🧠 in the menu: describe the situation ("when the teacher says there's an exam tomorrow"), say the line in a voice message, or send a screenshot. The AI turns it into search words, the memes matching most of them are gathered, and the AI picks the best 3. Each has **📨 Send** (inline `@bot m<id>`: exactly that meme) and **📖 Story**. Nothing found → offered as a request. Without AI: plain word search (voice and pictures need AI). |
+| Inline sentences | A search where no meme has every word now shows the memes with the most of the words (still counted as "no result" in the stats, and the 🙋 request button stays). |
+| 👥 Groups | Add the bot to a group. **Reply to any message with /meme**: the bot answers with the best meme for it (the AI reads the text, listens to a voice, looks at a picture; 30 AI requests per group a day, then plain words). `/meme word` = a meme for that word, `/meme` alone = random. One per 3 s per group. **/daily** (group admins): the meme of the day every day after 12:00. The bot says hello when added; a group that removes it is forgotten. It answers only commands for itself (privacy mode). |
+| ⚔️ Daily battle | After 17:00 Tehran two public memes go to the channel with a vote message (🅰️/🅱️ with counts). Anyone votes once and may switch, in the channel or in private (**/battle**). The next day the winner is announced (reply to the vote), its uploader gets 10 XP and a 🥇 award, and a new battle starts. ⚙️ Settings → ⚔️ switches it off. |
+| 🎖 Levels and badges | XP for uploaders: +1 per send of their public meme, +3 per like (taken back on unlike), +5 when a meme first becomes public, +10 a won battle, +20 a won challenge, +5 a fulfilled request. Levels: میم‌نوآموز → میم‌باز (20) → میم‌کار (100) → استاد میم (300) → میم‌لرد (1000) → اسطوره‌ی میم (3000), announced when reached. A meme reaching 10 / 50 / 100 / 500 / 1000 / 5000 sends is announced to its uploader. The profile shows the level with a progress bar and badges (🥇 battles, 🏆 challenges, 🙋 requests, 🔗 5+ invites, 💯 a meme with 100 sends). |
+| 🎯 Weekly challenge | Owner panel → 🎯: send `#یلدا شب یلدا و انار` (a #tag and a theme). Announced in the channel; every public meme uploaded with the tag that week takes part, ranked by the week's points. Users see it with **/challenge** (🎉 menu). With the first update of the next week the winner is announced in the channel, told, and gets 20 XP and a 🏆. |
+| 📊 Year card | **/wrapped**: the Solar Hijri year so far — memes, sends, likes, the best meme, memes sent, favourites, invites, wins, level and XP rank, and a "meme personality" — with a share button. |
+| 📖 Meme story | **📖 Story** on public cards, favourites, random memes and finder results: where the meme comes from and when it's used, written by the AI once (with the picture for photos) and cached; marked as the AI's guess. |
+| 🔔 Alerts | **/alerts**: up to 5 words; when a new meme with one of them becomes public, you're told (at most 5 a day; never about your own). Words are kept as search stems. |
+| 🧩 Sticker pack | **/pack** (or in /fav): your favourite stickers and your own sticker uploads become your own Telegram sticker set (`m<id>_by_<bot>`), 30 more per press, up to 120. Photos can't become stickers here (that needs resizing). |
+| 🎨 Meme maker (Mini App) | 🧰 More → 🎨, or **🎨 Remix** on a photo meme's card. A Mini App at https://app8856706875.tgcloud.ai/: pick a photo (or the remixed one), write top/bottom text (Persian, Vazirmatn font), **✨ caption ideas** from the AI, keywords, private or not → saved to the bot as a new meme with the usual rules (forced join, daily limit, approval, the channel). The text on it is searchable. The picture is drawn in the browser; the bot only stores it. |
+| Menu | The main menu is shorter: 🔮, upload, 🧠, my memes, favourites, **🎉 Fun** (battle, random, hot, challenge, leaderboard, year card) and **🧰 More** (profile, invites, requests, alerts, meme maker, sticker pack, hashtags). |
+| Daily AI allowance | Each user may use the AI 15 times a day for these features (staff: no limit); uploads' own AI doesn't count. |
+
 All limits are in `tgcloud/lib/config.js`; the switches and thresholds are in ⚙️ Settings.
 
 ## Setup
@@ -153,7 +173,7 @@ repository root would act on the to-do bot.
 **Locally (no token needed):**
 
 ```bash
-npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 58 end-to-end scenarios
+npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 70 end-to-end scenarios
 ```
 
 The end-to-end scenarios run the real handlers against a local stand-in for the SDK
@@ -239,6 +259,16 @@ trace still shows the results it built.
 6. `/export` → a JSON backup file arrives.
 7. ⚙️ Settings: 🎁 free memes before joining (0 = join first), 📊 daily report.
 
+**Phase 8 checklist** (send `/start`: the menu changed):
+
+1. 🔮 فال حافظ میمی → 🔮 باز کن; then «📨 فال برای دوستت» in a chat.
+2. 🧠 میم‌یاب → write a situation; then try a voice message saying a line.
+3. Add the bot to a group, reply to a message with `/meme`; `/daily` as a group admin.
+4. After 17:00 look at the channel for today's ⚔️ battle and vote.
+5. `/admin` → 🎯 چالش هفته → `#یلدا شب یلدا و انار`; upload a meme with `#یلدا`.
+6. 🧰 بیشتر → 🎨 میم‌ساز: write on a photo and save; ⭐ a few stickers and press 🧩.
+7. `/profile` (level and badges), `/wrapped`, `/alerts`, 📖 on any meme card.
+
 ## Layout
 
 ```
@@ -247,7 +277,8 @@ memebot/
     schema.js                      users, memes, meme_words (search index), recent_uses, kv,
                                    reports, admins, channels, broadcasts, favorites,
                                    likes, meme_week, user_week, meme_day, motd,
-                                   stat_day, search_q, search_pending, synonyms, requests
+                                   stat_day, search_q, search_pending, synonyms, requests,
+                                   battles, battle_votes, awards, subs, groups, pack_items
     handlers/                      message, callback_query, inline_query, chosen_inline_result → lib/router.js
     lib/
       router.js                    order of checks + table of every callback_data
@@ -266,12 +297,22 @@ memebot/
       bulk.js                      bulk upload mode (owner, admins)
       requests.js  synonyms.js     meme requests; synonyms (admin panel)
       export.js  digest.js         /export backup; the owner's daily report
+      fal.js  hafez.js             Hafez meme fortune; 248 ghazals' first couplets (Ganjoor)
+      finder.js  groups.js         smart finder (sentence / voice / screenshot); the bot in groups
+      battle.js  challenge.js      daily battle; weekly hashtag challenge
+      levels.js  events.js         XP, levels, badges, milestones; "first time public" hooks
+      wrapped.js  story.js         year card; the AI's story of a meme
+      alerts.js  stickers.js       keyword alerts; personal sticker pack
+      maker.js                     meme maker endpoints (Mini App)
+    endpoints/                     makerInit, makerIdeas, makerSave (POST /api/<name>)
       stats.js  statsstore.js      stats screens; daily counters and once-per-query search counting
       store.js  adminstore.js      every database query (Phase 1 / Phase 2)
       normalize.js                 Persian normalisation and search words
       i18n.js  locales/            t(), digits, plurals; fa.js (default), en.js, index.js (add languages here)
       tg.js  bot.js  util.js  config.js
       env.js                       generated by scripts/gen-env.mjs (git-ignored)
+  webapp/                          the meme maker Mini App (plain HTML/JS/CSS, Vazirmatn font, OFL), hosted
+                                   by the platform (tgcloud.jsonc "static")
   scripts/tg.mjs                   CLI wrapper (token var, isolation, proxy)
   scripts/gen-env.mjs              writes tgcloud/lib/env.js from .env / the environment
   test/                            static.mjs, unit.test.mjs, e2e.mjs, mock-telegram.mjs, sdk/
