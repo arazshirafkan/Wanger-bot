@@ -10,7 +10,9 @@
 //   bots and that token could belong to any of them.
 // - The CLI acts on the nearest folder with a `.tgcloud/` directory. This script runs from
 //   wanger-stickers/ and makes sure wanger-stickers/.tgcloud/ exists, so it can never touch another
-//   bot in this repository (the repository root is the to-do bot).
+//   bot in this repository (each bot has its own folder; the to-do bot is in todo_bot/).
+// - `push` and `deploy` run the repository's deploy guard first (../scripts/deploy-guard.mjs, the "Branches
+//   and deploys" rules in the root AGENTS.md): what goes live must contain the latest main and be pushed.
 // - `migrate` is passed through as typed: the CLI asks before applying. Never add --yes here.
 // - Behind an HTTPS proxy, Node's fetch needs NODE_USE_ENV_PROXY=1; it is set when a proxy is.
 import { spawnSync } from 'node:child_process';
@@ -60,6 +62,14 @@ function npm(script) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const args = process.argv.slice(2);
+  if ((args[0] === 'deploy' || args[0] === 'push') && process.env.DEPLOY_GUARD_PASSED !== '1') {
+    const guard = path.join(ROOT, '..', 'scripts', 'deploy-guard.mjs');
+    if (fs.existsSync(guard)) {
+      const g = spawnSync(process.execPath, [guard, ROOT], { stdio: 'inherit' });
+      if (g.status !== 0) process.exit(g.status === null ? 1 : g.status);
+      process.env.DEPLOY_GUARD_PASSED = '1';
+    }
+  }
   if (args[0] === 'deploy') {
     // Build first (push uploads dist/ as it is on disk), then push. Never migrate here.
     const b = npm('build');

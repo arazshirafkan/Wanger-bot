@@ -109,6 +109,23 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Wanger Stickers (wanger-stickers/, @Wanger_Motionbot): the server's unit and end-to-end tests. The Mini App's
+  # build (which downloads its models) and the Android app (android/) are built locally.
+  wanger_stickers:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wanger-stickers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wanger-stickers/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+
   relay_bot:
     runs-on: ubuntu-latest
     defaults:

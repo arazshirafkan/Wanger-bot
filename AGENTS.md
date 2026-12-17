@@ -15,6 +15,7 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 | `wanger-media/` | Wanger Media: media from links (tgcloud) |
 | `wanger-music/` | Wanger Music: music search and channel publishing (tgcloud) |
 | `wanger-news/` | Wanger News: **a Python project** run by GitHub Actions, not a tgcloud bot |
+| `wanger-stickers/` | Wanger Stickers: sticker and GIF studio with a Mini App and an Android companion app (tgcloud; live on @Wanger_Motionbot) |
 | `whisper_bot/` | Whisper and anonymous messages (tgcloud) |
 | `x_downloader_bot/` | X (Twitter) media downloader (tgcloud) |
 
@@ -31,7 +32,7 @@ AGENTS.md or CLAUDE.md, config, dependencies, tests and deploy steps. Nothing at
 ## Shared at the root
 
 - `.github/workflows/`: `ci.yml` (tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
-  `whisper_bot/`, `game_bot/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
+  `whisper_bot/`, `game_bot/`, `wanger-stickers/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
   diagnostics, manual only), `todo-bot.yml` (`todo_bot/`), `x-bot.yml` (`x_downloader_bot/`), `meme-bot.yml` (`memebot/`), `media-bot.yml`
