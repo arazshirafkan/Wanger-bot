@@ -84,7 +84,12 @@ export async function offerFromSearch(ctx, user, nowSec) {
   const last = await pendingQuery(user.id);
   const q = last && !last.hits ? cut(last.q, REQ_MAX_CHARS) : '';
   if (!q) return showRequests(ctx, 0, nowSec);
-  await store.setState(user.id, STATE_REQUEST, { q }, nowSec);
+  return offerRequest(ctx, user, q, nowSec);
+}
+
+/* Offers `q` as a request (also used by the smart finder when nothing fits). */
+export async function offerRequest(ctx, user, q, nowSec) {
+  await store.setState(user.id, STATE_REQUEST, { q: cut(q, REQ_MAX_CHARS) }, nowSec);
   await send(ctx, 'req.offer', t(ctx.lang, 'req.offer', { q: iso(q) }), [
     [{ text: t(ctx.lang, 'req.offer_btn'), callback_data: 'rq:q' }],
     [{ text: t(ctx.lang, 'req.upload_btn'), callback_data: 'm:up' }],

@@ -88,10 +88,10 @@ import { now } from './util.js';
 
 const OTHER_CONTENT = ['document', 'audio', 'video_note', 'contact', 'location', 'venue', 'poll', 'dice', 'game', 'story', 'paid_media', 'invoice'];
 
-/* "/cmd@bot arg" → { name, arg }, or null. */
+/* "/cmd@bot arg" → { name, arg, to } (to = the @bot it was addressed to, lowercased, or ''), or null. */
 export function parseCommand(text) {
-  const m = /^\/([A-Za-z0-9_]{1,32})(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/.exec(String(text || '').trim());
-  return m ? { name: m[1].toLowerCase(), arg: (m[2] || '').trim() } : null;
+  const m = /^\/([A-Za-z0-9_]{1,32})(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/.exec(String(text || '').trim());
+  return m ? { name: m[1].toLowerCase(), arg: (m[3] || '').trim(), to: (m[2] || '').toLowerCase() } : null;
 }
 
 async function onCommand(ctx, user, msg, cmd, role, nowSec) {

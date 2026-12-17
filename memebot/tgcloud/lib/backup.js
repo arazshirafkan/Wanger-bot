@@ -19,6 +19,7 @@
  * alert (at most every 3 hours), and the next successful post retries up to RETRY older ones.
  * backup_msg_id = 0 means "gave up" (Telegram refused the file itself).
  */
+import { onPublic } from './events.js';
 import { ENV } from './env.js';
 import { APPROVED } from './config.js';
 import { alertOwner, botUsername } from './bot.js';
@@ -66,6 +67,7 @@ async function failed(ctx, meme, err, nowSec) {
 /* A meme was just saved (meme = { id, kind, file_id, keywords, status, likes }). Returns true when
    it is in the channel. */
 export async function backupMeme(ctx, meme, fromChatId, messageId, nowSec) {
+  if (meme.status === APPROVED) await onPublic(ctx, meme.id, nowSec);
   if (!ENV.backupChannelId) return false;
   if (isPublic()) return meme.status === APPROVED ? memePublished(ctx, meme.id, nowSec) : false;
   try {
@@ -85,6 +87,7 @@ export async function backupMeme(ctx, meme, fromChatId, messageId, nowSec) {
 
 /* A meme became public (public mode: post it unless it is in the channel already). */
 export async function memePublished(ctx, id, nowSec) {
+  await onPublic(ctx, id, nowSec);
   if (!ENV.backupChannelId || !isPublic()) return false;
   const meme = await store.memeById(id);
   if (!meme || meme.status !== APPROVED || meme.backup_msg_id !== null) return false;

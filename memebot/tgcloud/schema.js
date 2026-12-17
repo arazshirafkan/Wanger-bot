@@ -40,7 +40,14 @@ export const users = table('users', {
   refBy: integer('ref_by'),
   refN: integer('ref_n').notNull().default(0),
   sends: integer('sends').notNull().default(0),
+  /* Phase 8: experience points (levels), the personal daily AI allowance, keyword alerts a day */
+  xp: integer('xp').notNull().default(0),
+  aiDay: integer('ai_day').notNull().default(0),
+  aiN: integer('ai_n').notNull().default(0),
+  alertDay: integer('alert_day').notNull().default(0),
+  alertN: integer('alert_n').notNull().default(0),
 }, (t) => ({
+  byXp: index('idx_users_xp').on(t.xp, t.id).where(sql`xp > 0`),
   byRef: index('idx_users_ref').on(t.refN, t.id).where(sql`ref_n > 0`),
   byUname: index('idx_users_uname').on(t.uname),
   byBanned: index('idx_users_banned').on(t.id).where(sql`banned = 1`),
@@ -84,6 +91,10 @@ export const memes = table('memes', {
   speech: text('speech'),
   aiAlt: text('ai_alt'),
   aiAt: integer('ai_at'),
+  /* Phase 8: the AI's story of the meme (cached), and when it first became public (keyword alerts
+     and the uploader's XP happen once) */
+  story: text('story'),
+  pubAt: integer('pub_at'),
 }, (t) => ({
   noAi: index('idx_memes_no_ai').on(t.id).where(sql`ai_at IS NULL`),
   byUploader: index('idx_memes_uploader').on(t.uploaderId, t.id),
@@ -292,4 +303,77 @@ export const requests = table('requests', {
 }, (t) => ({
   byStatus: index('idx_requests_status').on(t.status, t.id),
   byUser: index('idx_requests_user').on(t.userId, t.status),
+}));
+
+/* Phase 8: daily meme battles — two public memes, votes until the next one starts. status: open | done. */
+export const battles = table('battles', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  day: integer('day').notNull().unique(),
+  aId: integer('a_id').notNull(),
+  bId: integer('b_id').notNull(),
+  aVotes: integer('a_votes').notNull().default(0),
+  bVotes: integer('b_votes').notNull().default(0),
+  status: text('status').notNull(),
+  winnerId: integer('winner_id'),
+  chatId: integer('chat_id'),
+  msgId: integer('msg_id'),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  byStatus: index('idx_battles_status').on(t.status, t.id),
+}));
+
+/* One vote per user per battle (a user may switch sides). pick: a | b. */
+export const battleVotes = table('battle_votes', {
+  battleId: integer('battle_id').notNull(),
+  userId: integer('user_id').notNull(),
+  pick: text('pick').notNull(),
+  at: integer('at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uidx_battle_votes').on(t.battleId, t.userId),
+}));
+
+/* Phase 8: awards for the profile badges: kind battle | challenge | request, ref = the battle /
+   week / request id (each counted once). */
+export const awards = table('awards', {
+  userId: integer('user_id').notNull(),
+  kind: text('kind').notNull(),
+  ref: integer('ref').notNull(),
+  at: integer('at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uidx_awards').on(t.userId, t.kind, t.ref),
+  byKind: index('idx_awards_kind').on(t.kind, t.ref),
+}));
+
+/* Phase 8: keyword alerts ("tell me when a new meme about … is added"); word = a search stem. */
+export const subs = table('subs', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id').notNull(),
+  word: text('word').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uidx_subs').on(t.userId, t.word),
+  byWord: index('idx_subs_word').on(t.word),
+}));
+
+/* Phase 8: groups the bot is in (/meme, the daily meme). daily: 1 = post the meme of the day. */
+export const groups = table('groups', {
+  chatId: integer('chat_id').primaryKey(),
+  title: text('title'),
+  addedAt: integer('added_at').notNull(),
+  active: integer('active').notNull().default(1),
+  daily: integer('daily').notNull().default(0),
+  dailyDay: integer('daily_day').notNull().default(0),
+  aiDay: integer('ai_day').notNull().default(0),
+  aiN: integer('ai_n').notNull().default(0),
+}, (t) => ({
+  byDaily: index('idx_groups_daily').on(t.dailyDay, t.chatId).where(sql`daily = 1 AND active = 1`),
+}));
+
+/* Phase 8: stickers already put in a user's personal sticker pack. */
+export const packItems = table('pack_items', {
+  userId: integer('user_id').notNull(),
+  memeId: integer('meme_id').notNull(),
+  at: integer('at').notNull(),
+}, (t) => ({
+  pair: uniqueIndex('uidx_pack_items').on(t.userId, t.memeId),
 }));

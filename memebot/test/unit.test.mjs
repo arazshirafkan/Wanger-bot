@@ -102,8 +102,9 @@ test('t(): digits, plural forms, fallback; langOf()', () => {
 });
 
 test('parseCommand', () => {
-  assert.deepEqual(parseCommand('/start upload'), { name: 'start', arg: 'upload' });
-  assert.deepEqual(parseCommand('/My@meme_bot'), { name: 'my', arg: '' });
+  assert.deepEqual(parseCommand('/start upload'), { name: 'start', arg: 'upload', to: '' });
+  assert.deepEqual(parseCommand('/My@meme_bot'), { name: 'my', arg: '', to: 'meme_bot' });
+  assert.deepEqual(parseCommand('/meme@Meme_Bot خنده'), { name: 'meme', arg: 'خنده', to: 'meme_bot' });
   assert.equal(parseCommand('hello /start'), null);
 });
 
