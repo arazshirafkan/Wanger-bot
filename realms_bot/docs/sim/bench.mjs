@@ -1,7 +1,7 @@
 // node bench.mjs : what a night costs with 40 countries. CPU of the pure function, and the size of what is stored.
 import { GAME } from './config.mjs';
-import { night } from './engine.mjs';
-import { makeMap } from './map.mjs';
+import { night } from '../../tgcloud/lib/night.js';
+import { makeMap } from '../../tgcloud/lib/hexmap.js';
 import { playSeason } from './season.mjs';
 
 const nights = [];

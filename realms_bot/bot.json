@@ -1,0 +1,19 @@
+{
+  "key": "realms_bot",
+  "title": "Wanger Realms",
+  "hub": -1005942693401,
+  "instances": [
+    {
+      "secret": "REALMS_BOT_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "REALMS_BOT_2_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "REALMS_BOT_3_TGCLOUD_TOKEN",
+      "username": ""
+    }
+  ]
+}

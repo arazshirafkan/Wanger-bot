@@ -1,4 +1,4 @@
-// The fictional hex map: axial coordinates, cells numbered in one fixed order, everything from a seed.
+// The fictional hex map: axial coordinates, cells numbered in one fixed order, everything from a seed. Pure.
 export const WATER = 0;
 export const PLAIN = 1;
 export const FOREST = 2;
@@ -32,19 +32,48 @@ export function rng(seed) {
 
 export const distance = (a, b) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
 
-export function makeMap(cfg, seed) {
-  const rand = rng(seed);
-  const R = cfg.radius;
+/** Every cell of a hexagon of radius R, row by row, and the cells around each. */
+function grid(R) {
   const cells = [];
   const at = new Map();
   for (let r = -R; r <= R; r += 1) {
     for (let q = -R; q <= R; q += 1) {
       if (Math.abs(q + r) > R) continue;
-      at.set(`${q},${r}`, cells.length);
+      at.set((q + 64) * 256 + r + 64, cells.length);
       cells.push({ q, r });
     }
   }
-  const around = cells.map((c) => DIRS.map(([dq, dr]) => at.get(`${c.q + dq},${c.r + dr}`)).filter((i) => i !== undefined));
+  const around = cells.map((c) => DIRS.map(([dq, dr]) => at.get((c.q + dq + 64) * 256 + c.r + dr + 64)).filter((i) => i !== undefined));
+  return { cells, around };
+}
+
+/** next[x]: land cells touching x; site[x]: the capital site whose home (the site and the land around it) x is in, or -1. */
+function finish(cells, around, terrain, sites) {
+  const next = around.map((list, i) => (terrain[i] === WATER ? [] : list.filter((x) => terrain[x] !== WATER)));
+  const site = new Array(cells.length).fill(-1);
+  sites.forEach((s, n) => { site[s] = n; for (const x of next[s]) if (site[x] < 0) site[x] = n; });
+  return { cells, terrain, next, sites, site };
+}
+
+/** A map as short text for the database, and back. */
+export const packMap = (map) => `${[...map.terrain].join('')}|${map.sites.join(',')}`;
+export function unpackMap(cfg, text) {
+  const [t, s] = String(text).split('|');
+  const { cells, around } = grid(cfg.radius);
+  return finish(cells, around, Uint8Array.from(t, Number), s.split(',').map(Number));
+}
+
+/** A cell's name for people: column letter(s) and row number, like H12. */
+export function cellName(cfg, map, x) {
+  const { q, r } = map.cells[x];
+  const col = q + (r - (r & 1)) / 2 + cfg.radius;
+  const letters = col < 26 ? String.fromCharCode(65 + col) : `A${String.fromCharCode(65 + col - 26)}`;
+  return `${letters}${r + cfg.radius + 1}`;
+}
+
+export function makeMap(cfg, seed) {
+  const rand = rng(seed);
+  const { cells, around } = grid(cfg.radius);
 
   // capital sites: random, far enough from each other; try orders until enough fit
   let sites = [];
@@ -95,11 +124,8 @@ export function makeMap(cfg, seed) {
   for (const [name, code] of [['forest', FOREST], ['mountain', MOUNTAIN], ['mine', MINE]]) {
     for (let n = Math.round((land.length * cfg.terrainShare[name]) / 100); n > 0; n -= 1) terrain[land[k++]] = code;
   }
-  const next = around.map((list, i) => (terrain[i] === WATER ? [] : list.filter((x) => terrain[x] !== WATER)));
   // sites from the middle outwards: a world with few countries still has neighbours
   const mid = { q: 0, r: 0 };
   sites.sort((a, b) => distance(cells[a], mid) - distance(cells[b], mid) || a - b);
-  const site = new Int16Array(cells.length).fill(-1);
-  sites.forEach((s, n) => { site[s] = n; for (const x of next[s]) if (site[x] < 0) site[x] = n; });
-  return { cells, terrain, next, sites, site };
+  return finish(cells, around, terrain, sites);
 }

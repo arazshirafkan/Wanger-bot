@@ -19,6 +19,7 @@ Two top-level folders aren't bots: `core/` (the shared core new bots are built o
 | `wanger-stickers/` | Wanger Stickers: sticker and GIF studio with a Mini App and an Android companion app (tgcloud; live on @Wanger_Motionbot) |
 | `whisper_bot/` | Whisper and anonymous messages (tgcloud) |
 | `x_downloader_bot/` | X (Twitter) media downloader (tgcloud) |
+| `realms_bot/` | Wanger Realms: built on the shared core (tgcloud) |
 
 ## Rules for every folder
 
