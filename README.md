@@ -16,6 +16,7 @@
 | [`wanger-stickers/`](wanger-stickers/) | Wanger Stickers، استودیوی استیکر و گیف با مینی‌اپ و اپ اندروید (@Wanger_Motionbot) | Telegram Serverless |
 | [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
 | [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
+| [`realms_bot/`](realms_bot/) | Wanger Realms | Telegram Serverless (هسته‌ی Wanger) |
 
 ## کار با هر ربات
 
