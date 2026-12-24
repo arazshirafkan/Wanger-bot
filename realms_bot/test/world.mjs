@@ -34,6 +34,7 @@ export async function createWorld() {
     return ok({ message_id: tg.state.nextMessageId++, chat: { id }, text: p.text });
   });
   tg.on('sendPoll', (p) => { polls += 1; return ok({ message_id: tg.state.nextMessageId++, chat: { id: p.chat_id }, poll: { id: `poll${polls}` } }); });
+  tg.on('editMessageReplyMarkup', (p) => ok({ message_id: p.message_id }));
   tg.on('stopPoll', () => ok({ id: `poll${polls}`, is_closed: true }));
 
   let mid = 1;
