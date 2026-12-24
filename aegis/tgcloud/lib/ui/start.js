@@ -8,6 +8,7 @@ import { fullName, iso } from '../core/util.js';
 import { addToChannelUrl, addToGroupUrl, deepLinkRights } from '../engines/rights.js';
 import { staff, stars } from '../engines/system.js';
 import { langFlag, langName, langRows, LANGS, t } from '../i18n/index.js';
+import { giftOpen } from './owner.js';
 
 /* Picker text: the prompt in every language (the user may not have one yet). */
 export function pickerText(current) {
@@ -33,7 +34,11 @@ export async function mainRows(ctx, lang, userId) {
     [urlBtn(t(lang, 'start.btn_add_group'), addToGroupUrl(bot)), urlBtn(t(lang, 'start.btn_add_channel'), addToChannelUrl(bot))],
     [btn(t(lang, 'start.btn_language'), 'lg'), btn(t(lang, 'start.btn_help'), 'hp')],
   ];
-  if ((await stars.config(ctx)).on) rows.push([btn(t(lang, 'start.btn_support'), 'dn')]);
+  const extra = [];
+  if (userId === OWNER_ID) extra.push(btn(t(lang, 'gift.btn_owner_menu'), 'og'));
+  else if (await giftOpen(ctx)) extra.push(btn(t(lang, 'start.btn_gift'), 'gf'));
+  if ((await stars.config(ctx)).on) extra.push(btn(t(lang, 'start.btn_support'), 'dn'));
+  if (extra.length) rows.push(extra);
   if (userId === OWNER_ID) rows.push([btn(t(lang, 'start.btn_owner'), 'op')]);
   else if (userId && (await staff.get(userId))) rows.push([btn(t(lang, 'start.btn_staff'), 'sa')]);
   return rows;

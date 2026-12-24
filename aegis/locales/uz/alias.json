@@ -9,5 +9,9 @@
   "shutdown": "oʻchirish",
   "activate": "yoqish",
   "appeal": "eʼtiroz",
-  "staff": "jamoa"
+  "staff": "jamoa",
+  "gift": "sovgʻa|sovga",
+  "gifts": "sovgʻalar|sovgalar|sovgʻalar devori",
+  "paysupport": "toʻlov yordami|tolov yordami",
+  "terms": "shartlar"
 }

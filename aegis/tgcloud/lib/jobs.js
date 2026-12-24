@@ -11,7 +11,8 @@
  * - at most once a minute: expired captchas and finished lockdowns of every chat (ui/security.js),
  *   self-destructing messages, the night lock and scheduled cleanup (ui/advanced.js), scheduled
  *   channel posts and a step of copying a channel's older posts to its backup chat (ui/channel.js),
- *   contests whose time is up and polls past their end (ui/social.js);
+ *   contests whose time is up and polls past their end (ui/social.js); 💝 Telegram gifts to the owner due again (refunded
+ *   when Telegram keeps refusing), a reached goal's delivery, a canceled goal's refunds, a delivered goal's givers (ui/owner.js);
  * - after every update: Aegis's own group messages are noted for cleanup / self-destructing notices;
  * - once a week, the automatic global backup to the owner's private chat, a file per run (ui/admin.js autoBackup).
  * - last, when the owner linked a mother bot: the reports the update noted, once a day the counts, the results of its
@@ -51,6 +52,7 @@ import { autoBackup, motherTaken } from './ui/admin.js';
 import * as fun from './ui/fun.js';
 import * as group from './ui/group.js';
 import * as moderation from './ui/moderation.js';
+import { giftSweep } from './ui/owner.js';
 import * as security from './ui/security.js';
 import * as social from './ui/social.js';
 
@@ -124,6 +126,7 @@ async function securitySweep(ctx) {
   await channel.sweep(ctx);
   await social.sweep(ctx);
   await fun.sweep(ctx);
+  await giftSweep(ctx);
   await group.reminderSweep(ctx);
 }
 

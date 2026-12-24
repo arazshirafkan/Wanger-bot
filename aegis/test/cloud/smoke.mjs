@@ -83,6 +83,12 @@ try {
   check(`${declared} aegis_ tables exist`, tables.length === declared, tables.join(', '));
   check('indexes exist', before.indexes.length >= 111, `${before.indexes.length} idx_aegis_*`);
   for (const t of ['aegis_staff', 'aegis_audit_seals']) check(`Phase 10 table ${t}`, tables.includes(t));
+  /* the gifts to the creator: their tables, and every index their queries lean on */
+  const idx = new Set(before.indexes.map((i) => i.name));
+  for (const t of ['aegis_presents', 'aegis_givers', 'aegis_goals']) check(`gift table ${t}`, tables.includes(t));
+  const giftIdx = ['presents_at', 'presents_user', 'presents_status', 'presents_kind', 'presents_pinned', 'presents_charge', 'givers_last', 'givers_shown', 'givers_blocked', 'goals_status']
+    .map((x) => `idx_aegis_${x}`);
+  check('gift indexes exist', giftIdx.every((x) => idx.has(x)), giftIdx.filter((x) => !idx.has(x)).join(', ') || 'all 10');
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
   check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',
@@ -155,7 +161,19 @@ try {
   const r1 = tg(['handlers/message', JSON5.stringify(message(user(A, 'fa'), '/start'))]);
   check('/start runs on the platform without errors', !r1.error, r1.error || '');
   check('first contact shows the language picker', r1.trace.some((e) => e.view === 'language'));
-  const kv = Object.fromEntries(dev('read').kv.map((r) => [r.key, r.value]));
+  let kv = Object.fromEntries(dev('read').kv.map((r) => [r.key, r.value]));
+  /* after a deploy with new menus or descriptions they go four calls per private message: send a few more */
+  {
+    const crev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
+    const drev0 = /DESC_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
+    let more = 0;
+    for (; more < 14 && (kv.cmd_rev !== crev || kv.desc_rev !== drev0); more += 1) {
+      const r = tg(['handlers/message', JSON5.stringify(message(user(A, 'fa'), '/start'))]);
+      if (r.error) break;
+      kv = Object.fromEntries(dev('read').kv.map((x) => [x.key, x.value]));
+    }
+    check('menus and descriptions set a few calls per message, none cut short', kv.cmd_rev === crev && kv.desc_rev === drev0, `${more} more messages; cmd_prog=${kv.cmd_prog || ''} desc_prog=${kv.desc_prog || ''}`);
+  }
   const latest = [...fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/migrations.js'), 'utf8').matchAll(/^\s+v: (\d+),$/gm)].map((m) => m[1]).pop();
   check('data migrations applied', kv.data_version === latest, `data_version=${kv.data_version}, expected ${latest}`);
   const rev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];

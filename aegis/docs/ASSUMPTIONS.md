@@ -388,3 +388,18 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Decoding speed | Unpacking decodes UTF-8 in blocks of 8192 characters (core/util.js utf8Text), about 10 ms for the largest language instead of 35. |
 | Who-game words | Arabic: «مين» (spoken) and «مَن» with its vowel; a bare «من» also means «from» (and Persian «I»), so it does not start the game — said in the help text. Spanish «¿Quién …?»: the «¿» is dropped from the answer. |
 | Fun command words | At most four words (the parser reads only the first four), so long phrases were shortened in every language; a test now enforces it. |
+
+## After the release — gifts to the creator (Dec 24)
+
+| Topic | Assumption |
+|---|---|
+| What a gift is | The owner asked for gifts from users to the owner through the bot, «not material — symbolic». So the core is free symbolic gifts (an emoji with a meaning and an optional note), kept in Aegis; Telegram gifts in Stars and a group goal are an optional, paid extra, off until the owner opens them. |
+| Defaults | Symbolic gifts open; 3 a day per person; notes on; the wall on; the owner told of every gift; Telegram gifts, the goal and «from my own Telegram» off. The name givers see: «the creator of Aegis» until the owner sets one (up to 32 characters, no links). |
+| Which gifts | 20 everyday ones (flowers, tea, sweets, a heart, a hug, applause, thanks, a prayer, luck, a dove, a sapling, a letter, a trophy, a crown, a diamond, …) and season ones: Yalda (Dec 18–23), the new year (Dec 24 – Jan 2), Nowruz (Mar 17 – Apr 3) and the owner's birthday (a day either side). Seasons go by the giver's own calendar day (their language's default time zone). |
+| Notes | Up to 300 characters; no links or @usernames (they could reach the wall); control and direction-override characters removed; a letter needs one. A Telegram gift's words: 90 characters, so the name fits in Telegram's 128. |
+| Anonymous | The owner never sees an anonymous giver's name (card, inbox, blocked list); Aegis keeps the id so a giver can be blocked. A paid gift's payer is still in the bot's Stars records, and the screen says so before paying. |
+| The wall and the badge | Opt-in: a giver is named on the wall, and gets the 💝 badge in groups' /me and /top for 30 days after a gift, only after pressing «👤 Show my name on the wall». Notes reach the wall only when the owner pins them. |
+| The birthday | Typed as a full date (a year below 1700 is the Persian calendar: «۱۳۷۵/۰۶/۱۵»; else Gregorian: «1996-09-05») or as month/day in the owner's own calendar (Persian for fa). |
+| Retries and refunds | A Telegram gift or a goal Telegram refuses is tried again after 5 min, 15 min, 1 h, 3 h, 6 h. Then a gift is refunded by itself; a goal waits for the owner (retry or cancel), since the Stars of many givers are in it. A canceled goal refunds 5 shares per minute's sweep. |
+| A goal's gift | Up to ⭐ 10,000, so a goal can be reached. Premium at Telegram's fixed prices (3 / 6 / 12 months: ⭐ 1000 / 1500 / 2500). One goal at a time. |
+| The mother bot | Counts only: symbolic gifts (30 days, ever), givers in 30 days, Telegram gifts in 30 days, the goal's status and sums; never who gave. |

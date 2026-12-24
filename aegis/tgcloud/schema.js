@@ -263,6 +263,83 @@ export const payments = table('aegis_payments', {
   byUser: index('idx_aegis_payments_user').on(t.userId, t.at),
 }));
 
+/*
+ * 💝 Gifts to the bot's creator (engines/system.js gifts). kind: s = a symbolic gift (free, nothing is paid or sent
+ * in Telegram), t = a Telegram gift the giver paid in Stars and Aegis sends to the owner (sendGift), g = a share of a
+ * group goal (aegis_goals). item: s → the gift's code, t → Telegram's gift id, g → the goal's id. status: draft (being
+ * chosen; a giver's next draft replaces it) · sent (s given / t delivered) · paid (t: Stars in, not sent yet; g: counted)
+ * · retry (t: Telegram refused, tried again later) · refunded. up_stars = the Telegram gift's upgrade price, up = the
+ * giver pays it too. pinned = the owner put the note on the gift wall; thanked: 1 ❤️ thanks, 2 a written answer.
+ */
+export const presents = table('aegis_presents', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  userId: integer('user_id').notNull(),
+  kind: text('kind').notNull().default('s'),
+  item: text('item').notNull().default(''),
+  emoji: text('emoji').notNull().default(''),
+  stars: integer('stars').notNull().default(0),
+  upStars: integer('up_stars').notNull().default(0),
+  up: integer('up').notNull().default(0),
+  note: text('note').notNull().default(''),
+  anon: integer('anon').notNull().default(0),
+  status: text('status').notNull().default('draft'),
+  charge: text('charge').notNull().default(''),
+  tries: integer('tries').notNull().default(0),
+  nextAt: integer('next_at').notNull().default(0),
+  error: text('error'),
+  pinned: integer('pinned').notNull().default(0),
+  thanked: integer('thanked').notNull().default(0),
+}, (t) => ({
+  byAt: index('idx_aegis_presents_at').on(t.at),
+  byUser: index('idx_aegis_presents_user').on(t.userId, t.at),
+  byStatus: index('idx_aegis_presents_status').on(t.status, t.nextAt),
+  byKind: index('idx_aegis_presents_kind').on(t.kind, t.status, t.item),
+  byPinned: index('idx_aegis_presents_pinned').on(t.at).where(sql`pinned = 1`),
+  byCharge: index('idx_aegis_presents_charge').on(t.charge),
+}));
+
+/* 💝 One row per giver: symbolic gifts given, Stars given through gifts and goals, the choice to be named on the wall (and the 💝 badge), the owner's block. */
+export const givers = table('aegis_givers', {
+  userId: integer('user_id').primaryKey(),
+  gifts: integer('gifts').notNull().default(0),
+  stars: integer('stars').notNull().default(0),
+  firstAt: integer('first_at').notNull().default(0),
+  lastAt: integer('last_at').notNull().default(0),
+  shown: integer('shown').notNull().default(0),
+  blocked: integer('blocked').notNull().default(0),
+}, (t) => ({
+  byLast: index('idx_aegis_givers_last').on(t.lastAt),
+  byShown: index('idx_aegis_givers_shown').on(t.lastAt).where(sql`shown = 1 AND blocked = 0`),
+  byBlocked: index('idx_aegis_givers_blocked').on(t.userId).where(sql`blocked = 1`),
+}));
+
+/*
+ * 🎯 Group goals: many givers' Stars together buy the owner Telegram Premium (giftPremiumSubscription: 3/6/12 months)
+ * or a Telegram gift (sendGift). One open at a time. status: open → reached (delivery tried, again by the minute's sweep)
+ * → done | failed (the owner retries or refunds everyone); canceled → every share is refunded by the sweep. told = the
+ * last share (aegis_presents id) whose giver heard the goal was reached.
+ */
+export const goals = table('aegis_goals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  at: integer('at').notNull(),
+  kind: text('kind').notNull().default('premium'),
+  months: integer('months').notNull().default(0),
+  giftId: text('gift_id').notNull().default(''),
+  emoji: text('emoji').notNull().default(''),
+  target: integer('target').notNull(),
+  raised: integer('raised').notNull().default(0),
+  givers: integer('givers').notNull().default(0),
+  status: text('status').notNull().default('open'),
+  tries: integer('tries').notNull().default(0),
+  nextAt: integer('next_at').notNull().default(0),
+  error: text('error'),
+  doneAt: integer('done_at').notNull().default(0),
+  told: integer('told').notNull().default(0),
+}, (t) => ({
+  byStatus: index('idx_aegis_goals_status').on(t.status, t.nextAt),
+}));
+
 /* Commands from the owner's mother bot (engines/system.js mother): the id refuses a replay; reported = the result went back. */
 export const motherCmds = table('aegis_mother_cmds', {
   id: text('id').primaryKey(),

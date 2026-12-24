@@ -9,5 +9,9 @@
   "shutdown": "kapat",
   "activate": "etkinleştir",
   "appeal": "itiraz",
-  "staff": "ekip"
+  "staff": "ekip",
+  "gift": "hediye|hediye et",
+  "gifts": "hediyeler|hediye duvarı",
+  "paysupport": "ödeme yardımı",
+  "terms": "koşullar"
 }

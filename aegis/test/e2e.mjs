@@ -138,8 +138,21 @@ await scenario('first /start: data migration seeds the 3 channels, command menus
   const calls = await dm(U.ali, '/start');
   assert.equal(row("SELECT value FROM aegis_kv WHERE key = 'data_version'").value, String(LATEST));
   assert.deepEqual(rows('SELECT username FROM aegis_join_channels ORDER BY position').map((r) => r.username), ['HIDE_i_SEEK', 'Nepenthw_ir', 'wangerBots']);
-  assert.equal(sent(calls, 'setMyCommands').length, 14, 'default + one per language');
-  assert.equal(sent(calls, 'setMyDefaultAdministratorRights').length, 2, 'suggested admin rights for groups and channels');
+  /* menus first, then the descriptions: four calls per private message (an update has about 3 s on the platform) */
+  const SYNC = ['setMyCommands', 'setMyDefaultAdministratorRights', 'setMyDescription', 'setMyShortDescription'];
+  const syncOf = (c) => c.filter((x) => SYNC.includes(x.method));
+  assert.deepEqual(syncOf(calls).map((x) => x.method), ['setMyCommands', 'setMyCommands', 'setMyCommands', 'setMyCommands']);
+  const all = [...calls];
+  for (let k = 0; k < 20 && (row("SELECT value FROM aegis_kv WHERE key = 'desc_rev'") || {}).value !== DESC_REV; k += 1) {
+    const c = await dm(U.ali, 'hello');
+    assert.ok(syncOf(c).length <= 4, `${syncOf(c).length} calls in one update`);
+    all.push(...c);
+  }
+  assert.equal(sent(all, 'setMyCommands').length, 14, 'default + one per language');
+  assert.equal(sent(all, 'setMyDefaultAdministratorRights').length, 2, 'suggested admin rights for groups and channels');
+  assert.equal(syncOf(all).length, 44);
+  assert.ok(all.findIndex((x) => x.method === 'setMyDescription') > all.findLastIndex((x) => x.method === 'setMyDefaultAdministratorRights'), 'menus first');
+  assert.equal(row("SELECT value FROM aegis_kv WHERE key = 'cmd_rev'").value, COMMANDS_REV);
   assert.equal(mock.state.defaultRights.group.can_promote_members, true);
   assert.ok(mock.state.commands.some((c) => c.language_code === 'fa' && c.commands.some((x) => x.description === 'تغییر زبان')));
   assert.equal(sent(calls, 'getChatMember').length, 0, 'no membership check before a language is chosen');
@@ -6786,7 +6799,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۷۹/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۸۲/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -7061,12 +7074,21 @@ await scenario('forced join: a channel where the membership check works again is
   wb.botAdmin = false;
 });
 
-await scenario('after a deploy with new command menus, they are sent on the next private message (the retry throttle is per revision)', async () => {
+await scenario('after a deploy with new command menus, they are sent over the next private messages, four calls each; a refusal waits an hour, then goes on from there', async () => {
   rawDatabase().prepare("UPDATE aegis_kv SET value = '1' WHERE key = 'cmd_rev'").run();
-  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('cmd_try_1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(String(Math.floor(clock / 1000)));
-  rawDatabase().prepare(`DELETE FROM aegis_kv WHERE key = 'cmd_try_${COMMANDS_REV}'`).run();
-  const c = await dm(U.ali, '/help');
-  assert.equal(sent(c, 'setMyCommands').length, 14);
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('cmd_prog', '1:9:0') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+  const c = [];
+  const first = await dm(U.ali, '/help');
+  assert.equal(sent(first, 'setMyCommands')[0].params.language_code, undefined, 'another revision\'s progress is not reused: from the start');
+  c.push(...first);
+  /* Telegram refuses one: the rest waits an hour, then goes on from that one */
+  mock.state.failNext.set('setMyCommands', { code: 400, description: 'Bad Request: BOT_COMMANDS_TOO_MUCH' });
+  const refused = await dm(U.ali, '/help');
+  assert.equal(sent(refused, 'setMyCommands').length, 1);
+  assert.equal(sent(await dm(U.ali, '/help'), 'setMyCommands').length, 0, 'waits');
+  tick(3601);
+  for (let k = 0; k < 6 && row("SELECT value FROM aegis_kv WHERE key = 'cmd_rev'").value !== COMMANDS_REV; k += 1) c.push(...(await dm(U.ali, '/help')));
+  assert.equal(sent(c, 'setMyCommands').length, 14, 'each language once, the refused one again');
   assert.equal(sent(c, 'setMyDefaultAdministratorRights').length, 2);
   assert.equal(row("SELECT value FROM aegis_kv WHERE key = 'cmd_rev'").value, COMMANDS_REV);
   assert.equal(sent(await dm(U.ali, '/help'), 'setMyCommands').length, 0, 'once');
@@ -8092,6 +8114,501 @@ await scenario('🎁 a contest prize as a Telegram gift: only the bot\'s owner a
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key = 'gift_on'").run();
   rawDatabase().prepare('DELETE FROM aegis_gifts').run();
   Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], starBalance: 0 });
+});
+
+await scenario('💝 symbolic gifts to the creator: open by default; a draft with a note (no links), named or anonymous; a letter needs words; a daily limit; the owner\'s card (thank, answer, on the wall, block); the wall and the 💝 badge only for givers who choose it', async () => {
+  const noRlm = (x) => x.replace(/‏/g, '');
+  const G1 = person(800000091, 'Gia <b>', 'en');
+  const G2 = person(800000092, 'Hoda', 'fa');
+  await onboard(G1, 'en');
+  await onboard(G2, 'fa');
+  const latest = (u) => row('SELECT * FROM aegis_presents WHERE user_id = ? ORDER BY id DESC LIMIT 1', u.id);
+  const last = (calls, id) => toChat(calls, id).pop();
+  /* the main menu's button (the owner gets his own screen); /gift and /start gift */
+  const st = last(await dm(G1, '/start'), G1.id);
+  assert.ok(dataOf({ markup: st.params.reply_markup }).includes('gf'));
+  const ost = last(await dm(U.owner, '/start'), OWNER_ID);
+  assert.ok(dataOf({ markup: ost.params.reply_markup }).includes('og'));
+  assert.ok(!dataOf({ markup: ost.params.reply_markup }).includes('gf'));
+  const m = last(await dm(G1, '/gift'), G1.id);
+  let mid = midOf(m);
+  assert.match(m.params.text, /💝 <b>Gifts for the creator of Aegis<\/b>/);
+  assert.match(m.params.text, /You've given 0 gifts · today you can give 3 more\./);
+  for (const c of ['gf:p:rose', 'gf:p:tea', 'gf:p:letter', 'gf:p:diamond', 'gf:w', 'gf:h', 'mm']) assert.ok(dataOf({ markup: m.params.reply_markup }).includes(c), c);
+  assert.ok(!dataOf({ markup: m.params.reply_markup }).includes('gf:t'), 'Telegram gifts are off until the owner opens them');
+  assert.match(last(await dm(G1, '/start gift'), G1.id).params.text, /Gifts for the creator of Aegis/);
+  /* a rose: the note (no links, not too long), named ↔ anonymous */
+  await press(G1, 'gf:p:rose', mid);
+  const p = latest(G1);
+  assert.deepEqual([p.kind, p.item, p.status, Number(p.anon)], ['s', 'rose', 'draft', 0]);
+  let scr = screenOf(G1, mid).plain;
+  assert.match(scr, /🌹 a rose\nA symbol of love and respect\./);
+  assert.match(scr, /To: the creator of Aegis\nYour note: none yet \(optional\)\.\nFrom: 👤 \u2068Gia <b>\u2069/);
+  await press(G1, `gf:n:${p.id}`, mid);
+  assert.match(screenOf(G1, mid).plain, /Write your note for the creator \(up to 300 characters\)/);
+  assert.match(last(await dm(G1, 'see https://x.example'), G1.id).params.text, /Links and @usernames aren't allowed here/);
+  assert.match(last(await dm(G1, 'hi @someone_else'), G1.id).params.text, /Links and @usernames aren't allowed here/);
+  assert.match(last(await dm(G1, 'x'.repeat(301)), G1.id).params.text, /That's too long: 300 characters at most\./);
+  const nd = last(await dm(G1, 'Thank you for <Aegis>!'), G1.id);
+  assert.match(nd.params.text, /Your note: «Thank you for &lt;Aegis&gt;!»/);
+  mid = midOf(nd);
+  await press(G1, `gf:a:${p.id}`, mid);
+  assert.match(screenOf(G1, mid).plain, /From: 🕶 a friend — your name stays hidden/);
+  await press(G1, `gf:a:${p.id}`, mid);
+  assert.match(screenOf(G1, mid).plain, /From: 👤/);
+  /* given: the owner's card; the giver is offered the wall */
+  const g1 = await press(G1, `gf:s:${p.id}`, mid);
+  assert.equal(g1.toast, '💝 Given!');
+  const card = last(g1.calls, OWNER_ID);
+  assert.match(noRlm(card.params.text), /💝 <b>یک هدیه برای شما!<\/b>\n\n🌹 یک گل رز — از طرف \u2068Gia &lt;b&gt;\u2069\n✍️ «Thank you for &lt;Aegis&gt;!»\n🕓 /);
+  assert.deepEqual(dataOf({ markup: card.params.reply_markup }), [`og:th:${p.id}`, `og:rp:${p.id}`, `og:pn:${p.id}`, `og:bl:${p.id}`, 'og:i:0']);
+  scr = screenOf(G1, mid).plain;
+  assert.match(scr, /Your gift is on its way!\n\n🌹 a rose went to the creator of Aegis\./);
+  assert.match(scr, /Want your name on the gift wall\?/);
+  assert.ok(dataOf(screenOf(G1, mid)).includes('gf:v'));
+  assert.equal(row('SELECT gifts FROM aegis_givers WHERE user_id = ?', G1.id).gifts, 1);
+  /* a letter needs words; a used draft can't be given again */
+  await press(G1, 'gf:p:letter', mid);
+  const pl = latest(G1);
+  assert.match(screenOf(G1, mid).plain, /💌 A letter needs your words/);
+  const nl = await press(G1, `gf:s:${pl.id}`, mid);
+  assert.deepEqual([nl.alert, nl.toast], [true, 'A letter needs your words: write a note first.']);
+  const again = await press(G1, `gf:s:${p.id}`, mid);
+  assert.deepEqual([again.alert, again.toast], [true, 'This gift isn\'t open any more. Pick it again.']);
+  /* anonymous, from a Persian speaker: the owner never sees the name; nothing to pin without a note; no offer to be named */
+  const m2 = last(await dm(G2, '/gift'), G2.id);
+  await press(G2, 'gf:p:tea', midOf(m2));
+  const pt = latest(G2);
+  await press(G2, `gf:a:${pt.id}`, midOf(m2));
+  const g2 = await press(G2, `gf:s:${pt.id}`, midOf(m2));
+  const card2 = last(g2.calls, OWNER_ID);
+  assert.match(noRlm(card2.params.text), /☕ یک فنجان چای — از طرف 🕶 یک دوست ناشناس/);
+  assert.ok(!/Hoda/.test(card2.params.text));
+  assert.ok(!dataOf({ markup: card2.params.reply_markup }).includes(`og:pn:${pt.id}`));
+  assert.ok(!dataOf(screenOf(G2, midOf(m2))).includes('gf:v'));
+  /* three a day */
+  for (const code of ['tulip', 'hug']) {
+    await press(G1, `gf:p:${code}`, mid);
+    await press(G1, `gf:s:${latest(G1).id}`, mid);
+  }
+  await press(G1, 'gf:p:cake', mid);
+  const lim = await press(G1, `gf:s:${latest(G1).id}`, mid);
+  assert.deepEqual([lim.alert, lim.toast], [true, 'You\'ve given 3 gifts in the last 24 hours, today\'s limit. Come back tomorrow 💝']);
+  assert.match(screenOf(G1, mid).plain, /You've given 3 gifts · today you can give 0 more\./);
+  /* the owner: thank, answer (in their own words), pin the note to the wall */
+  const cm = midOf(card);
+  const th = await press(U.owner, `og:th:${p.id}`, cm);
+  assert.equal(noRlm(th.toast), '❤️ تشکر فرستاده شد.');
+  assert.match(last(th.calls, G1.id).params.text, /❤️ <b>Your gift \(🌹 a rose\) was seen\. A thank-you from the creator of Aegis!<\/b>/);
+  assert.match(noRlm(screenOf(U.owner, cm).plain), /❤️ تشکر کردید\./);
+  await press(U.owner, `og:rp:${p.id}`, cm);
+  const ans = await dm(U.owner, 'Thank you so much 🌸');
+  assert.match(last(ans, G1.id).params.text, /💌 <b>An answer to your gift \(🌹 a rose\) from the creator of Aegis:<\/b>\n\nThank you so much 🌸/);
+  assert.match(noRlm(last(ans, OWNER_ID).params.text), /💌 فرستاده شد\.[^]*💌 جواب دادید\./);
+  assert.equal(row('SELECT thanked FROM aegis_presents WHERE id = ?', p.id).thanked, 2);
+  await press(U.owner, `og:pn:${p.id}`, cm);
+  assert.equal(row('SELECT pinned FROM aegis_presents WHERE id = ?', p.id).pinned, 1);
+  /* the wall: counts, the pinned note credited to «a friend» until the giver chooses to be named */
+  const w1 = last(await dm(G1, '/gifts'), G1.id);
+  assert.match(w1.params.text, /💝 4 gifts from 2 people/);
+  for (const e of ['🌹 1', '☕ 1', '🌷 1', '🤗 1']) assert.ok(w1.params.text.includes(e), e);
+  assert.match(w1.params.text, /🌹 «Thank you for &lt;Aegis&gt;!» — a friend/);
+  assert.match(w1.params.text, /🙈 Your name isn't shown on the wall\./);
+  assert.ok(!/Gia/.test(w1.params.text));
+  const meOf = async (u) => toChat(await tmsg(u, '/me'), THETA)[0].params.text;
+  assert.ok(!/Gave the creator a gift/.test(await meOf(G1)), 'no badge until the giver asks');
+  const v = await press(G1, 'gf:v', midOf(w1));
+  assert.equal(v.toast, '👤 Your name is shown.');
+  scr = screenOf(G1, midOf(w1)).plain;
+  assert.match(scr, /🙌 Friends who gave lately: \u2068Gia <b>\u2069/);
+  assert.match(scr, /«Thank you for <Aegis>!» — \u2068Gia <b>\u2069/);
+  assert.match(await meOf(G1), /💝 Gave the creator a gift/);
+  await tmsg(G1, 'hello Theta');
+  assert.match(toChat(await tmsg(G1, '/top'), THETA)[0].params.text, /Gia &lt;b&gt;\u2069 💝 — /);
+  await press(G1, 'gf:v', midOf(w1));
+  assert.ok(!/Gave the creator a gift/.test(await meOf(G1)));
+  await press(G1, 'gf:v', midOf(w1));
+  /* blocking: the giver can't give; an anonymous-only giver stays unnamed in the list; unblocked again */
+  await press(U.owner, `og:bl:${pt.id}`, midOf(card2));
+  assert.match(noRlm(screenOf(U.owner, midOf(card2)).plain), /🚫 مسدود شد: دیگر نمی‌تواند هدیه بدهد\.[^]*🚫/);
+  await press(G2, 'gf:p:rose', midOf(m2));
+  const bl = await press(G2, `gf:s:${latest(G2).id}`, midOf(m2));
+  assert.ok(bl.alert);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_presents WHERE user_id = ? AND status = \'sent\'', G2.id).n, 1);
+  /* the owner's home: counts, new since last look; the inbox marks them seen */
+  const oh = last(await dm(U.owner, '/gift'), OWNER_ID);
+  const ohm = midOf(oh);
+  let ot = noRlm(oh.params.text);
+  assert.match(ot, /💝 <b>هدیه‌های شما<\/b>\n\nهدیه‌های نمادین: امروز ۴ · ۷ روز ۴ · کل ۴ · از ۲ نفر\n/);
+  assert.match(ot, /📥 تازه از آخرین باری که سر زدید: ۴/);
+  assert.match(ot, /🟢 هدیه‌ی نمادین باز است · هر نفر روزی تا ۳ هدیه/);
+  assert.match(ot, /https:\/\/t\.me\/[A-Za-z0-9_]+\?start=gift/);
+  await press(U.owner, 'og:b', ohm);
+  ot = noRlm(screenOf(U.owner, ohm).plain);
+  assert.match(ot, /۱\. 🕶 یک هدیه‌دهنده‌ی ناشناس \(#۱\)/);
+  assert.ok(!/Hoda/.test(ot));
+  await press(U.owner, `og:u:${G2.id}`, ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /✅ مسدودی برداشته شد\.[^]*کسی مسدود نیست\./);
+  await press(U.owner, 'og:i:0', ohm);
+  ot = noRlm(screenOf(U.owner, ohm).plain);
+  assert.match(ot, /📥 <b>|📥 هدیه‌هایی که گرفته‌اید/);
+  assert.match(ot, /۱\. 🤗 [^\n]* · \u2068Gia <b>\u2069 · /);
+  assert.match(ot, /☕ یک فنجان چای · 🕶 یک دوست ناشناس/);
+  assert.match(ot, /🌹 یک گل رز · \u2068Gia <b>\u2069 · [^\n]* ✍️ ❤️ 📌/);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), [...rows("SELECT id FROM aegis_presents WHERE status = 'sent' ORDER BY id DESC").map((r) => `og:c:${r.id}`), 'og']);
+  await press(U.owner, 'og', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /📥 تازه از آخرین باری که سر زدید: ۰/);
+  /* settings: the limit, notes off (no letter, no note button), the wall off, quiet unless a note */
+  await press(U.owner, 'og:l', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /هر نفر روزی تا ۵ هدیه/);
+  await press(U.owner, 'og:n', ohm);
+  const m3 = last(await dm(G2, '/gift'), G2.id);
+  assert.ok(!dataOf({ markup: m3.params.reply_markup }).includes('gf:p:letter'));
+  await press(G2, 'gf:p:rose', midOf(m3));
+  assert.ok(!dataOf(screenOf(G2, midOf(m3))).some((x) => /^gf:n:/.test(x)), 'no note while notes are off');
+  await press(U.owner, 'og:n', ohm);
+  await press(U.owner, 'og:w', ohm);
+  assert.match(last(await dm(G1, '/gifts'), G1.id).params.text, /The gift wall isn't open\./);
+  await press(U.owner, 'og:w', ohm);
+  await press(U.owner, 'og:f', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /🔔 فقط برای هدیه‌های یادداشت‌دار خبر داده می‌شود/);
+  const quiet = await press(G2, `gf:s:${latest(G2).id}`, midOf(m3));
+  assert.equal(toChat(quiet.calls, OWNER_ID).length, 0, 'no note: the owner isn\'t told');
+  await press(U.owner, 'og:f', ohm);
+  await press(U.owner, 'og:f', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /🔔 برای هر هدیه به شما خبر داده می‌شود/);
+  /* the name givers see; the birthday (typed in either calendar) and its gifts on the day */
+  await press(U.owner, 'og:nm', ohm);
+  assert.match(noRlm(last(await dm(U.owner, 'see t.me/x'), OWNER_ID).params.text), /این اسم قبول نیست/);
+  assert.match(noRlm(last(await dm(U.owner, 'Kimia'), OWNER_ID).params.text), /🏷 ذخیره شد\./);
+  assert.match(last(await dm(G1, '/gift'), G1.id).params.text, /💝 <b>Gifts for \u2068Kimia\u2069<\/b>/);
+  await press(U.owner, 'og:bd', ohm);
+  assert.match(noRlm(last(await dm(U.owner, '13 تیر'), OWNER_ID).params.text), /این تاریخ را نتوانستم بخوانم/);
+  assert.match(noRlm(last(await dm(U.owner, '۱۳۷۵/۰۶/۱۵'), OWNER_ID).params.text), /🎂 ذخیره شد: روز ۱۵ ماه ۶ شمسی\./);
+  assert.equal(JSON.parse(row("SELECT value FROM aegis_kv WHERE key = 'gv_cfg'").value).bday, 'j:06-15');
+  const today = new Date(nowS() * 1000);
+  const ymd = `${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, '0')}-${String(today.getUTCDate()).padStart(2, '0')}`;
+  const oh2 = last(await dm(U.owner, '/gift'), OWNER_ID);
+  await press(U.owner, 'og:bd', midOf(oh2));
+  await dm(U.owner, ymd);
+  const bm = last(await dm(G1, '/gift'), G1.id);
+  assert.match(bm.params.text, /🎂 <b>It's \u2068Kimia\u2069's birthday!<\/b>/);
+  assert.ok(dataOf({ markup: bm.params.reply_markup }).includes('gf:p:bcake'));
+  await press(G1, 'gf:p:bcake', midOf(bm));
+  assert.deepEqual([latest(G1).item, latest(G1).emoji, latest(G1).status], ['bcake', '🎂', 'draft']);
+  /* «from my own Telegram»: only when the owner has a public username */
+  const oh3 = last(await dm(U.owner, '/gift'), OWNER_ID);
+  const nu = await press(U.owner, 'og:d', midOf(oh3));
+  assert.ok(nu.alert);
+  assert.match(noRlm(nu.toast), /نام‌کاربری عمومی ندارد/);
+  mock.state.usernames = new Map([[OWNER_ID, 'kimia_owner']]);
+  await press(U.owner, 'og:d', midOf(oh3));
+  assert.match(noRlm(screenOf(U.owner, midOf(oh3)).plain), /🔗 حالا هدیه‌دهنده‌ها می‌توانند پروفایل شما را باز کنند[^]*@kimia_owner/);
+  assert.ok(dataOf({ markup: last(await dm(G1, '/gift'), G1.id).params.reply_markup }).includes('https://t.me/kimia_owner'));
+  await press(U.owner, 'og:d', midOf(oh3));
+  /* closed: the menu says so; the main menu's button goes; the owner can't give himself a gift */
+  await press(U.owner, 'og:o', midOf(oh3));
+  assert.match(noRlm(screenOf(U.owner, midOf(oh3)).plain), /⚪️ هدیه‌ی نمادین بسته شد\.[^]*⚪️ هدیه‌ی نمادین بسته است/);
+  assert.match(last(await dm(G1, '/gift'), G1.id).params.text, /Gifts aren't open right now\./);
+  assert.ok(!dataOf({ markup: last(await dm(G1, '/start'), G1.id).params.reply_markup }).includes('gf'));
+  await press(U.owner, 'og:o', midOf(oh3));
+  await press(U.owner, 'gf', midOf(oh3));
+  await press(U.owner, 'gf:p:rose', midOf(oh3));
+  const self = await press(U.owner, `gf:s:${latest(U.owner).id}`, midOf(oh3));
+  assert.ok(self.alert);
+  assert.match(noRlm(self.toast), /به خودتان نمی‌توانید هدیه بدهید/);
+  /* in a group: a line and a button to the private chat; /gift@another_bot is not for Aegis */
+  const gr = await tmsg(G1, '/gift');
+  const post = toChat(gr, THETA)[0];
+  assert.match(post.params.text, /You can send \u2068Kimia\u2069 a gift/);
+  assert.match(post.params.reply_markup.inline_keyboard[0][0].url, /^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=gift$/);
+  assert.match(toChat(await tmsg(G1, '/gifts'), THETA)[0].params.reply_markup.inline_keyboard[0][0].url, /\?start=gifts$/);
+  assert.equal(toChat(await tmsg(G1, '/gift@another_bot'), THETA).length, 0);
+  assert.ok(rows("SELECT action FROM aegis_audit WHERE action LIKE 'system.gifts_%'").length >= 8);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
+  for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
+  mock.state.usernames = null;
+});
+
+await scenario('🎁 a Telegram gift for the creator, paid by the giver in Stars: the owner turns it on and keeps a wish list; words and the upgrade; Telegram\'s check before paying; sent to the owner\'s profile; refused → tried again, then refunded; payment help and terms', async () => {
+  const noRlm = (x) => x.replace(/‏/g, '');
+  const G = person(800000093, 'Tara', 'en');
+  await onboard(G, 'en');
+  const latest = () => row('SELECT * FROM aegis_presents WHERE user_id = ? ORDER BY id DESC LIMIT 1', G.id);
+  const last = (calls, id) => toChat(calls, id).pop();
+  const pre = async (payload, total, currency = 'XTR') => {
+    await run(H.pre_checkout_query, { id: `pc${seq}`, from: G, currency, total_amount: total, invoice_payload: payload });
+    return mock.state.preCheckouts[mock.state.preCheckouts.length - 1];
+  };
+  const pay = (charge, total, payload) => dm(G, null, { successful_payment: { currency: 'XTR', total_amount: total, invoice_payload: payload,
+    telegram_payment_charge_id: charge, provider_payment_charge_id: '' } });
+  mock.state.availableGifts = [
+    { id: '5001', star_count: 15, upgrade_star_count: 25, sticker: { emoji: '🧸' } }, { id: '5002', star_count: 50, sticker: { emoji: '🌹' } },
+    { id: '5003', star_count: 10, is_premium: true, sticker: { emoji: '💎' } }, { id: '5004', star_count: 5, total_count: 100, remaining_count: 0, sticker: { emoji: '🚀' } },
+  ];
+  mock.state.starBalance = 0;
+  /* off: no button, no draft */
+  const m0 = last(await dm(G, '/gift'), G.id);
+  assert.ok(!dataOf({ markup: m0.params.reply_markup }).includes('gf:t'));
+  /* the owner turns it on and wishes for the rose */
+  const oh = last(await dm(U.owner, '/gift'), OWNER_ID);
+  const ohm = midOf(oh);
+  await press(U.owner, 'og:tg', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /🎁 هدیه‌ی تلگرامی روشن شد/);
+  await press(U.owner, 'og:ws', ohm);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), ['og:wt:5001', 'og:wt:5002', 'og']);
+  await press(U.owner, 'og:wt:5002', ohm);
+  await press(U.owner, 'og:wt:9999', ohm);
+  assert.deepEqual(JSON.parse(row("SELECT value FROM aegis_kv WHERE key = 'gv_cfg'").value).wish, ['5002']);
+  assert.match(screenOf(U.owner, ohm).markup.inline_keyboard[0][0].text, /^✅ 🌹/);
+  /* the list: wishes first, nothing premium-only or sold out */
+  const m = last(await dm(G, '/gift'), G.id);
+  const mid = midOf(m);
+  assert.match(m.params.text, /🎁 Telegram gift: a real gift on the creator's profile, paid in Stars\./);
+  await press(G, 'gf:t', mid);
+  assert.deepEqual(dataOf(screenOf(G, mid)), ['gf:tp:5002', 'gf:tp:5001', 'gf']);
+  assert.deepEqual(screenOf(G, mid).markup.inline_keyboard[0].map((b) => b.text), ['⭐🌹 50', '🧸 15']);
+  assert.match(screenOf(G, mid).plain, /⭐ = on the creator of Aegis's wish list\./);
+  const so = await press(G, 'gf:tp:5004', mid);
+  assert.deepEqual([so.alert, so.toast], [true, 'This gift isn\'t available any more.']);
+  /* the bear: words, the upgrade, the invoice */
+  await press(G, 'gf:tp:5001', mid);
+  const d = latest();
+  assert.deepEqual([d.kind, d.item, d.emoji, Number(d.stars), Number(d.up_stars), d.status], ['t', '5001', '🧸', 15, 25, 'draft']);
+  let scr = screenOf(G, mid).plain;
+  assert.match(scr, /🧸 Telegram gift — ⭐ 15\n\nTo: the creator of Aegis\nWords on the gift: none \(optional\)\.\nOn the gift: 👤 your name \(\u2068Tara\u2069\)/);
+  assert.match(scr, /You can also pay its upgrade \(\+⭐ 25\)/);
+  assert.match(scr, /Total: ⭐ 15/);
+  await press(G, `gf:n:${d.id}`, mid);
+  assert.match(screenOf(G, mid).plain, /up to 90 characters/);
+  assert.match(last(await dm(G, 'y'.repeat(91)), G.id).params.text, /That's too long: 90 characters at most\./);
+  const wd = last(await dm(G, 'Happy day!'), G.id);
+  const wmid = midOf(wd);
+  assert.match(wd.params.text, /Words on the gift: «Happy day!»/);
+  await press(G, `gf:tu:${d.id}`, wmid);
+  assert.match(screenOf(G, wmid).plain, /The upgrade is paid too \(\+⭐ 25\)[^]*Total: ⭐ 40/);
+  assert.ok(dataOf(screenOf(G, wmid)).includes(`gf:tb:${d.id}`));
+  const inv = await press(G, `gf:tb:${d.id}`, wmid);
+  const ip = sent(inv.calls, 'sendInvoice')[0].params;
+  assert.deepEqual([ip.chat_id, ip.currency, ip.payload, ip.prices, ip.provider_token], [G.id, 'XTR', `gft:${d.id}`, [{ label: 'Telegram gift', amount: 40 }], undefined]);
+  assert.match(ip.description, /^🧸 A Telegram gift for the creator of Aegis\./);
+  /* Telegram's check: the amount, the price now, open, sold out */
+  assert.deepEqual([(await pre(`gft:${d.id}`, 15)).ok, mock.state.preCheckouts.at(-1).error_message], [false, 'This payment doesn\'t match the gift any more. Open it again. No Stars were taken.']);
+  assert.equal((await pre(`gft:${d.id}`, 40, 'USD')).ok, false);
+  assert.equal((await pre('gft:999999', 40)).ok, false);
+  mock.state.availableGifts[0].star_count = 20;
+  assert.equal((await pre(`gft:${d.id}`, 40)).error_message, 'This gift\'s price has changed. Open it again. No Stars were taken.');
+  mock.state.availableGifts[0].star_count = 15;
+  mock.state.availableGifts[0].remaining_count = 0;
+  assert.equal((await pre(`gft:${d.id}`, 40)).error_message, 'This gift is sold out. No Stars were taken.');
+  delete mock.state.availableGifts[0].remaining_count;
+  await press(U.owner, 'og:tg', ohm);
+  assert.deepEqual([(await pre(`gft:${d.id}`, 40)).ok, mock.state.preCheckouts.at(-1).error_message], [false, 'Telegram gifts aren\'t open right now. No Stars were taken.']);
+  await press(U.owner, 'og:tg', ohm);
+  assert.equal((await pre(`gft:${d.id}`, 40)).ok, true);
+  /* paid: sent to the owner's profile at once, with the upgrade, the words and the giver's name; both told */
+  mock.state.starBalance = 100;
+  const p1 = await pay('tg-1', 40, `gft:${d.id}`);
+  assert.deepEqual(mock.state.giftsSent.map((x) => [x.user_id, x.gift_id, noRlm(x.text), x.pay_for_upgrade]), [[OWNER_ID, '5001', '💝 Tara: Happy day!', true]]);
+  assert.equal(mock.state.starBalance, 60);
+  assert.match(last(p1, G.id).params.text, /🎁 <b>Delivered!<\/b> Your gift \(🧸 a Telegram gift \(⭐ 40\)\) is on the creator of Aegis's Telegram profile now\./);
+  const oc = noRlm(last(p1, OWNER_ID).params.text);
+  assert.match(oc, /🧸 [^\n]*⭐ ۴۰[^\n]* — از طرف \u2068Tara\u2069\n✍️ [^\n]*«Happy day!»/);
+  assert.match(oc, /✅ رسید: روی پروفایل تلگرام شماست\./);
+  assert.ok(dataOf({ markup: last(p1, OWNER_ID).params.reply_markup }).some((x) => /^sa:p:i:\d+$/.test(x)), 'a button to the payment');
+  assert.deepEqual([latest().status, latest().charge], ['sent', 'tg-1']);
+  assert.equal(row('SELECT kind FROM aegis_payments WHERE charge = ?', 'tg-1').kind, 'gift');
+  assert.equal(sent(await pay('tg-1', 40, `gft:${d.id}`)).length, 0, 'the same payment twice: nothing new');
+  assert.equal(mock.state.giftsSent.length, 1);
+  tick(5);
+  /* refused: kept and tried again (the giver told once), delivered later */
+  mock.state.giftRefused = new Set([OWNER_ID]);
+  const m2 = last(await dm(G, '/gift'), G.id);
+  await press(G, 'gf:t', midOf(m2));
+  await press(G, 'gf:tp:5002', midOf(m2));
+  const d2 = latest();
+  await press(G, `gf:a:${d2.id}`, midOf(m2));
+  assert.match(screenOf(G, midOf(m2)).plain, /On the gift: 🕶 no name\./);
+  const p2 = await pay('tg-2', 50, `gft:${d2.id}`);
+  assert.match(last(p2, G.id).params.text, /⏳ Your Stars arrived, but Telegram didn't take the gift yet \(400 Bad Request: USER_ID_INVALID\)/);
+  assert.match(noRlm(last(p2, OWNER_ID).params.text), /⏳ تلگرام هنوز آن را نپذیرفته/);
+  assert.deepEqual([latest().status, Number(latest().tries)], ['retry', 1]);
+  tick(200);
+  await dm(G, '/help');
+  assert.deepEqual([latest().status, Number(latest().tries)], ['retry', 1], 'not before its time');
+  mock.state.giftRefused = null;
+  tick(120);
+  const late = await dm(G, '/help');
+  assert.equal(latest().status, 'sent');
+  assert.match(sent(late).find((x) => x.params.chat_id === G.id && /Delivered at last/.test(x.params.text)).params.text, /🎁 <b>Delivered at last!<\/b> Your gift \(🌹 a Telegram gift \(⭐ 50\)\)/);
+  assert.deepEqual([mock.state.giftsSent.at(-1).user_id, mock.state.giftsSent.at(-1).gift_id, noRlm(mock.state.giftsSent.at(-1).text)], [OWNER_ID, '5002', '💝 از طرف یک دوست، با محبت، از طریق Aegis']);
+  /* refused every time: the Stars go back by themselves */
+  mock.state.giftRefused = new Set([OWNER_ID]);
+  const m3 = last(await dm(G, '/gift'), G.id);
+  await press(G, 'gf:t', midOf(m3));
+  await press(G, 'gf:tp:5002', midOf(m3));
+  const d3 = latest();
+  await pay('tg-3', 50, `gft:${d3.id}`);
+  rawDatabase().prepare('UPDATE aegis_presents SET tries = 5, next_at = 0 WHERE id = ?').run(d3.id);
+  tick(61);
+  const rf = await dm(G, '/help');
+  assert.deepEqual([mock.state.refunds.at(-1).user_id, mock.state.refunds.at(-1).telegram_payment_charge_id], [G.id, 'tg-3']);
+  assert.equal(latest().status, 'refunded');
+  assert.match(sent(rf).find((x) => x.params.chat_id === G.id && /↩️/.test(x.params.text)).params.text, /↩️ Telegram kept refusing the gift \(🌹 a Telegram gift \(⭐ 50\)\), so your Stars were given back to you\. Sorry!/);
+  assert.equal(row('SELECT refunded FROM aegis_payments WHERE charge = ?', 'tg-3').refunded, 1);
+  mock.state.giftRefused = null;
+  /* paid for a draft that went away meanwhile: refunded at once */
+  const m4 = last(await dm(G, '/gift'), G.id);
+  await press(G, 'gf:t', midOf(m4));
+  await press(G, 'gf:tp:5001', midOf(m4));
+  const d4 = latest();
+  await press(G, 'gf:tp:5002', midOf(m4));
+  const lost = await pay('tg-4', 15, `gft:${d4.id}`);
+  assert.match(last(lost, G.id).params.text, /This gift had changed before your payment arrived, so your Stars were given back/);
+  assert.equal(mock.state.refunds.at(-1).telegram_payment_charge_id, 'tg-4');
+  /* the owner can't pay for his own gift */
+  const om = last(await dm(U.owner, '/gift'), OWNER_ID);
+  await press(U.owner, 'gf:t', midOf(om));
+  await press(U.owner, 'gf:tp:5001', midOf(om));
+  const self = await press(U.owner, `gf:tb:${row('SELECT id FROM aegis_presents WHERE user_id = ? ORDER BY id DESC LIMIT 1', OWNER_ID).id}`, midOf(om));
+  assert.ok(self.alert);
+  assert.equal(sent(self.calls, 'sendInvoice').length, 0);
+  /* payment help: the giver's payments, a message to the owner and the answer; the terms */
+  const h = last(await dm(G, '/paysupport'), G.id);
+  assert.match(h.params.text, /💳 <b>Help with a payment<\/b>\n\nYour latest payments to Aegis:\n1\. ⭐ 15 · Telegram gift · [^\n]* ↩️ refunded\n2\. ⭐ 50 · Telegram gift · [^\n]* ↩️ refunded\n3\. ⭐ 50 · Telegram gift · [^\n]*\n4\. ⭐ 40 · Telegram gift · /);
+  await press(G, 'gf:ps', midOf(h));
+  const w = await dm(G, 'My bear never came?');
+  const toOwner = last(w, OWNER_ID);
+  assert.match(noRlm(toOwner.params.text), /💳 <b>پشتیبانی پرداخت<\/b> از \u2068Tara\u2069 \(<code>800000093<\/code>\):\n\nMy bear never came\?/);
+  assert.deepEqual(dataOf({ markup: toOwner.params.reply_markup }), [`og:sr:${G.id}`, 'sa:p']);
+  assert.match(last(w, G.id).params.text, /✅ Sent\. The creator will answer you here\./);
+  await press(U.owner, `og:sr:${G.id}`, midOf(toOwner));
+  const sr = await dm(U.owner, 'It arrived, thank you!');
+  assert.match(last(sr, G.id).params.text, /💳 <b>Answer from Aegis's payment help:<\/b>\n\nIt arrived, thank you!/);
+  assert.match(last(await dm(G, '/terms'), G.id).params.text, /📜 <b>Terms for gifts and payments<\/b>/);
+  assert.match(last(await dm(G, 'terms'), G.id).params.text, /📜 <b>Terms for gifts and payments<\/b>/);
+  assert.match(last(await dm(U.owner, '/gift'), OWNER_ID).params.text, /🎁 هدیه‌های تلگرامی رسیده: ۲ \(⭐ ۹۰\)/);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
+  for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals', 'aegis_payments']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
+  Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], starBalance: 0 });
+});
+
+await scenario('🎯 a group goal for the creator: Premium or a Telegram gift, paid together in shares; delivered when reached and every giver told; refused → tried again, then the owner decides; canceled → every share refunded', async () => {
+  const noRlm = (x) => x.replace(/‏/g, '');
+  const A = person(800000094, 'Ava', 'en');
+  const B = person(800000095, 'Ben', 'en');
+  await onboard(A, 'en');
+  await onboard(B, 'en');
+  const last = (calls, id) => toChat(calls, id).pop();
+  const share = async (u, n) => {
+    const m = last(await dm(u, '/gift'), u.id);
+    await press(u, 'gf:g', midOf(m));
+    const inv = await press(u, `gf:ga:${n}`, midOf(m));
+    const ip = sent(inv.calls, 'sendInvoice')[0];
+    return { m, ip: ip && ip.params };
+  };
+  const pre = async (u, payload, total) => {
+    await run(H.pre_checkout_query, { id: `pc${seq}`, from: u, currency: 'XTR', total_amount: total, invoice_payload: payload });
+    return mock.state.preCheckouts[mock.state.preCheckouts.length - 1];
+  };
+  const pay = (u, charge, total, payload) => dm(u, null, { successful_payment: { currency: 'XTR', total_amount: total, invoice_payload: payload,
+    telegram_payment_charge_id: charge, provider_payment_charge_id: '' } });
+  mock.state.availableGifts = [{ id: '6001', star_count: 50, sticker: { emoji: '🌹' } }, { id: '6002', star_count: 20000, sticker: { emoji: '🏰' } }];
+  mock.state.starBalance = 5000;
+  /* the owner opens a 3-month Premium goal; only one at a time */
+  const oh = last(await dm(U.owner, '/gift'), OWNER_ID);
+  const ohm = midOf(oh);
+  await press(U.owner, 'og:g', ohm);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), ['og:gn:3', 'og:gn:6', 'og:gn:12', 'og:gp', 'og']);
+  await press(U.owner, 'og:gn:3', ohm);
+  const g = row('SELECT * FROM aegis_goals ORDER BY id DESC LIMIT 1');
+  assert.deepEqual([g.kind, Number(g.months), Number(g.target), g.status], ['premium', 3, 1000, 'open']);
+  let ot = noRlm(screenOf(U.owner, ohm).plain);
+  assert.match(ot, /🎯 هدیه‌ی جمعی باز شد/);
+  assert.match(ot, /💎 تلگرام پرمیوم ۳ ماهه\n░░░░░░░░░░ ۰٪\n/);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), ['og:gx', 'og']);
+  await press(U.owner, 'og:gn:6', ohm);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_goals').n, 1);
+  /* a share: amounts up to what is left; the invoice */
+  const s1 = await share(A, 500);
+  assert.match(s1.m.params.text, /🎯 Together: 💎 Telegram Premium for 3 months — 0% there\./);
+  assert.deepEqual(dataOf(screenOf(A, midOf(s1.m))), ['gf:ga:10', 'gf:ga:50', 'gf:ga:100', 'gf:ga:250', 'gf:ga:500', 'gf:ga:1000', 'gf']);
+  assert.equal(screenOf(A, midOf(s1.m)).markup.inline_keyboard[1][2].text, '⭐ The rest: 1000');
+  assert.deepEqual([s1.ip.payload, s1.ip.prices], [`gol:${row('SELECT id FROM aegis_presents WHERE user_id = ? ORDER BY id DESC LIMIT 1', A.id).id}`, [{ label: 'Share', amount: 500 }]]);
+  assert.match(s1.ip.description, /Your share \(⭐ 500\) towards 💎 Telegram Premium for 3 months for the creator of Aegis\. Refunded if the goal is canceled\./);
+  assert.equal((await press(A, 'gf:ga:777', midOf(s1.m))).calls.filter((c) => c.method === 'sendInvoice').length, 0, 'only the offered amounts');
+  assert.equal((await pre(A, s1.ip.payload, 500)).ok, true);
+  const p1 = await pay(A, 'gl-1', 500, s1.ip.payload);
+  assert.match(last(p1, A.id).params.text, /🎯 <b>Thank you!<\/b> Your ⭐ 500 is in: now ⭐ 500 of 1000 \(50%\)\./);
+  assert.match(noRlm(last(p1, OWNER_ID).params.text), /🎯 [^\n]*⭐ ۵۰۰[^\n]* — از طرف \u2068Ava\u2069/);
+  assert.equal(row('SELECT kind FROM aegis_payments WHERE charge = ?', 'gl-1').kind, 'goal');
+  /* the rest: reached, Premium goes to the owner; each giver hears once */
+  const s2 = await share(B, 500);
+  assert.deepEqual(dataOf(screenOf(B, midOf(s2.m))), ['gf:ga:10', 'gf:ga:50', 'gf:ga:100', 'gf:ga:250', 'gf:ga:500', 'gf']);
+  assert.equal(screenOf(B, midOf(s2.m)).markup.inline_keyboard[1][1].text, '⭐ The rest: 500');
+  tick(61);
+  const p2 = await pay(B, 'gl-2', 500, s2.ip.payload);
+  assert.deepEqual(mock.state.premiumGifts.map((x) => [x.user_id, x.month_count, x.star_count, noRlm(x.text)]), [[OWNER_ID, 3, 1000, '🎯 ۲ دوست با هم این را به شما هدیه دادند، از طریق Aegis 💝']]);
+  assert.equal(mock.state.starBalance, 4000);
+  assert.match(noRlm(sent(p2).find((x) => x.params.chat_id === OWNER_ID && /هدف پر شد/.test(x.params.text)).params.text), /🎉 <b>هدف پر شد و رسید:<\/b> 💎 تلگرام پرمیوم ۳ ماهه، از ۲ نفر \(⭐ ۱۰۰۰\)/);
+  assert.equal(row('SELECT status FROM aegis_goals WHERE id = ?', g.id).status, 'done');
+  const told = sent(p2).filter((x) => /The goal is reached/.test(x.params.text)).map((x) => x.params.chat_id).sort();
+  assert.deepEqual(told, [A.id, B.id].sort());
+  assert.match(sent(p2).find((x) => x.params.chat_id === A.id && /reached/.test(x.params.text)).params.text, /💎 Telegram Premium for 3 months went to the creator of Aegis, thanks to you and 2 givers in all 💝/);
+  tick(61);
+  assert.equal(sent(await dm(A, '/help')).filter((x) => /The goal is reached/.test(x.params.text)).length, 0, 'told once');
+  assert.match(last(await dm(A, '/gifts'), A.id).params.text, /🎉 Reached together: 💎 Telegram Premium for 3 months, by 2 givers/);
+  /* a share after the goal is reached is refused before paying */
+  assert.equal((await pre(A, s1.ip.payload, 500)).error_message, 'This payment doesn\'t match the gift any more. Open it again. No Stars were taken.');
+  /* a gift goal (dearer gifts aren't offered), canceled: every share refunded, the owner told */
+  await press(U.owner, 'og:g', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /آخرین هدف: 💎 تلگرام پرمیوم ۳ ماهه، با ۲ نفر/);
+  await press(U.owner, 'og:gp', ohm);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), ['og:gg:6001', 'og:g']);
+  await press(U.owner, 'og:gg:6001', ohm);
+  const g2 = row('SELECT * FROM aegis_goals ORDER BY id DESC LIMIT 1');
+  assert.deepEqual([g2.kind, g2.gift_id, Number(g2.target)], ['gift', '6001', 50]);
+  const s3 = await share(A, 10);
+  assert.deepEqual(dataOf(screenOf(A, midOf(s3.m))), ['gf:ga:10', 'gf:ga:50', 'gf']);
+  await pay(A, 'gl-3', 10, s3.ip.payload);
+  const s4 = await share(B, 10);
+  await pay(B, 'gl-4', 10, s4.ip.payload);
+  assert.deepEqual([Number(row('SELECT raised FROM aegis_goals WHERE id = ?', g2.id).raised), Number(row('SELECT givers FROM aegis_goals WHERE id = ?', g2.id).givers)], [20, 2]);
+  await press(U.owner, 'og:gx', ohm);
+  assert.match(noRlm(screenOf(U.owner, ohm).plain), /🌹 یک هدیه‌ی تلگرامی لغو شود؟ ⭐ ۲۰ از ۲ نفر به خودشان برمی‌گردد\./);
+  const cx = await press(U.owner, 'og:gxy', ohm);
+  assert.deepEqual(mock.state.refunds.slice(-2).map((r) => r.telegram_payment_charge_id), ['gl-3', 'gl-4']);
+  for (const u of [A, B]) assert.match(last(cx.calls, u.id).params.text, /↩️ The goal \(🌹 a Telegram gift\) was canceled: your ⭐ 10 was given back to you\./);
+  assert.match(noRlm(sent(cx.calls).find((x) => x.params.chat_id === OWNER_ID && /همه برگردانده شد/.test(x.params.text)).params.text), /↩️ پول هدف لغوشده \(🌹 یک هدیه‌ی تلگرامی\) به همه برگردانده شد\./);
+  assert.equal(row('SELECT status FROM aegis_goals WHERE id = ?', g2.id).status, 'ended');
+  assert.equal(rows("SELECT status FROM aegis_presents WHERE kind = 'g' AND item = ?", String(g2.id)).filter((r) => r.status === 'refunded').length, 2);
+  /* refused: tried again by the sweep, then waits for the owner; he retries */
+  await press(U.owner, 'og:g', ohm);
+  await press(U.owner, 'og:gn:3', ohm);
+  const g3 = row('SELECT * FROM aegis_goals ORDER BY id DESC LIMIT 1');
+  mock.state.giftRefused = new Set([OWNER_ID]);
+  const s5 = await share(A, 1000);
+  const p5 = await pay(A, 'gl-5', 1000, s5.ip.payload);
+  assert.match(noRlm(sent(p5).find((x) => x.params.chat_id === OWNER_ID && /⏳/.test(x.params.text)).params.text), /⏳ هدف \(💎 تلگرام پرمیوم ۳ ماهه\) پر شد، ولی تلگرام آن را نپذیرفت \(400 Bad Request: USER_ID_INVALID\)/);
+  assert.deepEqual([row('SELECT status FROM aegis_goals WHERE id = ?', g3.id).status, Number(row('SELECT tries FROM aegis_goals WHERE id = ?', g3.id).tries)], ['reached', 1]);
+  rawDatabase().prepare('UPDATE aegis_goals SET tries = 5, next_at = 0 WHERE id = ?').run(g3.id);
+  tick(61);
+  const fl = await dm(A, '/help');
+  assert.match(noRlm(sent(fl).find((x) => x.params.chat_id === OWNER_ID).params.text), /⚠️ تلگرام باز هم هدف \(💎 تلگرام پرمیوم ۳ ماهه\) را نمی‌پذیرد/);
+  assert.equal(row('SELECT status FROM aegis_goals WHERE id = ?', g3.id).status, 'failed');
+  await press(U.owner, 'og:g', ohm);
+  assert.deepEqual(dataOf(screenOf(U.owner, ohm)), ['og:gr', 'og:gx', 'og']);
+  mock.state.giftRefused = null;
+  await press(U.owner, 'og:gr', ohm);
+  assert.equal(row('SELECT status FROM aegis_goals WHERE id = ?', g3.id).status, 'done');
+  assert.equal(mock.state.premiumGifts.length, 2);
+  /* the mother bot's counts: sums only */
+  const { gifts } = await import('../tgcloud/lib/engines/system.js');
+  const c = await gifts.counts(nowS());
+  assert.deepEqual([c.gifts_total, c.tg_gifts_30d, c.goal], [0, 0, null]);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
+  for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals', 'aegis_payments']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
+  Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], premiumGifts: [], starBalance: 0 });
 });
 
 await scenario('🌐 the failure log: Telegram refusals and 5xx, an update Telegram had to send again, an outside site that fails or is slow (then skipped a while) — kept with no time limit, shown in /staff, exported as CSV', async () => {

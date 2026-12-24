@@ -9,5 +9,9 @@
   "shutdown": "ausschalten",
   "activate": "einschalten|aktivieren",
   "appeal": "einspruch",
-  "staff": "bot team"
+  "staff": "bot team",
+  "gift": "geschenk|schenken",
+  "gifts": "geschenke|geschenkwand",
+  "paysupport": "zahlungshilfe",
+  "terms": "bedingungen"
 }

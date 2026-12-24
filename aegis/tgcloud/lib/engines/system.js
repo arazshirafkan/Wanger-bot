@@ -31,6 +31,7 @@ import * as audit from '../core/audit.js';
 import { hmacSha256, sha256, unbase64 } from '../core/files.js';
 import * as kv from '../core/kv.js';
 import { call, describeError, isApiError, me, tryCall } from '../core/tg.js';
+import { asciiDigits, dateOf, toJalali } from '../core/clock.js';
 import { nowSec, parseJson, toInt, utf8Bytes, utf8Text } from '../core/util.js';
 import * as backup from './backup.js';
 import * as bc from './broadcast.js';
@@ -702,7 +703,8 @@ export const mother = (() => {
   async function starCounts(ctx, now) {
     const cfg = await stars.config(ctx);
     const tot = await stars.totals(now);
-    return { stars_support_on: cfg.on, stars_30d: tot.s30, stars_payments_30d: tot.n30, stars_monthly_supporters: tot.monthly, stars_total: cfg.total };
+    return { stars_support_on: cfg.on, stars_30d: tot.s30, stars_payments_30d: tot.n30, stars_monthly_supporters: tot.monthly, stars_total: cfg.total,
+      ...(await gifts.counts(now)) };
   }
 
   /* ----- commands ----- */
@@ -950,8 +952,10 @@ export const stars = (() => {
     /* a renewal keeps the supporter's choice about the 💫 badge */
     const prev = sub ? await db.get(sql`SELECT badge FROM aegis_payments WHERE user_id = ${userId} AND at >= ${now - 64 * 86400} AND kind = 'month'
       ORDER BY at DESC LIMIT 1`) : null;
+    const head = String(p.invoice_payload || '').split(':')[0];
+    const kind = sub ? 'month' : (head === 'gft' ? 'gift' : (head === 'gol' ? 'goal' : 'once'));
     const r = await db.run(sql`INSERT INTO aegis_payments (at, user_id, kind, amount, charge, sub_until, recurring, badge)
-      VALUES (${now}, ${userId}, ${sub ? 'month' : 'once'}, ${Number(p.total_amount) || 0}, ${String(p.telegram_payment_charge_id)},
+      VALUES (${now}, ${userId}, ${kind}, ${Number(p.total_amount) || 0}, ${String(p.telegram_payment_charge_id)},
         ${Number(p.subscription_expiration_date) || 0}, ${p.is_recurring && !p.is_first_recurring ? 1 : 0}, ${prev && Number(prev.badge) ? 1 : 0})
       ON CONFLICT(charge) DO NOTHING RETURNING id`);
     const id = r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
@@ -968,6 +972,7 @@ export const stars = (() => {
     const r = await db.run(sql`UPDATE aegis_payments SET refunded = 1 WHERE id = ${row.id} AND refunded = 0`);
     if (!r.rowsAffected) return false;
     await kv.incr(ctx, 'stars_total', -Number(row.amount));
+    await gifts.onRefunded(row.charge); /* a gift's or a goal share's payment: the present is refunded too */
     return true;
   }
 
@@ -1075,4 +1080,369 @@ export const stars = (() => {
 
   return { AMOUNT_SETS, MONTHLY, config, check, setFlag, nextAmounts, nextMonthly, record, get, byCharge, recent, markRefunded, totals, supporter, setBadge, badged,
     setGifts, giftChoices, sendPrize, giftTotals, balance, refund, renewal };
+})();
+
+/* ---------- 💝 Gifts to the bot's creator (OWNER_ID) ----------
+ * Symbolic gifts are free: a rose, a cup of tea, a prayer… with an optional note, named or anonymous. Nothing is paid
+ * and nothing is sent in Telegram: the owner gets a card and may thank, answer, put the note on the gift wall or block
+ * the giver (an anonymous giver stays anonymous: the card's buttons carry the gift's id, never the person's).
+ * Telegram gifts (paid in Stars; the bot sends them to the owner with sendGift, the giver's name in the gift's text) and
+ * group goals (many givers' Stars buy the owner Telegram Premium or a gift) use invoices like «support» does:
+ * payloads gft:<present id> and gol:<present id> (ui/owner.js checks them before Telegram takes the Stars).
+ * Settings: aegis_kv gv_cfg (one JSON value, see DEFAULTS); gv_seen = the newest gift the owner has looked at.
+ * Tables: aegis_presents, aegis_givers, aegis_goals.
+ */
+export const gifts = (() => {
+  /* the everyday gifts, four per keyboard row; ❤ and 🕊 need the emoji form (U+FE0F) */
+  const ITEMS = [
+    ['rose', '🌹'], ['tulip', '🌷'], ['bouquet', '💐'], ['sunflower', '🌻'],
+    ['tea', '☕'], ['chocolate', '🍫'], ['cake', '🍰'], ['sweets', '🧁'],
+    ['heart', '❤\uFE0F'], ['hug', '🤗'], ['applause', '👏'], ['thanks', '🙏'],
+    ['prayer', '🤲'], ['luck', '🍀'], ['dove', '🕊\uFE0F'], ['sapling', '🌱'],
+    ['letter', '💌'], ['trophy', '🏆'], ['crown', '👑'], ['diamond', '💎'],
+  ];
+  /* gifts of a season, shown only around its days (the giver's own calendar day); bday = the owner's birthday, if set */
+  const OCCASIONS = [
+    { code: 'yalda', items: [['melon', '🍉'], ['hafez', '📖'], ['candle', '🕯\uFE0F']], on: (g) => g.m === 12 && g.d >= 18 && g.d <= 23 },
+    { code: 'newyear', items: [['tree', '🎄'], ['snowman', '⛄'], ['fireworks', '🎆']], on: (g) => (g.m === 12 && g.d >= 24) || (g.m === 1 && g.d <= 2) },
+    { code: 'nowruz', items: [['sabzeh', '🌿'], ['goldfish', '🐟'], ['egg', '🥚']], on: (g) => (g.m === 3 && g.d >= 17) || (g.m === 4 && g.d <= 3) },
+    { code: 'bday', items: [['bcake', '🎂'], ['popper', '🎉']], on: null },
+  ];
+  const EMOJI = new Map([...ITEMS, ...OCCASIONS.flatMap((o) => o.items)]);
+  const LIMITS = [1, 3, 5, 10];
+  const NOTIFY = ['a', 'n', '0']; /* every gift · only gifts with a note · none (the inbox keeps them) */
+  const DEFAULTS = { on: true, limit: 3, notes: true, wall: true, notify: 'a', name: '', bday: '', tg: false, wish: [], direct: false, user: '' };
+  const NOTE_MAX = 300;
+  const WORDS_MAX = 90; /* a Telegram gift's text is 128 characters at most, the giver's name included */
+  const NAME_MAX = 32;
+  const WISH_MAX = 6;
+  const PREMIUM = { 3: 1000, 6: 1500, 12: 2500 }; /* giftPremiumSubscription: Telegram's fixed prices */
+  const RETRY = [300, 900, 3600, 3 * 3600, 6 * 3600]; /* then a Telegram gift is refunded; a goal waits for the owner */
+  const LINK = /(https?:\/\/|www\.|t\.me\/|telegram\.(me|dog)\/|tg:\/\/|@[A-Za-z][A-Za-z0-9_]{3,})/i;
+  const ID_RE = /^\d{1,24}$/;
+
+  const emojiOf = (code) => EMOJI.get(code) || '💝';
+  const known = (code) => EMOJI.has(code);
+
+  async function config(ctx) {
+    const s = await kv.all(ctx);
+    const raw = parseJson(s.gv_cfg, {}) || {};
+    const c = { ...DEFAULTS, ...raw };
+    return {
+      on: c.on !== false, limit: LIMITS.includes(Number(c.limit)) ? Number(c.limit) : DEFAULTS.limit, notes: c.notes !== false, wall: c.wall !== false,
+      notify: NOTIFY.includes(c.notify) ? c.notify : 'a', name: String(c.name || '').slice(0, 64), bday: /^[jg]:\d{2}-\d{2}$/.test(String(c.bday)) ? c.bday : '',
+      tg: c.tg === true, wish: Array.isArray(c.wish) ? c.wish.filter((x) => ID_RE.test(String(x))).map(String).slice(0, WISH_MAX) : [],
+      direct: c.direct === true, user: /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(c.user)) ? c.user : '',
+      seen: toInt(s.gv_seen) || 0,
+    };
+  }
+
+  async function setConfig(ctx, actorId, patch, action) {
+    const { seen, ...cur } = await config(ctx);
+    await kv.set(ctx, 'gv_cfg', JSON.stringify({ ...cur, ...patch }));
+    await audit.log(actorId, `system.gifts_${action}`, { details: patch });
+  }
+  const nextLimit = (cur) => LIMITS[(LIMITS.indexOf(cur) + 1) % LIMITS.length];
+  const nextNotify = (cur) => NOTIFY[(NOTIFY.indexOf(cur) + 1) % NOTIFY.length];
+  const markSeen = (ctx, id) => kv.set(ctx, 'gv_seen', String(id));
+
+  /* The owner's birthday from what they typed: «1375/6/15» (Persian calendar), «1990-09-06», or month/day in the
+   * owner's own calendar (Persian for fa). Gives 'j:MM-DD' / 'g:MM-DD', or null. */
+  function parseBirthday(text, lang) {
+    const s = asciiDigits(String(text || '').trim());
+    const pad = (n) => String(n).padStart(2, '0');
+    let m = /^(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})$/.exec(s);
+    let cal;
+    let mo;
+    let d;
+    if (m) {
+      cal = Number(m[1]) < 1700 ? 'j' : 'g';
+      mo = Number(m[2]);
+      d = Number(m[3]);
+    } else {
+      m = /^(\d{1,2})\s*[/.-]\s*(\d{1,2})$/.exec(s);
+      if (!m) return null;
+      cal = lang === 'fa' ? 'j' : 'g';
+      mo = Number(m[1]);
+      d = Number(m[2]);
+    }
+    const max = cal === 'j' ? (mo <= 6 ? 31 : 30) : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    if (!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= max)) return null;
+    return `${cal}:${pad(mo)}-${pad(d)}`;
+  }
+
+  /* Is `now` within a day of the birthday, in time zone tz (minutes)? */
+  function isBirthday(bday, now, tz) {
+    const m = /^([jg]):(\d{2})-(\d{2})$/.exec(String(bday || ''));
+    if (!m) return false;
+    for (const shift of [-1, 0, 1]) {
+      const g = dateOf(now + shift * 86400, tz);
+      const [, jm, jd] = m[1] === 'j' ? toJalali(g.y, g.m, g.d) : [0, g.m, g.d];
+      if (jm === Number(m[2]) && jd === Number(m[3])) return true;
+    }
+    return false;
+  }
+
+  /* The occasions on now for someone in time zone tz: [{code, items}] */
+  function occasions(cfg, now, tz) {
+    const g = dateOf(now, tz);
+    return OCCASIONS.filter((o) => (o.on ? o.on(g) : isBirthday(cfg.bday, now, tz)));
+  }
+
+  /* A note as the giver typed it: { note } or { error: 'empty' | 'link' | 'long' } (links and @names never reach the wall). */
+  function cleanNote(text, max = NOTE_MAX) {
+    const s = String(text || '').replace(/[\u0000-\u0008\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+    if (!s) return { error: 'empty' };
+    if (LINK.test(s)) return { error: 'link' };
+    if ([...s].length > max) return { error: 'long' };
+    return { note: s };
+  }
+  function cleanName(text) {
+    const s = String(text || '').replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+    if (!s || LINK.test(s) || [...s].length > NAME_MAX) return null;
+    return s;
+  }
+
+  /* ----- presents ----- */
+  const get = (id) => db.get(sql`SELECT * FROM aegis_presents WHERE id = ${Number(id) || 0}`);
+  async function mine(userId, id) {
+    const r = await get(id);
+    return r && Number(r.user_id) === Number(userId) ? r : null;
+  }
+  /* A new draft for the giver (their older draft of the same kind goes, so an old invoice for it is refused): its id. */
+  async function draft(userId, { kind, item, emoji, stars = 0, upStars = 0 }, now) {
+    await db.run(sql`DELETE FROM aegis_presents WHERE user_id = ${userId} AND status = 'draft' AND kind = ${kind}`);
+    const r = await db.run(sql`INSERT INTO aegis_presents (at, user_id, kind, item, emoji, stars, up_stars, status)
+      VALUES (${now}, ${userId}, ${kind}, ${String(item)}, ${String(emoji || '')}, ${stars}, ${upStars}, 'draft') RETURNING id`);
+    return r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
+  }
+  const setNote = (id, note) => db.run(sql`UPDATE aegis_presents SET note = ${String(note || '')} WHERE id = ${id} AND status = 'draft'`);
+  const setAnon = (id, on) => db.run(sql`UPDATE aegis_presents SET anon = ${on ? 1 : 0} WHERE id = ${id} AND status = 'draft'`);
+  const setUp = (id, on) => db.run(sql`UPDATE aegis_presents SET up = ${on ? 1 : 0} WHERE id = ${id} AND status = 'draft' AND up_stars > 0`);
+  const setThanked = (id, v) => db.run(sql`UPDATE aegis_presents SET thanked = ${v} WHERE id = ${id}`);
+  const setPinned = (id, on) => db.run(sql`UPDATE aegis_presents SET pinned = ${on ? 1 : 0} WHERE id = ${id}`);
+  const total = (row) => Number(row.stars) + (Number(row.up) ? Number(row.up_stars) : 0);
+
+  const giver = (userId) => db.get(sql`SELECT * FROM aegis_givers WHERE user_id = ${userId}`);
+  async function bump(userId, { n = 0, stars: s = 0 }, now) {
+    await db.run(sql`INSERT INTO aegis_givers (user_id, gifts, stars, first_at, last_at) VALUES (${userId}, ${n}, ${s}, ${now}, ${now})
+      ON CONFLICT(user_id) DO UPDATE SET gifts = gifts + ${n}, stars = stars + ${s}, last_at = ${now}`);
+  }
+  async function setShown(userId, on, now) {
+    await db.run(sql`INSERT INTO aegis_givers (user_id, first_at, last_at, shown) VALUES (${userId}, ${now}, 0, ${on ? 1 : 0})
+      ON CONFLICT(user_id) DO UPDATE SET shown = ${on ? 1 : 0}`);
+  }
+  async function setBlocked(actorId, userId, on, now) {
+    await db.run(sql`INSERT INTO aegis_givers (user_id, first_at, last_at, blocked) VALUES (${userId}, ${now}, 0, ${on ? 1 : 0})
+      ON CONFLICT(user_id) DO UPDATE SET blocked = ${on ? 1 : 0}`);
+    await audit.log(actorId, on ? 'system.gifts_block' : 'system.gifts_unblock', { target: String(userId) });
+  }
+  const blockedList = (limit) => db.all(sql`SELECT * FROM aegis_givers WHERE blocked = 1 ORDER BY user_id LIMIT ${limit}`);
+  async function blockedCount() {
+    const r = await db.get(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_givers WHERE blocked = 1 LIMIT 10000)`);
+    return Number(r.n);
+  }
+  /* has this giver ever given a gift with their name on it? (an anonymous-only giver stays hidden in the blocked list) */
+  async function everNamed(userId) {
+    return !!(await db.get(sql`SELECT id FROM aegis_presents WHERE user_id = ${userId} AND status != 'draft' AND anon = 0 LIMIT 1`));
+  }
+
+  async function givenToday(userId, now) {
+    const r = await db.get(sql`SELECT count(*) AS n FROM aegis_presents WHERE user_id = ${userId} AND at >= ${now - 86400} AND kind = 's' AND status = 'sent'`);
+    return Number(r.n);
+  }
+
+  /* Gives a symbolic draft: null when given, else why not: closed · blocked · limit · note (a letter needs words) · gone. */
+  async function give(ctx, row, now) {
+    const cfg = await config(ctx);
+    if (!cfg.on) return 'closed';
+    const g = await giver(Number(row.user_id));
+    if (g && Number(g.blocked)) return 'blocked';
+    if ((await givenToday(Number(row.user_id), now)) >= cfg.limit) return 'limit';
+    if (row.item === 'letter' && !String(row.note || '').trim()) return 'note';
+    const r = await db.run(sql`UPDATE aegis_presents SET status = 'sent', at = ${now}, note = ${cfg.notes ? String(row.note || '') : ''}
+      WHERE id = ${row.id} AND status = 'draft' AND kind = 's'`);
+    if (!r.rowsAffected) return 'gone';
+    await bump(Number(row.user_id), { n: 1 }, now);
+    return null;
+  }
+
+  /* The owner's inbox: everything given, newest first (drafts never). */
+  const inbox = (limit, offset = 0) => db.all(sql`SELECT * FROM aegis_presents WHERE status != 'draft' ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
+  async function unseen(seen) {
+    const r = await db.get(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_presents WHERE id > ${seen} AND status != 'draft' LIMIT 1000)`);
+    return Number(r.n);
+  }
+  const latestId = async () => Number(((await db.get(sql`SELECT max(id) AS id FROM aegis_presents`)) || {}).id) || 0;
+  /* a person's own latest Stars payments to the bot (/paysupport) */
+  const payments = (userId, limit) => db.all(sql`SELECT * FROM aegis_payments WHERE user_id = ${userId} ORDER BY at DESC LIMIT ${limit}`);
+  const mineRecent = (userId, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE user_id = ${userId} AND status != 'draft' ORDER BY at DESC LIMIT ${limit}`);
+
+  /* Counts for the owner, the wall and the mother bot: symbolic gifts today / 7 days / ever, givers, Telegram gifts. */
+  async function totals(now) {
+    return {
+      day: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${now - 86400} AND kind = 's' AND status = 'sent'`),
+      week: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${now - 7 * 86400} AND kind = 's' AND status = 'sent'`),
+      month: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${now - 30 * 86400} AND kind = 's' AND status = 'sent'`),
+      all: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE kind = 's' AND status = 'sent'`),
+      people: await count(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_givers WHERE gifts > 0 OR stars > 0 LIMIT 1000000)`),
+      people30: await count(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_givers WHERE last_at >= ${now - 30 * 86400} LIMIT 1000000)`),
+      tg: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE kind = 't' AND status = 'sent'`),
+      tgStars: await count(sql`SELECT coalesce(sum(stars + up * up_stars), 0) AS n FROM aegis_presents WHERE kind = 't' AND status = 'sent'`),
+      tg30: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${now - 30 * 86400} AND kind = 't' AND status = 'sent'`),
+    };
+  }
+  /* the symbolic gifts by kind, most given first */
+  const byItem = (limit) => db.all(sql`SELECT item, count(*) AS n FROM aegis_presents WHERE kind = 's' AND status = 'sent' GROUP BY item ORDER BY n DESC LIMIT ${limit}`);
+  /* givers who chose to be named, by their latest named gift (an anonymous gift never puts anyone here) */
+  const friends = (limit) => db.all(sql`SELECT p.user_id AS user_id, max(p.at) AS at FROM
+    (SELECT user_id, at FROM aegis_presents WHERE status = 'sent' AND anon = 0 ORDER BY id DESC LIMIT 300) p
+    JOIN aegis_givers g ON g.user_id = p.user_id AND g.shown = 1 AND g.blocked = 0 GROUP BY p.user_id ORDER BY at DESC LIMIT ${limit}`);
+  const pinned = (limit) => db.all(sql`SELECT * FROM aegis_presents WHERE pinned = 1 ORDER BY at DESC LIMIT ${limit}`);
+  /* everyone who shows the 💝 badge: named on the wall, a gift in the last 30 days, not blocked */
+  async function badged(now) {
+    const rows = await db.all(sql`SELECT user_id FROM aegis_givers WHERE shown = 1 AND blocked = 0 AND last_at >= ${now - 30 * 86400} ORDER BY last_at DESC LIMIT 1000`);
+    return new Set(rows.map((r) => Number(r.user_id)));
+  }
+
+  /* ----- Telegram gifts (sendGift to the owner) ----- */
+  /* The gifts the bot can send now: [{id, stars, up, emoji}], cheapest first; the owner's wishes first of all. */
+  async function catalog(ctx, wish = [], limit = 12, order = 'asc') {
+    const r = await tryCall(ctx, 'getAvailableGifts', {}, 'gifts-list');
+    const all = (r && Array.isArray(r.gifts) ? r.gifts : []).filter((g) => g && g.id && !g.is_premium && Number(g.star_count) > 0
+      && (g.remaining_count === undefined || Number(g.remaining_count) > 0)
+      && (g.personal_remaining_count === undefined || Number(g.personal_remaining_count) > 0))
+      .map((g) => ({ id: String(g.id), stars: Number(g.star_count), up: Number(g.upgrade_star_count) || 0, emoji: (g.sticker && g.sticker.emoji) || '🎁' }));
+    all.sort((a, b) => (order === 'desc' ? b.stars - a.stars : a.stars - b.stars));
+    const first = wish.map((id) => all.find((g) => g.id === id)).filter(Boolean);
+    return [...first, ...all.filter((g) => !wish.includes(g.id))].slice(0, limit);
+  }
+  async function findGift(ctx, id) {
+    return (await catalog(ctx, [], 500)).find((g) => g.id === String(id)) || null;
+  }
+  /* Sends the owner a Telegram gift: null when Telegram took it, else Telegram's answer. */
+  async function sendTg(ctx, row, text) {
+    try {
+      await call(ctx, 'sendGift', { user_id: OWNER_ID, gift_id: String(row.item), text: [...String(text || '')].slice(0, 128).join(''),
+        ...(Number(row.up) ? { pay_for_upgrade: true } : {}) }, 'owner-gift');
+    } catch (err) {
+      return describeError(err);
+    }
+    return null;
+  }
+
+  /* A paid present (successful_payment): the row, now 'paid', or null when it isn't this giver's draft (or was paid before). */
+  async function markPaid(id, userId, charge, now) {
+    const r = await db.run(sql`UPDATE aegis_presents SET status = 'paid', charge = ${String(charge)}, at = ${now}
+      WHERE id = ${id} AND user_id = ${userId} AND status = 'draft' RETURNING *`);
+    return r.rows && r.rows[0] ? r.rows[0] : null;
+  }
+  async function delivered(row, now) {
+    await db.run(sql`UPDATE aegis_presents SET status = 'sent', error = NULL WHERE id = ${row.id}`);
+    await bump(Number(row.user_id), { stars: total(row) }, now);
+  }
+  /* Telegram refused: tried again later; gives false when the tries are used up (time to refund). */
+  async function failed(row, why, now) {
+    const tries = Number(row.tries) + 1;
+    const more = tries <= RETRY.length;
+    await db.run(sql`UPDATE aegis_presents SET status = 'retry', tries = ${tries}, next_at = ${more ? now + RETRY[tries - 1] : 0}, error = ${String(why).slice(0, 300)}
+      WHERE id = ${row.id}`);
+    return more;
+  }
+  const dueRetries = (now, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE status = 'retry' AND next_at <= ${now} ORDER BY next_at LIMIT ${limit}`);
+
+  /* The Stars of a present go back to the giver: null when done, else Telegram's answer. */
+  async function refund(ctx, actorId, row) {
+    const pay = row.charge ? await stars.byCharge(row.charge) : null;
+    if (!pay) return 'no payment';
+    const why = Number(pay.refunded) ? null : await stars.refund(ctx, actorId, pay);
+    if (why) return why;
+    await onRefunded(row.charge);
+    return null;
+  }
+  /* A refund of a payment (here, or in Telegram): its presents are refunded and a goal's share leaves the count. */
+  async function onRefunded(charge) {
+    if (!charge) return;
+    const r = await db.run(sql`UPDATE aegis_presents SET status = 'refunded', next_at = 0 WHERE charge = ${String(charge)} AND status IN ('paid', 'retry', 'sent') RETURNING *`);
+    for (const p of r.rows || []) {
+      if (p.kind === 'g') await db.run(sql`UPDATE aegis_goals SET raised = max(0, raised - ${Number(p.stars)}) WHERE id = ${toInt(p.item) || 0} AND status = 'open'`);
+    }
+  }
+
+  /* ----- 🎯 goals ----- */
+  const goal = (id) => db.get(sql`SELECT * FROM aegis_goals WHERE id = ${Number(id) || 0}`);
+  /* the goal in play: open, being delivered, failed (the owner decides) or canceled (refunds going out) */
+  const current = () => db.get(sql`SELECT * FROM aegis_goals WHERE status IN ('open', 'reached', 'failed', 'canceled') ORDER BY id DESC LIMIT 1`);
+  const lastDone = () => db.get(sql`SELECT * FROM aegis_goals WHERE status = 'done' ORDER BY id DESC LIMIT 1`);
+  async function newGoal(ctx, actorId, { kind, months = 0, giftId = '', emoji = '', target }, now) {
+    if (await current()) return 0;
+    const r = await db.run(sql`INSERT INTO aegis_goals (at, kind, months, gift_id, emoji, target) VALUES (${now}, ${kind}, ${months}, ${giftId}, ${emoji}, ${target}) RETURNING id`);
+    const id = r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
+    await audit.log(actorId, 'system.gifts_goal', { details: { id, kind, months, target } });
+    return id;
+  }
+  /* A share paid: counted; gives the goal after it and whether this share reached it. */
+  async function addShare(row, now) {
+    const gid = toInt(row.item) || 0;
+    const again = await db.get(sql`SELECT id FROM aegis_presents WHERE kind = 'g' AND status = 'paid' AND item = ${String(gid)} AND user_id = ${Number(row.user_id)} AND id != ${row.id} LIMIT 1`);
+    await db.run(sql`UPDATE aegis_goals SET raised = raised + ${Number(row.stars)}, givers = givers + ${again ? 0 : 1} WHERE id = ${gid}`);
+    await bump(Number(row.user_id), { stars: Number(row.stars) }, now);
+    const reached = await db.run(sql`UPDATE aegis_goals SET status = 'reached', next_at = 0, tries = 0 WHERE id = ${gid} AND status = 'open' AND raised >= target`);
+    return { g: await goal(gid), reached: !!reached.rowsAffected };
+  }
+  /* Delivers a reached goal to the owner: null when Telegram took it, else its answer. */
+  async function sendGoal(ctx, g, text) {
+    const cut = [...String(text || '')].slice(0, 128).join('');
+    try {
+      if (g.kind === 'premium') await call(ctx, 'giftPremiumSubscription', { user_id: OWNER_ID, month_count: Number(g.months), star_count: Number(g.target), text: cut }, 'goal-premium');
+      else await call(ctx, 'sendGift', { user_id: OWNER_ID, gift_id: String(g.gift_id), text: cut }, 'goal-gift');
+    } catch (err) {
+      return describeError(err);
+    }
+    return null;
+  }
+  async function goalDone(g, now) {
+    await db.run(sql`UPDATE aegis_goals SET status = 'done', done_at = ${now}, error = NULL WHERE id = ${g.id}`);
+  }
+  /* Telegram refused a goal: tried again later; false when the tries are used up (the goal waits for the owner). */
+  async function goalFailed(g, why, now) {
+    const tries = Number(g.tries) + 1;
+    const more = tries <= RETRY.length;
+    await db.run(sql`UPDATE aegis_goals SET status = ${more ? 'reached' : 'failed'}, tries = ${tries}, next_at = ${more ? now + RETRY[tries - 1] : 0},
+      error = ${String(why).slice(0, 300)} WHERE id = ${g.id}`);
+    return more;
+  }
+  const goalRetry = (id) => db.run(sql`UPDATE aegis_goals SET status = 'reached', tries = 0, next_at = 0 WHERE id = ${id} AND status = 'failed'`);
+  async function goalCancel(actorId, id) {
+    const r = await db.run(sql`UPDATE aegis_goals SET status = 'canceled' WHERE id = ${id} AND status IN ('open', 'failed')`);
+    if (r.rowsAffected) await audit.log(actorId, 'system.gifts_goal_cancel', { details: { id } });
+    return !!r.rowsAffected;
+  }
+  const dueGoal = (now) => db.get(sql`SELECT * FROM aegis_goals WHERE status = 'reached' AND next_at <= ${now} ORDER BY id LIMIT 1`);
+  const canceling = () => db.get(sql`SELECT * FROM aegis_goals WHERE status = 'canceled' ORDER BY id LIMIT 1`);
+  const toRefund = (g, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE kind = 'g' AND status = 'paid' AND item = ${String(g.id)} ORDER BY id LIMIT ${limit}`);
+  /* a refund Telegram refused: kept aside (the owner sees it in ⭐ payments), so the refunds go on */
+  const stuck = (row, why) => db.run(sql`UPDATE aegis_presents SET status = 'stuck', error = ${String(why).slice(0, 300)} WHERE id = ${row.id}`);
+  const ended = (g) => db.run(sql`UPDATE aegis_goals SET status = 'ended' WHERE id = ${g.id} AND status = 'canceled'`);
+  /* the shares whose givers haven't heard that a delivered goal was reached */
+  const toTell = (g, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE kind = 'g' AND status = 'paid' AND item = ${String(g.id)} AND id > ${Number(g.told)} ORDER BY id LIMIT ${limit}`);
+  const told = (g, lastId) => db.run(sql`UPDATE aegis_goals SET told = ${lastId} WHERE id = ${g.id}`);
+  const tellDue = () => db.get(sql`SELECT g.* FROM aegis_goals g WHERE g.status = 'done' AND EXISTS
+    (SELECT 1 FROM aegis_presents p WHERE p.kind = 'g' AND p.status = 'paid' AND p.item = CAST(g.id AS TEXT) AND p.id > g.told) ORDER BY g.id DESC LIMIT 1`);
+
+  /* For the mother bot's daily counts: sums and counts only, never who gave. */
+  async function counts(now) {
+    const tot = await totals(now);
+    const g = await current();
+    return { gifts_30d: tot.month, gifts_total: tot.all, gift_givers_30d: tot.people30, tg_gifts_30d: tot.tg30,
+      goal: g ? { status: g.status, raised: Number(g.raised), target: Number(g.target) } : null };
+  }
+
+  return {
+    ITEMS, OCCASIONS, LIMITS, NOTE_MAX, WORDS_MAX, NAME_MAX, WISH_MAX, PREMIUM, emojiOf, known, config, setConfig, nextLimit, nextNotify, markSeen,
+    parseBirthday, isBirthday, occasions, cleanNote, cleanName, get, mine, draft, setNote, setAnon, setUp, setThanked, setPinned, total, giver, bump,
+    setShown, setBlocked, blockedList, blockedCount, everNamed, givenToday, give, inbox, unseen, latestId, payments, mineRecent, totals, byItem, friends, pinned,
+    badged, catalog, findGift, sendTg, markPaid, delivered, failed, dueRetries, refund, onRefunded, goal, current, lastDone, newGoal, addShare, sendGoal,
+    goalDone, goalFailed, goalRetry, goalCancel, dueGoal, canceling, toRefund, stuck, ended, toTell, told, tellDue, counts,
+  };
 })();

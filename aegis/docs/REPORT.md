@@ -60,3 +60,19 @@ Not recommended:
   merged.
 - CPU ≈ 3 s per update: image work is capped by size, video isn't decoded.
 - `tgcloud run` is rate-limited when called many times in a row; the smoke test waits instead of failing.
+
+## 5. Dec 24 — gifts to the creator
+
+Built: free symbolic gifts (20 everyday ones plus Yalda, new-year, Nowruz and birthday gifts, a note, named or anonymous,
+a daily limit), the owner's inbox and cards (thank, answer, pin to the wall, block), the gift wall and the opt-in 💝
+badge, Telegram gifts paid in Stars (wish list, words, the upgrade, retries, automatic refunds), a group goal (Premium
+or a gift, paid in shares), «from my own Telegram», /paysupport and /terms. Details in the README; limits in NOT_BUILT.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | After a deploy with new command menus, the first private message set all 16 of them in one update. | On the platform that ran past the ~3 s of wall time (the cloud smoke test's `/start` was cut off), before the new revision was saved — so it would have been tried again every hour, cutting one person's update short each time. The descriptions (28 calls) had the same shape. | Four calls per private message, menus first, the progress in kv; a refusal waits an hour and goes on from there. Tests in the emulation and on the platform. |
+| 2 | Lines Aegis builds itself (a progress bar, gift counts, the blocked list) had no right-to-left mark. | In Persian they could start on the wrong side. | The mark added, and Persian's own percent sign (٪). |
+| 3 | A giver's name with `<` or `>` lost those characters on a Telegram gift. | The gift's text (plain, not HTML) showed a different name. | The name goes as typed. |
+| 4 | An empty answer from the owner was refused as «too long». | A confusing message. | «That's empty. Write a few words.» |

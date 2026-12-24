@@ -162,6 +162,46 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
     When it ends each winner gets the gift once (`sendGift`; the receiver can't turn it into Stars); the group sees
     how many were sent and the owner what was spent and what Telegram refused (`aegis_gifts`).
   - The mother bot's `daily` report and `status` command also carry the Stars sums (never who paid).
+- **💝 Gifts to the creator** (Dec 24; the gift section of `ui/owner.js`, `engines/system.js` `gifts`; tables `aegis_presents`,
+  `aegis_givers`, `aegis_goals`). The heart of it is free and symbolic; Telegram gifts and a group goal are the Stars part.
+  - **Symbolic gifts** (free; open by default): everyone's main menu gets «💝 Gift to the creator» (also `/gift`,
+    `t.me/<bot>?start=gift`, or typed «هدیه» / «gift» in each language). 20 gifts, each with what it means — a rose, a tulip,
+    a bouquet, a sunflower, a cup of tea, chocolate, cake, sweets, a heart, a hug, applause, thanks, a prayer, luck, a dove,
+    a sapling, a letter, a trophy, a crown, a diamond — and season gifts around Yalda (Dec 18–23), the new year
+    (Dec 24 – Jan 2), Nowruz (Mar 17 – Apr 3) and the owner's birthday, if set (a day either side, by the giver's own
+    calendar day). A note of up to 300 characters (no links or @usernames, as notes can reach the wall; a letter needs
+    one); named or anonymous (an anonymous giver's name is never shown, not even to the owner — Aegis keeps the id only so
+    abuse can be blocked; an anonymous *paid* gift still shows its payer in the bot's Stars records, as its screen says). 3 a day per person by default (1 / 3 / 5 / 10).
+  - **The owner's side** (main menu → «💝 Gifts to you», or `/gift`): counts (today, 7 days, ever, people, by kind), new since
+    the last look, the inbox (newest first) and each gift's card — ❤️ thank (the giver gets a message), 💌 answer in your own
+    words (an anonymous giver stays anonymous), 📌 put the note on the wall, 🚫 block the giver (an anonymous-only giver is
+    listed without a name). Settings: open / closed, the daily limit, notes, the wall, be told of every gift / only gifts with
+    a note / none, the name givers see (default «the creator of Aegis»), the birthday (Persian or Gregorian dates), the link
+    to share. Every change is in the audit log.
+  - **🖼 The gift wall** (`/gifts`, `?start=gifts`): totals, gifts by kind, the last goal reached, the friends who chose to be
+    named, and the notes the owner pinned (credited to «a friend» unless the giver is named). Being named is opt-in
+    («👤 Show my name on the wall») and gives a **💝 badge** next to the name in groups' /me and /top for 30 days after a gift.
+  - **🎁 Telegram gifts** (off by default): the giver picks a gift (`getAvailableGifts`; the owner's wish list of up to 6 first,
+    premium-only and sold-out ones left out), adds words (90 characters: the gift's text is 128 with the name) and can pay its
+    upgrade too; an invoice in Stars, checked again in `pre_checkout_query` (price, stock, still open, still that draft),
+    then `sendGift` to the owner's profile. One Telegram refuses is tried again after 5 min, 15 min, 1 h, 3 h and 6 h, then
+    refunded by itself (`refundStarPayment`); the giver hears each step. **Only partly possible, and the screens say so**: the
+    gift comes from the bot (the giver's name is in its text, or none), and a gift sent by a bot can't be turned into Stars.
+  - **🎯 A group goal**: the owner opens Telegram Premium for 3 / 6 / 12 months (Telegram's fixed ⭐ 1000 / 1500 / 2500) or a
+    Telegram gift of up to ⭐ 10,000; givers pay shares (⭐ 10, 50, 100, 250, 500 or the rest), shown with a progress bar
+    in the menu and on the wall. Reached → sent (`giftPremiumSubscription` / `sendGift`) and every giver told once; refused →
+    tried again the same way, then the owner retries or cancels; canceled → every share refunded and everyone told.
+  - **«🎁 From my own Telegram»** (off by default; needs the owner's public username): opens the owner's profile, where anyone
+    can send a gift in their own name. Aegis doesn't see those.
+  - **/paysupport** and **/terms** (Telegram asks bots that take Stars for both): the person's latest payments, a message to
+    the owner answered from the bot, and the terms.
+  - The minute's sweep (`lib/jobs.js`) does the retries, deliveries and refunds. The mother bot's `daily` report gets
+    `gifts_30d`, `gifts_total`, `gift_givers_30d`, `tg_gifts_30d` and `goal` — counts only, never who gave.
+- **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
+  menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
+  was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four
+  calls per private message, menus first, the progress kept in kv (`cmd_prog`, `desc_prog`); a refusal waits an hour and goes
+  on from that call.
 - `engines/invites.js` is now the `invites` namespace of `engines/channels.js` (the module limit), which made room
   for the `pre_checkout_query` handler.
 - **🔒⚙️ Forced-join channels that were never set up** (Dec 6): a channel Aegis checks memberships in (it is an admin

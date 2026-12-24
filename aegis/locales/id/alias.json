@@ -9,5 +9,9 @@
   "shutdown": "matikan",
   "activate": "aktifkan",
   "appeal": "banding",
-  "staff": "tim"
+  "staff": "tim",
+  "gift": "hadiah|beri hadiah",
+  "gifts": "daftar hadiah|dinding hadiah",
+  "paysupport": "bantuan pembayaran",
+  "terms": "ketentuan"
 }

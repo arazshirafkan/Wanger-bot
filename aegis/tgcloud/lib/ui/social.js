@@ -24,7 +24,7 @@ import { contentOf } from '../core/content.js';
 import { autoEmoji, earned, isThanks, levelOf, pointsFor } from '../core/levels.js';
 import { esc, fullName, iso, isoMinute, normalizeWord, nowSec, short, toInt, utf8Bytes } from '../core/util.js';
 import { appeals, badges, contests, polls, questions, stats } from '../engines/social.js';
-import { stars } from '../engines/system.js';
+import { gifts, stars } from '../engines/system.js';
 import * as chats from '../engines/chats.js';
 import * as logs from '../engines/logs.js';
 import * as posts from '../engines/posts.js';
@@ -181,6 +181,8 @@ export async function card(lang, chat, userId, name) {
   const shown = owned.map((b) => (defs.has(b.code) ? `${defs.get(b.code).emoji} ${esc(defs.get(b.code).name)}` : `${autoEmoji(b.code)} ${t(lang, `soc.b_${b.code}`)}`));
   /* a monthly supporter of Aegis who chose to show it (ui/admin.js badgeToggle) */
   if ((await stars.badged(nowSec())).has(Number(userId))) shown.unshift(t(lang, 'soc.b_aegis_supporter'));
+  /* someone who gave the creator a gift lately and chose to be named on the gift wall (ui/owner.js) */
+  if ((await gifts.badged(nowSec())).has(Number(userId))) shown.unshift(t(lang, 'gift.badge'));
   return [t(lang, 'soc.card_title', { user: iso(name), title: iso(chat.title || '', 40) }),
     t(lang, 'soc.card_level', { level: num(lang, lvl), points: num(lang, Number(m.points)), next: num(lang, next) }),
     t(lang, 'soc.card_rank', { rank: num(lang, await stats.rank(c, Number(m.points))) }),
@@ -195,9 +197,10 @@ export async function leaderboard(lang, chat, s) {
   if (!rows.length) lines.push(t(lang, 'soc.top_none'));
   const medal = ['🥇', '🥈', '🥉'];
   const badged = rows.length ? await stars.badged(nowSec()) : new Set();
+  const givers = rows.length ? await gifts.badged(nowSec()) : new Set();
   for (const [i, r] of rows.entries()) {
     const value = by === 'points' ? t(lang, 'soc.top_pts', { n: num(lang, Number(r.points)), level: num(lang, levelOf(r.points)) }) : num(lang, Number(r.messages));
-    const mark = badged.has(Number(r.user_id)) ? ' 💫' : '';
+    const mark = `${badged.has(Number(r.user_id)) ? ' 💫' : ''}${givers.has(Number(r.user_id)) ? ' 💝' : ''}`;
     lines.push(`${medal[i] || `${num(lang, i + 1)}.`} ${iso(await users.displayName(Number(r.user_id)), 32)}${mark} — ${value}`);
   }
   return lines.join('\n');

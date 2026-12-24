@@ -6,13 +6,14 @@
  *   bot_id, bot_username   from getMe, cached
  *   gc_at          last housekeeping run
  *   err_notify_at  last time the owner was told about a failure
- *   cmd_rev        revision of the command menus set with setMyCommands (cmd_try_<rev>: last attempt;
- *                  owner_cmd_rev: the owner's own menu)
+ *   cmd_rev        revision of the command menus set with setMyCommands (cmd_prog: how far a new revision has got,
+ *                  a few calls per private message — core/commands.js; owner_cmd_rev: the owner's own menu)
  *   beat_at        the last heartbeat (endpoints/bcLive.js «beat», from an outside scheduler)
  *   abk_on, abk_at, abk_off   the automatic weekly backup: '0' when off; when the last one started; the
  *                  next part of the chats while one is being sent ('' when idle) — ui/admin.js autoBackup
  *   wake_*, tick_last   the self-wake and the outside clock (core/tg.js)
- *   desc_rev       revision of the bot's descriptions (setMyDescription / setMyShortDescription; desc_try_<rev>: last attempt)
+ *   desc_rev       revision of the bot's descriptions (setMyDescription / setMyShortDescription; desc_prog: how far)
+ *   gv_cfg, gv_seen  the gifts to the creator: the owner's settings (JSON) and the last gift the owner has seen
  *   shutdown       '1' while the owner has shut Aegis down (/shutdown); shutdown_at, shutdown_by,
  *                  activated_at
  * all(ctx) reads every key once per update and caches it on ctx. Per-chat state does not belong
