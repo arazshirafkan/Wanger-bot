@@ -16,7 +16,6 @@ Two top-level folders aren't bots: `core/` (the shared core new bots are built o
 | `relay_bot/` | Contact / relay bot (tgcloud) |
 | `wanger-media/` | Wanger Media: media from links (tgcloud) |
 | `wanger-music/` | Wanger Music: music search and channel publishing (tgcloud) |
-| `wanger-news/` | Wanger News: **a Python project** run by GitHub Actions, not a tgcloud bot |
 | `wanger-stickers/` | Wanger Stickers: sticker and GIF studio with a Mini App and an Android companion app (tgcloud; live on @Wanger_Motionbot) |
 | `whisper_bot/` | Whisper and anonymous messages (tgcloud) |
 | `x_downloader_bot/` | X (Twitter) media downloader (tgcloud) |
@@ -98,7 +97,7 @@ code; moving one of them onto the core is a separate task, done only when the ow
   `scripts/core-sync.mjs` (copy the core into the core bots) and `scripts/check-bots.mjs` (their rules): the
   "New bots" section above (tests: `node --test scripts/core-tools.test.mjs`, CI job `core`).
 - `.github/workflows/`: `ci.yml` (the deploy guard's tests, the core's checks and every core bot's tests, and tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
-  `whisper_bot/`, `game_bot/`, `wanger-stickers/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `news.yml` (`wanger-news/`), `aegis-heartbeat.yml` (`aegis/`),
+  `whisper_bot/`, `game_bot/`, `wanger-stickers/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `aegis-heartbeat.yml` (`aegis/`),
   `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
   diagnostics, manual only), `todo-bot.yml` (`todo_bot/`), `x-bot.yml` (`x_downloader_bot/`), `meme-bot.yml` (`memebot/`), `media-bot.yml`
@@ -111,3 +110,18 @@ code; moving one of them onto the core is a separate task, done only when the ow
   `deploy_guard`).
 - `scripts/live-drift.mjs` and `.github/workflows/live-drift.yml`: the daily read-only check that every live bot's
   code is in `main` (rule 7; tests: `node --test scripts/live-drift.test.mjs`, in the same CI job).
+- `.github/workflows/repo-hygiene.yml`: CI check that blocks PRs if they add binary files (>100 KB),
+  duplicate a folder that already exists in `public-bot-wanger`, or introduce a hardcoded numeric
+  Telegram user-id outside of test files.
+
+## Repository hygiene rules
+
+1. **No binary blobs.** Never commit compiled wheels, archives, executables or any file >100 KB that
+   isn't source code. Install dependencies in CI with the package manager instead.
+2. **No duplicate bots across repos.** `wanger-news` was migrated to `public-bot-wanger`; never re-add it
+   here. If a bot moves, delete it from the source repo and update the tables above.
+3. **Owner / channel IDs belong in `.env`.** New bots on the core already read `OWNERS` from `config.js`;
+   hardcoding numeric Telegram IDs in source outside of tests or the core template is discouraged. Existing
+   old bots (not yet on core) still have them; when migrating a bot to the core, remove the hardcoded value.
+4. **Keep this repo private.** It contains channel IDs, usernames and an owner ID that should not be public.
+   If it must stay public temporarily, never add secrets, tokens or API keys to committed files.
