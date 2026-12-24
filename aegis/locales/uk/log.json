@@ -130,5 +130,6 @@
   "contest_gifts": "надіслав подарунки конкурсу",
   "system_gifts_card_open": "відкрив(ла) листівку подяки творцю",
   "system_gifts_card_sent": "надіслав(ла) творцю листівку групи",
-  "system_gifts_admin": "подарував(ла) подарунок-подяку: {target}"
+  "system_gifts_admin": "подарував(ла) подарунок-подяку: {target}",
+  "chat_purge": "видалив(ла) до {key} повідомлень командою /purge"
 }

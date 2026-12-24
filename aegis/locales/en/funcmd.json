@@ -118,5 +118,9 @@
   "currency": "currency|exchange rates|currency rates|gold price",
   "weather": "weather|weather in|forecast|weather forecast",
   "yalda": "yalda fortune|yalda fal|yalda night fortune",
-  "kuzeh": "jug fortune|fal kuzeh"
+  "kuzeh": "jug fortune|fal kuzeh",
+  "remind": "remind me",
+  "reminders": "my reminders",
+  "afk": "afk|brb",
+  "tr": "translate"
 }

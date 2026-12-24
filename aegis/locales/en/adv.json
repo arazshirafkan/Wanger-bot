@@ -316,5 +316,15 @@
   "cp_done": "✅ Copied {n} values from {from}. The copy is recorded in the change log.",
   "tg_head": "📣 {by} calls the {n} members who wrote this week:",
   "tg_wait": "⏳ Members can be tagged once every {time} in a group.",
-  "tg_none": "Nobody else wrote here in the last 7 days. (Aegis can only tag members it has seen writing — Telegram doesn't let bots list everyone.)"
+  "tg_none": "Nobody else wrote here in the last 7 days. (Aegis can only tag members it has seen writing — Telegram doesn't let bots list everyone.)",
+  "pg_bot_rights": "🧹 I need the «Delete messages» admin right for that.",
+  "pg_usage": "🧹 Reply to the first message to remove with /purge, or send /purge &lt;n&gt; to remove the last n messages (up to {n}).",
+  "pg_too_many": "🧹 At most {n} messages at a time.",
+  "pg_forum": "⚠️ This group has topics. The Bot API can't tell which topic an older message is in, so messages of other topics in between will go too.\nDelete {n} messages?",
+  "pg_btn_yes": "🧹 Delete them",
+  "pg_denied": "Only the owner or an admin who may delete messages can do this.",
+  "pg_expired": "This request has expired. Send /purge again.",
+  "pg_started": "🧹 Deleting…",
+  "pg_done": "🧹 Done: up to {n} messages removed. Messages older than 48 hours stay — Telegram doesn't let bots delete them.",
+  "pg_log": "🧹 {user} removed up to {n} messages with /purge."
 }

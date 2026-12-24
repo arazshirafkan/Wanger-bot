@@ -33,7 +33,7 @@ import * as state from './core/state.js';
 import { wakeSoon } from './core/tg.js';
 import { nowSec } from './core/util.js';
 import { adminActions } from './engines/betrayal.js';
-import { globals, mother, seals } from './engines/system.js';
+import { globals, mother, seals, usage } from './engines/system.js';
 import * as backup from './engines/backup.js';
 import * as bc from './engines/broadcast.js';
 import * as channels from './engines/channels.js';
@@ -98,6 +98,7 @@ async function housekeeping(ctx) {
     posts: await posts.sweep(now),
     statsDays: await stats.sweep(now),
     fun: await funData.sweep(now),
+    usage: await usage.sweep(now),
     seals: (await seals.sealNow(ctx)).length,
     motherCmds: await mother.sweep(now),
     admins: await group.adminSweep(ctx, now),

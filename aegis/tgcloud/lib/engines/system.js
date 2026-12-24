@@ -19,6 +19,7 @@
  * - chats: the global chat list, details, refresh, leave.
  * - globalBackup: the bot-wide configuration file and its validated restore.
  * - mother: signed reports to the owner's mother bot (the wanger-news protocol) and its signed commands.
+ * - usage: how often each command and fun feature is used per day (aegis_usage, 90 days), for the usage screen.
  */
 import { db } from 'sdk';
 import { outFetch } from '../core/dedupe.js';
@@ -1696,4 +1697,37 @@ export const gifts = (() => {
     badged, catalog, findGift, sendTg, markPaid, delivered, failed, dueRetries, refund, onRefunded, goal, current, lastDone, newGoal, addShare, sendGoal,
     goalDone, goalFailed, goalRetry, goalCancel, dueGoal, canceling, toRefund, stuck, ended, toTell, told, tellDue, counts,
   };
+})();
+
+/*
+ * ---------- usage: how often each feature is used ----------
+ * One row per UTC day and key: c.<command> (slash commands and moderation words), f.<fun feature>, x.<other> (set by the
+ * code that runs it). Counted once per update (lib/router.js, ctx.used); never breaks the update. Kept KEEP_DAYS days.
+ */
+export const usage = (() => {
+  const KEEP_DAYS = 90;
+  const KEY = /^[a-z]\.[a-z0-9_]{1,30}$/;
+  const today = (now) => Math.floor(now / 86400);
+  async function hit(key, now = nowSec()) {
+    if (!KEY.test(String(key || ''))) return false;
+    try {
+      await db.run(sql`INSERT INTO aegis_usage (day, key, n) VALUES (${today(now)}, ${key}, 1) ON CONFLICT(day, key) DO UPDATE SET n = n + 1`);
+      return true;
+    } catch (err) {
+      console.warn(`usage.hit: ${String((err && err.message) || err)}`);
+      return false;
+    }
+  }
+  /* the most used keys over the last `days` days (today included) */
+  const top = (days, limit, now = nowSec()) => db.all(sql`SELECT key, sum(n) AS n FROM aegis_usage WHERE day > ${today(now) - days}
+    GROUP BY key ORDER BY sum(n) DESC, key LIMIT ${limit}`);
+  async function totals(days, now = nowSec()) {
+    const r = await db.get(sql`SELECT coalesce(sum(n), 0) AS n, COUNT(DISTINCT key) AS k FROM aegis_usage WHERE day > ${today(now) - days}`);
+    return { n: Number(r.n) || 0, keys: Number(r.k) || 0 };
+  }
+  async function sweep(now = nowSec()) {
+    const r = await db.run(sql`DELETE FROM aegis_usage WHERE rowid IN (SELECT rowid FROM aegis_usage WHERE day < ${today(now) - KEEP_DAYS} LIMIT 500)`);
+    return r.rowsAffected;
+  }
+  return { KEEP_DAYS, hit, top, totals, sweep };
 })();

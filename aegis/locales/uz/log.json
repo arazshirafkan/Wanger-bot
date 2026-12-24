@@ -130,5 +130,6 @@
   "contest_gifts": "tanlov sovgʻalarini yubordi",
   "system_gifts_card_open": "yaratuvchi uchun minnatdorlik kartasini ochdi",
   "system_gifts_card_sent": "guruhning minnatdorlik kartasini yaratuvchiga yubordi",
-  "system_gifts_admin": "minnatdorlik sovgʻasi berdi: {target}"
+  "system_gifts_admin": "minnatdorlik sovgʻasi berdi: {target}",
+  "chat_purge": "/purge bilan {key} tagacha xabarni oʻchirdi"
 }

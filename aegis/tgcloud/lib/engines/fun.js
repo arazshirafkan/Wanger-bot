@@ -21,7 +21,8 @@ import * as lists from './lists.js';
 import { HAFEZ, HAFEZ_COUNT, HAFEZ_PER, TAROT_IMG } from '../data/fal.js';
 import { BABATAHER, BABATAHER_COUNT, CULTURE, KHAYYAM, KHAYYAM_COUNT, POEMS_PER, QURAN, SURAH_AR, SURAH_EN, SURAH_FA } from '../data/fal2.js';
 
-/* cat: dice (Telegram's animated dice) · luck · fal (fortune telling) · hours (symbolic hours) · numbers · social · daily · games · duel · text · info (prices, weather) */
+/* cat: dice (Telegram's animated dice) · luck · fal (fortune telling) · hours (symbolic hours) · numbers · social · daily · games · duel · text · info (prices, weather)
+   · tools (personal reminders, «away», translation) */
 export const FEATURES = [
   { code: 'dice', cat: 'dice', emoji: '🎲', cmds: ['dice'], def: '1,a,30,20,0', dice: '🎲', win: (v) => v === 6 },
   { code: 'darts', cat: 'dice', emoji: '🎯', cmds: ['darts'], def: '1,a,30,20,0', dice: '🎯', win: (v) => v === 6 },
@@ -131,8 +132,11 @@ export const FEATURES = [
   { code: 'number', cat: 'numbers', emoji: '🔢', cmds: ['number', 'num'], def: '1,a,10,20,0', args: true },
   { code: 'currency', cat: 'info', emoji: '💱', cmds: ['currency', 'rates'], def: '1,a,30,10,0', args: true },
   { code: 'weather', cat: 'info', emoji: '🌤', cmds: ['weather'], def: '1,a,30,10,0', args: true },
+  { code: 'remind', cat: 'tools', emoji: '⏰', cmds: ['remind', 'reminders'], def: '1,a,10,20,0', args: true },
+  { code: 'afk', cat: 'tools', emoji: '💤', cmds: ['afk'], def: '1,a,30,20,0', args: true },
+  { code: 'tr', cat: 'tools', emoji: '🌐', cmds: ['tr', 'translate'], def: '0,a,30,10,0', args: true },
 ];
-export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream', 'info'];
+export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream', 'info', 'tools'];
 export const CODES = FEATURES.map((f) => f.code);
 export const byCode = (code) => FEATURES.find((f) => f.code === code) || null;
 export const SLASH = Object.fromEntries(FEATURES.flatMap((f) => f.cmds.map((c) => [c, f.code])));
@@ -292,7 +296,13 @@ export async function claimGreetDay(chatId, day) {
   return r.rowsAffected > 0;
 }
 
-/* ---------- the clock's to-do list (aegis_timers): symbolic-hour bells and decision reminders ---------- */
+/*
+ * ---------- the clock's to-do list (aegis_timers) ----------
+ * Kinds: bell (a chat's symbolic-hour bell) · decide (a decision reminder) · remind (a member's own reminder) · rdone (a
+ * delivered reminder, kept a day for its snooze buttons) — all handled by the fun sweep (FUN_KINDS); purge (the rest of a
+ * long /purge) — by the advanced sweep.
+ */
+export const FUN_KINDS = ['bell', 'decide', 'remind', 'rdone'];
 
 export const timers = {
   /* Sets (or moves) the timer `key`. */
@@ -305,7 +315,14 @@ export const timers = {
     await db.run(sql`DELETE FROM aegis_timers WHERE key = ${key}`);
   },
   get: (key) => db.get(sql`SELECT * FROM aegis_timers WHERE key = ${key}`),
-  due: (now, limit) => db.all(sql`SELECT * FROM aegis_timers WHERE due_at <= ${now} ORDER BY due_at LIMIT ${limit}`),
+  /* the fun sweep's kinds (FUN_KINDS), or one kind */
+  due: (now, limit, kind = null) => (kind ? db.all(sql`SELECT * FROM aegis_timers WHERE due_at <= ${now} AND kind = ${kind} ORDER BY due_at LIMIT ${limit}`)
+    : db.all(sql`SELECT * FROM aegis_timers WHERE due_at <= ${now} AND kind IN ('bell', 'decide', 'remind', 'rdone') ORDER BY due_at LIMIT ${limit}`)),
+  byId: (id) => db.get(sql`SELECT * FROM aegis_timers WHERE id = ${id}`),
+  /* a member's reminders (all chats, or one), soonest first */
+  listUser: (kind, userId, limit, chatId = null) => (chatId === null
+    ? db.all(sql`SELECT * FROM aegis_timers WHERE kind = ${kind} AND user_id = ${userId} ORDER BY due_at LIMIT ${limit}`)
+    : db.all(sql`SELECT * FROM aegis_timers WHERE kind = ${kind} AND user_id = ${userId} AND chat_id = ${chatId} ORDER BY due_at LIMIT ${limit}`)),
   /* Takes a due timer off the list: true for exactly one caller. */
   async take(row) {
     const r = await db.run(sql`DELETE FROM aegis_timers WHERE id = ${row.id} AND due_at = ${row.due_at}`);
@@ -316,6 +333,32 @@ export const timers = {
   },
   async sweep(chatId) {
     await db.run(sql`DELETE FROM aegis_timers WHERE chat_id = ${chatId} AND kind = 'bell'`);
+  },
+};
+
+/*
+ * «Away» (/afk): one row per member and chat. Mentions and replies to the member are answered at most once per
+ * AFK_NOTICE_GAP for each of them; the member's next message in that chat ends it. Rows older than AFK_KEEP go.
+ */
+export const AFK_NOTICE_GAP = 120;
+export const AFK_KEEP = 30 * 86400;
+export const afk = {
+  async set(chatId, userId, reason, now) {
+    await db.run(sql`INSERT INTO aegis_afk (chat_id, user_id, reason, at, noticed_at) VALUES (${chatId}, ${userId}, ${reason || null}, ${now}, 0)
+      ON CONFLICT(chat_id, user_id) DO UPDATE SET reason = excluded.reason, at = excluded.at, noticed_at = 0`);
+  },
+  /* the chat's away members, with the @username Aegis knows (one keyed query for a whole message: ids and @mentions) */
+  of: (chatId) => db.all(sql`SELECT a.*, u.username AS username FROM aegis_afk a LEFT JOIN aegis_users u ON u.user_id = a.user_id
+    WHERE a.chat_id = ${chatId} ORDER BY a.at DESC LIMIT 50`),
+  /* ends it: the row, once (only one update may say «welcome back») */
+  async end(chatId, userId) {
+    const r = await db.run(sql`DELETE FROM aegis_afk WHERE chat_id = ${chatId} AND user_id = ${userId} RETURNING *`);
+    return (r.rows && r.rows[0]) || null;
+  },
+  /* claims the right to answer a mention now: true for one caller per gap */
+  async claimNotice(chatId, userId, now) {
+    const r = await db.run(sql`UPDATE aegis_afk SET noticed_at = ${now} WHERE chat_id = ${chatId} AND user_id = ${userId} AND noticed_at <= ${now - AFK_NOTICE_GAP}`);
+    return r.rowsAffected > 0;
   },
 };
 
@@ -373,11 +416,13 @@ export async function savePack(userId, name, n) {
 /* ---------- housekeeping ---------- */
 
 export async function migrate(oldId, newId) {
-  for (const t of ['aegis_fun_use', 'aegis_birthdays', 'aegis_fun_daily']) {
+  for (const t of ['aegis_fun_use', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_afk']) {
     await db.run(sql`DELETE FROM ${sql.raw(t)} WHERE chat_id = ${newId}`);
     await db.run(sql`UPDATE ${sql.raw(t)} SET chat_id = ${newId} WHERE chat_id = ${oldId}`);
   }
   await db.run(sql`UPDATE aegis_fun_games SET chat_id = ${newId} WHERE chat_id = ${oldId}`);
+  /* members' reminders follow the group (its message links don't: the old group's messages stay in the old chat) */
+  await db.run(sql`UPDATE aegis_timers SET chat_id = ${newId} WHERE chat_id = ${oldId} AND kind = 'remind'`);
 }
 
 export async function sweep(now = nowSec()) {
@@ -386,7 +431,8 @@ export async function sweep(now = nowSec()) {
   const b = await db.run(sql`DELETE FROM aegis_media_jobs WHERE rowid IN (SELECT rowid FROM aegis_media_jobs WHERE at < ${now - 86400} LIMIT 200)`);
   const c = await db.run(sql`DELETE FROM aegis_fun_games WHERE rowid IN (SELECT rowid FROM aegis_fun_games WHERE at < ${now - 7 * 86400} AND status != 'running' LIMIT 200)`);
   const d = await db.run(sql`DELETE FROM aegis_fun_daily WHERE rowid IN (SELECT rowid FROM aegis_fun_daily WHERE day < ${day - 3} LIMIT 200)`);
-  return a.rowsAffected + b.rowsAffected + c.rowsAffected + d.rowsAffected;
+  const e = await db.run(sql`DELETE FROM aegis_afk WHERE rowid IN (SELECT rowid FROM aegis_afk WHERE at < ${now - AFK_KEEP} LIMIT 200)`);
+  return a.rowsAffected + b.rowsAffected + c.rowsAffected + d.rowsAffected + e.rowsAffected;
 }
 
 /* ---------- pure helpers ---------- */

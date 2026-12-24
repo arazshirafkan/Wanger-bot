@@ -130,5 +130,6 @@
   "contest_gifts": "Wettbewerbsgeschenke gesendet",
   "system_gifts_card_open": "hat eine Dankeskarte für den Entwickler geöffnet",
   "system_gifts_card_sent": "hat die Dankeskarte der Gruppe an den Entwickler geschickt",
-  "system_gifts_admin": "hat ein Dankesgeschenk gegeben an: {target}"
+  "system_gifts_admin": "hat ein Dankesgeschenk gegeben an: {target}",
+  "chat_purge": "hat mit /purge bis zu {key} Nachrichten gelöscht"
 }

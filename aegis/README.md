@@ -8,7 +8,7 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
   and its admins open the chat's panel with «پیکربندی» / `/config` (or from Aegis's private chat).
 - Each chat has its own settings: lists, punishments with undo, warnings, 43 locks, security (anti-link,
   anti-flood, anti-raid, captcha, …), advanced settings, topics, channel tools, statistics, points,
-  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages, every screen and list
+  contests, polls, questions, appeals, 111 fun features (reminders, away notices and translation, fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages, every screen and list
   (fa, en, ru, zh, fr, ar, uz, es, uk, id, de, pt, tr — see «13 languages»; Persian and Arabic right-to-left),
   with commands also as typed words in each language.
 - The owner (`AEGIS_OWNER_ID`) has the Super Admin panel: statistics, forced join, broadcasts, the
@@ -227,6 +227,34 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
       endpoint gives (`{action:'wall'}`: never an anonymous giver's name); «📨 Send it to my chat» sends it back through the same
       endpoint (`wall_send`: JPEG/PNG only, ≤ 3 MB, 5 an hour) to the person's own chat, to forward or save. No server draws
       anything and nothing is hosted. The team's media switch doesn't turn it off; a shutdown does.
+- **🧰 Tools** (Dec 24, third round; a new fun group «🧰 Tools», so each has the usual switch, who, cooldown and daily limit):
+  - **⏰ Reminders** (`/remind 10m text`, `/remind 2h 30m …`, `/remind 18:30 …`, or the words «یادم بنداز 1 ساعت …» /
+    «remind me 1 hour …»; on by default): from a minute to a year ahead; as a reply the text may be left out — the
+    reminder then answers that message. The clock delivers it where it was set: in the group with a mention (snooze
+    10 min / 1 h / 1 day, or ✅ done — only for the one who set it), or in private. If the group can't have it any more
+    (the feature or fun off there, Aegis removed, the chat suspended) it comes privately with a line saying from where.
+    `/reminders` lists them (in a group, that group's) with ❌ buttons. At most 20 waiting per person. Stored in
+    `aegis_timers` (kinds `remind`, and `rdone` for a day so the snooze buttons still work). Delivered within about a
+    minute of the time while the clock ticks.
+  - **💤 Away (AFK)** (`/afk reason`, «brb», «afk», «فعلاً نیستم»; groups only, on by default): someone who replies to,
+    @mentions or name-links an away member gets one short notice (at most once every 2 minutes per member, 3 per
+    message); the member's next message says «Welcome back» with how long. `aegis_afk`, one keyed query per group
+    message while the feature is on; rows older than 30 days are cleared.
+  - **🌐 Translate** (`/tr [lang]` as a reply, `/tr de text`, or «ترجمه» / «translate» as a reply): through the owner's
+    Gemini key (the same daily cap as «Ask the bot», no web search, only the text goes out); into the code given,
+    else the member's own language, else the group's. Off by default in groups (Gemini's free quota is shared); always
+    on in private.
+- **🧹 /purge** (Dec 24; `ui/advanced.js`): as a reply, deletes from that message to the command; `/purge 50` the last 50
+  ids. Only the group's creator or an admin who may delete messages in Telegram and has at least View access in Aegis;
+  Aegis needs «Delete messages». Up to 1000 at a time, 300 now and the rest by the clock (`aegis_timers` kind `purge`,
+  with a wake). In a group with topics Aegis asks first (`pg:<first>:<last>:<at>`, 10 minutes): the Bot API can't tell
+  which topic a message is in, so ids from other topics in the range go too. Telegram doesn't let a bot delete messages
+  older than 48 hours: those stay. Logged (`chat.purge` in the audit log, the log channel's Locks topic); the «Done»
+  notice deletes itself after 15 s.
+- **📈 Usage** (Dec 24; `/staff` → 📈 Usage, the viewer level; `aegis_usage`, `engines/system.js` `usage`): how often each
+  slash command Aegis knows, each moderation word and each fun feature (by command or word) was used in the last
+  7 / 30 / 90 days — the top 25 and the total. Counts only, per day and key; never who or where. Buttons and panels
+  aren't counted. Kept 90 days.
 - **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
   menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
   was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four

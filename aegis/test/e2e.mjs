@@ -4995,7 +4995,7 @@ mock.addFile('p9_m', fixture('base420.jpg'));
 mock.addFile('p9_s', fixture('base420.jpg'));
 const mediaEndpoint = (await import('../tgcloud/endpoints/media.js')).default;
 
-await scenario('phase 9 — 🎮 the Fun panel: 108 features in fifteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
+await scenario('phase 9 — 🎮 the Fun panel: 111 features in sixteen groups, each with a switch, who, cooldown, daily limit and points for a win', async () => {
   tick(600);
   iota = mock.addChat({ id: IOTA, type: 'supergroup', title: 'Iota', count: 15, botRights: { can_manage_chat: true, can_change_info: true, can_delete_messages: true,
     can_restrict_members: true, can_invite_users: true, can_pin_messages: true, can_promote_members: true } });
@@ -5014,8 +5014,8 @@ await scenario('phase 9 — 🎮 the Fun panel: 108 features in fifteen groups, 
   assert.ok(dataOf(olgaScreen()).includes(I('fn')) && dataOf(olgaScreen()).includes(I('md')));
   await olga(I('fn'));
   assert.match(olgaScreen().plain, /🎮 Fun — \u2068Iota\u2069/);
-  assert.match(olgaScreen().plain, /On: 105 of 108/);
-  assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 15);
+  assert.match(olgaScreen().plain, /On: 107 of 111/);
+  assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:c:/.test(d)).length, 16);
   await olga(I('fn:c:dice'));
   assert.equal(dataOf(olgaScreen()).filter((d) => /:fn:f:/.test(d)).length, 6);
   assert.match(olgaScreen().plain, /✅ 🎲 Dice — everyone · cooldown 30 s · per day 20/);
@@ -5027,7 +5027,7 @@ await scenario('phase 9 — 🎮 the Fun panel: 108 features in fifteen groups, 
   await olga(I('fn:s:fun_rate'));
   assert.equal(iVal('fun_rate'), '20');
   await olga(I('fn'));
-  assert.match(olgaScreen().plain, /On: 104 of 108/);
+  assert.match(olgaScreen().plain, /On: 106 of 111/);
   const s = row("SELECT count(*) AS n FROM aegis_audit WHERE chat_id = ? AND action = 'settings.set' AND target LIKE 'fx_%'", IOTA).n;
   assert.equal(s, 5, 'every change is logged');
 });
@@ -6799,7 +6799,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۸۶/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۸۸/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -8328,6 +8328,194 @@ await scenario('💝 symbolic gifts to the creator: open by default; a draft wit
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
   for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
   mock.state.usernames = null;
+});
+
+await scenario('🧰 tools: a member\'s own reminders by the clock (in the group, snoozed, listed, cancelled, privately when the group can\'t have them); /purge in bulk (rights, topics ask first, the clock does the rest); away (AFK) and welcome back; /tr through Gemini; the usage screen', async () => {
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 1 WHERE chat_id = ?').run(IOTA);
+  const sweep = async () => {
+    rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'sec_sweep_at'").run();
+    return dm(U.ali, '/help');
+  };
+  const timer = (like) => row("SELECT * FROM aegis_timers WHERE kind = 'remind' AND data LIKE ?", `%${like}%`);
+  iSet('tz', '0');
+  iSet('fun_rate', '0');
+  iSet('fun_on', '1');
+  tick(120);
+  /* ---- reminders ---- */
+  assert.match(inIota(await imsg(P9.ivy, '/remind'))[0], /^Use: \/remind &lt;when&gt; &lt;text&gt;\nwhen: 10m, 2h 30m, 3d or a time like 18:30/);
+  assert.match(inIota(await imsg(P9.ivy, '/remind soon tea'))[0], /^Use: \/remind/, 'not a time');
+  assert.equal(inIota(await imsg(P9.ivy, 'remind me tea')).length, 0, 'the words without a time are just a message');
+  const set1 = inIota(await imsg(P9.ivy, '/remind 10m drink water'))[0];
+  assert.match(set1, /^⏰ OK \u2068Ivy\u2069, I'll remind you (today|tomorrow) at \d\d:\d\d \(in 10 min\)\.$/);
+  const t1 = timer('drink water');
+  assert.equal(t1.due_at, nowS() + 600);
+  assert.equal(Number(t1.chat_id), IOTA);
+  tick(11);
+  assert.match(inIota(await imsg(P9.ivy, '/remind 2h 30m stretch'))[0], /\(in 2 h 30 min\)/, 'two durations add up');
+  tick(11);
+  assert.match(inIota(await imsg(P9.ivy, 'remind me 1 hour the meeting notes', iReply(P9.kit, 77, 'notes')))[0], /\(in 1 h\)/, 'the words, with a unit as a word');
+  tick(11);
+  assert.match(inIota(await imsg(P9.ivy, '/remind 3h', iReply(P9.kit, 78, 'call the bank')))[0], /\(in 3 h\)/, 'a reply needs no text');
+  assert.equal(JSON.parse(timer('"r":78').data).t, '');
+  tick(11);
+  assert.match(inIota(await imsg(P9.ivy, '/remind 23:59 sleep'))[0], /(today|tomorrow) at 23:59/);
+  assert.match(inIota(await imsg(P9.ivy, '/reminders'))[0], /^⏰ <b>Reminders of \u2068Ivy\u2069<\/b>\n1\. (today|tomorrow) at \d\d:\d\d — \u2068drink water\u2069\n[^]*— \(the message\)[^]*❌ with a number cancels that one\.$/);
+  const list = toChat(await imsg(P9.ivy, '/reminders'), IOTA)[0];
+  const lm = midOf(list);
+  assert.equal(dataOf(mock.get(IOTA, lm)).filter((d) => /^fn:rx:\d+$/.test(d)).length, 5);
+  const sleep = timer('sleep');
+  const other = await gpress(P9.kit, IOTA, `fn:rx:${sleep.id}`, lm);
+  assert.ok(other.alert && /Only the one who set this reminder/.test(other.toast));
+  const gone = await gpress(P9.ivy, IOTA, `fn:rx:${sleep.id}`, lm);
+  assert.equal(gone.toast, 'Reminder cancelled.');
+  assert.equal(timer('sleep'), undefined);
+  assert.equal(dataOf(mock.get(IOTA, lm)).length, 4, 'the list is drawn again');
+  assert.ok(!/sleep/.test(mock.get(IOTA, lm).text));
+  /* the clock: in the group, with a mention and snooze buttons */
+  tick(600);
+  const due = toChat(await sweep(), IOTA).find((c) => /your reminder/.test(c.params.text));
+  assert.ok(due, 'delivered in the group');
+  assert.match(due.params.text, new RegExp(`^⏰ <a href="tg://user\\?id=${P9.ivy.id}">\u2068Ivy\u2069</a>, your reminder:\ndrink water\n<i>Set 11 min ago\\.</i>$`));
+  assert.deepEqual(dataOf(mock.get(IOTA, midOf(due))), ['fn:rz:10', 'fn:rz:60', 'fn:rz:1440', 'fn:rz:0']);
+  assert.ok(row('SELECT * FROM aegis_timers WHERE key = ?', `rd:${IOTA}:${midOf(due)}`), 'kept a day for its buttons');
+  assert.equal(timer('drink water'), undefined, 'delivered: no longer waiting');
+  assert.equal(row("SELECT group_concat(kind) AS k FROM aegis_timers WHERE data LIKE '%drink water%'").k, 'rdone', 'kept only for its buttons');
+  const notHers = await gpress(P9.kit, IOTA, 'fn:rz:10', midOf(due));
+  assert.ok(notHers.alert);
+  const snooze = await gpress(P9.ivy, IOTA, 'fn:rz:10', midOf(due));
+  assert.equal(snooze.toast, '⏰ I\'ll remind you again in 10 min.');
+  assert.deepEqual(dataOf(mock.get(IOTA, midOf(due))), [], 'buttons gone');
+  assert.equal(timer('drink water').due_at, nowS() + 600);
+  const again = await gpress(P9.ivy, IOTA, 'fn:rz:10', midOf(due));
+  assert.ok(again.alert && /no longer here/.test(again.toast), 'pressed twice: once');
+  tick(601);
+  const due2 = toChat(await sweep(), IOTA).find((c) => /drink water/.test(c.params.text));
+  assert.ok(due2, 'snoozed and delivered again');
+  assert.equal((await gpress(P9.ivy, IOTA, 'fn:rz:0', midOf(due2))).toast, 'Done ✅');
+  assert.equal(row('SELECT * FROM aegis_timers WHERE key = ?', `rd:${IOTA}:${midOf(due2)}`), undefined);
+  /* the words' reminder: a reply to the message it was set on */
+  tick(3600 - 1200);
+  const due3 = toChat(await sweep(), IOTA).find((c) => /meeting notes/.test(c.params.text));
+  assert.ok(due3);
+  assert.equal(due3.params.reply_parameters.message_id, 77);
+  /* switched off in the group meanwhile: it comes privately */
+  iSet('fx_remind', '0,a,10,20,0');
+  tick(2 * 3600);
+  const pm = sent(await sweep()).find((c) => c.params.chat_id === P9.ivy.id && /you asked me to remind you about this message/.test(c.params.text));
+  assert.ok(pm, 'privately');
+  assert.match(pm.params.text, /\n<i>From the group \u2068Iota\u2069 — I couldn't post it there\.<\/i>$/);
+  iSet('fx_remind', '1,a,10,20,0');
+  /* in private: set there, delivered there; the cap */
+  assert.match(sent(await dm(P9.ivy, '/remind 5m call mom'))[0].params.text, /^⏰ OK \u2068Ivy\u2069, I'll remind you/);
+  tick(301);
+  assert.ok(sent(await sweep()).some((c) => c.params.chat_id === P9.ivy.id && /your reminder:\ncall mom/.test(c.params.text)));
+  const ins = rawDatabase().prepare("INSERT INTO aegis_timers (key, kind, chat_id, user_id, due_at, data, created_at) VALUES (?, 'remind', ?, ?, ?, '{}', 0)");
+  for (let i = 0; i < 20; i += 1) ins.run(`rm:test:${i}`, IOTA, P9.jay.id, nowS() + 86400 * 30);
+  assert.equal(inIota(await imsg(P9.jay, '/remind 10m x'))[0], '⏰ You already have 20 reminders waiting. Cancel one in /reminders first.');
+  rawDatabase().prepare("DELETE FROM aegis_timers WHERE key LIKE 'rm:test:%'").run();
+  /* ---- away (AFK) ---- */
+  tick(60);
+  assert.equal(inIota(await imsg(P9.kit, '/afk lunch'))[0], `💤 ${n('Kit')} is away: ${n('lunch')}`);
+  const r1 = inIota(await imsg(P9.lux, 'are you there?', iReply(P9.kit, 5, 'x')));
+  assert.equal(r1.length, 1);
+  assert.match(r1[0], /^💤 \u2068Kit\u2069 is away \(1 min\): \u2068lunch\u2069$/);
+  assert.equal(inIota(await imsg(P9.lux, 'hello?', iReply(P9.kit, 5, 'x'))).length, 0, 'once per two minutes');
+  tick(121);
+  const mention = 'hey @kit_p9 come back';
+  assert.equal(inIota(await imsg(P9.nia, mention, { entities: [{ type: 'mention', offset: 4, length: 7 }] })).length, 1, 'an @mention');
+  assert.equal(inIota(await imsg(P9.nia, 'just talking')).length, 0, 'others are not answered');
+  const back = inIota(await imsg(P9.kit, 'I am back'));
+  assert.equal(back.length, 1);
+  assert.match(back[0], /^👋 Welcome back, \u2068Kit\u2069! You were away for 2 min\.$/);
+  assert.equal(row('SELECT count(*) AS n FROM aegis_afk WHERE chat_id = ?', IOTA).n, 0);
+  tick(31);
+  assert.equal(inIota(await imsg(P9.lux, 'brb'))[0], `💤 ${n('Lux')} is away.`, 'the words');
+  assert.equal(inIota(await imsg(P9.nia, 'ok', { entities: [{ type: 'text_mention', offset: 0, length: 2, user: P9.lux }] }))[0], `💤 ${n('Lux')} is away (1 min).`, 'a name link');
+  assert.match(sent(await dm(P9.lux, '/afk'))[0].params.text, /only in groups|groups/i, 'a group thing');
+  /* ---- /tr ---- */
+  const KEY = 'AIzaSyTESTKEY-tr-0123456789abcdefghijkl';
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('gemini_key', ?), ('gemini_model', 'models/gemini-2.5-flash') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(KEY);
+  const net = [];
+  stubFetch(async (url, opts) => {
+    net.push([String(url), opts]);
+    const lang = /into (\w+)/.exec(JSON.parse(opts.body).system_instruction.parts[0].text)[1];
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: lang === 'German' ? 'Guten Morgen <3' : 'Hello world' }] }, finishReason: 'STOP' }] }) };
+  });
+  assert.equal(inIota(await imsg(P9.nia, '/tr', iReply(P9.kit, 9, 'سلام دنیا'))).length, 0, 'off by default in groups');
+  iSet('fx_tr', '1,a,0,0,0');
+  const tr = toChat(await imsg(P9.nia, '/tr en', iReply(P9.kit, 9, 'سلام دنیا')), IOTA)[0];
+  assert.equal(tr.params.text, '🌐 <b>Translation</b> → EN\nHello world');
+  assert.equal(tr.params.reply_parameters.message_id, 9, 'a reply to the message translated');
+  const body = JSON.parse(net.at(-1)[1].body);
+  assert.equal(body.contents[0].parts[0].text, 'سلام دنیا', 'only the text goes out');
+  assert.equal(body.tools, undefined, 'no web search');
+  assert.match(body.system_instruction.parts[0].text, /into English\. Reply with the translation only/);
+  assert.equal(inIota(await imsg(P9.nia, 'translate hello there')).length, 0, 'the word with its own text is just a message');
+  assert.equal(inIota(await imsg(P9.nia, 'translate', iReply(P9.kit, 9, 'سلام دنیا')))[0], '🌐 <b>Translation</b> → EN\nHello world', 'the word as a reply: the member\'s language');
+  assert.match(inIota(await imsg(P9.nia, '/tr'))[0], /^Use: reply to a message with \/tr/);
+  const pmTr = sent(await dm(P9.nia, '/tr de Good morning'))[0];
+  assert.equal(pmTr.params.text, '🌐 <b>Translation</b> → DE\nGuten Morgen &lt;3', 'in private, on; the answer escaped');
+  assert.match(JSON.parse(net.at(-1)[1].body).system_instruction.parts[0].text, /into German/);
+  stubFetch(null);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gemini_key', 'gemini_model', 'ai_day', 'ai_n')").run();
+  assert.match(inIota(await imsg(P9.nia, '/tr', iReply(P9.kit, 9, 'x')))[0], /hasn't connected Gemini yet/);
+  iSet('fx_tr', '0,a,30,10,0');
+  /* ---- /purge ---- */
+  const kitIds = [];
+  for (const w of ['one', 'two', 'three']) {
+    kitIds.push(msgId); /* gmsg gives the next message the current msgId */
+    await imsg(P9.kit, w);
+  }
+  assert.equal(sent(await imsg(P9.kit, '/purge 5'), 'deleteMessages').length, 0, 'a member: nothing');
+  assert.match(inIota(await imsg(Q.abe, '/purge'))[0], /^🧹 Reply to the first message to remove with \/purge, or send \/purge &lt;n&gt;/);
+  assert.equal(inIota(await imsg(Q.abe, '/purge 5000'))[0], '🧹 At most 1000 messages at a time.');
+  const pg = await imsg(Q.abe, '/purge', iReply(P9.kit, kitIds[0], 'one'));
+  const del = sent(pg, 'deleteMessages');
+  assert.equal(del.length, 1);
+  assert.equal(del[0].params.message_ids[0], kitIds[0]);
+  for (const id of kitIds) assert.equal(mock.get(IOTA, id), undefined, `message ${id} deleted`);
+  assert.match(inIota(pg).at(-1), /^🧹 Done: up to \d+ messages removed\. Messages older than 48 hours stay/);
+  assert.ok(row("SELECT * FROM aegis_audit WHERE chat_id = ? AND action = 'chat.purge' AND actor_id = ?", IOTA, Q.abe.id));
+  /* with topics: a button first, pressed by an admin who may delete */
+  const forum = { ...iotaChat, is_forum: true };
+  const ask = toChat(await gmsg(forum, Q.abe, '/purge 3'), IOTA)[0];
+  assert.match(ask.params.text, /^⚠️ This group has topics\.[^]*\nDelete 4 messages\?$/);
+  const [yes, no] = dataOf(mock.get(IOTA, midOf(ask)));
+  assert.match(yes, /^pg:\d+:\d+:\d+$/);
+  assert.equal(no, 'pg:x');
+  assert.ok((await gpress(P9.kit, IOTA, yes, midOf(ask))).alert, 'a member can\'t');
+  const go = await gpress(Q.abe, IOTA, yes, midOf(ask));
+  assert.equal(go.toast, '🧹 Deleting…');
+  assert.equal(sent(go.calls, 'deleteMessages').length, 1);
+  rawDatabase().prepare('UPDATE aegis_chats SET is_forum = 0 WHERE chat_id = ?').run(IOTA);
+  /* a long range: three calls now, the rest by the clock */
+  const big = await imsg(Q.abe, '/purge 1000');
+  assert.equal(sent(big, 'deleteMessages').length, 3);
+  assert.ok(row("SELECT * FROM aegis_timers WHERE kind = 'purge' AND chat_id = ?", IOTA), 'the rest on the clock');
+  let done = null;
+  for (let i = 0; i < 5 && !done; i += 1) done = toChat(await sweep(), IOTA).find((c) => /🧹 Done/.test(c.params.text));
+  assert.ok(done, 'finished by the clock');
+  assert.equal(row("SELECT count(*) AS n FROM aegis_timers WHERE kind = 'purge'").n, 0);
+  /* ---- usage ---- */
+  assert.ok(row("SELECT sum(n) AS n FROM aegis_usage WHERE key = 'f.remind'").n >= 8);
+  assert.ok(row("SELECT sum(n) AS n FROM aegis_usage WHERE key = 'c.purge'").n >= 3);
+  assert.ok(row("SELECT sum(n) AS n FROM aegis_usage WHERE key = 'f.afk'").n >= 2);
+  const own = midOf(sent(await dm(U.owner, '/staff'))[0]);
+  assert.ok(dataOf(mock.get(OWNER_ID, own)).includes('sa:u:7'));
+  await press(U.owner, 'sa:u:7', own);
+  const us = mock.get(OWNER_ID, own);
+  assert.match(us.plain, /📈 میزان استفاده — ۷ روز اخیر/);
+  assert.match(us.plain, /۱۳ فرمان و قابلیت/);
+  assert.match(us.plain, /\. ⏰ یادآوری — ۹\n/);
+  assert.match(us.plain, /\. \/purge — ۶\n/);
+  assert.match(us.plain, /\. 💤 فعلاً نیستم \(AFK\) — ۲\n/);
+  assert.match(us.plain, /دکمه‌ها و پنل‌ها شمرده نمی‌شوند/);
+  assert.deepEqual(dataOf(us), ['sa:u:7', 'sa:u:30', 'sa:u:90', 'sa']);
+  await press(U.owner, 'sa:u:90', own);
+  assert.match(mock.get(OWNER_ID, own).plain, /۹۰ روز اخیر/);
+  rawDatabase().prepare("DELETE FROM aegis_timers WHERE kind IN ('remind', 'rdone', 'purge')").run();
+  rawDatabase().prepare('DELETE FROM aegis_afk').run();
+  rawDatabase().prepare('UPDATE aegis_chats SET active = 0 WHERE chat_id = ?').run(IOTA);
 });
 
 await scenario('💝 more for the creator: the gift of the week and the seasons; levels and days in a row; the owner\'s own gifts; kindness passed on by a link; a group\'s thank-you card; a thank-you for an admin; the monthly gratitude jar; the wall as a picture', async () => {

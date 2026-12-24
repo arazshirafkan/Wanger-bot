@@ -130,5 +130,6 @@
   "contest_gifts": "mengirim hadiah kontes",
   "system_gifts_card_open": "membuka kartu terima kasih untuk pembuat",
   "system_gifts_card_sent": "mengirim kartu terima kasih grup kepada pembuat",
-  "system_gifts_admin": "memberi {target} hadiah terima kasih"
+  "system_gifts_admin": "memberi {target} hadiah terima kasih",
+  "chat_purge": "menghapus hingga {key} pesan dengan /purge"
 }

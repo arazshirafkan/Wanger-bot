@@ -289,3 +289,16 @@ an existing feature:
 | **💐 A thank-you for an admin**: the admin told | **Partial (Telegram)** | The group always sees the gift; the admin is told in private only if they have started Aegis (a bot can't write first). | — (Bot API limit). |
 | **💌 Group card** signatures as handwriting or a picture | **Not built (by design)** | Members sign with a button: the card carries their names (the first 30 shown, up to 500 counted). | — |
 | Telling the owner **on the birthday** by itself | **Not built** | Birthday gifts appear in givers' menus around the day; Aegis doesn't send the owner a message for it (nothing to say until a gift arrives, and the owner sees each gift as it comes). | — |
+
+### After the release — tools (Dec 24, third round)
+
+| Feature | State | Why | What it would need |
+|---|---|---|---|
+| **/purge** of messages **older than 48 hours** | **Partial (Telegram)** | `deleteMessages` can't delete a message older than 48 hours in a group; such ids are skipped and stay. The «Done» notice says so. | — (Bot API limit). |
+| **/purge** in a group **with topics**, one topic only | **Partial (Telegram)** | A bot can't ask which topic a message id belongs to, and ids run across all topics; a range from one topic also takes the messages of other topics between them. Aegis asks first and says so. | — (Bot API limit). |
+| **/purge** in a **basic group**, «the last n» | **Partial (Telegram)** | A basic group's message ids are shared with each member's other chats, so «the last 50 ids» can be fewer than 50 messages of the group. As a reply it works as in a supergroup. | Upgrading the group to a supergroup. |
+| **/purge** by an **anonymous admin** | **Not possible** | An anonymous admin's message carries the group as its sender, so Aegis can't see who they are or check their right to delete. | — (Bot API limit). |
+| A reminder **exactly on the second** | **Partial (platform)** | Nothing wakes the bot at a set time; the clock (a minute's tick and wakes) delivers it about a minute late at most while it runs. | — |
+| **/tr** without Gemini | **Not built (free-only rule)** | There is no free translation API without a key that the platform can reach reliably; /tr uses the owner's free Gemini key, within its free quota. Until the key is set /tr says Gemini isn't connected. | — |
+| **Usage**: who used what | **Not built (by design)** | Only counts per day and key; no user or chat ids, so the owner's screen can't reveal anyone. | — |
+

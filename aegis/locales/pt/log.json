@@ -130,5 +130,6 @@
   "contest_gifts": "enviou os presentes do concurso",
   "system_gifts_card_open": "abriu um cartão de agradecimento para o criador",
   "system_gifts_card_sent": "enviou o cartão de agradecimento do grupo ao criador",
-  "system_gifts_admin": "deu um presente de agradecimento a {target}"
+  "system_gifts_admin": "deu um presente de agradecimento a {target}",
+  "chat_purge": "apagou até {key} mensagens com /purge"
 }

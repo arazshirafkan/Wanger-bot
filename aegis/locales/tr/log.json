@@ -130,5 +130,6 @@
   "contest_gifts": "yarışma hediyelerini gönderdi",
   "system_gifts_card_open": "yapımcı için bir teşekkür kartı açtı",
   "system_gifts_card_sent": "grubun teşekkür kartını yapımcıya gönderdi",
-  "system_gifts_admin": "teşekkür hediyesi verdi: {target}"
+  "system_gifts_admin": "teşekkür hediyesi verdi: {target}",
+  "chat_purge": "/purge ile en fazla {key} mesaj sildi"
 }

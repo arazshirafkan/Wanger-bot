@@ -2,5 +2,6 @@
   "rules": "reglas|normas",
   "report": "reportar|denunciar",
   "admins": "administradores",
-  "mywarns": "mis advertencias"
+  "mywarns": "mis advertencias",
+  "purge": "purgar"
 }

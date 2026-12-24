@@ -316,5 +316,15 @@
   "cp_done": "✅ {n} Werte aus {from} kopiert. Die Kopie steht im Änderungsprotokoll.",
   "tg_head": "📣 {by} ruft die {n} Mitglieder, die diese Woche geschrieben haben:",
   "tg_wait": "⏳ Mitglieder können in einer Gruppe einmal alle {time} markiert werden.",
-  "tg_none": "In den letzten 7 Tagen hat hier sonst niemand geschrieben. (Aegis kann nur Mitglieder markieren, die es schreiben gesehen hat — Telegram lässt Bots nicht alle auflisten.)"
+  "tg_none": "In den letzten 7 Tagen hat hier sonst niemand geschrieben. (Aegis kann nur Mitglieder markieren, die es schreiben gesehen hat — Telegram lässt Bots nicht alle auflisten.)",
+  "pg_bot_rights": "🧹 Dafür brauche ich das Admin-Recht „Nachrichten löschen“.",
+  "pg_usage": "🧹 Antworte mit /purge auf die erste zu löschende Nachricht, oder sende /purge &lt;n&gt;, um die letzten n Nachrichten zu löschen (bis zu {n}).",
+  "pg_too_many": "🧹 Höchstens {n} Nachrichten auf einmal.",
+  "pg_forum": "⚠️ Diese Gruppe hat Themen. Die Bot API weiß nicht, in welchem Thema eine ältere Nachricht ist, also verschwinden auch Nachrichten anderer Themen in diesem Bereich.\n{n} Nachrichten löschen?",
+  "pg_btn_yes": "🧹 Löschen",
+  "pg_denied": "Das kann nur der Inhaber oder ein Admin, der Nachrichten löschen darf.",
+  "pg_expired": "Diese Anfrage ist abgelaufen. Sende /purge noch einmal.",
+  "pg_started": "🧹 Lösche…",
+  "pg_done": "🧹 Fertig: bis zu {n} Nachrichten gelöscht. Nachrichten älter als 48 Stunden bleiben — Telegram lässt Bots sie nicht löschen.",
+  "pg_log": "🧹 {user} hat mit /purge bis zu {n} Nachrichten gelöscht."
 }

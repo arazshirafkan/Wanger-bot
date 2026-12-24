@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Sites",
   "fail_kind_slow": "🐢 Slow",
-  "fail_kind_webhook": "📦 Redelivered"
+  "fail_kind_webhook": "📦 Redelivered",
+  "btn_usage": "📈 Usage",
+  "us_title": "📈 <b>Usage — the last {n} days</b>",
+  "us_total": "{n} uses of {k} commands and features.",
+  "us_empty": "Nothing counted yet.",
+  "us_note": "<i>Counted: the slash commands Aegis knows, moderation words, and fun features (as words too). Buttons and panels aren't counted. Kept for {n} days.</i>",
+  "us_days": "{n} days"
 }

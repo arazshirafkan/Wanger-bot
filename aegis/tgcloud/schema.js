@@ -1371,6 +1371,27 @@ export const timers = table('aegis_timers', {
   byUser: index('idx_aegis_timers_user').on(t.kind, t.userId),
 }));
 
+/* A member who said they are away (/afk) in a chat: mentions and replies to them are answered, their next message ends it. */
+export const afk = table('aegis_afk', {
+  chatId: integer('chat_id').notNull(),
+  userId: integer('user_id').notNull(),
+  reason: text('reason'),
+  at: integer('at').notNull(),
+  noticedAt: integer('noticed_at').notNull().default(0),
+}, (t) => ({
+  key: uniqueIndex('idx_aegis_afk_key').on(t.chatId, t.userId),
+  byAt: index('idx_aegis_afk_at').on(t.at),
+}));
+
+/* How often each feature was used per day (UTC day number): commands and fun features, for the owner's usage screen; kept 90 days. */
+export const usage = table('aegis_usage', {
+  day: integer('day').notNull(),
+  key: text('key').notNull(),
+  n: integer('n').notNull().default(0),
+}, (t) => ({
+  key: uniqueIndex('idx_aegis_usage_key').on(t.day, t.key),
+}));
+
 /* Members' birthdays in a chat, in the chat's calendar (g = Gregorian, j = Jalali). */
 export const birthdays = table('aegis_birthdays', {
   chatId: integer('chat_id').notNull(),

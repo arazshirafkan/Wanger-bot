@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 网站",
   "fail_kind_slow": "🐢 缓慢",
-  "fail_kind_webhook": "📦 重发"
+  "fail_kind_webhook": "📦 重发",
+  "btn_usage": "📈 使用情况",
+  "us_title": "📈 <b>使用情况 —— 最近 {n} 天</b>",
+  "us_total": "{k} 个命令和功能共使用 {n} 次。",
+  "us_empty": "还没有统计到任何内容。",
+  "us_note": "<i>统计：Aegis 认识的斜杠命令、管理用词和娱乐功能（包括用文字触发）。按钮和面板不计入。保留 {n} 天。</i>",
+  "us_days": "{n} 天"
 }

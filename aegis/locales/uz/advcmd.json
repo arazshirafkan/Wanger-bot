@@ -2,5 +2,6 @@
   "rules": "qoidalar",
   "report": "shikoyat",
   "admins": "adminlar",
-  "mywarns": "ogohlantirishlarim"
+  "mywarns": "ogohlantirishlarim",
+  "purge": "tozalash"
 }

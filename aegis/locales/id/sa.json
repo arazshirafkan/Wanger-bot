@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Situs",
   "fail_kind_slow": "🐢 Lambat",
-  "fail_kind_webhook": "📦 Dikirim ulang"
+  "fail_kind_webhook": "📦 Dikirim ulang",
+  "btn_usage": "📈 Penggunaan",
+  "us_title": "📈 <b>Penggunaan — {n} hari terakhir</b>",
+  "us_total": "{n} kali penggunaan dari {k} perintah dan fitur.",
+  "us_empty": "Belum ada yang dihitung.",
+  "us_note": "<i>Dihitung: perintah garis miring yang dikenal Aegis, kata moderasi, dan fitur hiburan (juga lewat kata). Tombol dan panel tidak dihitung. Disimpan {n} hari.</i>",
+  "us_days": "{n} hari"
 }

@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Sites",
   "fail_kind_slow": "🐢 Lent",
-  "fail_kind_webhook": "📦 Renvoyé"
+  "fail_kind_webhook": "📦 Renvoyé",
+  "btn_usage": "📈 Utilisation",
+  "us_title": "📈 <b>Utilisation — les {n} derniers jours</b>",
+  "us_total": "{n} utilisations de {k} commandes et fonctions.",
+  "us_empty": "Rien de compté pour l'instant.",
+  "us_note": "<i>Comptés : les commandes slash connues d'Aegis, les mots de modération et les fonctions ludiques (aussi par mots). Boutons et panneaux non comptés. Conservé {n} jours.</i>",
+  "us_days": "{n} jours"
 }

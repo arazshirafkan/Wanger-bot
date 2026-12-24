@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Siteler",
   "fail_kind_slow": "🐢 Yavaş",
-  "fail_kind_webhook": "📦 Yeniden teslim"
+  "fail_kind_webhook": "📦 Yeniden teslim",
+  "btn_usage": "📈 Kullanım",
+  "us_title": "📈 <b>Kullanım — son {n} gün</b>",
+  "us_total": "{k} komut ve özellik, toplam {n} kullanım.",
+  "us_empty": "Henüz bir şey sayılmadı.",
+  "us_note": "<i>Sayılanlar: Aegis'in bildiği eğik çizgili komutlar, moderasyon sözcükleri ve eğlence özellikleri (sözcükle de). Düğmeler ve paneller sayılmaz. {n} gün saklanır.</i>",
+  "us_days": "{n} gün"
 }

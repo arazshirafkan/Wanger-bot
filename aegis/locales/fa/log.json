@@ -130,5 +130,6 @@
   "contest_gifts": "هدیه‌های مسابقه را فرستاد",
   "system_gifts_card_open": "کارت تشکر برای سازنده باز کرد",
   "system_gifts_card_sent": "کارت تشکر گروه را برای سازنده فرستاد",
-  "system_gifts_admin": "به {target} هدیه‌ی تشکر داد"
+  "system_gifts_admin": "به {target} هدیه‌ی تشکر داد",
+  "chat_purge": "با /purge تا {key} پیام را پاک کرد"
 }

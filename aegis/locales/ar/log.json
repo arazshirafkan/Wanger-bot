@@ -130,5 +130,6 @@
   "contest_gifts": "أرسل هدايا المسابقة",
   "system_gifts_card_open": "فتح بطاقة شكر للصانع",
   "system_gifts_card_sent": "أرسل بطاقة شكر المجموعة إلى الصانع",
-  "system_gifts_admin": "أهدى {target} هدية شكر"
+  "system_gifts_admin": "أهدى {target} هدية شكر",
+  "chat_purge": "حذف حتى {key} رسالة باستخدام /purge"
 }

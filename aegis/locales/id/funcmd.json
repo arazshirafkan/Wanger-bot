@@ -118,5 +118,9 @@
   "currency": "kurs mata uang|nilai tukar|harga emas",
   "weather": "cuaca|cuaca di|prakiraan cuaca",
   "yalda": "ramalan yalda|fal yalda",
-  "kuzeh": "ramalan kendi"
+  "kuzeh": "ramalan kendi",
+  "remind": "ingatkan aku|ingatkan saya",
+  "reminders": "pengingatku|pengingat saya",
+  "afk": "afk|lagi pergi",
+  "tr": "terjemahkan"
 }

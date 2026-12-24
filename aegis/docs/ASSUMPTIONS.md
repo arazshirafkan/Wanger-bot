@@ -417,3 +417,16 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Admin thank-yous | On by default (a group setting, `agift_on`); 3 a day per member per group; only the member who asked can pick; gifts go only to admins on Aegis's admin list, never to a bot or oneself. |
 | The jar | Months follow the owner's calendar (Persian for fa, else Gregorian) and clock; the first sweep only remembers the month, and so does a change of calendar (the owner's language), so a jar never comes twice. |
 | The wall picture | 1080×1350 (a portrait that fits a story); JPEG at 0.88; 5 sent an hour per person, at most 3 MB; only the texts the wall already shows (no anonymous names). |
+
+## After the release — tools (Dec 24, third round)
+
+| Topic | Assumption |
+|---|---|
+| Where they live | Reminders, away and translation are fun features in a new «🧰 Tools» group (switch, who, cooldown, daily limit, like the rest), so when fun is off in a group they are off there too. Reminders and away are on by default; translation is off in groups (Gemini's free quota is shared by everyone) and always on in private. |
+| Reminders | A minute to a year ahead; HH:MM in the chat's time zone (in private, the language's), the next one if it already passed today; durations add up («2h 30m»). 20 waiting per person (all chats together); a text up to 500 characters. In a group the list shows that group's only. Snooze 10 min / 1 h / 1 day; the buttons work for a day. |
+| Reminders when the group changed | Delivered in the group only while it is active, set up, not suspended, with fun and reminders on; otherwise privately (if the person started Aegis), saying from which group. |
+| Away (AFK) | Groups only; one notice per away member every 2 minutes, 3 per message; a member's own next message ends it (the /afk command itself doesn't). An @username counts only when it is someone away in that group. Kept 30 days. |
+| Translation | The target: a code after /tr (en, fa, de, … 13 languages and a few more), else the member's own language in Aegis, else the group's. No web search; up to 3000 characters. |
+| /purge | Who: the group's creator, or an admin with Telegram's «Delete messages» and at least View access in Aegis (Aegis's level alone isn't enough: Telegram's right is checked live). Up to 1000 ids; 3 calls of 100 now, the rest by the clock. Topics → a confirm button, 10 minutes. |
+| Usage | Slash commands Aegis knows, moderation words and fun features (typed or by command); a key is `c.<command>` or `f.<feature>`. Buttons and panels aren't counted. 90 days kept; one upsert per counted message. |
+

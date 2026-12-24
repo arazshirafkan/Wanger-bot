@@ -316,5 +316,15 @@
   "cp_done": "✅ {n} nilai disalin dari {from}. Penyalinan tercatat di log perubahan.",
   "tg_head": "📣 {by} memanggil {n} anggota yang menulis minggu ini:",
   "tg_wait": "⏳ Anggota di satu grup hanya bisa ditandai sekali setiap {time}.",
-  "tg_none": "Tidak ada orang lain yang menulis di sini dalam 7 hari terakhir. (Aegis hanya bisa menandai anggota yang dilihatnya menulis — Telegram tidak mengizinkan bot mendaftar semua orang.)"
+  "tg_none": "Tidak ada orang lain yang menulis di sini dalam 7 hari terakhir. (Aegis hanya bisa menandai anggota yang dilihatnya menulis — Telegram tidak mengizinkan bot mendaftar semua orang.)",
+  "pg_bot_rights": "🧹 Untuk itu aku butuh hak admin «Hapus pesan».",
+  "pg_usage": "🧹 Balas pesan pertama yang mau dihapus dengan /purge, atau kirim /purge &lt;n&gt; untuk menghapus n pesan terakhir (hingga {n}).",
+  "pg_too_many": "🧹 Paling banyak {n} pesan sekaligus.",
+  "pg_forum": "⚠️ Grup ini punya topik. Bot API tidak tahu topik pesan lama, jadi pesan topik lain di rentang itu juga ikut terhapus.\nHapus {n} pesan?",
+  "pg_btn_yes": "🧹 Hapus",
+  "pg_denied": "Hanya pemilik atau admin yang boleh menghapus pesan yang bisa melakukannya.",
+  "pg_expired": "Permintaan ini sudah kedaluwarsa. Kirim /purge lagi.",
+  "pg_started": "🧹 Menghapus…",
+  "pg_done": "🧹 Selesai: hingga {n} pesan dihapus. Pesan yang lebih dari 48 jam tetap ada — Telegram tidak mengizinkan bot menghapusnya.",
+  "pg_log": "🧹 {user} menghapus hingga {n} pesan dengan /purge."
 }

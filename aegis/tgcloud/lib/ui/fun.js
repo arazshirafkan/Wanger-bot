@@ -25,6 +25,7 @@
  *   · fn:<game>:mj|ml|ms|mx · fn:<game>:mn:<round>:<player> · fn:<game>:mv:<round>:<player|0> Mafia (see its section)
  *   · fn:<game>:sj|sl|ss|sx · fn:<game>:sv:<player> · fn:<game>:sg:<option> Spy (see its section)
  *   · fn:cu:r|p|s:<currency> prices (refresh, pick, keep) · fn:wx:r|i|s:<place id> the weather (refresh, another place, keep as my city); in a group, the asker only
+ *   · fn:rz:<minutes|0> snooze a delivered reminder / done · fn:rx:<timer id> cancel a reminder (the member's own only; see «tools»)
  * Panel: g:c:fn  ·  g:c:fn:s:<key>  ·  g:c:fn:c:<cat>  ·  g:c:fn:m:<cat> (who may use the group: a → s → d)  ·  g:c:fn:f:<code>[:o|w|c|d|r]
  * /special, /unspecial (a reply, an id or @username; the chat's owner and admins): the «fun» list of special members.
  */
@@ -34,7 +35,7 @@ import { AI_DAILY_MAX, AI_QUESTION_MAX, LIST_MAX_ENTRIES } from '../config.js';
 import * as audit from '../core/audit.js';
 import * as errors from '../core/errors.js';
 import * as kv from '../core/kv.js';
-import { asciiDigits, dateOf, toJalali, tzOf } from '../core/clock.js';
+import { asciiDigits, dateOf, parseDuration, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
 import * as img from '../core/image.js';
 import { esc, foldApos, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
@@ -64,9 +65,9 @@ const norm = (s) => foldApos(normalizeWord(String(s || '').replace(RLM, '').repl
 /* Capitals as the language writes them: Turkish «i» is «İ» (there is no Intl here for toLocaleUpperCase) */
 const upper = (lang, s) => (lang === 'tr' ? String(s).replace(/i/g, 'İ') : String(s)).toUpperCase();
 /* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['mafia', 'spy', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell']);
+const GROUP_ONLY = new Set(['mafia', 'spy', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell', 'afk']);
 const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
-const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal', kuzeh: 'yalda' };
+const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal', kuzeh: 'yalda', reminders: 'remind' };
 const MENUS = new Set(['fun', 'fal']);
 /* not features: an admin marks or unmarks a fun special member (a reply, an id or @username) */
 const MANAGE = new Set(['special', 'unspecial']);
@@ -234,7 +235,8 @@ export async function command(ctx, message, privUser = null, press = null) {
     return answer(ctx, text.replace(RLM, '').replace(/<[^>]+>/g, '').slice(0, 190), true);
   };
   const c = fun.conf(s, parsed.code);
-  if (!c.on) return parsed.slash;
+  /* translation is off by default in groups (its texts go to Google); in a member's own private chat it is theirs to use */
+  if (!c.on && !(priv && parsed.code === 'tr')) return parsed.slash;
   const admin = !priv && (await isAdmin(chatId, from.id));
   const f = fun.byCode(parsed.code);
   if (!priv && !admin) {
@@ -266,6 +268,7 @@ export async function command(ctx, message, privUser = null, press = null) {
     await notice(text, 'fun-limit');
     return true;
   }
+  ctx.used = `f.${parsed.code}`;
   await run(ctx, { message, chat, chatId, s, lang, priv, parsed, f, c, pre, day });
   return true;
 }
@@ -273,6 +276,7 @@ export async function command(ctx, message, privUser = null, press = null) {
 /* True when the command will only ask for input: no sign or saved birthday, no birth date or year. */
 async function promptOnly(parsed, pre, priv, chatId, userId) {
   if (parsed.code === 'dreamlog') return true; /* the member's own journal, in private: no limits */
+  if (parsed.code === 'remind' && pre.list) return true; /* the list of one's own reminders */
   if (['chinese', 'lifepath', 'weekday'].includes(parsed.code)) return !pre.date && !pre.year;
   if (['horo', 'birthmonth', 'weekly'].includes(parsed.code) && pre.sign === null) return priv || !(await fun.birthdayOf(chatId, userId));
   return false;
@@ -285,6 +289,14 @@ function prepare(parsed, message, lang, s) {
   const target = message.reply_to_message && message.reply_to_message.from;
   const human = target && !target.is_bot && target.id !== message.from.id ? target : null;
   switch (parsed.code) {
+    case 'remind':
+      return remindPrepare(parsed, message, s, lang);
+    case 'afk': {
+      const reason = restOf(message.text, parsed.words).text.trim();
+      return [...reason].length > 200 ? { bad: true } : { reason };
+    }
+    case 'tr':
+      return trPrepare(parsed, message);
     case 'hafez': {
       if (!a.length) return {};
       const n = toInt(asciiDigits(text));
@@ -577,6 +589,12 @@ async function run(ctx, x) {
     return;
   }
   switch (code) {
+    case 'remind':
+      return remindCommand(ctx, x);
+    case 'afk':
+      return afkCommand(ctx, x);
+    case 'tr':
+      return trCommand(ctx, x);
     case 'coin': {
       const heads = Math.random() < 0.5;
       const side = t(lang, heads ? 'fun.coin_heads' : 'fun.coin_tails');
@@ -1730,6 +1748,278 @@ async function decideReminder(ctx, tm) {
   await send(ctx, u.user_id, lines.join('\n'), null, 'fun-decide-reminder');
 }
 
+/* ---------- tools: a member's own reminders, «away», translation ---------- */
+
+/*
+ * /remind <when> <text> («یادم بنداز»): when is a duration (10m, 2h 30m, «۲ ساعت») or a time of day (18:30, the chat's time zone;
+ * in private the language's), from a minute to a year ahead; as a reply the text may be left out (the replied message is
+ * the reminder). The clock delivers it where it was set — in a group with a mention, as a reply to the message — or in
+ * private when the group can't have it any more (the feature or fun off there, Aegis gone). Snooze buttons for a day
+ * (fn:rz:<minutes> · fn:rz:0 done; the one who set it only); /reminders («یادآوری های من») lists them (in a group, that group's)
+ * with cancel buttons (fn:rx:<timer id>). At most REMIND_MAX waiting per member. Delivered within a minute or so of the time
+ * while the clock ticks.
+ */
+const REMIND_MAX = 20;
+const REMIND_TEXT_MAX = 500;
+const REMIND_MAX_SEC = 366 * 86400;
+const SNOOZE = [10, 60, 1440];
+
+/* The time at the start of tokens: { at, used } or null. */
+function remindWhen(tokens, tz, now) {
+  const hm = /^(\d{1,2})[:.٫](\d{2})$/.exec(asciiDigits(String(tokens[0] || '')));
+  if (hm) {
+    const h = Number(hm[1]);
+    const m = Number(hm[2]);
+    if (h > 23 || m > 59) return null;
+    const dayStart = Math.floor((now + tz * 60) / 86400) * 86400 - tz * 60;
+    let at = dayStart + h * 3600 + m * 60;
+    if (at <= now + 30) at += 86400;
+    return { at, used: 1 };
+  }
+  let sec = 0;
+  let used = 0;
+  while (used < tokens.length && used < 6) {
+    const d = parseDuration(tokens.slice(used).map((x) => asciiDigits(x)));
+    if (!d || d.invalid || !d.sec) break;
+    sec += d.sec;
+    used += d.used;
+  }
+  return used ? { at: now + sec, used } : null;
+}
+
+function remindPrepare(parsed, message, s, lang) {
+  const a = parsed.args;
+  if (parsed.sub === 'reminders') return a.length ? { bad: true } : { list: true };
+  const now = nowSec();
+  const tz = tzOf(s ? s.tz : 'auto', lang);
+  const w = remindWhen(a, tz, now);
+  if (!w || w.at - now < 55 || w.at - now > REMIND_MAX_SEC) return { bad: true };
+  const text = restOf(message.text, parsed.words + w.used).text.trim();
+  const r = message.reply_to_message;
+  const ref = r && !r.forum_topic_created && !(message.is_topic_message && r.message_id === message.message_thread_id) ? Number(r.message_id) : 0;
+  if ((!text && !ref) || [...text].length > REMIND_TEXT_MAX) return { bad: true };
+  return { at: w.at, text, ref };
+}
+
+/* «18:30», «tomorrow 09:00» or «3 Dey 18:30» in the chat's time, and «in 2 h» */
+function whenText(lang, at, tz, now = nowSec()) {
+  const [h, m] = localHm(at, tz);
+  const time = digitsIn(lang, `${N.pad2(h)}:${N.pad2(m)}`);
+  const days = Math.floor((at + tz * 60) / 86400) - Math.floor((now + tz * 60) / 86400);
+  if (days === 0) return t(lang, 'fun.rm_today', { time });
+  if (days === 1) return t(lang, 'fun.rm_tomorrow', { time });
+  const g = dateOf(at, tz);
+  const cal = lang === 'fa' ? 'j' : 'g';
+  const [y, mo, d] = cal === 'j' ? toJalali(g.y, g.m, g.d) : [g.y, g.m, g.d];
+  const n = dateOf(now, tz);
+  const ny = cal === 'j' ? toJalali(n.y, n.m, n.d)[0] : n.y;
+  const date = `${num(lang, d)} ${inline(lang, `fun.month_${cal}_${mo}`)}${y !== ny ? ` ${digitsIn(lang, String(y))}` : ''}`;
+  return t(lang, 'fun.rm_on', { date, time });
+}
+
+const remindTz = (s, lang) => tzOf(s ? s.tz : 'auto', lang);
+/* a time gone by, in whole minutes (at least one) */
+const minutes = (sec) => Math.max(60, Math.round(sec / 60) * 60);
+const mentionOf = (id, name) => `<a href="tg://user?id=${Number(id)}">${iso(name, 32)}</a>`;
+
+async function remindCommand(ctx, x) {
+  const { message, chatId, s, lang, pre, priv } = x;
+  const from = message.from;
+  if (pre.list) return remindList(ctx, { chatId, s, lang, priv, userId: from.id, name: fullName(from) }, null, reply(message));
+  if ((await fun.timers.countUser('remind', from.id)) >= REMIND_MAX) {
+    return say(ctx, chatId, s, t(lang, 'fun.rm_too_many', { n: num(lang, REMIND_MAX) }), null, 'fun-remind-full', reply(message));
+  }
+  const now = nowSec();
+  await users.remember(from);
+  await fun.timers.arm(`rm:${from.id}:${now}:${Math.floor(Math.random() * 1e6)}`, 'remind', {
+    chatId, userId: from.id, dueAt: pre.at,
+    data: { t: pre.text, r: pre.ref || 0, th: message.is_topic_message ? Number(message.message_thread_id) || 0 : 0, at: now },
+  });
+  const when = whenText(lang, pre.at, remindTz(s, lang), now);
+  return say(ctx, chatId, s, t(lang, 'fun.rm_set', { user: nameOf(from), when, left: dur(lang, pre.at - now) }), null, 'fun-remind-set', reply(message));
+}
+
+/* A member's reminders: all of them in private, this group's in a group. */
+async function remindList(ctx, v, place, extra = {}) {
+  const { chatId, s, lang, priv, userId, name } = v;
+  const rows = await fun.timers.listUser('remind', userId, REMIND_MAX, priv ? null : chatId);
+  const tz = remindTz(s, lang);
+  const now = nowSec();
+  const lines = [t(lang, 'fun.rm_list_title', { user: iso(name, 32) })];
+  if (!rows.length) lines.push(t(lang, 'fun.rm_list_empty'));
+  const titles = new Map();
+  for (const [i, row] of rows.entries()) {
+    const d = parseJson(row.data, {}) || {};
+    let where = '';
+    if (priv && Number(row.chat_id) < 0) {
+      if (!titles.has(Number(row.chat_id))) titles.set(Number(row.chat_id), ((await chats.get(Number(row.chat_id))) || {}).title || '');
+      where = ` · ${iso(titles.get(Number(row.chat_id)) || '—', 24)}`;
+    }
+    const what = d.t ? iso(short(String(d.t), 60)) : inline(lang, 'fun.rm_msg');
+    lines.push(rtl(lang, `${num(lang, i + 1)}. ${whenText(lang, Number(row.due_at), tz, now)}${where} — ${what}`));
+  }
+  if (rows.length) lines.push('', t(lang, 'fun.rm_list_hint'));
+  const kb = [];
+  for (let i = 0; i < rows.length; i += 5) kb.push(rows.slice(i, i + 5).map((row, j) => btn(`❌ ${num(lang, i + j + 1)}`, `fn:rx:${row.id}`)));
+  if (place) return edit(ctx, place, lines.join('\n'), kb, 'fun-reminders');
+  return say(ctx, chatId, s, lines.join('\n'), kb, 'fun-reminders', extra);
+}
+
+/* The clock: a reminder is due. */
+async function remindDue(ctx, tm, now) {
+  const d = parseJson(tm.data, {}) || {};
+  const userId = Number(tm.user_id);
+  const u = await users.get(userId);
+  const name = u ? fullName(u) : String(userId);
+  const chatId = Number(tm.chat_id);
+  const snooze = (lang) => [SNOOZE.map((m) => btn(`⏰ +${dur(lang, m * 60)}`, `fn:rz:${m}`)), [btn(inline(lang, 'fun.rm_btn_done'), 'fn:rz:0')]];
+  const body = (lang) => [d.t ? t(lang, 'fun.rm_due', { user: mentionOf(userId, name), text: esc(d.t) }) : t(lang, 'fun.rm_due_msg', { user: mentionOf(userId, name) }),
+    t(lang, 'fun.rm_due_ago', { d: dur(lang, minutes(now - Number(d.at || now))) })];
+  let sent = null;
+  let lang = 'en';
+  if (chatId < 0) {
+    const chat = await chats.get(chatId);
+    const s = chat ? await settings.all(ctx, chatId) : null;
+    if (chat && Number(chat.active) && Number(chat.registered) && !ctx.suspended.has(chatId) && flag(s, 'fun_on') && fun.conf(s, 'remind').on) {
+      lang = chat.lang;
+      const extra = { ...(Number(d.r) ? { reply_parameters: { message_id: Number(d.r), allow_sending_without_reply: true } } : {}), ...(Number(d.th) ? { message_thread_id: Number(d.th) } : {}) };
+      sent = await send(ctx, chatId, body(lang).join('\n'), snooze(lang), 'fun-remind-due', extra);
+    }
+    if (!sent && u && Number(u.started) && !Number(u.blocked)) {
+      lang = u.lang;
+      const lines = body(lang);
+      if (chat) lines.push(t(lang, 'fun.rm_due_from', { title: iso(chat.title || '', 40) }));
+      sent = await send(ctx, userId, lines.join('\n'), snooze(lang), 'fun-remind-due-pm');
+    }
+  } else if (u && Number(u.started) && !Number(u.blocked)) {
+    lang = u.lang;
+    sent = await send(ctx, userId, body(lang).join('\n'), snooze(lang), 'fun-remind-due-pm');
+  }
+  if (sent) await fun.timers.arm(`rd:${sent.chat.id}:${sent.message_id}`, 'rdone', { chatId: Number(sent.chat.id), userId, dueAt: now + 86400, data: d });
+}
+
+/* fn:rz:<minutes> snooze · fn:rz:0 done (on a delivered reminder) · fn:rx:<id> cancel one (on the list) — the member's own only */
+async function remindButton(ctx, cq, parts) {
+  const msg = cq.message;
+  const u = await users.get(cq.from.id);
+  const lang = u && Number(u.lang_set) ? u.lang : pickLang(cq.from.language_code);
+  if (!msg) return answer(ctx);
+  const place = { chat_id: msg.chat.id, message_id: msg.message_id };
+  if (parts[1] === 'rx') {
+    const row = await fun.timers.byId(toInt(parts[2]) || 0);
+    if (!row || row.kind !== 'remind') return answer(ctx, inline(lang, 'fun.rm_gone'), true);
+    if (Number(row.user_id) !== cq.from.id) return answer(ctx, inline(lang, 'fun.rm_not_yours'), true);
+    await fun.timers.drop(row.key);
+    const priv = msg.chat.type === 'private';
+    const chat = priv ? null : await chats.get(msg.chat.id);
+    const s = chat ? await settings.all(ctx, chat.chat_id) : null;
+    await remindList(ctx, { chatId: msg.chat.id, s, lang: chat ? chat.lang : lang, priv, userId: cq.from.id, name: fullName(cq.from) }, place);
+    return answer(ctx, inline(lang, 'fun.rm_cancelled'));
+  }
+  const key = `rd:${msg.chat.id}:${msg.message_id}`;
+  const row = await fun.timers.get(key);
+  if (!row) {
+    await tryCall(ctx, 'editMessageReplyMarkup', { ...place, reply_markup: markup([]) }, 'fun-remind-old');
+    return answer(ctx, inline(lang, 'fun.rm_gone'), true);
+  }
+  if (Number(row.user_id) !== cq.from.id) return answer(ctx, inline(lang, 'fun.rm_not_yours'), true);
+  const mins = toInt(parts[2]);
+  if (mins !== 0 && !SNOOZE.includes(mins)) return answer(ctx);
+  if (mins && (await fun.timers.countUser('remind', cq.from.id)) >= REMIND_MAX) return answer(ctx, inline(lang, 'fun.rm_too_many', { n: num(lang, REMIND_MAX) }), true);
+  if (!(await fun.timers.take(row))) return answer(ctx);
+  await tryCall(ctx, 'editMessageReplyMarkup', { ...place, reply_markup: markup([]) }, 'fun-remind-done');
+  if (!mins) return answer(ctx, inline(lang, 'fun.rm_done'));
+  const d = parseJson(row.data, {}) || {};
+  const now = nowSec();
+  await fun.timers.arm(`rm:${cq.from.id}:${now}:${Math.floor(Math.random() * 1e6)}`, 'remind', { chatId: Number(row.chat_id), userId: cq.from.id, dueAt: now + mins * 60, data: d });
+  return answer(ctx, inline(lang, 'fun.rm_snoozed', { left: dur(lang, mins * 60) }));
+}
+
+/*
+ * /afk [reason] («فعلا نیستم»): the member is away in this group. A reply to them, or a mention (@username or a name link),
+ * gets one short answer (at most every AFK_NOTICE_GAP per member); their own next message there ends it with a «welcome back».
+ */
+async function afkCommand(ctx, x) {
+  const { message, chatId, s, lang, pre } = x;
+  await users.remember(message.from);
+  await fun.afk.set(chatId, message.from.id, pre.reason || '', nowSec());
+  const key = pre.reason ? 'fun.afk_set' : 'fun.afk_set_plain';
+  return say(ctx, chatId, s, t(lang, key, { user: nameOf(message.from), reason: iso(pre.reason || '', 200) }), null, 'fun-afk', reply(message));
+}
+
+async function afkCheck(ctx, chat, s, message) {
+  if (!fun.conf(s, 'afk').on) return;
+  const rows = await fun.afk.of(chat.chat_id);
+  if (!rows.length) return;
+  const from = message.from;
+  const lang = chat.lang;
+  const now = nowSec();
+  const mine = rows.find((row) => Number(row.user_id) === from.id);
+  if (mine && (await fun.afk.end(chat.chat_id, from.id))) {
+    await say(ctx, chat.chat_id, s, t(lang, 'fun.afk_back', { user: nameOf(from), d: dur(lang, minutes(now - Number(mine.at))) }), null, 'fun-afk-back', reply(message));
+  }
+  const ids = new Set();
+  const r = message.reply_to_message;
+  if (r && r.from && !r.from.is_bot) ids.add(Number(r.from.id));
+  const text = String(message.text || message.caption || '');
+  const names = new Set();
+  for (const e of (message.entities || message.caption_entities || []).slice(0, 20)) {
+    if (e.type === 'text_mention' && e.user) ids.add(Number(e.user.id));
+    else if (e.type === 'mention') names.add(text.substr(e.offset + 1, e.length - 1).toLowerCase());
+  }
+  ids.delete(from.id);
+  const lines = [];
+  for (const row of rows) {
+    const id = Number(row.user_id);
+    if (id === from.id || (!ids.has(id) && !(row.username && names.has(String(row.username).toLowerCase())))) continue;
+    if (!(await fun.afk.claimNotice(chat.chat_id, id, now))) continue;
+    const who = iso(await users.displayName(id), 32);
+    const d = dur(lang, minutes(now - Number(row.at)));
+    lines.push(row.reason ? t(lang, 'fun.afk_is', { user: who, d, reason: iso(String(row.reason), 200) }) : t(lang, 'fun.afk_is_plain', { user: who, d }));
+    if (lines.length >= 3) break;
+  }
+  if (lines.length) await say(ctx, chat.chat_id, s, lines.join('\n'), null, 'fun-afk-notice', reply(message));
+}
+
+/*
+ * /tr [language] («ترجمه کن»), as a reply or with the text after it: Gemini translates it with the bot owner's key (the shared
+ * daily limit; the text goes to Google). The language: the one given (a code: de, fa, en …), else the member's own Aegis
+ * language, else the chat's. Off by default in groups.
+ */
+const TR_MAX = 3000;
+const TR_LANGS = {
+  en: 'English', fa: 'Persian', ar: 'Arabic', fr: 'French', ru: 'Russian', zh: 'Simplified Chinese', uz: 'Uzbek (Latin script)', es: 'Spanish',
+  uk: 'Ukrainian', id: 'Indonesian', de: 'German', pt: 'Portuguese', tr: 'Turkish', it: 'Italian', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', ur: 'Urdu',
+  nl: 'Dutch', pl: 'Polish', sv: 'Swedish', el: 'Greek', he: 'Hebrew', ro: 'Romanian', cs: 'Czech', hu: 'Hungarian', vi: 'Vietnamese', th: 'Thai',
+  ms: 'Malay', bn: 'Bengali', az: 'Azerbaijani', ka: 'Georgian', hy: 'Armenian', kk: 'Kazakh', tg: 'Tajik', ps: 'Pashto', ku: 'Kurdish', sr: 'Serbian',
+};
+const trSystem = (name) => `You translate text for a Telegram chat. Translate the user's whole message into ${name}. Reply with the translation only: no notes, `
+  + 'no quotes, no explanations. Keep names, numbers, links, @usernames, hashtags, emoji and line breaks as they are. If it is already in that language, '
+  + 'return it unchanged.';
+
+function trPrepare(parsed, message) {
+  const a = parsed.args;
+  const code = a.length ? String(a[0]).toLowerCase() : '';
+  const target = TR_LANGS[code] ? code : null;
+  const own = restOf(message.text, parsed.words + (target ? 1 : 0)).text.trim();
+  if (own && !parsed.slash) return { bad: true }; /* the word («translate», «ترجمه») only as a reply: a sentence that starts with it is just a message */
+  const r = message.reply_to_message;
+  const src = own || (r ? String(r.text || r.caption || '') : '');
+  if (!src.trim() || src.length > TR_MAX) return { bad: true };
+  return { target, text: src, ref: own || !r ? 0 : Number(r.message_id) };
+}
+
+async function trCommand(ctx, x) {
+  const { message, chatId, s, lang, pre, chat } = x;
+  const u = await users.get(message.from.id);
+  const target = pre.target || (u && Number(u.lang_set) ? u.lang : (chat ? chat.lang : lang));
+  const res = await aiCall(ctx, x, pre.text, trSystem(TR_LANGS[target] || 'English'), 'fun-tr', { search: false, max: 2048 });
+  if (!res) return null;
+  const out = esc(res.text.trim());
+  const extra = pre.ref ? { reply_parameters: { message_id: pre.ref, allow_sending_without_reply: true } } : reply(message);
+  return say(ctx, chatId, s, `${t(lang, 'fun.tr_head', { lang: target.toUpperCase() })}\n${out.length > 3800 ? `${out.slice(0, 3800)}…` : out}`, null, 'fun-tr', extra);
+}
+
 /* ---------- the symbolic-hour bell (11:11 and 22:22, on the clock) ---------- */
 
 const localHm = (at, tz) => {
@@ -2635,6 +2925,7 @@ export async function onMessage(ctx, chat, message) {
   const s = await settings.all(ctx, chat.chat_id);
   if (!flag(s, 'fun_on')) return;
   await greetBirthdays(ctx, chat, s);
+  await afkCheck(ctx, chat, s, message);
   const text = String(message.text || '').trim();
   if (!text || text.length > 300) return;
   if (await whoQuestion(ctx, chat, s, message, text)) return;
@@ -2800,6 +3091,7 @@ export async function callback(ctx, cq, parts) {
   if (parts[1] === 'f') return falButton(ctx, cq, parts);
   if (parts[1] === 'r') return recButton(ctx, cq, parts);
   if (parts[1] === 'd') return decideButton(ctx, cq, parts);
+  if (parts[1] === 'rz' || parts[1] === 'rx') return remindButton(ctx, cq, parts);
   if (parts[1] === 'q') return testButton(ctx, cq, parts);
   if (parts[1] === 'dl') return dreamButton(ctx, cq, parts);
   if (parts[1] === 'mm' || parts[1] === 'gn' || parts[1] === 'er') return puzzleButton(ctx, cq, parts);
@@ -3011,10 +3303,11 @@ export async function sweep(ctx) {
   }
   /* the clock's to-do list: symbolic-hour bells and decision reminders */
   const now = nowSec();
-  for (const tm of await fun.timers.due(now, 5)) {
+  for (const tm of await fun.timers.due(now, 8)) {
     if (!(await fun.timers.take(tm))) continue;
     if (tm.kind === 'bell') await ringBell(ctx, tm, now);
     else if (tm.kind === 'decide') await decideReminder(ctx, tm);
+    else if (tm.kind === 'remind') await remindDue(ctx, tm, now);
   }
   /* birthdays in groups where nobody has written today */
   for (const chat of await fun.dueFun(nowSec(), 3)) {
@@ -3649,39 +3942,57 @@ export function aiHtml(text) {
 const AI_SYSTEM = 'You are Aegis, a helpful assistant answering a question in a Telegram group. Answer accurately and briefly (at most about 150 words), '
   + 'in the same language as the question. Use plain sentences; short lists are fine; no tables. If you are not sure, say so.';
 
-/* «ایجیس میدونی …» (the bot's name in any language) / /know: the question goes to Gemini with the bot owner's key; the answer comes back as a reply. */
-async function askAi(ctx, x) {
-  const { message, chatId, s, lang, pre } = x;
+/*
+ * A question to Gemini with the bot owner's key: the daily limit shared by every feature (AI_DAILY_MAX), «typing…», a model
+ * Google retired picked again. Gives { text, sources }, or null once the member was told why not (`view`-off, -daily, -<error>).
+ */
+async function aiCall(ctx, x, question, system, view, opts = {}) {
+  const { message, chatId, s, lang } = x;
   const r = reply(message);
   const k = await kv.all(ctx);
-  if (!k.gemini_key || !k.gemini_model) return say(ctx, chatId, s, t(lang, 'fun.ai_not_connected'), null, 'fun-ask-off', r);
+  if (!k.gemini_key || !k.gemini_model) {
+    await say(ctx, chatId, s, t(lang, 'fun.ai_not_connected'), null, `${view}-off`, r);
+    return null;
+  }
   const day = Math.floor(nowSec() / 86400);
   if (Number(k.ai_day) !== day) {
     await kv.set(ctx, 'ai_day', day);
     await kv.set(ctx, 'ai_n', 0);
   }
-  if ((await kv.incr(ctx, 'ai_n')) > AI_DAILY_MAX) return say(ctx, chatId, s, t(lang, 'fun.ai_err_daily'), null, 'fun-ask-daily', r);
-  await tryCall(ctx, 'sendChatAction', { chat_id: chatId, action: 'typing', ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}) }, 'fun-ask-typing');
-  let res = await fun.ai.ask(k.gemini_key, k.gemini_model, pre.text, { system: AI_SYSTEM });
+  if ((await kv.incr(ctx, 'ai_n')) > AI_DAILY_MAX) {
+    await say(ctx, chatId, s, t(lang, 'fun.ai_err_daily'), null, `${view}-daily`, r);
+    return null;
+  }
+  await tryCall(ctx, 'sendChatAction', { chat_id: chatId, action: 'typing', ...(message.message_thread_id ? { message_thread_id: message.message_thread_id } : {}) }, `${view}-typing`);
+  let res = await fun.ai.ask(k.gemini_key, k.gemini_model, question, { system, ...opts });
   if (res.error === 'model') {
     /* Google retired the model: pick the key's best one again and ask once more */
     const again = await fun.ai.connect(k.gemini_key);
     if (!again.error) {
       await kv.set(ctx, 'gemini_model', again.model);
-      res = await fun.ai.ask(k.gemini_key, again.model, pre.text, { system: AI_SYSTEM });
+      res = await fun.ai.ask(k.gemini_key, again.model, question, { system, ...opts });
     }
   }
   if (res.error) {
-    if (res.error === 'key') await errors.record(ctx, new Error(`Gemini refused the key: ${res.message}`), { source: 'fun.ask', chatId, userId: message.from.id });
+    if (res.error === 'key') await errors.record(ctx, new Error(`Gemini refused the key: ${res.message}`), { source: view.replace('-', '.'), chatId, userId: message.from.id });
     const key = ['key', 'quota', 'blocked'].includes(res.error) ? res.error : 'other';
-    return say(ctx, chatId, s, t(lang, `fun.ai_err_${key}`), null, `fun-ask-${key}`, r);
+    await say(ctx, chatId, s, t(lang, `fun.ai_err_${key}`), null, `${view}-${key}`, r);
+    return null;
   }
+  return res;
+}
+
+/* «ایجیس میدونی …» (the bot's name in any language) / /know: the question goes to Gemini with the bot owner's key; the answer comes back as a reply. */
+async function askAi(ctx, x) {
+  const { message, chatId, s, lang, pre } = x;
+  const res = await aiCall(ctx, x, pre.text, AI_SYSTEM, 'fun-ask');
+  if (!res) return null;
   const lines = [t(lang, 'fun.ai_head', { user: nameOf(message.from) }), aiHtml(res.text)];
   if (res.sources.length) {
     const links = res.sources.map((x2, i) => `<a href="${esc(x2.uri)}">${esc(x2.title || String(i + 1))}</a>`).join(' · ');
     lines.push('', t(lang, 'fun.ai_sources', { list: links }));
   }
-  return say(ctx, chatId, s, lines.join('\n'), null, 'fun-ask', r);
+  return say(ctx, chatId, s, lines.join('\n'), null, 'fun-ask', reply(message));
 }
 
 /* ---------- inline mode: @bot in any chat ---------- */

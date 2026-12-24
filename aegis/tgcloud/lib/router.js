@@ -28,6 +28,7 @@
  *   rk:<id>:y|n   risk alert feedback          ld:<id>:end   end an emergency lock, read-only or raid mode
  *   fj:<chat>     forced join re-check         rp:<id>:d|m|b|x   a member's report: delete/mute/ban/dismiss
  *   an:<id>       a real admin confirms an anonymous admin's command — ui/advanced.js
+ *   pg:<first>:<last>:<at> | pg:x   confirm or cancel a /purge in a group with topics — ui/advanced.js
  *   pq:<id>:a|r   publish / reject a post waiting for approval — ui/channel.js
  *   ct:<id>:j     join a raffle — ui/social.js
  *   qa:<id>:…  apl:<id>:y|n  apc:<id>  rv:<id>:u|o   questions, appeals, reviews — ui/social.js (qa)
@@ -75,7 +76,7 @@
  */
 import { OWNER_ID } from './config.js';
 import { answer, createCtx, isOurWake, isTickPost, me, send, tryCall } from './core/tg.js';
-import { mentionOf, parseCommand, startPayload, syncCommands, syncDescriptions, syncOwnerCommands } from './core/commands.js';
+import { MOD_COMMANDS, SLASH_NAMES, mentionOf, parseCommand, parseModCommand, startPayload, syncCommands, syncDescriptions, syncOwnerCommands } from './core/commands.js';
 import * as dedupe from './core/dedupe.js';
 import * as errors from './core/errors.js';
 import * as kv from './core/kv.js';
@@ -119,9 +120,21 @@ import * as start from './ui/start.js';
 const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy', 'og']);
 const PANEL_HEADS = new Set(['cl', 'ca', 'g']);
 const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons', ...owner.GIFT_OWNER_INPUTS]);
-export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp', 'gc', 'ga']);
+export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pg', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp', 'gc', 'ga']);
 const DASH_HEADS = new Set(['db', 'xp']);
 const PANELS = [panelMod, panelLocks, panelFed, panelAdv, panelTopics, panelChannel, panelPosts, dashboard, panelSocial, panelQa, qa];
+/*
+ * Usage (engines/system.js usage): a handled group command counts as c.<name> when it is a slash command Aegis knows or a
+ * moderation word; fun features count themselves (f.<code>, ui/fun.js); a private command as c.<its command>.
+ */
+const COUNTED = new Set([...SLASH_NAMES, ...MOD_COMMANDS, 'save', 'get', 'notes', 'clear', 'filter', 'stop', 'filters', 'tagall', 'sticker', 'tophoto', 'gif', 'qr',
+  'readqr', 'ocr', 'pdf', 'tools', 'purge']);
+function usageKey(text) {
+  const m = /^\/([A-Za-z_]{2,20})(?:@|\s|$)/.exec(String(text || '').trim());
+  if (m) return COUNTED.has(m[1].toLowerCase()) ? `c.${m[1].toLowerCase()}` : null;
+  const p = parseModCommand(text);
+  return p ? `c.${p.cmd}` : null;
+}
 const isUserInput = (kind) => kind === 'adm_pick' || owner.GIFT_INPUTS.has(kind) || PANELS.some((p) => p.INPUTS.has(kind));
 const hasKeyboard = (kind) => kind === 'adm_pick' || PANELS.some((p) => p.KEYBOARD_INPUTS.has(kind));
 
@@ -148,6 +161,7 @@ async function run(kind, pctx, fn, extra = {}) {
     ctx.funOn = globals.on(s, 'g_fun');
     ctx.mediaOn = globals.on(s, 'g_media');
     await fn(ctx);
+    if (ctx.used) await system.usage.hit(ctx.used);
   } catch (err) {
     await errors.record(ctx, err, { source: kind, updateId: ctx.updateId || 0, chatId: ctx.chatId || 0, userId: ctx.userId || 0 });
   }
@@ -261,6 +275,7 @@ async function handleMessage(ctx, message) {
   const pending = await state.get(from.id);
   const isInput = !!pending && (isUserInput(pending.kind) || (isOwner && OWNER_INPUTS.has(pending.kind)) || admin.INPUTS.has(pending.kind));
   const cmd = parseCommand(message.text, { aliases: !isInput });
+  if (cmd && cmd !== 'unknown') ctx.used = `c.${cmd}`;
   if (cmd === 'cancel') {
     await state.clear(from.id);
     if (pending && hasKeyboard(pending.kind)) await send(ctx, from.id, t(user.lang, 'common.cancelled'), null, 'cancelled', { reply_markup: { remove_keyboard: true } });
@@ -323,6 +338,7 @@ async function handleGroupMessage(ctx, message) {
   if (cmd === 'config' || cmd === 'panel' || cmd === 'help' || (cmd === 'start' && slash)) {
     const mention = mentionOf(message.text);
     if (mention && mention !== String((await me(ctx)).username).toLowerCase()) return;
+    ctx.used = `c.${cmd}`;
     if (cmd === 'help' || cmd === 'start') await group.helpInGroup(ctx, message);
     else await group.configInGroup(ctx, message);
     return;
@@ -330,12 +346,14 @@ async function handleGroupMessage(ctx, message) {
   if (slash && (cmd === 'gift' || cmd === 'gifts')) {
     const mention = mentionOf(message.text);
     if (mention && mention !== String((await me(ctx)).username).toLowerCase()) return;
+    ctx.used = `c.${cmd}`;
     if (await owner.giftInGroup(ctx, message, cmd)) await deleteCommand(ctx, known, message);
     return;
   }
   if ((await advanced.command(ctx, message)) || (await advanced.notesCommand(ctx, message)) || (await social.command(ctx, message)) || (await qa.command(ctx, message))
     || (ctx.funOn && (await fun.command(ctx, message))) || (ctx.mediaOn && (await media.command(ctx, message)))
     || (await security.command(ctx, message)) || (await moderation.handle(ctx, message))) {
+    if (!ctx.used) ctx.used = usageKey(message.text);
     await deleteCommand(ctx, known, message);
     return;
   }

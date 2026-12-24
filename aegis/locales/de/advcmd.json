@@ -2,5 +2,6 @@
   "rules": "regeln|gruppenregeln",
   "report": "melden",
   "admins": "administratoren",
-  "mywarns": "meine verwarnungen"
+  "mywarns": "meine verwarnungen",
+  "purge": "säubern"
 }

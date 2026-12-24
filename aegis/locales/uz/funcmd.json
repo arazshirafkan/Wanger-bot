@@ -118,5 +118,9 @@
   "currency": "valyuta kursi|valyuta kurslari|oltin narxi",
   "weather": "ob-havo|ob havo|ob-havo maʼlumoti",
   "yalda": "yaldo foli|yalda foli",
-  "kuzeh": "koʻza foli"
+  "kuzeh": "koʻza foli",
+  "remind": "menga eslat|eslatib qoʻy",
+  "reminders": "eslatmalarim",
+  "afk": "afk|yoʻqman",
+  "tr": "tarjima qil"
 }
