@@ -4,74 +4,95 @@ import { isOwner } from './core/join.js';
 import * as mother from './core/mother.js';
 import { kvSet, nowSec } from './core/store.js';
 import { describeError } from './core/tg.js';
-import { bear, isSender, makeOffer, readChildQuery, readOffer, secret } from './birth.js';
-import { BODIES, pre, span } from './body.js';
-import { byId, byImid, childrenOf, edit, link, planProbes, redraw, touch } from './creatures.js';
+import { bear, bornToday, giveDayBack, hasCell, isSender, makeOffer, offspring, readOffer, sentFrom, tagOf, takeDay } from './birth.js';
+import { draw, face, pre, span } from './body.js';
+import { byId, byImid, edit, linkSender, planProbes, redraw, touch } from './creatures.js';
 import { onTheSide } from './clock.js';
-import { KINDS, MAX_CELLS, MAX_CHILDREN } from './rules.js';
+import { changed, FIRST } from './genome.js';
+import { planet, readRef } from './planet.js';
+import { DAY, LAB_KINDS, PER_DAY, PER_PARENT } from './rules.js';
+import { mac } from './sign.js';
+import { onHatch } from './species.js';
+
+const bare = (s) => s.replace(/\u200F/g, ''); // titles are plain one-line labels
 
 // ---------- inline queries: read only, one per keystroke ----------
 
-const EGG = [
-  '.---.',
-  '| ? |',
-  "'---'",
-];
+/** What the "first cell" button types: works only for the person it was given to. */
+export const cellQuery = (secret, userId) => `c-${mac(secret, `c|${Number(userId)}`, 12)}`;
 
-/** The message as it is sent. Its button carries the offer, so the first press can complete the birth. */
-function offerResult(lang, offer, title, description) {
+/** The message as it is sent: an egg. Its button carries the offer, so the first press can complete the birth. */
+function egg(lang, offer, genome, title, description) {
   return {
     type: 'article',
     id: offer,
     title,
     description,
-    input_message_content: { message_text: `${pre(EGG)}\n${t(lang, 'coming')}`, parse_mode: 'HTML' },
+    input_message_content: { message_text: `${pre(draw(genome, 'egg'))}\n${t(lang, 'coming')}`, parse_mode: 'HTML' },
     reply_markup: { inline_keyboard: [[{ text: t(lang, 'btn_touch'), callback_data: offer }]] },
   };
 }
 
-const bare = (s) => s.replace(/\u200F/g, ''); // titles are plain one-line labels
+/** What is new about a child, in words. */
+function news(lang, from, child) {
+  const genes = changed(from, child.genome).map((g) => bare(t(lang, `gene_${g}`)));
+  if (!genes.length) return bare(t(lang, 'inline_same'));
+  return `${child.big ? '🌟' : '🧬'} ${genes.join(' · ')}`;
+}
+
+/** The eggs this person may send for this query, or the reason there are none (a text key). */
+async function offers(c, query) {
+  const p = await planet();
+  const now = nowSec();
+  if (!p.secret || !query) return { note: 'inline_open' };
+  if (c.isOwner && query === 'cell') {
+    const tag = tagOf(p.secret, c.userId, 0);
+    const seq = (await sentFrom(0, tag)) + 1;
+    const [child] = offspring(p, null, tag, seq);
+    return { eggs: LAB_KINDS.map((kind) => egg(c.lang, makeOffer(p.secret, c.userId, { parent: 0, slot: kind, seq }), child.genome, `${kind}) ${bare(c.t(`kind_${kind}`))}`, bare(c.t('inline_tap')))) };
+  }
+  if (query === cellQuery(p.secret, c.userId)) {
+    if (!p.open) return { note: 'inline_closed' };
+    const tag = tagOf(p.secret, c.userId, 0);
+    if (await hasCell(c.userId, tag)) return { note: 'inline_had' };
+    const seq = Math.floor(now / DAY); // a second try, after an egg nobody opened, is on another day
+    const [child] = offspring(p, null, tag, seq);
+    if (!child) return { note: 'inline_none' };
+    return { eggs: [egg(c.lang, makeOffer(p.secret, c.userId, { parent: 0, slot: 0, seq }), child.genome, face(child.genome), `${bare(c.t('inline_cell'))} · ${news(c.lang, FIRST, child)}`)] };
+  }
+  const id = readRef(p.secret, query);
+  const cr = id === null ? null : await byId(id);
+  if (!cr) return { note: 'inline_open' };
+  if (cr.hatchedAt === null || cr.diesAt <= now || cr.kids >= cr.brood) return { note: 'inline_none' };
+  if (!p.open && !cr.lab) return { note: 'inline_closed' };
+  const tag = tagOf(p.secret, c.userId, cr.id);
+  const [sent, today] = await Promise.all([sentFrom(cr.id, tag), bornToday(c.userId, now)]);
+  if (sent >= PER_PARENT || today >= PER_DAY) return { note: 'inline_limit' };
+  const seq = sent + 1;
+  return { eggs: offspring(p, cr, tag, seq).map((child, slot) => egg(c.lang, makeOffer(p.secret, c.userId, { parent: cr.id, slot, seq }), child.genome, face(child.genome), news(c.lang, cr.genome, child))) };
+}
 
 export async function inline(c, q) {
-  const key = await secret();
-  const query = String(q.query || '').trim();
-  const results = [];
-  let note = 'inline_open';
-  const parent = readChildQuery(key, query);
-  if (parent !== null) {
-    const cr = await byId(parent);
-    if (cr && cr.diesAt > nowSec() && cr.kids < MAX_CHILDREN) {
-      const offer = makeOffer(key, c.userId, { parent, kind: 0, seq: cr.kids + 1 });
-      results.push(offerResult(c.lang, offer, bare(c.t('inline_child')), bare(c.t('inline_tap'))));
-    } else {
-      note = 'inline_none';
-    }
-  } else if (key && c.isOwner && (query === '' || query === 'cell')) {
-    const cells = await childrenOf(0);
-    for (let kind = 1; kind < KINDS.length && cells < MAX_CELLS; kind += 1) {
-      const offer = makeOffer(key, c.userId, { parent: 0, kind, seq: cells + 1 });
-      results.push(offerResult(c.lang, offer, `${kind}) ${bare(c.t(`kind_${kind}`))}`, bare(c.t('inline_tap'))));
-    }
-  }
+  const { eggs = [], note } = await offers(c, String(q.query || '').trim());
   await c.call('answerInlineQuery', {
     inline_query_id: q.id,
-    results,
+    results: eggs,
     cache_time: 0,
     is_personal: true,
-    ...(results.length ? {} : { button: { text: bare(c.t(note)), start_parameter: 'inline' } }),
+    ...(eggs.length ? {} : { button: { text: bare(c.t(note || 'inline_none')), start_parameter: 'what' } }),
   }, 'inline');
 }
 
 // ---------- birth ----------
 
-/** After bear(): the new creature gets its sender, its probes, and its real body. */
-async function settle(ctx, cr, senderId) {
-  if (senderId) await link(cr.id, senderId, 's');
-  if (cr.kind > 0) await planProbes(cr.id, cr.bornAt);
-  return redraw(ctx, cr.id, { force: true, view: 'birth' });
-}
+const unborn = (ctx, imid, lang, genome = FIRST) => edit(ctx, imid, `${pre(draw(genome, 'egg'))}\n${t(lang, 'unborn')}`, [[{ text: t(lang, 'btn_fossil'), callback_data: 'x' }]], 'unborn');
 
-const unborn = (ctx, imid, lang) => edit(ctx, imid, `${pre(BODIES.fossil)}\n${t(lang, 'unborn')}`, [[{ text: t(lang, 'btn_fossil'), callback_data: 'x' }]], 'unborn');
+/** Records a birth if the planet allows it; true if this call made it. */
+async function birth(p, o, { imid, via, lang, now }) {
+  const parent = o.parent ? await byId(o.parent) : null;
+  if (!p.open && !o.lab && !(parent && parent.lab)) return false;
+  return bear(p, o, parent, { imid, via, lang, now });
+}
 
 /** handlers/chosen_inline_result: somebody sent one of the offers. */
 export async function chosen(res) {
@@ -80,18 +101,34 @@ export async function chosen(res) {
   try {
     const from = res && res.from;
     if (!from || !res.inline_message_id) return done('no_message_id');
-    const key = await secret();
-    const o = readOffer(key, res.result_id);
-    if (!o || !isSender(key, o, from.id)) return done('not_ours');
-    if (!(await mother.peek(from.id, { admin: isOwner(from.id) })).ok) return done('gate');
+    const p = await planet();
+    const o = readOffer(p.secret, res.result_id);
+    if (!o || !isSender(p.secret, o, from.id)) return done('not_ours');
     const now = nowSec();
     const imid = res.inline_message_id;
     const lang = pickLang(null, from.language_code);
-    const born = await bear(o, { imid, via: 'chosen', lang, now });
-    const cr = await byImid(imid);
-    if (born) await settle(ctx, cr, from.id);
-    else if (cr) await link(cr.id, from.id, 's'); // the button was faster; now we know who sent it
-    else await unborn(ctx, imid, lang);
+    if (!(await mother.peek(from.id, { admin: isOwner(from.id) })).ok) {
+      await unborn(ctx, imid, lang);
+      return done('gate');
+    }
+    let cr = await byImid(imid);
+    let born = false;
+    if (!cr) {
+      const counted = o.lab ? true : await takeDay(from.id, now);
+      // A first cell also needs the person's own record: the egg check alone forgets after packing.
+      const again = !o.parent && !o.lab && (await hasCell(from.id, o.tag));
+      born = counted && !again && (await birth(p, o, { imid, via: 'chosen', lang, now }));
+      if (counted && !born && !o.lab) await giveDayBack(from.id, now);
+      cr = await byImid(imid);
+    }
+    if (cr) {
+      const first = await linkSender(cr.id, from.id);
+      if (!born && first && !o.lab) await takeDay(from.id, now); // the button was faster; now we know who sent it
+      if (born && o.lab) await planProbes(cr.id, cr.bornAt);
+      if (born) await redraw(ctx, cr.id, { force: true, view: 'birth' });
+    } else {
+      await unborn(ctx, imid, lang);
+    }
     await kvSet('life:chosen_at', now);
     await onTheSide(ctx);
     return done(born ? 'born' : cr ? 'already' : 'unborn');
@@ -113,45 +150,61 @@ async function barred(c) {
   return cfg && cfg.msg ? gate.text : c.t('gate_closed');
 }
 
+/** A fossil's button: opens its pedigree in the bot. */
+async function openPedigree(c, p, ref) {
+  if (!p.me || readRef(p.secret, ref) === null) return c.answer(c.t('dead'), true);
+  c.answered = true;
+  return c.call('answerCallbackQuery', { callback_query_id: c.callbackId, url: `https://t.me/${p.me}?start=${ref}` }, 'pedigree');
+}
+
 async function press(c, q) {
   const imid = q.inline_message_id;
   const data = String(q.data || '');
   const no = await barred(c);
   if (no) return c.answer(no, true);
   if (data === 'x') return c.answer(c.t('unborn'), true);
+  const p = await planet();
+  if (data.startsWith('f:')) return openPedigree(c, p, data.slice(2)); // works for copies and packed fossils too
   const now = nowSec();
   let cr = imid ? await byImid(imid) : null;
   let born = false;
   if (!cr) {
-    const key = await secret();
-    const o = imid ? readOffer(key, data) : null;
+    const o = imid ? readOffer(p.secret, data) : null;
     if (!o) return c.answer(c.t('copy'), true); // a forwarded copy, or a made-up button
-    born = await bear(o, { imid, via: 'button', lang: c.lang, now });
+    const mine = isSender(p.secret, o, c.userId);
+    if (!(mine && !o.parent && !o.lab && (await hasCell(c.userId, o.tag)))) born = await birth(p, o, { imid, via: 'button', lang: c.lang, now });
     cr = await byImid(imid);
     if (!cr) {
-      // Nothing was born: a copy of a message that lives elsewhere, or the parent is dead or has all its children.
+      // Nothing was born: a copy of an egg that lives elsewhere, or the parent can't have this child any more.
       const parent = o.parent ? await byId(o.parent) : null;
-      const barren = o.parent && (!parent || parent.diesAt <= now || parent.kids >= MAX_CHILDREN);
+      if (!p.open && !o.lab && !(parent && parent.lab)) return c.answer(c.t('closed'), true);
+      const barren = o.parent && (!parent || parent.diesAt <= now || parent.kids >= parent.brood);
       if (!barren) return c.answer(c.t('copy'), true);
       await c.answer(c.t('unborn'), true);
       return unborn(c, imid, c.lang);
     }
     if (born) {
-      if (isSender(key, o, c.userId)) await link(cr.id, c.userId, 's');
-      if (cr.kind > 0) await planProbes(cr.id, cr.bornAt);
+      if (mine && (await linkSender(cr.id, c.userId)) && !o.lab) await takeDay(c.userId, now);
+      if (o.lab) await planProbes(cr.id, cr.bornAt);
     }
   }
   if (cr.diesAt <= now) {
-    await c.answer(c.t('dead'));
+    await c.answer(c.t(cr.hatchedAt === null ? 'unborn' : 'dead'));
     return redraw(c, cr.id, { force: cr.gone });
   }
-  const before = cr.diesAt;
-  const r = await touch(cr.id, c.userId, now);
-  if (r === 'ok') {
-    const more = (await byId(cr.id)).diesAt - before;
-    await c.answer(more > 0 ? c.t('touched', { more: span(c.lang, more) }) : c.t('touched_full'));
+  if (cr.hatchedAt === null && cr.bkey.startsWith(`${tagOf(p.secret, c.userId, cr.parentId)}:`)) {
+    await c.answer(c.t('own_egg'), true);
+    return redraw(c, cr.id, { force: born || cr.gone });
+  }
+  const r = await touch(cr, c.userId, now);
+  if (r.result === 'hatched') {
+    await c.answer(c.t('hatched'));
+    await onHatch(c, cr, c.userId, now);
+  } else if (r.result === 'ok') {
+    const more = (await byId(cr.id)).diesAt - cr.diesAt;
+    await c.answer(more > 0 ? c.t(r.asleep ? 'touched_asleep' : 'touched', { more: span(c.lang, more) }) : c.t('touched_full'));
   } else {
-    await c.answer(c.t(r === 'again' ? 'touched_again' : 'dead'));
+    await c.answer(c.t(r.result === 'again' ? 'touched_again' : 'dead'));
   }
   return redraw(c, cr.id, { force: born || cr.gone });
 }
@@ -167,4 +220,3 @@ export async function button(c, q) {
     if (!c.answered) await c.answer(c.t('error'), true);
   }
 }
-

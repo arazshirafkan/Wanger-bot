@@ -1,14 +1,15 @@
-// Phase 0 only: the owner's laboratory. Reports what Telegram allowed, tests edit speed, shows sample bodies on
-// the owner's devices, and switches inline mode and its feedback on or off. Removed after phase 0.
+// The owner's laboratory (docs/PHASE0.md). Reports what Telegram allowed, tests edit speed, shows sample bodies on
+// the owner's devices, and switches inline mode and its feedback on or off. Its creatures are outside the tree.
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import { tasks } from 'sdk/tasks';
 import { kvGet, nowSec } from './core/store.js';
 import { describeError } from './core/tg.js';
-import { childQuery, ensureSecret, secret } from './birth.js';
-import { pre, render, span } from './body.js';
+import { draw, pre, render, span } from './body.js';
 import { byId, edit } from './creatures.js';
 import { onTheSide } from './clock.js';
+import { randomFrom } from './genome.js';
+import { ensurePlanet, planet } from './planet.js';
 import { PROBES, SPEED_EDITS } from './rules.js';
 
 const n = (v) => Number(v || 0);
@@ -20,20 +21,21 @@ function buttons(c) {
     [c.btn(c.t('btn_refresh'), 'lab'), c.btn(c.t('btn_speed'), 'speed')],
     [c.btn(c.t('btn_shapes'), 'shapes')],
     [c.btn(c.t('btn_feedback_on'), 'setup:1'), c.btn(c.t('btn_feedback_off'), 'setup:0')],
-    [c.menuBtn()],
+    [c.btn(c.t('btn_planet'), 'planet'), c.menuBtn()],
   ];
 }
 
 async function creatureLines(c, now) {
   const rows = await db.all(sql`
-    SELECT c.*, (SELECT count(*) FROM life_creatures k WHERE k.parent_id = c.id) AS kids
-    FROM life_creatures c WHERE c.parent_id = 0 ORDER BY c.id DESC LIMIT ${SHOWN}`);
+    SELECT c.*, (SELECT count(*) FROM life_creatures k WHERE k.parent_id = c.id) AS kids,
+      (SELECT count(*) FROM life_links l WHERE l.creature_id = c.id AND l.role = 't') AS touches
+    FROM life_creatures c WHERE c.parent_id = 0 AND c.lab > 0 ORDER BY c.id DESC LIMIT ${SHOWN}`);
   const out = [];
   for (const r of rows) {
     const probes = await db.all(sql`SELECT * FROM life_probes WHERE creature_id = ${r.id} ORDER BY step LIMIT 10`);
     const state = n(r.gone) ? '🗑' : n(r.dies_at) <= now ? '🪨' : '🌱';
     const marks = probes.map((p) => `${PROBES[n(p.step)].label} ${p.done_at === null ? '⏳' : n(p.ok) ? '✅' : '❌'}`);
-    out.push(`<b>#${r.id}</b> ${state} ${c.t(`kind_${r.kind}`)} · ${r.via === 'chosen' ? '📨' : '🫳'} · 🫳 ${c.num(n(r.touches))} · 🥚 ${c.num(n(r.kids))}\n${marks.join(' · ')}`);
+    out.push(`<b>#${r.id}</b> ${state} ${c.t(`kind_${r.lab}`)} · 🫳 ${c.num(n(r.touches))} · 🥚 ${c.num(n(r.kids))}\n${marks.join(' · ')}`);
     const errs = [...new Set(probes.filter((p) => p.err && p.err !== 'skipped').map((p) => p.err))];
     if (errs.length) out.push(`<code>${c.esc(errs.join(' | '))}</code>`);
   }
@@ -60,7 +62,7 @@ export async function show(c) {
 
 /** Inline mode and its feedback through the Bot API (10.5); if Telegram refuses, BotFather does the same by hand. */
 export async function setup(c, on) {
-  await ensureSecret(c.callbackId);
+  await ensurePlanet(c.callbackId);
   try {
     await c.call('setMySettings', { supports_inline_queries: true, inline_query_placeholder: '🧬', inline_feedback_share_denominator: on ? 1 : 0 }, 'setup');
     return await c.answer(c.t(on ? 'setup_on' : 'setup_off'), true);
@@ -86,22 +88,17 @@ const BLOCK_BODY = [
   '█  ω  █',
   '▀█▀ ▀█▀',
 ];
-const ASCII_BODY = [
-  'o     o',
-  ' \\   /',
-  ' .---.',
-  '( o o )',
-  '(  ~  )',
-  " '---'",
-  '  / \\',
-];
+const random = randomFrom('samples');
+const SAMPLE = () => Array.from({ length: 13 }, () => Math.floor(random() * 36).toString(36)).join('');
 
 export async function shapes(c) {
   const samples = [
-    ['A', pre(ASCII_BODY)],
+    ['A', pre(draw(SAMPLE(), 'adult'))],
+    ['A2', pre(draw(SAMPLE(), 'adult'))],
+    ['A3', pre(draw(SAMPLE(), 'old'))],
     ['B', pre(UNICODE_BODY)],
     ['C', pre(BLOCK_BODY)],
-    ['D', c.esc(ASCII_BODY.map((l) => LRM + l.replace(/ /g, NBSP)).join('\n'))],
+    ['D', c.esc(UNICODE_BODY.map((l) => LRM + l.replace(/ /g, NBSP)).join('\n'))],
   ];
   for (const [name, body] of samples) await c.send(`shape_${name}`, `${body}\n${c.dir(`${name}) ${c.t('shape_ask')}`)}`);
   return c.answer();
@@ -110,7 +107,7 @@ export async function shapes(c) {
 // ---------- edit speed ----------
 
 export async function startSpeed(c) {
-  const row = await db.get(sql`SELECT id FROM life_creatures WHERE parent_id = 0 AND gone = 0 AND kind != 4 AND dies_at > ${nowSec()} ORDER BY id DESC LIMIT 1`);
+  const row = await db.get(sql`SELECT id FROM life_creatures WHERE parent_id = 0 AND lab IN (1, 2, 3, 5) AND gone = 0 AND dies_at > ${nowSec()} ORDER BY id DESC LIMIT 1`);
   if (!row) return c.answer(c.t('lab_none'), true);
   await tasks.enqueue('speed', { id: n(row.id) });
   return c.answer(c.t('speed_started'), true);
@@ -126,7 +123,8 @@ export async function speedRun(ctx, input) {
   const cr = await byId(n(input.id));
   if (!cr) return;
   const run = await db.run(sql`INSERT INTO life_speed (creature_id, started_at) VALUES (${cr.id}, ${Date.now()})`);
-  const look = render(cr, nowSec(), childQuery(await secret(), cr.id));
+  const p = await planet();
+  const look = render(cr, nowSec(), { query: p.ref(cr.id), me: p.me, thrifty: false });
   let sent = 0;
   let err = null;
   while (sent < SPEED_EDITS) {

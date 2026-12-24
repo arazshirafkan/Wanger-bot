@@ -1,4 +1,4 @@
-// Background, phase 0: how many edits of one message Telegram accepts in a row (lib/lab.js).
+// Background, the lab: how many edits of one message Telegram accepts in a row (lib/lab.js).
 import { speedRun } from '../lib/lab.js';
 import * as mother from '../lib/core/mother.js';
 

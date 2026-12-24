@@ -1,4 +1,5 @@
-// Background: redraws the messages that are due (ageing, death, phase 0's timed edits) and queues its next run.
+// Background: redraws the messages that are due (ageing, death, the lab's timed edits), records
+// extinctions, packs the long dead, and queues its next run.
 import { tick } from '../lib/clock.js';
 import * as mother from '../lib/core/mother.js';
 

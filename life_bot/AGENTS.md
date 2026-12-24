@@ -23,14 +23,20 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
 | `bot.json` | The bot's identity for the repository's tools: `key` (its key in the mother bot's catalog, shared by the three copies), `title`, `hub` (the mother bot's hub channel, `0` = not connected) and `instances`: the three copies, each with its `secret` (the GitHub secret with its CLI token) and `username` |
 | `tgcloud/schema.js` | Tables: the core's (`core_*`, `mother_hub`; don't change them) and this bot's own, below them |
 | `tgcloud/lib/config.js` | Owners (numeric ids), default language, limits. The core reads every name in it |
-| `tgcloud/lib/rules.js` | **Every number of the game** (life, children, probes, batches), in one file |
+| `tgcloud/lib/rules.js` | **Every number of the game** (life, heredity, species, batches), in one file |
+| `tgcloud/lib/genome.js` | Genes, mutation, looks, traits, distance. Pure and deterministic |
+| `tgcloud/lib/body.js` | Genes + age → lines of text, buttons and the next moment they change. Pure |
 | `tgcloud/lib/life.js` | Inline offers, births, the buttons under a creature |
-| `tgcloud/lib/birth.js`, `sign.js` | Signed offers (nothing is written for an inline query) and the atomic birth |
-| `tgcloud/lib/creatures.js` | Rows, touches, and `redraw()`: the only way a creature's message is edited |
-| `tgcloud/lib/body.js` | Row + time → text, buttons and the next moment it changes. Pure |
-| `tgcloud/lib/clock.js`, `tgcloud/tasks/` | One self-queueing background run (`tick`), with updates as the fallback |
-| `tgcloud/lib/lab.js`, `tasks/speed.js`, tables `life_probes` / `life_speed` | Phase 0 only: the owner's test panel |
-| `docs/PHASE0.md`, `docs/DATABASE.md` | The experiments and their real results; the database and its size |
+| `tgcloud/lib/birth.js`, `sign.js` | Signed offers (nothing is written for an inline query), limits, the atomic birth |
+| `tgcloud/lib/creatures.js` | Rows, touches, packing, and `redraw()`: the only way a creature's message is edited |
+| `tgcloud/lib/species.js`, `latin.js` | What a hatching does to the tree: descendants, species, extinction, news |
+| `tgcloud/lib/planet.js` | This copy's key, open/paused, forbidden looks, signed creature refs |
+| `tgcloud/lib/pages.js`, `owner.js` | The private chat: everyone's pages; the owner's planet panel and backup |
+| `tgcloud/lib/clock.js`, `tgcloud/tasks/` | One self-queueing background run (`tick`), with updates as the fallback; `backup` |
+| `tgcloud/lib/tree.js`, `tgcloud/endpoints/`, `webapp/` | The Mini App: plain files, no build; deployed by `push tgcloud webapp` |
+| `tgcloud/lib/lab.js`, `tasks/speed.js`, tables `life_probes` / `life_speed` | The owner's lab for `docs/PHASE0.md`; its creatures (`lab > 0`) are outside the tree |
+| `sim/evolve.mjs`, `sim/load.mjs` | Simulated people with the real genes and laws; timings with 100,000 creatures |
+| `docs/` | `LAWS.md` (every change of a law, dated), `SIMULATION.md`, `DATABASE.md`, `PHASE0.md` (real-Telegram results) |
 | `tgcloud/lib/bot.js` | **This bot's features**: one `createBot({ … })` call (see the comment at its top) |
 | `tgcloud/lib/texts.js` | This bot's texts in the 13 languages |
 | `tgcloud/lib/core/` | **Generated** copy of the repository's `core/runtime/` (+ `mother.js` from the mother bot's client and `instances.js` from `bot.json`). Never edit it |
@@ -65,7 +71,7 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
   revive or extend one. No coins, points, levels, rewards or user rankings.
 - Every creature's message, fossils too, keeps **at least one button**: without one there is no `inline_message_id`.
 - An inline query **writes nothing** and its offers are the same for every keystroke. Everything that comes back (query,
-  result id, button) is checked: signature, sender, parent alive, number of children.
+  result id, button) is checked: signature, sender, parent alive, number of children, planet open.
 - A birth is recorded by `chosen_inline_result` or by the first press, whichever comes first; `imid` is unique.
 - Dead = `dies_at <= now`, whatever the message still shows. The dead take no touch and no child.
 - Edit only through `redraw()`: only when the look changes, never during a 429 pause, never again once deleted.
@@ -73,7 +79,9 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
   (the core doesn't do it for them), and errors are caught there.
 - Never store chat type, `chat_instance`, location or chat text. People are only in `life_links`.
 - Never write «ویروس» ("virus") in a text. Bodies are ASCII in `<pre>`, first character not a space.
-- Work phase by phase; the next phase starts only when the owner says so. Never mark an experiment in `docs/PHASE0.md`
+- A change of a number in `rules.js` after a planet has opened goes into `docs/LAWS.md` with its date, after `sim/evolve.mjs`.
+- `genome.js` and the drawing decide what already-sent creatures look like: changing either changes the living.
+- Never mark an experiment in `docs/PHASE0.md`
   done before its real result is in.
 
 ## Platform rules that bite
@@ -94,7 +102,7 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
 - Deploy from GitHub: `.github/workflows/life_bot.yml` (manual, `main` only; secrets `LIFE_BOT_TGCLOUD_TOKEN`,
   `LIFE_BOT_2_TGCLOUD_TOKEN`, `LIFE_BOT_3_TGCLOUD_TOKEN`, one per copy, a missing one skips its copy): `CHECK_ONLY` compares each live
   copy with `main` and changes nothing; `DEPLOY_LIFE_BOT` goes through the copies one at a time: the tests,
-  `migrate --safe --local`, then `push tgcloud` (never deletes a module that exists only in the cloud). A copy
+  `migrate --safe --local`, then `push tgcloud webapp` (never deletes a module that exists only in the cloud). A copy
   that fails stops the ones after it, so they keep the code they had.
 - A local `npm run deploy` deploys the one copy this folder's `.tgcloud/` is linked to, and runs
   `scripts/deploy-guard.mjs` first: it refuses code that isn't the latest `main`, isn't committed or isn't

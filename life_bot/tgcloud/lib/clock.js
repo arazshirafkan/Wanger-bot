@@ -5,7 +5,8 @@ import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import { tasks } from 'sdk/tasks';
 import { kvSet, nowSec } from './core/store.js';
-import { nextDue, processDue } from './creatures.js';
+import { nextDue, processDue, runDue } from './creatures.js';
+import { census } from './planet.js';
 import { SIDE_BATCH, TICK_BATCH, TICK_MAX_SEC } from './rules.js';
 
 const AT = 'life:tick'; // when the queued run is due; 0 = none queued
@@ -37,7 +38,8 @@ export async function tick(ctx, input) {
   if (!mine.rowsAffected) return { replaced: true };
   await kvSet('life:tick_ran', nowSec());
   try {
-    return { done: await processDue(ctx, TICK_BATCH) };
+    await census(nowSec());
+    return { done: await runDue(ctx, TICK_BATCH) };
   } finally {
     await arm();
   }

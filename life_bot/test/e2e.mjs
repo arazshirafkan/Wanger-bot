@@ -50,7 +50,7 @@ await scenario('a new user gets the menu in their Telegram language (Persian her
   const { calls, result } = await u.send('/start');
   const s = lastScreen(calls);
   has(s.text, 'سلام User1001');
-  assert.deepEqual(s.buttons, [[fa('btn_backups'), fa('btn_lang')]]);
+  assert.deepEqual(s.buttons.at(-1), [fa('btn_backups'), fa('btn_lang')]);
   assert.ok(result.trace.some((e) => e.m === 'sendMessage' && e.view === 'menu' && e.ok), 'the trace lists the menu');
   const row = await userRow(1001);
   assert.equal(row.blocked, 0);
@@ -69,10 +69,10 @@ await scenario('🌐 shows the 13 languages; a pick is saved and the menu follow
   s = lastScreen(out.calls);
   assert.equal(s.method, 'editMessageText');
   has(s.text, 'Hi User1001');
-  assert.deepEqual(s.buttons, [[en('btn_backups'), en('btn_lang')]]);
+  assert.deepEqual(s.buttons.at(-1), [en('btn_backups'), en('btn_lang')]);
   assert.equal((await userRow(1001)).lang, 'en');
   out = await u.send('/help');
-  has(lastScreen(out.calls).text, 'Wanger Life');
+  assert.equal(lastScreen(out.calls).text, en('what'));
   out = await u.send('/lang');
   assert.equal(lastScreen(out.calls).text, en('lang_title'));
   out = await press(u, '~l:ru');
