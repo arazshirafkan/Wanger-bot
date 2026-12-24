@@ -1,0 +1,142 @@
+name: Wanger Life (check or deploy)
+# life_bot/ — made by scripts/new-bot.mjs from core/workflow.yml. Manual only, from main only. The bot runs
+# as three copies (three Telegram bots with the same code, bot.json "instances"); each copy's CLI access token
+# is a repository secret (BotFather → that bot → Serverless → CLI Access; it looks like app<id>:<secret>):
+#   copy 1 LIFE_BOT_TGCLOUD_TOKEN · copy 2 LIFE_BOT_2_TGCLOUD_TOKEN · copy 3 LIFE_BOT_3_TGCLOUD_TOKEN
+# A copy whose secret isn't set yet is skipped.
+#   CHECK_ONLY     read-only: compares each live copy with main (modules and database schema). Changes nothing.
+#   DEPLOY_LIFE_BOT  for each copy in turn: runs the tests, applies only safe database changes from main's
+#                  schema.js (new tables and columns), then pushes every module of main. The push names the
+#                  module folder, so it never deletes a module that exists only in the cloud. If a copy fails,
+#                  the copies after it are not touched and keep running the code they had.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        options:
+          - NO
+          - CHECK_ONLY
+          - DEPLOY_LIFE_BOT
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: life_bot-deploy
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    name: copy ${{ matrix.copy }} (${{ matrix.secret }})
+    if: github.ref == 'refs/heads/main' && inputs.action != 'NO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      max-parallel: 1 # one copy at a time, in order
+      fail-fast: true # a failed copy stops the ones after it
+      matrix:
+        include:
+          - { copy: 1, secret: LIFE_BOT_TGCLOUD_TOKEN }
+          - { copy: 2, secret: LIFE_BOT_2_TGCLOUD_TOKEN }
+          - { copy: 3, secret: LIFE_BOT_3_TGCLOUD_TOKEN }
+    defaults:
+      run:
+        working-directory: life_bot
+    env:
+      FORCE_COLOR: '0'
+    steps:
+      - name: Is this copy's secret set?
+        id: token
+        shell: bash
+        working-directory: .
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: |
+          set +x
+          if [ -z "${TGCLOUD_TOKEN:-}" ]; then
+            echo "::notice::${{ matrix.secret }} is not set: copy ${{ matrix.copy }} is skipped."
+            echo "### Wanger Life, copy ${{ matrix.copy }}: skipped (no ${{ matrix.secret }})" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$TGCLOUD_TOKEN" in
+            app*:*) echo "ok=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::${{ matrix.secret }} is not a CLI access token (it looks like app<id>:<secret>, not the bot token)."; exit 1 ;;
+          esac
+
+      - name: Check out the approved main branch
+        if: steps.token.outputs.ok == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        if: steps.token.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: life_bot/package-lock.json
+
+      - name: Install the pinned project dependencies
+        if: steps.token.outputs.ok == 'true'
+        run: npm ci
+
+      - name: Fetch the deployed revision (changes nothing)
+        if: steps.token.outputs.ok == 'true'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: npx tgcloud fetch
+
+      - name: Compare the live copy with main (read-only)
+        if: steps.token.outputs.ok == 'true'
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: |
+          npx tgcloud status | tee "$RUNNER_TEMP/status.txt"
+          echo "::group::Line-by-line differences"
+          npx tgcloud diff || true
+          echo "::endgroup::"
+          npx tgcloud migrate --dry-run --local | tee "$RUNNER_TEMP/schema.txt"
+          {
+            echo "### Wanger Life, copy ${{ matrix.copy }}: main compared with the live bot"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/status.txt"
+            echo '```'
+            echo
+            echo "#### Database changes main's schema.js would need"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/schema.txt"
+            echo '```'
+          } | sed -E 's/\x1b\[[0-9;]*m//g' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the tests and the core checks before deploying
+        if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_LIFE_BOT'
+        run: |
+          npm test
+          node ../scripts/core-sync.mjs --check --bot life_bot
+          node ../scripts/check-bots.mjs life_bot
+
+      - name: Apply only safe database changes from main's schema.js
+        if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_LIFE_BOT'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: npx tgcloud migrate --safe --local
+
+      - name: Deploy every module of main (never deletes a cloud-only module)
+        if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_LIFE_BOT'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: npx tgcloud push tgcloud
+
+      - name: Confirm the database matches the deployed schema
+        if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_LIFE_BOT'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+        run: npx tgcloud migrate --dry-run
