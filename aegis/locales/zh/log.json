@@ -127,5 +127,8 @@
   "chat_copy": "复制了另一个聊天的设置（{key}）",
   "stats_weekly": "向管理员发送了每周报告",
   "chat_tagall": "提醒了本周发过言的成员",
-  "contest_gifts": "发送了竞赛礼物"
+  "contest_gifts": "发送了竞赛礼物",
+  "system_gifts_card_open": "为作者打开了一张感谢卡",
+  "system_gifts_card_sent": "把本群的感谢卡发给了作者",
+  "system_gifts_admin": "送给{target}一份感谢礼物"
 }

@@ -127,5 +127,8 @@
   "chat_copy": "a copié les réglages d’une autre discussion ({key})",
   "stats_weekly": "a envoyé le rapport hebdomadaire aux admins",
   "chat_tagall": "a mentionné les membres ayant écrit cette semaine",
-  "contest_gifts": "a envoyé les cadeaux du concours"
+  "contest_gifts": "a envoyé les cadeaux du concours",
+  "system_gifts_card_open": "a ouvert une carte de remerciement pour le créateur",
+  "system_gifts_card_sent": "a envoyé la carte de remerciement du groupe au créateur",
+  "system_gifts_admin": "a offert un cadeau de remerciement à {target}"
 }

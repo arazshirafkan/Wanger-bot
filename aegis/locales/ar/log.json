@@ -127,5 +127,8 @@
   "chat_copy": "نسخ إعدادات دردشة أخرى ({key})",
   "stats_weekly": "أرسل التقرير الأسبوعي إلى المشرفين",
   "chat_tagall": "أشار إلى الأعضاء الذين كتبوا هذا الأسبوع",
-  "contest_gifts": "أرسل هدايا المسابقة"
+  "contest_gifts": "أرسل هدايا المسابقة",
+  "system_gifts_card_open": "فتح بطاقة شكر للصانع",
+  "system_gifts_card_sent": "أرسل بطاقة شكر المجموعة إلى الصانع",
+  "system_gifts_admin": "أهدى {target} هدية شكر"
 }

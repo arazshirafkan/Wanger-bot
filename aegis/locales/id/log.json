@@ -127,5 +127,8 @@
   "chat_copy": "menyalin pengaturan obrolan lain ({key})",
   "stats_weekly": "mengirim laporan mingguan ke admin",
   "chat_tagall": "menandai anggota yang menulis minggu ini",
-  "contest_gifts": "mengirim hadiah kontes"
+  "contest_gifts": "mengirim hadiah kontes",
+  "system_gifts_card_open": "membuka kartu terima kasih untuk pembuat",
+  "system_gifts_card_sent": "mengirim kartu terima kasih grup kepada pembuat",
+  "system_gifts_admin": "memberi {target} hadiah terima kasih"
 }

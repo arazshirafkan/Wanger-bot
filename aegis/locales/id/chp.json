@@ -200,5 +200,6 @@
   "v_dm_vote_mode_f": "terusan (menampilkan pengirim)",
   "v_dm_vote_mode_c": "salinan (diposting sebagai kanal)",
   "h_vote": "📮 <b>Pemungutan suara admin untuk penerbitan:</b> setiap pesan langsung dikirim secara pribadi ke admin kanal dengan ✅ / ❌. Setelah 24 jam pesan itu diposting di kanal jika suara ✅ lebih banyak daripada ❌; tanpa suara, seri, atau lebih banyak ❌, tidak terjadi apa-apa.\nAdmin yang bisa memilih (sudah memulai Aegis secara pribadi): {n} dari {total} · pemungutan suara terbuka: {open}\n<i>Bot tidak punya pengatur waktu: hasilnya diterapkan pada aktivitas pertama Aegis setelah 24 jam.</i>",
-  "k_weekly_on": "Laporan mingguan ke admin"
+  "k_weekly_on": "Laporan mingguan ke admin",
+  "k_agift_on": "Anggota boleh memberi hadiah kepada admin"
 }

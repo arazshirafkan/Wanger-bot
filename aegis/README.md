@@ -197,6 +197,36 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
     the owner answered from the bot, and the terms.
   - The minute's sweep (`lib/jobs.js`) does the retries, deliveries and refunds. The mother bot's `daily` report gets
     `gifts_30d`, `gifts_total`, `gift_givers_30d`, `tg_gifts_30d` and `goal` — counts only, never who gave.
+  - **More, second round** (Dec 24; tables `aegis_chain`, `aegis_cards`, `aegis_card_signs`, `aegis_admin_gifts`; columns
+    `streak`, `best`, `day` on `aegis_givers`). All free, nothing new to pay for:
+    - **✨ Gift of the week**: one of 12 gifts (a kite, a lantern, a compass, a key, …) for a week, Monday to Sunday (UTC), on
+      the menu with its meaning.
+    - **More seasons, by the Persian calendar**: Mehregan (14–17 Mehr), Sadeh / the Little Chelleh (9–11 Bahman),
+      Sepandarmazgan (27–30 Bahman) and Teacher's Day (11–13 Ordibehesht), two gifts each, by the giver's own day.
+    - **🌱 Levels and 🔥 days in a row**: 🌱 Acquaintance (1 gift), 🌿 Friend (5), 🌳 Companion (15), 🌟 Constant companion (40),
+      👑 Legend (100); a new level and the days in a row are shown after a gift, on the menu, on «🌱 Levels», on the owner's
+      card (named gifts only) and as an emoji before each name on the wall. A symbol only: they unlock nothing.
+    - **🎨 The owner's own gifts** (`/gift` → «🎨 Your own gifts»): typed as `🪔 Lamp — a light on the way`; up to 8 at a time,
+      emoji not already a gift, no links; givers see them on the menu with their names; removed ones leave the menu but
+      gifts already given keep their name.
+    - **🔗 Pass kindness on**: a giver picks a gift and gets a link `t.me/<bot>?start=pf<code>` (and a share button). The first
+      person to open it receives the gift and can pass one on; a link made within 7 days of opening one continues the same
+      chain. Opens once, within 30 days; 5 links a day. The one who made it hears it arrived (if they have started Aegis).
+    - **💌 A group's thank-you card**: `/gift` in a group shows «💌 A thank-you card from this group» (an admin opens it);
+      members sign with a button (up to 500), whoever opened it or any admin sends it. The owner gets it in the inbox; ❤️ thank
+      and 💌 answer are posted back in the group as a reply to the card. One open card per group, one sent per day; an
+      unsent card lapses after 7 days.
+    - **💐 A thank-you for an admin**: `/gift` as a reply to an admin's message: the member picks one of 8 gifts, the group
+      sees it, the admin is told in private (if they have started Aegis) and their `/me` counts them. 3 a day per member per
+      group; the group turns it off in its points panel («Members may give admins gifts»).
+    - **🫙 The gratitude jar**: «🫙 The jar» on the owner's screen shows this month (and the month before); at the start of each
+      month the jar of the month before comes by itself — counts, the gifts given most, three notes, cards, kindness passed
+      on — unless empty or turned off («🫙 Monthly»). Months follow the owner's calendar: Persian for fa, else Gregorian.
+    - **🖼 The wall as a picture**: «🖼 As a picture» on the wall opens a Mini App (`webapp/wall.html`) that draws a 1080×1350
+      picture **on the person's own device** (canvas, the device's fonts, right-to-left aware) from plain texts the `media`
+      endpoint gives (`{action:'wall'}`: never an anonymous giver's name); «📨 Send it to my chat» sends it back through the same
+      endpoint (`wall_send`: JPEG/PNG only, ≤ 3 MB, 5 an hour) to the person's own chat, to forward or save. No server draws
+      anything and nothing is hosted. The team's media switch doesn't turn it off; a shutdown does.
 - **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
   menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
   was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four

@@ -11,18 +11,20 @@
  */
 import { MAX_JOIN_CHANNELS, MEMBER_COUNT_REFRESH, OWNER_ID, STATS_TZ_OFFSET_MIN } from '../config.js';
 import * as audit from '../core/audit.js';
-import { answer, btn, call, describeError, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
+import { answer, appBtn, appUrl, btn, call, describeError, edit, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
 import { countSince } from '../core/errors.js';
 import * as kv from '../core/kv.js';
 import * as state from '../core/state.js';
 import { tzOf } from '../core/clock.js';
 import { dayStart, esc, fullName, iso, nowSec, RLM, short, toInt } from '../core/util.js';
 import * as bc from '../engines/broadcast.js';
+import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
+import * as settings from '../engines/settings.js';
 import * as join from '../engines/join.js';
 import { gifts, stars } from '../engines/system.js';
 import * as users from '../engines/users.js';
-import { dur, isRtl, num, t } from '../i18n/index.js';
+import { dur, isRtl, num, pickLang, t } from '../i18n/index.js';
 import { onBotMembership } from './group.js';
 
 const back = (lang, data = 'op') => [btn(t(lang, 'common.back'), data)];
@@ -260,15 +262,18 @@ export async function joinCallback(ctx, lang, parts, place) {
  * gf:k:<id> (the draft again) · gf:n:<id> / gf:nx:<id> (write / remove the note or a Telegram gift's words) · gf:a:<id>
  * (named ↔ anonymous) · gf:s:<id> (give) · gf:t (Telegram gifts) · gf:tp:<gift id> · gf:tu:<id> (the upgrade too) ·
  * gf:tb:<id> (the invoice) · gf:g (the goal) · gf:ga:<stars> (a share's invoice) · gf:w (the wall) · gf:v (show my
- * name on the wall and the 💝 badge, or not) · gf:h (payment help, /paysupport) · gf:ps (write to it) · gf:tr (/terms).
+ * name on the wall and the 💝 badge, or not) · gf:h (payment help, /paysupport) · gf:ps (write to it) · gf:tr (/terms) ·
+ * gf:lv (levels) · gf:pf (🔗 pass a gift on: pick one) · gf:pl:<code> (its link; /start pf<code> opens it: chainOpen).
  * The owner (router.js checks OWNER_ID): og (home) · og:i:<offset> (inbox) · og:c:<id> (a gift's card) · og:th / og:rp /
  * og:pn / og:bl :<id> (thank · answer · on the wall · block the giver) · og:o og:l og:n og:w og:f og:tg og:d (settings) ·
  * og:nm / og:nmx, og:bd / og:bdx (name, birthday) · og:ws, og:wt:<gift id> (wishes) · og:g, og:gn:<months>, og:gp,
- * og:gg:<gift id>, og:gx, og:gxy, og:gr (the goal) · og:b, og:u:<user id> (blocked) · og:sr:<user id> (answer payment help).
- * Pending inputs: gf_note {id}, gf_support (givers); gf_reply {id}, gf_sreply {uid}, gf_name, gf_bday (the owner).
+ * og:gg:<gift id>, og:gx, og:gxy, og:gr (the goal) · og:b, og:u:<user id> (blocked) · og:sr:<user id> (answer payment help) ·
+ * og:j[:1] (🫙 the jar: this month, the one before) · og:jd (the monthly jar on/off) · og:cu, og:ca, og:cx:<code> (🎨 the owner's own gifts).
+ * Groups (giftInGroup, giftGroupCallback): gc… the 💌 thank-you card, ga… 💐 a gift for an admin.
+ * Pending inputs: gf_note {id}, gf_support (givers); gf_reply {id}, gf_sreply {uid}, gf_name, gf_bday, gf_custom (the owner).
  */
 export const GIFT_INPUTS = new Set(['gf_note', 'gf_support']);
-export const GIFT_OWNER_INPUTS = new Set(['gf_reply', 'gf_sreply', 'gf_name', 'gf_bday']);
+export const GIFT_OWNER_INPUTS = new Set(['gf_reply', 'gf_sreply', 'gf_name', 'gf_bday', 'gf_custom']);
 const INBOX_PAGE = 8;
 const SHARES = [10, 50, 100, 250, 500];
 const GOAL_GIFT_MAX = 10000;
@@ -283,9 +288,30 @@ const pctOf = (lang, g) => `${num(lang, pct(g))}${lang === 'fa' ? '٪' : '%'}`;
 
 /* «🌹 a rose», «🧸 a Telegram gift (⭐ 15)», «🎯 a share of the goal (⭐ 50)» */
 function giftLabel(lang, row) {
-  if (row.kind === 's') return `${gifts.emojiOf(row.item)} ${t(lang, `gift.i_${row.item}`)}`;
+  if (row.kind === 's') return itemLabel(lang, row.item);
+  if (row.kind === 'c') return `💌 ${t(lang, 'gift.card_label', { n: Number(row.stars) })}`;
   if (row.kind === 't') return `${row.emoji || '🎁'} ${t(lang, 'gift.tg_label', { n: gifts.total(row) })}`;
   return `🎯 ${t(lang, 'gift.share_label', { n: Number(row.stars) })}`;
+}
+/* a symbolic gift's name and what it means (one the owner added: as the owner wrote them) */
+function itemLabel(lang, code) {
+  const x = gifts.customOf(code);
+  return x ? `${x.e} ${iso(x.n, 24)}` : `${gifts.emojiOf(code)} ${t(lang, `gift.i_${code}`)}`;
+}
+function meaningOf(lang, code) {
+  const x = gifts.customOf(code);
+  if (!x) return t(lang, `gift.m_${code}`);
+  return x.m ? `${mark(lang)}${esc(x.m)}` : t(lang, 'gift.custom_no_meaning');
+}
+const plainOf = (s) => String(s).replace(/<[^>]+>/g, '').replace(/[\u200F\u2068\u2069]/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const levelLabel = (lang, i) => (i ? `${gifts.LEVELS[i - 1][1]} ${t(lang, `gift.lv_${i}`)}` : '');
+const giverTz = (lang, now) => tzOf('auto', lang, now);
+/* the 🌿 level and 🔥 days in a row of a giver, for the menu and the owner's card ('' before the first gift) */
+function standing(lang, g, now, key = 'gift.standing') {
+  if (!g || !Number(g.gifts)) return '';
+  const lv = gifts.levelOf(Number(g.gifts));
+  const streak = gifts.streakNow(g, now, giverTz(lang, now));
+  return t(lang, streak > 1 ? `${key}_streak` : key, { level: levelLabel(lang, lv.i), n: Number(g.gifts), streak });
 }
 function goalLabel(lang, g) {
   return g.kind === 'premium' ? t(lang, 'gift.goal_premium', { m: Number(g.months) }) : t(lang, 'gift.goal_gift', { e: g.emoji || '🎁' });
@@ -319,17 +345,25 @@ export async function giftMenu(ctx, user, place = null, notice = '') {
     rows.push([btn(t(lang, 'common.back'), 'mm')]);
     return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'gift-closed');
   }
-  const occ = cfg.on ? gifts.occasions(cfg, now, tzOf('auto', lang, now)) : [];
+  const occ = cfg.on ? gifts.occasions(cfg, now, giverTz(lang, now)) : [];
   for (const o of occ) lines.push(t(lang, `gift.occ_${o.code}`, { owner }), '');
   if (cfg.on) {
     lines.push(t(lang, 'gift.menu_text', { owner }));
+    const [wk] = gifts.weekly(now);
+    lines.push('', t(lang, 'gift.week', { gift: itemLabel(lang, wk), meaning: t(lang, `gift.m_${wk}`) }));
+    const own = cfg.custom.filter((x) => !x.off);
+    if (own.length) lines.push('', t(lang, 'gift.menu_custom', { owner, list: own.map((x) => `${x.e} ${iso(x.n, 24)}`).join(t(lang, 'common.sep')) }));
     const g = await gifts.giver(user.user_id);
     const left = Math.max(0, cfg.limit - (await gifts.givenToday(user.user_id, now)));
     lines.push('', t(lang, 'gift.menu_you', { n: g ? Number(g.gifts) : 0, left }));
+    const st = standing(lang, g, now);
+    if (st) lines.push(st);
+    rows.push([btn(t(lang, 'gift.btn_week', { e: gifts.emojiOf(wk) }), `gf:p:${wk}`)]);
     const items = gifts.ITEMS.filter(([code]) => cfg.notes || code !== 'letter');
     for (let k = 0; k < items.length; k += 4) rows.push(items.slice(k, k + 4).map(([code, e]) => btn(e, `gf:p:${code}`)));
-    const extra = occ.flatMap((o) => o.items);
+    const extra = [...occ.flatMap((o) => o.items), ...own.map((x) => [x.c, x.e])];
     for (let k = 0; k < extra.length; k += 4) rows.push(extra.slice(k, k + 4).map(([code, e]) => btn(e, `gf:p:${code}`)));
+    rows.push([btn(t(lang, 'gift.btn_chain'), 'gf:pf'), btn(t(lang, 'gift.btn_levels'), 'gf:lv')]);
   }
   const paid = [];
   if (cfg.tg) paid.push(t(lang, 'gift.menu_tg'));
@@ -353,7 +387,7 @@ async function giftDraft(ctx, user, row, place, notice = '') {
   if (row.kind === 't') return tgDraft(ctx, user, row, place, notice);
   const lines = [];
   if (notice) lines.push(notice, '');
-  lines.push(t(lang, 'gift.draft_title', { gift: giftLabel(lang, row) }), t(lang, `gift.m_${row.item}`), '');
+  lines.push(t(lang, 'gift.draft_title', { gift: giftLabel(lang, row) }), meaningOf(lang, row.item), '');
   lines.push(t(lang, 'gift.draft_to', { owner: gName(cfg, lang) }));
   if (cfg.notes) lines.push(row.note ? t(lang, 'gift.draft_note', { note: esc(row.note) }) : t(lang, 'gift.draft_no_note'));
   lines.push(t(lang, Number(row.anon) ? 'gift.draft_anon' : 'gift.draft_named', { name: iso(user.first_name || '', 32) }));
@@ -379,9 +413,13 @@ async function noteAsk(ctx, user, row, place, problem = '') {
 
 /* The owner's card for a gift: what, from whom (or «a friend»), the note, and what can be done with it. */
 async function cardText(ctx, lang, row) {
+  await gifts.config(ctx);
   const g = await gifts.giver(Number(row.user_id));
+  if (row.kind === 'c') return groupCardText(lang, row);
   const who = Number(row.anon) ? t(lang, 'gift.anon_friend') : iso(await users.displayName(Number(row.user_id)), 40);
   const lines = [t(lang, 'gift.card_title'), '', t(lang, 'gift.card_what', { gift: giftLabel(lang, row), who })];
+  const st = Number(row.anon) || row.kind !== 's' ? '' : standing(lang, g, nowSec(), 'gift.card_standing');
+  if (st) lines.push(st);
   if (row.note) lines.push(t(lang, row.kind === 't' ? 'gift.card_words' : 'gift.card_note', { note: esc(row.note) }));
   lines.push(t(lang, 'gift.card_when', { when: gAgo(lang, row.at), id: Number(row.id) }));
   if (row.kind === 't') lines.push(t(lang, `gift.card_tg_${row.status}`, { error: esc(row.error || '') }));
@@ -391,7 +429,18 @@ async function cardText(ctx, lang, row) {
   if (g && Number(g.blocked)) lines.push(t(lang, 'gift.card_blocked'));
   return lines.join('\n');
 }
+/* a group's thank-you card, as the owner sees it: the group, who signed (the first 40) */
+async function groupCardText(lang, row) {
+  const names = (await gifts.signers(toInt(row.item), 40)).map((x) => iso(x.name || '', 20));
+  const lines = [t(lang, 'gift.card_title'), '', t(lang, 'gift.card_group', { title: iso(row.note || '', 48), n: Number(row.stars) })];
+  if (names.length) lines.push(t(lang, 'gift.card_signers', { list: names.join(t(lang, 'common.sep')) }));
+  if (Number(row.stars) > names.length) lines.push(t(lang, 'gift.gc_more', { n: Number(row.stars) - names.length }));
+  lines.push(t(lang, 'gift.card_when', { when: gAgo(lang, row.at), id: Number(row.id) }));
+  if (Number(row.thanked)) lines.push(t(lang, Number(row.thanked) === 2 ? 'gift.card_answered' : 'gift.card_thanked'));
+  return lines.join('\n');
+}
 async function cardRows(lang, row) {
+  if (row.kind === 'c') return [[btn(t(lang, 'gift.btn_thank'), `og:th:${row.id}`), btn(t(lang, 'gift.btn_answer'), `og:rp:${row.id}`)], [btn(t(lang, 'gift.btn_inbox'), 'og:i:0')]];
   const g = await gifts.giver(Number(row.user_id));
   const kb = [[btn(t(lang, 'gift.btn_thank'), `og:th:${row.id}`), btn(t(lang, 'gift.btn_answer'), `og:rp:${row.id}`)]];
   const r2 = [];
@@ -424,6 +473,17 @@ async function tellGiver(ctx, userId, key, vars, help = false) {
   return send(ctx, Number(userId), t(l, key, { owner: gName(cfg, l), ...v }), rows, 'gift-giver');
 }
 
+/* The owner's thanks or answer for a group's card, in the group (as a reply to the card when it is still there). */
+async function tellGroup(ctx, row, key, vars) {
+  const c = await gifts.card(toInt(row.item));
+  if (!c) return null;
+  const chat = await chats.get(Number(c.chat_id));
+  const l = (chat && chat.lang) || 'en';
+  const cfg = await gifts.config(ctx);
+  const extra = Number(c.msg_id) ? { reply_parameters: { message_id: Number(c.msg_id), allow_sending_without_reply: true } } : {};
+  return send(ctx, Number(c.chat_id), t(l, key, { owner: gName(cfg, l), ...vars }), null, 'gift-card-thanks', extra);
+}
+
 async function giveDraft(ctx, user, row, place) {
   const lang = user.lang;
   if (user.user_id === OWNER_ID) {
@@ -431,7 +491,8 @@ async function giveDraft(ctx, user, row, place) {
     return giftDraft(ctx, user, row, place);
   }
   const now = nowSec();
-  const why = await gifts.give(ctx, row, now);
+  const before = await gifts.giver(user.user_id);
+  const why = await gifts.give(ctx, row, now, giverTz(lang, now));
   if (why) {
     const cfg = await gifts.config(ctx);
     await answer(ctx, t(lang, `gift.err_${why}`, { n: cfg.limit }), true);
@@ -443,7 +504,13 @@ async function giveDraft(ctx, user, row, place) {
   const cfg = await gifts.config(ctx);
   const g = await gifts.giver(user.user_id);
   const lines = [t(lang, 'gift.sent', { gift: giftLabel(lang, sent), owner: gName(cfg, lang) })];
-  const kb = [[btn(t(lang, 'gift.btn_again'), 'gf')]];
+  const was = gifts.levelOf(before ? Number(before.gifts) : 0);
+  const lv = gifts.levelOf(g ? Number(g.gifts) : 0);
+  if (lv.i > was.i) lines.push('', t(lang, 'gift.level_up', { level: levelLabel(lang, lv.i) }));
+  const streak = gifts.streakNow(g, now, giverTz(lang, now));
+  if (streak > 1 && !(before && gifts.streakNow(before, now, giverTz(lang, now)) === streak)) lines.push('', t(lang, 'gift.streak_now', { n: streak }));
+  lines.push('', t(lang, 'gift.chain_offer'));
+  const kb = [[btn(t(lang, 'gift.btn_chain'), 'gf:pf')], [btn(t(lang, 'gift.btn_again'), 'gf')]];
   if (!Number(sent.anon) && !(g && Number(g.shown))) {
     lines.push('', t(lang, 'gift.offer_shown'));
     kb.push([btn(t(lang, 'gift.btn_shown_on'), 'gf:v')]);
@@ -550,6 +617,9 @@ async function wallScreen(ctx, user, place, notice = '') {
     if (kinds.length) lines.push(mark(lang) + kinds.map((k) => `${gifts.emojiOf(k.item)} ${num(lang, Number(k.n))}`).join('  '));
     if (tot.tg) lines.push(t(lang, 'gift.wall_tg', { n: tot.tg }));
   }
+  const ch = await gifts.chainTotals();
+  if (tot.cards) lines.push(t(lang, 'gift.wall_cards', { n: tot.cards }));
+  if (ch.people) lines.push(t(lang, 'gift.wall_chain', { n: ch.people }));
   const goal = await goalOpen();
   const done = await gifts.lastDone();
   if (goal) lines.push(t(lang, 'gift.wall_goal', { goal: goalLabel(lang, goal), p: pct(goal) }));
@@ -557,7 +627,10 @@ async function wallScreen(ctx, user, place, notice = '') {
   const fr = await gifts.friends(10);
   if (fr.length) {
     const names = [];
-    for (const f of fr) names.push(iso(await users.displayName(Number(f.user_id)), 20));
+    for (const f of fr) {
+      const lv = gifts.levelOf(Number(((await gifts.giver(Number(f.user_id))) || {}).gifts) || 0);
+      names.push(`${lv.emoji ? `${lv.emoji} ` : ''}${iso(await users.displayName(Number(f.user_id)), 20)}`);
+    }
     lines.push('', t(lang, 'gift.wall_friends', { list: names.join(t(lang, 'common.sep')) }));
   }
   const notes = await gifts.pinned(5);
@@ -572,7 +645,9 @@ async function wallScreen(ctx, user, place, notice = '') {
   const mine = await gifts.giver(user.user_id);
   const shown = !!(mine && Number(mine.shown));
   lines.push('', t(lang, shown ? 'gift.you_shown' : 'gift.you_hidden'));
-  const kb = [[btn(t(lang, 'gift.btn_menu'), 'gf'), btn(t(lang, shown ? 'gift.btn_shown_off' : 'gift.btn_shown_on'), 'gf:v')], [btn(t(lang, 'common.back'), 'mm')]];
+  const kb = [[btn(t(lang, 'gift.btn_menu'), 'gf'), btn(t(lang, shown ? 'gift.btn_shown_off' : 'gift.btn_shown_on'), 'gf:v')]];
+  if (tot.all || tot.tg) kb.push([appBtn(t(lang, 'gift.btn_wall_pic'), `${await appUrl(ctx)}wall`)]);
+  kb.push([btn(t(lang, 'common.back'), 'mm')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-wall');
 }
 
@@ -619,9 +694,25 @@ export async function giftCallback(ctx, user, parts, place) {
     return wallScreen(ctx, user, place);
   }
   const cfg = await gifts.config(ctx);
+  if (a === 'lv') return levelsScreen(ctx, user, place);
+  if (a === 'pf') return chainPick(ctx, user, place);
+  if (a === 'pl') {
+    const code = parts[2] || '';
+    if (!CHAIN_ITEMS.includes(code)) return chainPick(ctx, user, place);
+    const r = await gifts.newLink(user.user_id, code, now);
+    if (r.error) {
+      await answer(ctx, t(lang, `gift.chain_err_${r.error}`, { n: gifts.CHAIN_DAY }), true);
+      return chainPick(ctx, user, place);
+    }
+    await answer(ctx);
+    return chainShare(ctx, user, r.row, place);
+  }
   if (a === 'p') {
     const code = parts[2] || '';
-    if (!cfg.on || !gifts.known(code) || (code === 'letter' && !cfg.notes)) return giftMenu(ctx, user, place);
+    if (!gifts.giftable(cfg, code, now, giverTz(lang, now))) {
+      await answer(ctx, t(lang, cfg.on ? 'gift.err_season' : 'gift.err_closed'), true);
+      return giftMenu(ctx, user, place);
+    }
     const id = await gifts.draft(user.user_id, { kind: 's', item: code, emoji: gifts.emojiOf(code) }, now);
     await answer(ctx);
     return giftDraft(ctx, user, await gifts.get(id), place);
@@ -692,17 +783,194 @@ export async function giftCallback(ctx, user, parts, place) {
   return giftDraft(ctx, user, row, place);
 }
 
-/* /gift, /gifts in a group: a line and a button to the private chat (nothing when the whole section is closed). */
+/* ----- 🌱 levels ----- */
+
+async function levelsScreen(ctx, user, place) {
+  const lang = user.lang;
+  const now = nowSec();
+  const g = await gifts.giver(user.user_id);
+  const n = g ? Number(g.gifts) : 0;
+  const lv = gifts.levelOf(n);
+  const lines = [t(lang, 'gift.lv_title'), '', t(lang, 'gift.lv_text'), ''];
+  gifts.LEVELS.forEach(([at], k) => lines.push(t(lang, k + 1 === lv.i ? 'gift.lv_row_you' : 'gift.lv_row', { level: levelLabel(lang, k + 1), n: at })));
+  lines.push('', n ? t(lang, 'gift.lv_you', { n, streak: gifts.streakNow(g, now, giverTz(lang, now)), best: Number(g.best) }) : t(lang, 'gift.lv_none'));
+  if (lv.next) lines.push(t(lang, 'gift.lv_next', { n: lv.next.at - n, level: levelLabel(lang, lv.next.i) }));
+  return screen(ctx, user.user_id, place, lines.join('\n'), [[btn(t(lang, 'gift.btn_menu'), 'gf')]], 'gift-levels');
+}
+
+/* ----- 🔗 the kindness chain: a gift passed on by a link that opens once ----- */
+const CHAIN_ITEMS = ['rose', 'tulip', 'sunflower', 'tea', 'chocolate', 'cake', 'heart', 'hug', 'luck', 'dove', 'sapling', 'thanks'];
+
+async function chainPick(ctx, user, place) {
+  const lang = user.lang;
+  const cfg = await gifts.config(ctx);
+  const tot = await gifts.chainTotals();
+  const lines = [t(lang, 'gift.chain_title'), '', t(lang, 'gift.chain_text', { owner: gName(cfg, lang), n: gifts.CHAIN_DAY })];
+  if (tot.people) lines.push('', t(lang, 'gift.chain_so_far', { n: tot.people, d: tot.longest }));
+  const kb = [];
+  for (let k = 0; k < CHAIN_ITEMS.length; k += 4) kb.push(CHAIN_ITEMS.slice(k, k + 4).map((code) => btn(gifts.emojiOf(code), `gf:pl:${code}`)));
+  kb.push([btn(t(lang, 'gift.btn_menu'), 'gf')]);
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-chain');
+}
+
+async function chainShare(ctx, user, row, place) {
+  const lang = user.lang;
+  const bot = (await me(ctx)).username;
+  const url = `https://t.me/${bot}?start=pf${row.code}`;
+  const words = plainOf(t(lang, 'gift.chain_share_text', { gift: itemLabel(lang, row.item) }));
+  const lines = [t(lang, 'gift.chain_ready', { gift: itemLabel(lang, row.item) }), '', `<code>${esc(url)}</code>`, '', t(lang, 'gift.chain_how')];
+  const kb = [[urlBtn(t(lang, 'gift.btn_chain_send'), `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(words)}`)],
+    [btn(t(lang, 'gift.btn_chain_more'), 'gf:pf'), btn(t(lang, 'gift.btn_menu'), 'gf')]];
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-chain-link');
+}
+
+/* /start pf<code>: someone opened a link. They receive the gift and may pass one on; the one who sent it hears it arrived. */
+export async function chainOpen(ctx, user, code, place = null) {
+  const lang = user.lang;
+  const now = nowSec();
+  const cfg = await gifts.config(ctx);
+  const r = await gifts.openLink(code, user.user_id, now);
+  if (r.error === 'own') return chainShare(ctx, user, r.row, place);
+  if (r.error && r.error !== 'again') {
+    return screen(ctx, user.user_id, place, t(lang, `gift.chain_open_${r.error}`), [[btn(t(lang, 'gift.btn_chain'), 'gf:pf')], [btn(t(lang, 'gift.btn_menu'), 'gf')]], 'gift-chain-gone');
+  }
+  const row = r.row;
+  const root = r.root || (await gifts.linkById(Number(row.root) || Number(row.id)));
+  const from = await users.get(Number(row.from_id));
+  const who = from && from.first_name ? iso(from.first_name, 32) : t(lang, 'gift.anon_friend');
+  const lines = [t(lang, 'gift.chain_got', { who, gift: itemLabel(lang, row.item) }), meaningOf(lang, row.item), '',
+    t(lang, 'gift.chain_got_more', { owner: gName(cfg, lang), n: Number(root ? root.size : 1) })];
+  const kb = [[btn(t(lang, 'gift.btn_chain_pass'), 'gf:pf')], [btn(t(lang, 'gift.btn_give_owner'), 'gf')]];
+  if (!r.error) {
+    await audit.log(user.user_id, 'system.gifts_chain_open', { details: { link: Number(row.id), depth: Number(row.depth) } });
+    const u = from && Number(from.started) && !Number(from.blocked) ? from : null;
+    if (u) {
+      const l = u.lang || 'en';
+      await send(ctx, Number(row.from_id), t(l, 'gift.chain_arrived', { gift: itemLabel(l, row.item), n: Number(root ? root.size : 1) }), [[btn(t(l, 'gift.btn_chain_more'), 'gf:pf')]], 'gift-chain-arrived');
+    }
+  }
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-chain-got');
+}
+
+/*
+ * /gift, /gifts in a group: a line and a button to the private chat, and (/gift) a 💌 thank-you card the group signs
+ * together. /gift as a reply to an admin: a 💐 symbolic gift for that admin (the group's agift_on). Nothing when closed.
+ * Group buttons: gc:n (an admin opens a card) · gc:s:<id> (sign) · gc:x:<id> (send it: who opened it, or an admin) ·
+ * gc:c:<id> (close it) · ga:<from>:<to>:<code> (the member's gift for that admin; x = never mind).
+ */
+const isAdminRow = (r) => !!r && (r.status === 'creator' || r.status === 'administrator');
 export async function giftInGroup(ctx, message, cmd) {
-  if (!(await giftOpen(ctx))) return false;
   const chat = await chats.get(message.chat.id);
   const lang = (chat && chat.lang) || 'en';
+  const reply = message.reply_to_message;
+  const to = reply && reply.from;
+  if (cmd === 'gift' && to && !to.is_bot && message.from && to.id !== message.from.id && !ctx.shutdown) {
+    const row = await admins.getRow(message.chat.id, to.id);
+    const s = await settings.all(ctx, message.chat.id);
+    if (isAdminRow(row) && s.agift_on === '1') {
+      const kb = [];
+      const items = gifts.ADMIN_ITEMS;
+      for (let k = 0; k < items.length; k += 4) kb.push(items.slice(k, k + 4).map((code) => btn(gifts.emojiOf(code), `ga:${message.from.id}:${to.id}:${code}`)));
+      kb.push([btn(t(lang, 'common.cancel'), `ga:${message.from.id}:${to.id}:x`)]);
+      await send(ctx, message.chat.id, t(lang, 'gift.ag_pick', { from: iso(message.from.first_name || '', 32), admin: iso(to.first_name || '', 32) }), kb, 'gift-admin-pick',
+        { reply_parameters: { message_id: reply.message_id, allow_sending_without_reply: true } });
+      return true;
+    }
+  }
+  if (!(await giftOpen(ctx))) return false;
   const cfg = await gifts.config(ctx);
   const bot = (await me(ctx)).username;
-  await send(ctx, message.chat.id, t(lang, cmd === 'gifts' ? 'gift.group_wall' : 'gift.group_text', { owner: gName(cfg, lang) }),
-    [[urlBtn(t(lang, 'gift.btn_open'), `https://t.me/${bot}?start=${cmd === 'gifts' ? 'gifts' : 'gift'}`)]], 'gift-group',
+  const kb = [[urlBtn(t(lang, 'gift.btn_open'), `https://t.me/${bot}?start=${cmd === 'gifts' ? 'gifts' : 'gift'}`)]];
+  if (cmd === 'gift' && cfg.on) kb.push([btn(t(lang, 'gift.btn_card_new'), 'gc:n')]);
+  await send(ctx, message.chat.id, t(lang, cmd === 'gifts' ? 'gift.group_wall' : 'gift.group_text', { owner: gName(cfg, lang) }), kb, 'gift-group',
     { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } });
   return true;
+}
+
+/* The card's message in the group: who signed (the first 30), then the buttons while it is open. */
+async function cardMessage(ctx, lang, c) {
+  const cfg = await gifts.config(ctx);
+  const names = (await gifts.signers(c.id, 30)).map((x) => iso(x.name || '', 20));
+  const lines = [t(lang, 'gift.gc_title', { owner: gName(cfg, lang) }), '', t(lang, 'gift.gc_text', { owner: gName(cfg, lang) }), ''];
+  if (names.length) lines.push(t(lang, 'gift.gc_signed', { n: Number(c.signs), list: names.join(t(lang, 'common.sep')) }));
+  else lines.push(t(lang, 'gift.gc_none'));
+  if (Number(c.signs) > names.length) lines.push(t(lang, 'gift.gc_more', { n: Number(c.signs) - names.length }));
+  if (c.status === 'sent') lines.push('', t(lang, 'gift.gc_sent', { owner: gName(cfg, lang) }));
+  if (c.status === 'closed' || c.status === 'lapsed') lines.push('', t(lang, 'gift.gc_closed'));
+  const kb = c.status === 'open' ? [[btn(t(lang, 'gift.btn_card_sign', { n: Number(c.signs) }), `gc:s:${c.id}`)],
+    [btn(t(lang, 'gift.btn_card_send'), `gc:x:${c.id}`), btn(t(lang, 'gift.btn_card_close'), `gc:c:${c.id}`)]] : [];
+  return { text: lines.join('\n'), kb };
+}
+
+/* gc… and ga… pressed in a group (router.js GROUP_HEADS). */
+export async function giftGroupCallback(ctx, cq, parts) {
+  const msg = cq.message;
+  const c = msg.chat.id;
+  const from = cq.from;
+  const chat = await chats.get(c);
+  const lang = (chat && chat.lang) || 'en';
+  const u = await users.get(from.id);
+  const ul = u && Number(u.lang_set) ? u.lang : pickLang(from.language_code);
+  const now = nowSec();
+  const place = { chat_id: c, message_id: msg.message_id };
+  if (parts[0] === 'ga') {
+    const giver = toInt(parts[1]) || 0;
+    const to = toInt(parts[2]) || 0;
+    const code = parts[3] || '';
+    if (from.id !== giver) return answer(ctx, t(ul, 'gift.ag_not_yours'), true);
+    if (code === 'x') {
+      await tryCall(ctx, 'deleteMessage', { chat_id: c, message_id: msg.message_id }, 'gift-admin-cancel');
+      return answer(ctx);
+    }
+    const row = await admins.getRow(c, to);
+    if ((await settings.all(ctx, c)).agift_on !== '1' || !isAdminRow(row)) return answer(ctx, t(ul, 'gift.ag_off'), true);
+    const why = await gifts.adminGive(c, from.id, to, code, now);
+    if (why) return answer(ctx, t(ul, `gift.ag_err_${why}`, { n: gifts.ADMIN_DAY }), true);
+    await audit.log(from.id, 'system.gifts_admin', { chatId: c, target: String(to), details: { item: code } });
+    const admin = iso(row.first_name || (await users.displayName(to)), 32);
+    await edit(ctx, place, t(lang, 'gift.ag_given', { from: iso(from.first_name || '', 32), admin, gift: itemLabel(lang, code) }), [], 'gift-admin-given');
+    const au = await users.get(to);
+    if (au && Number(au.started) && !Number(au.blocked)) {
+      const l = au.lang || 'en';
+      await send(ctx, to, t(l, 'gift.ag_dm', { from: iso(from.first_name || '', 32), gift: itemLabel(l, code), group: iso((chat && chat.title) || msg.chat.title || '', 40) }), null, 'gift-admin-dm');
+    }
+    return answer(ctx, t(ul, 'gift.ag_done'));
+  }
+  const a = parts[1] || '';
+  const cfg = await gifts.config(ctx);
+  if (a === 'n') {
+    if (!cfg.on) return answer(ctx, t(ul, 'gift.closed_toast'), true);
+    if (!isAdminRow(await admins.getRow(c, from.id))) return answer(ctx, t(ul, 'gift.gc_admins'), true);
+    const r = await gifts.newCard(c, from.id, (chat && chat.title) || msg.chat.title || '', now);
+    if (r.error) return answer(ctx, t(ul, `gift.gc_err_${r.error}`), true);
+    const m = await cardMessage(ctx, lang, r.row);
+    const sent = await send(ctx, c, m.text, m.kb, 'gift-card-group');
+    if (sent) await gifts.setCardMsg(r.row.id, sent.message_id);
+    return answer(ctx, t(ul, 'gift.gc_opened'));
+  }
+  const card = await gifts.card(toInt(parts[2]) || 0);
+  if (!card || Number(card.chat_id) !== c) return answer(ctx, t(ul, 'gift.gc_gone'), true);
+  if (a === 's') {
+    if (from.id === OWNER_ID) return answer(ctx, t(ul, 'gift.self'), true);
+    const why = card.status === 'open' && !cfg.on ? 'gone' : await gifts.sign(card.id, from.id, from.first_name || '', now);
+    if (why) return answer(ctx, t(ul, `gift.gc_sign_${why}`), true);
+    const m = await cardMessage(ctx, lang, await gifts.card(card.id));
+    await edit(ctx, place, m.text, m.kb, 'gift-card-group');
+    return answer(ctx, t(ul, 'gift.gc_signed_toast'));
+  }
+  if (a === 'x' || a === 'c') {
+    if (from.id !== Number(card.by_id) && !isAdminRow(await admins.getRow(c, from.id))) return answer(ctx, t(ul, 'gift.gc_admins'), true);
+    if (a === 'x') {
+      if (!Number(card.signs)) return answer(ctx, t(ul, 'gift.gc_empty'), true);
+      const row = await gifts.sendCard(card.id, from.id, now);
+      if (!row) return answer(ctx, t(ul, 'gift.gc_gone'), true);
+      await tellOwner(ctx, row);
+    } else if (!(await gifts.closeCard(card.id, from.id))) return answer(ctx, t(ul, 'gift.gc_gone'), true);
+    const m = await cardMessage(ctx, lang, await gifts.card(card.id));
+    await edit(ctx, place, m.text, m.kb, 'gift-card-group');
+    return answer(ctx, t(ul, a === 'x' ? 'gift.gc_sent_toast' : 'gift.gc_closed_toast'));
+  }
+  return answer(ctx);
 }
 
 /* ----- payments: before Telegram takes the Stars, and after ----- */
@@ -804,6 +1072,7 @@ export async function giftPaid(ctx, user, message) {
 /* The minute's sweep (lib/jobs.js): Telegram gifts due again, a goal to deliver, a canceled goal's refunds, the givers of a delivered goal. */
 export async function giftSweep(ctx) {
   const now = nowSec();
+  await jarSweep(ctx, now);
   for (const row of await gifts.dueRetries(now, 3)) await deliverTg(ctx, row, false);
   const due = await gifts.dueGoal(now);
   if (due) await deliverGoal(ctx, due);
@@ -861,6 +1130,10 @@ export async function giftOwnerHome(ctx, lang, place = null, notice = '') {
   lines.push(t(lang, cfg.direct && cfg.user ? 'gift.oh_direct_on' : 'gift.oh_direct_off', { user: esc(cfg.user) }));
   const blocked = await gifts.blockedCount();
   if (blocked) lines.push(t(lang, 'gift.oh_blocked', { n: blocked }));
+  const ch = await gifts.chainTotals();
+  if (ch.people || tot.cards) lines.push(t(lang, 'gift.oh_more', { chain: ch.people, d: ch.longest, cards: tot.cards }));
+  lines.push(t(lang, cfg.digest ? 'gift.oh_jar_on' : 'gift.oh_jar_off'));
+  lines.push(t(lang, 'gift.oh_custom', { n: cfg.custom.filter((x) => !x.off).length, max: gifts.CUSTOM_ON }));
   lines.push('', t(lang, 'gift.oh_share', { link: `<code>https://t.me/${esc((await me(ctx)).username)}?start=gift</code>` }));
   const oo = (on) => t(lang, on ? 'common.on' : 'common.off');
   const kb = [
@@ -871,6 +1144,8 @@ export async function giftOwnerHome(ctx, lang, place = null, notice = '') {
     [btn(t(lang, 'gift.btn_name'), 'og:nm'), btn(t(lang, 'gift.btn_bday'), 'og:bd')],
     [btn(t(lang, 'gift.btn_tg_set', { s: oo(cfg.tg) }), 'og:tg'), btn(t(lang, 'gift.btn_wish', { n: cfg.wish.length }), 'og:ws')],
     [btn(t(lang, 'gift.btn_goal_owner'), 'og:g'), btn(t(lang, 'gift.btn_direct_set', { s: oo(cfg.direct && !!cfg.user) }), 'og:d')],
+    [btn(t(lang, 'gift.btn_jar'), 'og:j'), btn(t(lang, 'gift.btn_jar_set', { s: oo(cfg.digest) }), 'og:jd')],
+    [btn(t(lang, 'gift.btn_custom'), 'og:cu')],
     [btn(t(lang, 'gift.btn_blocked', { n: blocked }), 'og:b'), btn(t(lang, 'gift.btn_preview'), 'gf')],
     [btn(t(lang, 'common.back'), 'mm')],
   ];
@@ -884,6 +1159,7 @@ function bdayText(lang, bday) {
 }
 
 async function inboxScreen(ctx, lang, offset, place) {
+  await gifts.config(ctx);
   const list = await gifts.inbox(INBOX_PAGE + 1, offset);
   const shown = list.slice(0, INBOX_PAGE);
   if (!offset) await gifts.markSeen(ctx, await gifts.latestId());
@@ -891,7 +1167,7 @@ async function inboxScreen(ctx, lang, offset, place) {
   if (!shown.length) lines.push(t(lang, 'gift.inbox_none'));
   for (let k = 0; k < shown.length; k += 1) {
     const r = shown[k];
-    const who = Number(r.anon) ? t(lang, 'gift.anon_friend') : iso(await users.displayName(Number(r.user_id)), 24);
+    const who = r.kind === 'c' ? iso(r.note || '', 24) : Number(r.anon) ? t(lang, 'gift.anon_friend') : iso(await users.displayName(Number(r.user_id)), 24);
     const flags = `${r.note ? ' ✍️' : ''}${Number(r.thanked) ? ' ❤️' : ''}${Number(r.pinned) ? ' 📌' : ''}${r.status === 'refunded' ? ' ↩️' : ''}${r.status === 'retry' ? ' ⏳' : ''}`;
     lines.push(t(lang, 'gift.inbox_item', { i: offset + k + 1, gift: giftLabel(lang, r), who, when: gAgo(lang, r.at), flags }));
   }
@@ -943,6 +1219,72 @@ async function goalOwner(ctx, lang, place, notice = '') {
   }
   kb.push([btn(t(lang, 'common.back'), 'og')]);
   return screen(ctx, OWNER_ID, place, lines.join('\n'), kb, 'gift-goal-owner');
+}
+
+/* 🫙 The gratitude jar: a month's gifts, for the owner (back = 0 this month so far, 1 the month before). */
+const ownerTz = (lang, now) => tzOf('auto', lang, now);
+/* the jar's months follow the owner's own calendar, like the birthday: Persian for fa */
+const ownerCal = (lang) => (lang === 'fa' ? 'j' : 'g');
+async function jarText(ctx, lang, mo, j) {
+  const cfg = await gifts.config(ctx);
+  const lines = [t(lang, 'gift.jar_title', { month: t(lang, `fun.month_${mo.cal}_${mo.m}`), y: mo.y }), ''];
+  if (!j.n && !j.tg && !j.cards && !j.passed) {
+    lines.push(t(lang, 'gift.jar_empty'));
+    return lines.join('\n');
+  }
+  lines.push(t(lang, 'gift.jar_counts', { n: j.n, people: j.people, notes: j.notes }));
+  if (j.top.length) lines.push(t(lang, 'gift.jar_top', { list: j.top.map((k) => `${itemLabel(lang, k.item)} (${num(lang, Number(k.n))})`).join(t(lang, 'common.sep')) }));
+  if (j.tg) lines.push(t(lang, 'gift.jar_tg', { n: j.tg }));
+  if (j.cards) lines.push(t(lang, 'gift.jar_cards', { n: j.cards }));
+  if (j.passed) lines.push(t(lang, 'gift.jar_chain', { n: j.passed }));
+  if (j.quotes.length) {
+    lines.push('', t(lang, 'gift.jar_quotes'));
+    for (const p of j.quotes) {
+      const who = Number(p.anon) ? t(lang, 'gift.anon_friend') : iso(await users.displayName(Number(p.user_id)), 24);
+      lines.push(t(lang, 'gift.wall_note', { e: gifts.emojiOf(p.item), note: esc(short(p.note, 200)), who }));
+    }
+  }
+  lines.push('', t(lang, 'gift.jar_end', { owner: gName(cfg, lang) }));
+  return lines.join('\n');
+}
+async function jarScreen(ctx, lang, back, place) {
+  const now = nowSec();
+  const mo = gifts.monthOf(now, ownerTz(lang, now), back, ownerCal(lang));
+  const text = await jarText(ctx, lang, mo, await gifts.jar(mo.start, mo.end));
+  const kb = [[btn(t(lang, back ? 'gift.btn_jar_now' : 'gift.btn_jar_last'), back ? 'og:j' : 'og:j:1')], [btn(t(lang, 'common.back'), 'og')]];
+  return screen(ctx, OWNER_ID, place, back ? text : `${text}\n\n${t(lang, 'gift.jar_so_far')}`, kb, 'gift-jar');
+}
+/* At the start of a month (the owner's own clock), the jar of the month before goes to the owner — unless it is empty or off. */
+async function jarSweep(ctx, now) {
+  const o = await users.get(OWNER_ID);
+  const ol = (o && o.lang) || 'en';
+  const tz = ownerTz(ol, now);
+  const cur = gifts.monthOf(now, tz, 0, ownerCal(ol));
+  const was = (await kv.all(ctx)).gv_jar; /* read before set(): set() updates the same cached object */
+  if (was === cur.key) return;
+  await kv.set(ctx, 'gv_jar', cur.key);
+  const cfg = await gifts.config(ctx);
+  /* the first look, or the owner's calendar changed with the language: only remember the month */
+  if (!was || /^j/.test(was) !== /^j/.test(cur.key) || !cfg.digest) return;
+  const prev = gifts.monthOf(now, tz, 1, cur.cal);
+  const j = await gifts.jar(prev.start, prev.end);
+  if (!j.n && !j.tg && !j.cards && !j.passed) return;
+  await send(ctx, OWNER_ID, await jarText(ctx, ol, prev, j), [[btn(t(ol, 'gift.btn_inbox'), 'og:i:0'), btn(t(ol, 'gift.btn_owner_home'), 'og')]], 'gift-jar-monthly');
+}
+
+/* 🎨 The owner's own gifts: what givers can choose besides the everyday ones. */
+async function customScreen(ctx, lang, place, notice = '') {
+  const cfg = await gifts.config(ctx);
+  const own = cfg.custom.filter((x) => !x.off);
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'gift.cu_title'), '', t(lang, 'gift.cu_text', { max: gifts.CUSTOM_ON }), '');
+  if (!own.length) lines.push(t(lang, 'gift.cu_none'));
+  for (const x of own) lines.push(`${mark(lang)}${x.e} <b>${esc(x.n)}</b>${x.m ? ` — ${esc(x.m)}` : ''}`);
+  const kb = own.map((x) => [btn(t(lang, 'gift.btn_cu_remove', { gift: `${x.e} ${short(x.n, 20)}` }), `og:cx:${x.c}`)]);
+  if (own.length < gifts.CUSTOM_ON) kb.push([btn(t(lang, 'gift.btn_cu_add'), 'og:ca')]);
+  kb.push([btn(t(lang, 'common.back'), 'og')]);
+  return screen(ctx, OWNER_ID, place, lines.join('\n'), kb, 'gift-custom');
 }
 
 async function blockedScreen(ctx, lang, place, notice = '') {
@@ -1048,6 +1390,17 @@ export async function giftOwnerCallback(ctx, user, parts, place) {
     if (again && again.status === 'reached') await deliverGoal(ctx, again);
     return goalOwner(ctx, lang, place);
   }
+  if (a === 'j') return jarScreen(ctx, lang, toInt(parts[2]) === 1 ? 1 : 0, place);
+  if (a === 'jd') return set({ digest: !cfg.digest }, 'jar');
+  if (a === 'cu') return customScreen(ctx, lang, place);
+  if (a === 'ca') {
+    await state.set(OWNER_ID, 'gf_custom', {});
+    return screen(ctx, OWNER_ID, place, t(lang, 'gift.cu_ask'), [[btn(t(lang, 'common.cancel'), 'og:cu')]], 'gift-custom?');
+  }
+  if (a === 'cx') {
+    const ok = await gifts.offCustom(ctx, OWNER_ID, String(parts[2] || ''));
+    return customScreen(ctx, lang, place, ok ? t(lang, 'gift.cu_removed') : '');
+  }
   if (a === 'b') return blockedScreen(ctx, lang, place);
   if (a === 'u') {
     const uid = toInt(parts[2]) || 0;
@@ -1065,7 +1418,7 @@ export async function giftOwnerCallback(ctx, user, parts, place) {
   if (!row || row.status === 'draft') return inboxScreen(ctx, lang, 0, place);
   if (a === 'c') return cardScreen(ctx, lang, row, place);
   if (a === 'th') {
-    const m = await tellGiver(ctx, row.user_id, 'gift.thanked_giver', (l) => ({ gift: giftLabel(l, row) }));
+    const m = row.kind === 'c' ? await tellGroup(ctx, row, 'gift.card_thanked_group', {}) : await tellGiver(ctx, row.user_id, 'gift.thanked_giver', (l) => ({ gift: giftLabel(l, row) }));
     if (m) await gifts.setThanked(row.id, Math.max(1, Number(row.thanked)));
     await answer(ctx, t(lang, m ? 'gift.thank_sent' : 'gift.unreachable'), !m);
     return cardScreen(ctx, lang, await gifts.get(row.id), place);
@@ -1127,6 +1480,13 @@ export async function giftInput(ctx, user, message, pending) {
     await gifts.setConfig(ctx, OWNER_ID, { name }, 'name');
     return giftOwnerHome(ctx, lang, null, t(lang, 'gift.name_saved'));
   }
+  if (pending.kind === 'gf_custom') {
+    const x = gifts.parseCustom(text);
+    if (x.error) return send(ctx, OWNER_ID, t(lang, `gift.cu_bad_${x.error}`, { name: 24, meaning: 100 }), [[btn(t(lang, 'common.cancel'), 'og:cu')]], 'gift-custom?');
+    const why = await gifts.addCustom(ctx, OWNER_ID, x);
+    await state.clear(OWNER_ID);
+    return customScreen(ctx, lang, null, why ? t(lang, `gift.cu_err_${why}`, { max: gifts.CUSTOM_ON }) : t(lang, 'gift.cu_added', { gift: `${x.e} ${iso(x.n, 24)}` }));
+  }
   if (pending.kind === 'gf_bday') {
     const bday = gifts.parseBirthday(text, lang);
     if (!bday) return send(ctx, OWNER_ID, t(lang, 'gift.bday_bad'), [[btn(t(lang, 'common.cancel'), 'og')]], 'gift-owner?');
@@ -1144,7 +1504,8 @@ export async function giftInput(ctx, user, message, pending) {
   }
   const row = await gifts.get(Number(data.id) || 0);
   if (!row) return giftOwnerHome(ctx, lang);
-  const m = await tellGiver(ctx, row.user_id, 'gift.answered_giver', (l) => ({ gift: giftLabel(l, row), text: esc(words) }));
+  const m = row.kind === 'c' ? await tellGroup(ctx, row, 'gift.card_answered_group', { text: esc(words) })
+    : await tellGiver(ctx, row.user_id, 'gift.answered_giver', (l) => ({ gift: giftLabel(l, row), text: esc(words) }));
   if (m) await gifts.setThanked(row.id, 2);
   return cardScreen(ctx, lang, await gifts.get(row.id), null, t(lang, m ? 'gift.answer_sent' : 'gift.unreachable'));
 }

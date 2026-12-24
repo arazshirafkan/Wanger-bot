@@ -81,7 +81,7 @@ try {
   /* every table schema.js declares, less the ones marked .deprecated() (dropped) */
   const declared = fs.readFileSync(path.join(ROOT, 'tgcloud/schema.js'), 'utf8').split(/\n(?=export const )/).filter((b) => /table\('aegis_/.test(b) && !/\.deprecated\(/.test(b)).length;
   check(`${declared} aegis_ tables exist`, tables.length === declared, tables.join(', '));
-  check('indexes exist', before.indexes.length >= 111, `${before.indexes.length} idx_aegis_*`);
+  check('indexes exist', before.indexes.length >= 157, `${before.indexes.length} idx_aegis_*`);
   for (const t of ['aegis_staff', 'aegis_audit_seals']) check(`Phase 10 table ${t}`, tables.includes(t));
   /* the gifts to the creator: their tables, and every index their queries lean on */
   const idx = new Set(before.indexes.map((i) => i.name));
@@ -89,6 +89,11 @@ try {
   const giftIdx = ['presents_at', 'presents_user', 'presents_status', 'presents_kind', 'presents_pinned', 'presents_charge', 'givers_last', 'givers_shown', 'givers_blocked', 'goals_status']
     .map((x) => `idx_aegis_${x}`);
   check('gift indexes exist', giftIdx.every((x) => idx.has(x)), giftIdx.filter((x) => !idx.has(x)).join(', ') || 'all 10');
+  /* the kindness chain, the groups' thank-you cards, the admins' thank-you gifts */
+  for (const t of ['aegis_chain', 'aegis_cards', 'aegis_card_signs', 'aegis_admin_gifts']) check(`gift table ${t}`, tables.includes(t));
+  const moreIdx = ['chain_code', 'chain_from', 'chain_to', 'chain_opened', 'chain_root', 'cards_chat', 'cards_status', 'card_signs_once', 'card_signs_card', 'admin_gifts_to', 'admin_gifts_from']
+    .map((x) => `idx_aegis_${x}`);
+  check('chain, card and admin-gift indexes exist', moreIdx.every((x) => idx.has(x)), moreIdx.filter((x) => !idx.has(x)).join(', ') || 'all 11');
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
   check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',

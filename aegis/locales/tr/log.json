@@ -127,5 +127,8 @@
   "chat_copy": "başka bir sohbetin ayarlarını kopyaladı ({key})",
   "stats_weekly": "haftalık raporu yöneticilere gönderdi",
   "chat_tagall": "bu hafta yazan üyeleri etiketledi",
-  "contest_gifts": "yarışma hediyelerini gönderdi"
+  "contest_gifts": "yarışma hediyelerini gönderdi",
+  "system_gifts_card_open": "yapımcı için bir teşekkür kartı açtı",
+  "system_gifts_card_sent": "grubun teşekkür kartını yapımcıya gönderdi",
+  "system_gifts_admin": "teşekkür hediyesi verdi: {target}"
 }

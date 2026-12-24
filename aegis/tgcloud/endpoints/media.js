@@ -4,29 +4,91 @@
  * { action: 'send', job, text } sends the text read to the member's private chat. A job belongs to
  * the member who asked for it (ui/media.js); who is asking comes from the init data Telegram signs and
  * the platform verifies, never from the input.
+ * Also the 🖼 gift wall as a picture (webapp/wall.html, drawn on the member's device): { action: 'wall' } gives
+ * what the wall shows (the same as ui/owner.js wallScreen), { action: 'wall_send', image } sends the picture
+ * (a JPEG or PNG, base64) to the member's own private chat, a few an hour.
  */
-import { EndpointError } from 'sdk';
+import { EndpointError, InputFile } from 'sdk';
+import { OWNER_ID } from '../lib/config.js';
+import * as audit from '../lib/core/audit.js';
 import * as errors from '../lib/core/errors.js';
 import * as kv from '../lib/core/kv.js';
-import { base64 } from '../lib/core/files.js';
+import { base64, unbase64 } from '../lib/core/files.js';
 import { sniff } from '../lib/core/image.js';
-import { call, createCtx, send } from '../lib/core/tg.js';
-import { esc, toInt } from '../lib/core/util.js';
+import { call, createCtx, me, send } from '../lib/core/tg.js';
+import { esc, nowSec, short, toInt } from '../lib/core/util.js';
 import * as fun from '../lib/engines/fun.js';
+import { gifts } from '../lib/engines/system.js';
 import * as users from '../lib/engines/users.js';
-import { isRtl, pickLang, t } from '../lib/i18n/index.js';
+import { isRtl, num, pickLang, t } from '../lib/i18n/index.js';
 
 const plain = (s) => String(s).replace(/[\u200F\u2068\u2069]/g, '');
+const bare = (s) => plain(s).replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 const OCR_LANGS = { fa: 'fas+eng', en: 'eng', ru: 'rus+eng', zh: 'chi_sim+eng', fr: 'fra+eng', ar: 'ara+eng', uz: 'uzb+eng', es: 'spa+eng', uk: 'ukr+eng',
   id: 'ind+eng', de: 'deu+eng', pt: 'por+eng', tr: 'tur+eng' };
+
+const PIC_MAX = 3 * 1024 * 1024;
+
+/* 🖼 The gift wall for the picture: plain texts only (the page draws them), never who gave anonymously. */
+async function wall(input, user, lang) {
+  const ctx = createCtx({ kind: 'endpoint' });
+  try {
+    const cfg = await gifts.config(ctx);
+    if (!cfg.wall && user.id !== OWNER_ID) throw new EndpointError(bare(t(lang, 'gift.wall_closed')), { code: 'OFF' });
+    const now = nowSec();
+    const owner = cfg.name || bare(t(lang, 'gift.owner_default')).replace(/<[^>]+>/g, '');
+    if (input.action === 'wall_send') {
+      const bytes = unbase64(String(input.image || '').replace(/^data:image\/[a-z]+;base64,/, ''));
+      const kind = bytes ? sniff(bytes) : null;
+      if (!bytes || bytes.length > PIC_MAX || (kind !== 'jpeg' && kind !== 'png')) throw new EndpointError(bare(t(lang, 'gift.pic_bad')), { code: 'BAD' });
+      if ((await gifts.picsLately(user.id, now)) >= gifts.PICS_HOUR) throw new EndpointError(bare(t(lang, 'gift.pic_limit', { n: gifts.PICS_HOUR })), { code: 'LIMIT' });
+      await call(ctx, 'sendPhoto', { chat_id: user.id, photo: new InputFile(bytes, kind === 'png' ? 'gift-wall.png' : 'gift-wall.jpg', { type: `image/${kind}` }),
+        caption: t(lang, 'gift.pic_caption', { owner: esc(owner), bot: esc((await me(ctx)).username) }), parse_mode: 'HTML' }, 'gift-wall-pic');
+      await audit.log(user.id, 'system.gifts_wall_pic', { details: { bytes: bytes.length } });
+      return { ok: true, text: bare(t(lang, 'gift.pic_sent')) };
+    }
+    const tot = await gifts.totals(now);
+    const kinds = (await gifts.byItem(8)).map((k) => [gifts.emojiOf(k.item), bare(num(lang, Number(k.n)))]);
+    const friends = [];
+    for (const f of await gifts.friends(12)) {
+      const lv = gifts.levelOf(Number(((await gifts.giver(Number(f.user_id))) || {}).gifts) || 0);
+      friends.push(`${lv.emoji ? `${lv.emoji} ` : ''}${short(await users.displayName(Number(f.user_id)), 20)}`);
+    }
+    const notes = [];
+    for (const p of await gifts.pinned(2)) {
+      const g = await gifts.giver(Number(p.user_id));
+      const who = !Number(p.anon) && g && Number(g.shown) ? short(await users.displayName(Number(p.user_id)), 24) : bare(t(lang, 'gift.wall_a_friend'));
+      notes.push({ e: gifts.emojiOf(p.item), text: short(p.note, 140), who });
+    }
+    const ch = await gifts.chainTotals();
+    const words = ['pic_title', 'pic_send', 'pic_sending', 'pic_hint', 'pic_friends'];
+    return {
+      lang, rtl: isRtl(lang), owner, bot: (await me(ctx)).username,
+      title: bare(t(lang, 'gift.pic_head', { owner })),
+      total: bare(t(lang, 'gift.pic_total', { n: tot.all, people: tot.people })),
+      extra: [tot.tg ? bare(t(lang, 'gift.wall_tg', { n: tot.tg })) : '', tot.cards ? bare(t(lang, 'gift.wall_cards', { n: tot.cards })) : '',
+        ch.people ? bare(t(lang, 'gift.wall_chain', { n: ch.people })) : ''].filter(Boolean),
+      kinds, friends, notes, text: Object.fromEntries(words.map((w) => [w, bare(t(lang, `gift.${w}`))])),
+    };
+  } catch (err) {
+    if (err instanceof EndpointError) throw err;
+    await errors.record(ctx, err, { source: 'endpoint.wall', userId: user.id });
+    throw err;
+  }
+}
 
 export default async function (input, pctx) {
   const init = (pctx && pctx.initData) || {};
   const user = init.user;
   if (!user) throw new EndpointError('No user', { code: 'NO_USER' });
-  if ((await kv.get('g_media')) === '0') throw new EndpointError('Media tools are turned off', { code: 'OFF' });
   const u = await users.get(user.id);
   const lang = u && Number(u.lang_set) ? u.lang : pickLang(user.language_code);
+  /* the gift wall's picture is not a media tool: the team's media switch leaves it alone; a shutdown does not */
+  if (input && (input.action === 'wall' || input.action === 'wall_send')) {
+    if ((await kv.get('shutdown')) === '1') throw new EndpointError(bare(t(lang, 'gift.closed_toast')), { code: 'OFF' });
+    return wall(input, user, lang);
+  }
+  if ((await kv.get('g_media')) === '0') throw new EndpointError('Media tools are turned off', { code: 'OFF' });
   const j = await fun.job(toInt(input && input.job));
   if (!j || Number(j.user_id) !== user.id || j.kind !== 'photo') throw new EndpointError(plain(t(lang, 'media.gone')), { code: 'GONE' });
   const ctx = createCtx({ kind: 'endpoint' });

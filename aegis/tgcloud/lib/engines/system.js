@@ -1101,17 +1101,46 @@ export const gifts = (() => {
     ['prayer', '🤲'], ['luck', '🍀'], ['dove', '🕊\uFE0F'], ['sapling', '🌱'],
     ['letter', '💌'], ['trophy', '🏆'], ['crown', '👑'], ['diamond', '💎'],
   ];
-  /* gifts of a season, shown only around its days (the giver's own calendar day); bday = the owner's birthday, if set */
+  /* gifts of a season, shown only around its days (the giver's own calendar day); bday = the owner's birthday, if set.
+   * The Persian ones go by the Persian calendar: Mehregan 16 Mehr, Sadeh 10 Bahman, Sepandarmazgan 29 Bahman, Iran's Teacher's Day 12 Ordibehesht. */
+  const jal = (g, m, a, b) => {
+    const [, jm, jd] = toJalali(g.y, g.m, g.d);
+    return jm === m && jd >= a && jd <= b;
+  };
   const OCCASIONS = [
     { code: 'yalda', items: [['melon', '🍉'], ['hafez', '📖'], ['candle', '🕯\uFE0F']], on: (g) => g.m === 12 && g.d >= 18 && g.d <= 23 },
     { code: 'newyear', items: [['tree', '🎄'], ['snowman', '⛄'], ['fireworks', '🎆']], on: (g) => (g.m === 12 && g.d >= 24) || (g.m === 1 && g.d <= 2) },
     { code: 'nowruz', items: [['sabzeh', '🌿'], ['goldfish', '🐟'], ['egg', '🥚']], on: (g) => (g.m === 3 && g.d >= 17) || (g.m === 4 && g.d <= 3) },
+    { code: 'mehregan', items: [['apple', '🍎'], ['grapes', '🍇'], ['mirror', '🪞']], on: (g) => jal(g, 7, 14, 17) },
+    { code: 'sadeh', items: [['fire', '🔥'], ['nuts', '🥜']], on: (g) => jal(g, 11, 9, 11) },
+    { code: 'sepand', items: [['blossom', '🌸'], ['earth', '🌍']], on: (g) => jal(g, 11, 27, 30) },
+    { code: 'teacher', items: [['books', '📚'], ['owl', '🦉']], on: (g) => jal(g, 2, 11, 13) },
     { code: 'bday', items: [['bcake', '🎂'], ['popper', '🎉']], on: null },
   ];
-  const EMOJI = new Map([...ITEMS, ...OCCASIONS.flatMap((o) => o.items)]);
+  /* one gift a week, each with its own meaning (weeks from Monday) */
+  const WEEKLY = [['kite', '🪁'], ['lantern', '🏮'], ['compass', '🧭'], ['key', '🔑'], ['star', '🌟'], ['rainbow', '🌈'], ['bell', '🔔'],
+    ['feather', '🪶'], ['shell', '🐚'], ['sunrise', '🌅'], ['bridge', '🌉'], ['chime', '🎐']];
+  const weekly = (now) => WEEKLY[Math.floor((Math.floor(now / 86400) + 3) / 7) % WEEKLY.length];
+  /* what members can give a group's admins (a reply with /gift) */
+  const ADMIN_ITEMS = ['rose', 'tulip', 'tea', 'chocolate', 'heart', 'applause', 'thanks', 'trophy'];
+  const EMOJI = new Map([...ITEMS, ...OCCASIONS.flatMap((o) => o.items), ...WEEKLY]);
+  /* levels by symbolic gifts given: 🌱 1 · 🌿 5 · 🌳 15 · 🌟 40 · 👑 100 */
+  const LEVELS = [[1, '🌱'], [5, '🌿'], [15, '🌳'], [40, '🌟'], [100, '👑']];
+  function levelOf(n) {
+    let i = 0;
+    while (i < LEVELS.length && Number(n) >= LEVELS[i][0]) i += 1;
+    return { i, emoji: i ? LEVELS[i - 1][1] : '', next: LEVELS[i] ? { i: i + 1, at: LEVELS[i][0], emoji: LEVELS[i][1] } : null };
+  }
+  /* the owner's own gifts (gv_cfg.custom: {c: 'c<n>', e, n: name, m: meaning, off}); kept after removal so old gifts still show */
+  const CUSTOM_ON = 8;
+  const CUSTOM_KEEP = 24;
+  const CUSTOM_NAME = 24;
+  const CUSTOM_MEANING = 100;
+  let CUSTOM = new Map();
   const LIMITS = [1, 3, 5, 10];
   const NOTIFY = ['a', 'n', '0']; /* every gift · only gifts with a note · none (the inbox keeps them) */
-  const DEFAULTS = { on: true, limit: 3, notes: true, wall: true, notify: 'a', name: '', bday: '', tg: false, wish: [], direct: false, user: '' };
+  const DEFAULTS = { on: true, limit: 3, notes: true, wall: true, notify: 'a', name: '', bday: '', tg: false, wish: [], direct: false, user: '', digest: true,
+    custom: [] };
   const NOTE_MAX = 300;
   const WORDS_MAX = 90; /* a Telegram gift's text is 128 characters at most, the giver's name included */
   const NAME_MAX = 32;
@@ -1121,18 +1150,25 @@ export const gifts = (() => {
   const LINK = /(https?:\/\/|www\.|t\.me\/|telegram\.(me|dog)\/|tg:\/\/|@[A-Za-z][A-Za-z0-9_]{3,})/i;
   const ID_RE = /^\d{1,24}$/;
 
-  const emojiOf = (code) => EMOJI.get(code) || '💝';
-  const known = (code) => EMOJI.has(code);
+  const emojiOf = (code) => EMOJI.get(code) || (CUSTOM.get(code) || {}).e || '💝';
+  const known = (code) => EMOJI.has(code) || CUSTOM.has(code);
+  const customOf = (code) => CUSTOM.get(code) || null;
+  const okCustom = (x) => x && /^c\d{1,4}$/.test(String(x.c)) && typeof x.e === 'string' && x.e.length >= 1 && x.e.length <= 16
+    && typeof x.n === 'string' && x.n.length >= 1 && [...x.n].length <= CUSTOM_NAME && typeof (x.m || '') === 'string' && [...(x.m || '')].length <= CUSTOM_MEANING;
 
   async function config(ctx) {
     const s = await kv.all(ctx);
     const raw = parseJson(s.gv_cfg, {}) || {};
     const c = { ...DEFAULTS, ...raw };
+    const custom = (Array.isArray(c.custom) ? c.custom : []).filter(okCustom).slice(-CUSTOM_KEEP)
+      .map((x) => ({ c: String(x.c), e: x.e, n: x.n, m: x.m || '', off: x.off === true }));
+    CUSTOM = new Map(custom.map((x) => [x.c, x]));
     return {
       on: c.on !== false, limit: LIMITS.includes(Number(c.limit)) ? Number(c.limit) : DEFAULTS.limit, notes: c.notes !== false, wall: c.wall !== false,
       notify: NOTIFY.includes(c.notify) ? c.notify : 'a', name: String(c.name || '').slice(0, 64), bday: /^[jg]:\d{2}-\d{2}$/.test(String(c.bday)) ? c.bday : '',
       tg: c.tg === true, wish: Array.isArray(c.wish) ? c.wish.filter((x) => ID_RE.test(String(x))).map(String).slice(0, WISH_MAX) : [],
       direct: c.direct === true, user: /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(c.user)) ? c.user : '',
+      digest: c.digest !== false, custom,
       seen: toInt(s.gv_seen) || 0,
     };
   }
@@ -1169,6 +1205,27 @@ export const gifts = (() => {
     const max = cal === 'j' ? (mo <= 6 ? 31 : 30) : [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
     if (!(mo >= 1 && mo <= 12) || !(d >= 1 && d <= max)) return null;
     return `${cal}:${pad(mo)}-${pad(d)}`;
+  }
+
+  /* Can this gift be given now? The everyday ones (a letter only while notes are on), this week's, the seasons' and the owner's own. */
+  function giftable(cfg, code, now, tz) {
+    if (!cfg.on) return false;
+    if (code === 'letter') return cfg.notes;
+    if (ITEMS.some(([c]) => c === code) || weekly(now)[0] === code) return true;
+    if (occasions(cfg, now, tz).some((o) => o.items.some(([c]) => c === code))) return true;
+    const x = CUSTOM.get(code);
+    return !!x && !x.off;
+  }
+  /* A gift the owner adds, as typed: «🪔 Lamp — a symbol of light» (an emoji, a name, then a meaning after — : or a new line). */
+  function parseCustom(text) {
+    const s = String(text || '').replace(/[\u0000-\u0009\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+    const m = /^(\p{Extended_Pictographic}(?:\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*([^\n]+?)(?:\s*(?:—|–|:|\n|-\s)\s*([^]*))?$/u.exec(s);
+    if (!m) return { error: 'format' };
+    const name = m[2].trim();
+    const meaning = String(m[3] || '').replace(/\s+/g, ' ').trim();
+    if (!name || LINK.test(name) || LINK.test(meaning)) return { error: 'link' };
+    if ([...name].length > CUSTOM_NAME || [...meaning].length > CUSTOM_MEANING) return { error: 'long' };
+    return { e: m[1], n: name, m: meaning };
   }
 
   /* Is `now` within a day of the birthday, in time zone tz (minutes)? */
@@ -1252,8 +1309,9 @@ export const gifts = (() => {
     return Number(r.n);
   }
 
-  /* Gives a symbolic draft: null when given, else why not: closed · blocked · limit · note (a letter needs words) · gone. */
-  async function give(ctx, row, now) {
+  /* Gives a symbolic draft: null when given, else why not: closed · blocked · limit · note (a letter needs words) · gone.
+   * Counts the giver's days in a row by their own calendar day (tz: minutes). */
+  async function give(ctx, row, now, tz = 0) {
     const cfg = await config(ctx);
     if (!cfg.on) return 'closed';
     const g = await giver(Number(row.user_id));
@@ -1264,8 +1322,16 @@ export const gifts = (() => {
       WHERE id = ${row.id} AND status = 'draft' AND kind = 's'`);
     if (!r.rowsAffected) return 'gone';
     await bump(Number(row.user_id), { n: 1 }, now);
+    const day = Math.floor((now + tz * 60) / 86400);
+    await db.run(sql`UPDATE aegis_givers SET streak = CASE WHEN day = ${day} THEN streak WHEN day = ${day - 1} THEN streak + 1 ELSE 1 END,
+      best = max(best, CASE WHEN day = ${day} THEN streak WHEN day = ${day - 1} THEN streak + 1 ELSE 1 END), day = ${day} WHERE user_id = ${Number(row.user_id)}`);
     return null;
   }
+  /* a streak still counts today if the last gift was today or yesterday */
+  const streakNow = (g, now, tz = 0) => {
+    const day = Math.floor((now + tz * 60) / 86400);
+    return g && Number(g.day) >= day - 1 ? Number(g.streak) : 0;
+  };
 
   /* The owner's inbox: everything given, newest first (drafts never). */
   const inbox = (limit, offset = 0) => db.all(sql`SELECT * FROM aegis_presents WHERE status != 'draft' ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
@@ -1290,6 +1356,7 @@ export const gifts = (() => {
       tg: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE kind = 't' AND status = 'sent'`),
       tgStars: await count(sql`SELECT coalesce(sum(stars + up * up_stars), 0) AS n FROM aegis_presents WHERE kind = 't' AND status = 'sent'`),
       tg30: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${now - 30 * 86400} AND kind = 't' AND status = 'sent'`),
+      cards: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE kind = 'c' AND status = 'sent'`),
     };
   }
   /* the symbolic gifts by kind, most given first */
@@ -1430,6 +1497,187 @@ export const gifts = (() => {
   const tellDue = () => db.get(sql`SELECT g.* FROM aegis_goals g WHERE g.status = 'done' AND EXISTS
     (SELECT 1 FROM aegis_presents p WHERE p.kind = 'g' AND p.status = 'paid' AND p.item = CAST(g.id AS TEXT) AND p.id > g.told) ORDER BY g.id DESC LIMIT 1`);
 
+  /* ----- 🎨 the owner's own gifts ----- */
+  /* Adds one: null when added, else why not: full (CUSTOM_ON shown already) · same (that emoji is shown already). */
+  async function addCustom(ctx, actorId, x) {
+    const cfg = await config(ctx);
+    const on = cfg.custom.filter((c) => !c.off);
+    if (on.length >= CUSTOM_ON) return 'full';
+    if (on.some((c) => c.e === x.e) || ITEMS.some(([, e]) => e === x.e)) return 'same';
+    const n = cfg.custom.reduce((m, c) => Math.max(m, toInt(c.c.slice(1)) || 0), 0) + 1;
+    const kept = [...cfg.custom, { c: `c${n}`, e: x.e, n: x.n, m: x.m, off: false }];
+    const drop = kept.filter((c) => c.off).slice(0, Math.max(0, kept.length - CUSTOM_KEEP)).map((c) => c.c);
+    await setConfig(ctx, actorId, { custom: kept.filter((c) => !drop.includes(c.c)) }, 'custom_add');
+    return null;
+  }
+  async function offCustom(ctx, actorId, code) {
+    const cfg = await config(ctx);
+    if (!cfg.custom.some((c) => c.c === code && !c.off)) return false;
+    await setConfig(ctx, actorId, { custom: cfg.custom.map((c) => (c.c === code ? { ...c, off: true } : c)) }, 'custom_remove');
+    return true;
+  }
+
+  /* ----- 🫙 the gratitude jar: a month's gifts ----- */
+  /* The month `back` months before the one `now` is in, for time zone tz (minutes): key 'YYYY-MM', [start, end). */
+  /* A month for the jar, in the owner's clock and calendar ('j' Persian, 'g' Gregorian): its key, its name's numbers and bounds. */
+  function monthOf(now, tz, back = 0, cal = 'g') {
+    const off = Number(tz) * 60;
+    if (cal === 'j') {
+      const jOf = (day) => {
+        const g = dateOf(day * 86400, 0);
+        return toJalali(g.y, g.m, g.d);
+      };
+      let s = Math.floor((now + off) / 86400);
+      s -= jOf(s)[2] - 1;
+      for (let k = 0; k < back; k += 1) s -= jOf(s - 1)[2];
+      let e = s + 29;
+      while (jOf(e)[2] !== 1) e += 1;
+      const [y, m] = jOf(s);
+      return { key: `j${y}-${String(m).padStart(2, '0')}`, y, m, cal, start: s * 86400 - off, end: e * 86400 - off };
+    }
+    const d = dateOf(now, tz);
+    let y = d.y;
+    let m = d.m - back;
+    while (m < 1) {
+      m += 12;
+      y -= 1;
+    }
+    const start = Date.UTC(y, m - 1, 1) / 1000 - off;
+    const end = Date.UTC(y, m, 1) / 1000 - off;
+    return { key: `${y}-${String(m).padStart(2, '0')}`, y, m, cal: 'g', start, end };
+  }
+  async function jar(start, end) {
+    const sym = sql`at >= ${start} AND at < ${end} AND kind = 's' AND status = 'sent'`;
+    return {
+      n: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE ${sym}`),
+      notes: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE ${sym} AND note != ''`),
+      people: await count(sql`SELECT count(*) AS n FROM (SELECT DISTINCT user_id FROM aegis_presents WHERE ${sym} LIMIT 100000)`),
+      tg: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${start} AND at < ${end} AND kind = 't' AND status = 'sent'`),
+      cards: await count(sql`SELECT count(*) AS n FROM aegis_presents WHERE at >= ${start} AND at < ${end} AND kind = 'c' AND status = 'sent'`),
+      passed: await count(sql`SELECT count(*) AS n FROM aegis_chain WHERE opened_at > 0 AND opened_at >= ${start} AND opened_at < ${end}`),
+      top: await db.all(sql`SELECT item, count(*) AS n FROM aegis_presents WHERE ${sym} GROUP BY item ORDER BY n DESC LIMIT 3`),
+      quotes: await db.all(sql`SELECT * FROM aegis_presents WHERE ${sym} AND note != '' ORDER BY pinned DESC, at DESC LIMIT 3`),
+    };
+  }
+
+  /* ----- 🔗 the kindness chain ----- */
+  const CHAIN_DAY = 5; /* links a person may make a day */
+  const CHAIN_TTL = 30 * 86400; /* an unopened link lapses */
+  const CHAIN_FOLLOW = 7 * 86400; /* a link made within this of opening one continues that chain */
+  const CHAIN_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const chainCode = () => Array.from({ length: 10 }, () => CHAIN_CHARS[Math.floor(Math.random() * CHAIN_CHARS.length)]).join('');
+  const newId = (r) => (r.rows && r.rows[0] ? Number(r.rows[0].id) : 0);
+  const link = (code) => db.get(sql`SELECT * FROM aegis_chain WHERE code = ${String(code)}`);
+  const linkById = (id) => db.get(sql`SELECT * FROM aegis_chain WHERE id = ${Number(id) || 0}`);
+  async function linksToday(userId, now) {
+    return count(sql`SELECT count(*) AS n FROM aegis_chain WHERE from_id = ${userId} AND at >= ${now - 86400}`);
+  }
+  /* the latest link this person opened lately: the chain they are part of */
+  const opened = (userId, now) => db.get(sql`SELECT * FROM aegis_chain WHERE to_id = ${userId} AND opened_at >= ${now - CHAIN_FOLLOW} ORDER BY opened_at DESC LIMIT 1`);
+  /* A new link: the row, or why not: limit · blocked. */
+  async function newLink(userId, item, now) {
+    const g = await giver(userId);
+    if (g && Number(g.blocked)) return { error: 'blocked' };
+    if ((await linksToday(userId, now)) >= CHAIN_DAY) return { error: 'limit' };
+    const from = await opened(userId, now);
+    for (let k = 0; k < 3; k += 1) {
+      const code = chainCode();
+      if (await link(code)) continue;
+      const r = await db.run(sql`INSERT INTO aegis_chain (code, root, parent, depth, from_id, item, emoji, at) VALUES (${code}, ${from ? Number(from.root) || Number(from.id) : 0},
+        ${from ? Number(from.id) : 0}, ${from ? Number(from.depth) + 1 : 1}, ${userId}, ${item}, ${emojiOf(item)}, ${now}) RETURNING id`);
+      const id = newId(r);
+      if (!from) await db.run(sql`UPDATE aegis_chain SET root = ${id} WHERE id = ${id}`);
+      await audit.log(userId, 'system.gifts_chain_link', { details: { item, depth: from ? Number(from.depth) + 1 : 1 } });
+      return { row: await linkById(id) };
+    }
+    return { error: 'limit' };
+  }
+  /* Opens a link: { row, root } when this person is the first to open it, else why not: gone · own · used · old. */
+  async function openLink(code, userId, now) {
+    const row = await link(code);
+    if (!row) return { error: 'gone' };
+    if (Number(row.from_id) === userId) return { error: 'own', row };
+    if (Number(row.opened_at)) return { error: Number(row.to_id) === userId ? 'again' : 'used', row };
+    if (Number(row.at) < now - CHAIN_TTL) return { error: 'old', row };
+    const r = await db.run(sql`UPDATE aegis_chain SET to_id = ${userId}, opened_at = ${now} WHERE id = ${row.id} AND opened_at = 0`);
+    if (!r.rowsAffected) return { error: 'used', row };
+    await db.run(sql`UPDATE aegis_chain SET size = size + 1 WHERE id = ${Number(row.root) || Number(row.id)}`);
+    return { row: await linkById(row.id), root: await linkById(Number(row.root) || Number(row.id)) };
+  }
+  /* people the chains reached, and the longest chain (by the latest 5000 opened links) */
+  async function chainTotals() {
+    const r = await db.get(sql`SELECT count(*) AS n, coalesce(max(depth), 0) AS d FROM (SELECT depth FROM aegis_chain WHERE opened_at > 0 ORDER BY opened_at DESC LIMIT 5000)`);
+    return { people: Number(r.n), longest: Number(r.d) };
+  }
+  const myLinks = (userId, limit) => db.all(sql`SELECT * FROM aegis_chain WHERE from_id = ${userId} ORDER BY at DESC LIMIT ${limit}`);
+
+  /* ----- 💌 a group's thank-you card ----- */
+  const CARD_TTL = 7 * 86400; /* an open card lapses */
+  const CARD_GAP = 86400; /* a group's next card, after one was sent */
+  const CARD_SIGNS = 500;
+  const card = (id) => db.get(sql`SELECT * FROM aegis_cards WHERE id = ${Number(id) || 0}`);
+  const openCard = (chatId, now) => db.get(sql`SELECT * FROM aegis_cards WHERE chat_id = ${chatId} AND status = 'open' AND at >= ${now - CARD_TTL} ORDER BY id DESC LIMIT 1`);
+  /* A new card for the group: { row } or why not: open (one is open: { row }) · soon (one was sent in the last day). */
+  async function newCard(chatId, byId, title, now) {
+    const cur = await openCard(chatId, now);
+    if (cur) return { error: 'open', row: cur };
+    await db.run(sql`UPDATE aegis_cards SET status = 'lapsed' WHERE chat_id = ${chatId} AND status = 'open'`);
+    const last = await db.get(sql`SELECT sent_at FROM aegis_cards WHERE chat_id = ${chatId} AND status = 'sent' ORDER BY id DESC LIMIT 1`);
+    if (last && Number(last.sent_at) > now - CARD_GAP) return { error: 'soon' };
+    const r = await db.run(sql`INSERT INTO aegis_cards (chat_id, by_id, at, title) VALUES (${chatId}, ${byId}, ${now}, ${String(title || '').slice(0, 128)}) RETURNING id`);
+    await audit.log(byId, 'system.gifts_card_open', { chatId, details: { card: newId(r) } });
+    return { row: await card(newId(r)) };
+  }
+  const setCardMsg = (id, msgId) => db.run(sql`UPDATE aegis_cards SET msg_id = ${msgId} WHERE id = ${id}`);
+  /* Signs a card: null when signed, else why not: gone · again · blocked · full. */
+  async function sign(id, userId, name, now) {
+    const c = await card(id);
+    if (!c || c.status !== 'open' || Number(c.at) < now - CARD_TTL) return 'gone';
+    const g = await giver(userId);
+    if (g && Number(g.blocked)) return 'blocked';
+    if (Number(c.signs) >= CARD_SIGNS) return 'full';
+    const r = await db.run(sql`INSERT INTO aegis_card_signs (card_id, user_id, name, at) VALUES (${id}, ${userId}, ${String(name || '').slice(0, 32)}, ${now}) ON CONFLICT DO NOTHING`);
+    if (!r.rowsAffected) return 'again';
+    await db.run(sql`UPDATE aegis_cards SET signs = signs + 1 WHERE id = ${id}`);
+    return null;
+  }
+  const signers = (id, limit) => db.all(sql`SELECT * FROM aegis_card_signs WHERE card_id = ${Number(id) || 0} ORDER BY at LIMIT ${limit}`);
+  /* Sends a card to the owner: the aegis_presents row (kind 'c'), or null when it was not open (or has no signature). */
+  async function sendCard(id, actorId, now) {
+    const c = await card(id);
+    if (!c || c.status !== 'open' || !Number(c.signs)) return null;
+    const r = await db.run(sql`UPDATE aegis_cards SET status = 'sent', sent_at = ${now} WHERE id = ${id} AND status = 'open'`);
+    if (!r.rowsAffected) return null;
+    const p = await db.run(sql`INSERT INTO aegis_presents (at, user_id, kind, item, emoji, stars, note, status) VALUES (${now}, ${actorId}, 'c', ${String(id)}, '💌',
+      ${Number(c.signs)}, ${String(c.title || '')}, 'sent') RETURNING id`);
+    await audit.log(actorId, 'system.gifts_card_sent', { chatId: Number(c.chat_id), details: { card: Number(id), signs: Number(c.signs) } });
+    return get(newId(p));
+  }
+  async function closeCard(id, actorId) {
+    const r = await db.run(sql`UPDATE aegis_cards SET status = 'closed' WHERE id = ${id} AND status = 'open'`);
+    if (r.rowsAffected) await audit.log(actorId, 'system.gifts_card_closed', { details: { card: Number(id) } });
+    return !!r.rowsAffected;
+  }
+
+  /* ----- 💐 gifts to a group's admins ----- */
+  const ADMIN_DAY = 3; /* gifts a member may give a group's admins a day */
+  async function adminGive(chatId, fromId, toId, item, now) {
+    if (!ADMIN_ITEMS.includes(item)) return 'gone';
+    const n = await count(sql`SELECT count(*) AS n FROM aegis_admin_gifts WHERE chat_id = ${chatId} AND from_id = ${fromId} AND at >= ${now - 86400}`);
+    if (n >= ADMIN_DAY) return 'limit';
+    await db.run(sql`INSERT INTO aegis_admin_gifts (chat_id, from_id, to_id, item, at) VALUES (${chatId}, ${fromId}, ${toId}, ${item}, ${now})`);
+    return null;
+  }
+  async function adminCount(chatId, userId) {
+    return count(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_admin_gifts WHERE chat_id = ${chatId} AND to_id = ${userId} LIMIT 100000)`);
+  }
+
+  /* 🖼 pictures of the wall sent to a person's own chat in the last hour (the Mini App: endpoints/media.js) */
+  const PICS_HOUR = 5;
+  async function picsLately(userId, now) {
+    return count(sql`SELECT count(*) AS n FROM aegis_audit WHERE actor_id = ${userId} AND at >= ${now - 3600} AND action = 'system.gifts_wall_pic'`);
+  }
+
   /* For the mother bot's daily counts: sums and counts only, never who gave. */
   async function counts(now) {
     const tot = await totals(now);
@@ -1439,7 +1687,10 @@ export const gifts = (() => {
   }
 
   return {
-    ITEMS, OCCASIONS, LIMITS, NOTE_MAX, WORDS_MAX, NAME_MAX, WISH_MAX, PREMIUM, emojiOf, known, config, setConfig, nextLimit, nextNotify, markSeen,
+    ITEMS, OCCASIONS, WEEKLY, ADMIN_ITEMS, LEVELS, LIMITS, NOTE_MAX, WORDS_MAX, NAME_MAX, WISH_MAX, PREMIUM, CUSTOM_ON, CHAIN_DAY, ADMIN_DAY, CARD_SIGNS,
+    weekly, levelOf, customOf, giftable, parseCustom, addCustom, offCustom, streakNow, monthOf, jar, newLink, openLink, link, linkById, chainTotals, myLinks,
+    card, openCard, newCard, setCardMsg, sign, signers, sendCard, closeCard, adminGive, adminCount, PICS_HOUR, picsLately,
+    emojiOf, known, config, setConfig, nextLimit, nextNotify, markSeen,
     parseBirthday, isBirthday, occasions, cleanNote, cleanName, get, mine, draft, setNote, setAnon, setUp, setThanked, setPinned, total, giver, bump,
     setShown, setBlocked, blockedList, blockedCount, everNamed, givenToday, give, inbox, unseen, latestId, payments, mineRecent, totals, byItem, friends, pinned,
     badged, catalog, findGift, sendTg, markPaid, delivered, failed, dueRetries, refund, onRefunded, goal, current, lastDone, newGoal, addShare, sendGoal,

@@ -127,5 +127,8 @@
   "chat_copy": "copied the settings of another chat ({key})",
   "stats_weekly": "sent the weekly report to the admins",
   "chat_tagall": "tagged the members who wrote this week",
-  "contest_gifts": "sent contest gifts"
+  "contest_gifts": "sent contest gifts",
+  "system_gifts_card_open": "opened a thank-you card for the creator",
+  "system_gifts_card_sent": "sent the group's thank-you card to the creator",
+  "system_gifts_admin": "gave {target} a thank-you gift"
 }

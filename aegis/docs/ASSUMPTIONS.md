@@ -403,3 +403,17 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Retries and refunds | A Telegram gift or a goal Telegram refuses is tried again after 5 min, 15 min, 1 h, 3 h, 6 h. Then a gift is refunded by itself; a goal waits for the owner (retry or cancel), since the Stars of many givers are in it. A canceled goal refunds 5 shares per minute's sweep. |
 | A goal's gift | Up to ⭐ 10,000, so a goal can be reached. Premium at Telegram's fixed prices (3 / 6 / 12 months: ⭐ 1000 / 1500 / 2500). One goal at a time. |
 | The mother bot | Counts only: symbolic gifts (30 days, ever), givers in 30 days, Telegram gifts in 30 days, the goal's status and sums; never who gave. |
+
+### Gifts to the creator — second round (Dec 24)
+
+| Topic | Assumption |
+|---|---|
+| «شب چله‌ی کوچک» | Taken as Sadeh (10 Bahman), where the great Chelleh ends and the little one begins; the gifts are open 9–11 Bahman. Mehregan 14–17 Mehr (16 Mehr), Sepandarmazgan 27–30 Bahman (29 Bahman), Teacher's Day 11–13 Ordibehesht (12 Ordibehesht). |
+| The gift of the week | Weeks run Monday to Sunday by UTC (the same for everyone, so a «gift of the week» is one gift); 12 gifts in turn. |
+| Levels | 1 / 5 / 15 / 40 / 100 symbolic gifts; counted from gifts given (not from Telegram gifts, which cost Stars, so paying can't buy a level). Days in a row by the giver's own calendar day (their language's time zone); a missed day starts again at 1. |
+| The owner's own gifts | Up to 8 open at a time; a name up to 24 characters, a meaning up to 100; one emoji that isn't already an everyday gift; 24 kept in all, so removed ones keep their name in the inbox. |
+| Kindness passed on | 5 links a day per person; a link opens once, within 30 days, and not by the one who made it; a link made within 7 days of opening one continues that chain (else it starts a new one). The codes are 10 random characters (about 2⁵⁸ choices), so guessing one is not practical. |
+| Group cards | Only an admin opens one (so a group isn't flooded); whoever opened it or any admin sends or closes it; one open card per group, one sent per day; an unsent card lapses after 7 days; the owner can't sign his own card. |
+| Admin thank-yous | On by default (a group setting, `agift_on`); 3 a day per member per group; only the member who asked can pick; gifts go only to admins on Aegis's admin list, never to a bot or oneself. |
+| The jar | Months follow the owner's calendar (Persian for fa, else Gregorian) and clock; the first sweep only remembers the month, and so does a change of calendar (the owner's language), so a jar never comes twice. |
+| The wall picture | 1080×1350 (a portrait that fits a story); JPEG at 0.88; 5 sent an hour per person, at most 3 MB; only the texts the wall already shows (no anonymous names). |

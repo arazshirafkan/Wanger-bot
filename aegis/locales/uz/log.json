@@ -127,5 +127,8 @@
   "chat_copy": "boshqa chat sozlamalarini nusxaladi ({key})",
   "stats_weekly": "haftalik hisobotni adminlarga yubordi",
   "chat_tagall": "shu hafta yozgan aʼzolarni belgiladi",
-  "contest_gifts": "tanlov sovgʻalarini yubordi"
+  "contest_gifts": "tanlov sovgʻalarini yubordi",
+  "system_gifts_card_open": "yaratuvchi uchun minnatdorlik kartasini ochdi",
+  "system_gifts_card_sent": "guruhning minnatdorlik kartasini yaratuvchiga yubordi",
+  "system_gifts_admin": "minnatdorlik sovgʻasi berdi: {target}"
 }

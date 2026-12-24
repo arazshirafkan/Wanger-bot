@@ -200,5 +200,6 @@
   "v_dm_vote_mode_f": "iletme (göndereni gösterir)",
   "v_dm_vote_mode_c": "kopya (kanal olarak gönderilir)",
   "h_vote": "📮 <b>Yöneticilerin yayın oylaması:</b> her doğrudan mesaj, kanalın yöneticilerine özelden ✅ / ❌ ile gönderilir. 24 saat sonra ✅ oyları ❌ oylarından fazlaysa kanalda yayınlanır; oy yoksa, eşitlikte ya da ❌ fazlaysa hiçbir şey olmaz.\nOy verebilen yöneticiler (Aegis’i özelden başlatmış olanlar): {n} / {total} · açık oylamalar: {open}\n<i>Botların zamanlayıcısı yoktur: sonuç, 24 saatten sonraki ilk Aegis etkinliğinde uygulanır.</i>",
-  "k_weekly_on": "Yöneticilere haftalık rapor"
+  "k_weekly_on": "Yöneticilere haftalık rapor",
+  "k_agift_on": "Üyeler yöneticilere hediye verebilir"
 }

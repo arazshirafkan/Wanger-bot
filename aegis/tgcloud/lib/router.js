@@ -119,7 +119,7 @@ import * as start from './ui/start.js';
 const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy', 'og']);
 const PANEL_HEADS = new Set(['cl', 'ca', 'g']);
 const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons', ...owner.GIFT_OWNER_INPUTS]);
-export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp']);
+export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp', 'gc', 'ga']);
 const DASH_HEADS = new Set(['db', 'xp']);
 const PANELS = [panelMod, panelLocks, panelFed, panelAdv, panelTopics, panelChannel, panelPosts, dashboard, panelSocial, panelQa, qa];
 const isUserInput = (kind) => kind === 'adm_pick' || owner.GIFT_INPUTS.has(kind) || PANELS.some((p) => p.INPUTS.has(kind));
@@ -177,6 +177,8 @@ async function openPayload(ctx, user, from, payload, place = null) {
   if (payload === 'support' && (await admin.supportScreen(ctx, user))) return null;
   if (payload === 'gift') return user.user_id === OWNER_ID ? owner.giftOwnerHome(ctx, user.lang, place) : owner.giftMenu(ctx, user, place);
   if (payload === 'gifts') return owner.giftCallback(ctx, user, ['gf', 'w'], place);
+  const pf = /^pf([A-Za-z0-9]{10})$/.exec(String(payload || ''));
+  if (pf) return owner.chainOpen(ctx, user, pf[1], place);
   const md = /^md_(\d{1,12})$/.exec(String(payload || ''));
   if (md && ctx.mediaOn) return media.openJob(ctx, user, toInt(md[1]));
   return start.welcome(ctx, user, from, place);
@@ -554,6 +556,7 @@ async function handleCallback(ctx, cq) {
     if (head0 === 'fn') return fun.callback(ctx, cq, parts);
     if (head0 === 'md') return media.callback(ctx, cq, parts);
     if (head0 === 'nop') return answer(ctx);
+    if (head0 === 'gc' || head0 === 'ga') return owner.giftGroupCallback(ctx, cq, parts);
     if (qa.HEADS.has(head0)) return qa.callback(ctx, cq, parts);
     return security.HEADS.has(head0) ? security.callback(ctx, cq, parts) : moderation.callback(ctx, cq, parts);
   }

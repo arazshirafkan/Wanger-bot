@@ -132,7 +132,7 @@ async function pointsScreen(ctx, user, g, place, notice = '') {
   lines.push(t(lang, 'soc.pt_badges', { n: num(lang, defs.length) }));
   for (const d of defs) lines.push(`• ${esc(d.emoji)} ${esc(d.name)} — ${num(lang, await badges.holders(c, `c${d.id}`))}`);
   const kb = [[settingBtn(lang, c, s, 'pts_on', 'pt')], [settingBtn(lang, c, s, 'pts_msg', 'pt'), settingBtn(lang, c, s, 'pts_gap', 'pt')],
-    [settingBtn(lang, c, s, 'pts_thanks', 'pt'), settingBtn(lang, c, s, 'pts_announce', 'pt')]];
+    [settingBtn(lang, c, s, 'pts_thanks', 'pt'), settingBtn(lang, c, s, 'pts_announce', 'pt')], [settingBtn(lang, c, s, 'agift_on', 'pt')]];
   for (const d of defs) kb.push([btn(t(lang, 'soc.btn_award', { badge: short(`${d.emoji} ${d.name}`, 30) }), `g:${c}:pt:ba:${d.id}`), btn('❌', `g:${c}:pt:bd:${d.id}`)]);
   kb.push([btn(t(lang, 'soc.btn_new_badge'), `g:${c}:pt:bn`), btn(t(lang, 'soc.btn_reset_points'), `g:${c}:pt:r`)], back(lang, `g:${c}`));
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'panel-points');

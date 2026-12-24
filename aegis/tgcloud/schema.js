@@ -266,7 +266,8 @@ export const payments = table('aegis_payments', {
 /*
  * 💝 Gifts to the bot's creator (engines/system.js gifts). kind: s = a symbolic gift (free, nothing is paid or sent
  * in Telegram), t = a Telegram gift the giver paid in Stars and Aegis sends to the owner (sendGift), g = a share of a
- * group goal (aegis_goals). item: s → the gift's code, t → Telegram's gift id, g → the goal's id. status: draft (being
+ * group goal (aegis_goals), c = a group's thank-you card (aegis_cards; stars = its signatures, note = the group's title).
+ * item: s → the gift's code (c<n>: one the owner added), t → Telegram's gift id, g → the goal's id, c → the card's id. status: draft (being
  * chosen; a giver's next draft replaces it) · sent (s given / t delivered) · paid (t: Stars in, not sent yet; g: counted)
  * · retry (t: Telegram refused, tried again later) · refunded. up_stars = the Telegram gift's upgrade price, up = the
  * giver pays it too. pinned = the owner put the note on the gift wall; thanked: 1 ❤️ thanks, 2 a written answer.
@@ -308,6 +309,9 @@ export const givers = table('aegis_givers', {
   lastAt: integer('last_at').notNull().default(0),
   shown: integer('shown').notNull().default(0),
   blocked: integer('blocked').notNull().default(0),
+  streak: integer('streak').notNull().default(0), /* days in a row with a symbolic gift (the giver's own calendar day) */
+  best: integer('best').notNull().default(0),
+  day: integer('day').notNull().default(0), /* the last such day, as a day number */
 }, (t) => ({
   byLast: index('idx_aegis_givers_last').on(t.lastAt),
   byShown: index('idx_aegis_givers_shown').on(t.lastAt).where(sql`shown = 1 AND blocked = 0`),
@@ -338,6 +342,71 @@ export const goals = table('aegis_goals', {
   told: integer('told').notNull().default(0),
 }, (t) => ({
   byStatus: index('idx_aegis_goals_status').on(t.status, t.nextAt),
+}));
+
+/*
+ * 🔗 The kindness chain: a symbolic gift passed on by a link (t.me/<bot>?start=pf<code>) that opens once. parent / root /
+ * depth: the link the giver had opened before (within 7 days) continues its chain; size (on the root) = people reached.
+ */
+export const chain = table('aegis_chain', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull(),
+  root: integer('root').notNull().default(0),
+  parent: integer('parent').notNull().default(0),
+  depth: integer('depth').notNull().default(1),
+  size: integer('size').notNull().default(0),
+  fromId: integer('from_id').notNull(),
+  toId: integer('to_id').notNull().default(0),
+  item: text('item').notNull().default(''),
+  emoji: text('emoji').notNull().default(''),
+  at: integer('at').notNull(),
+  openedAt: integer('opened_at').notNull().default(0),
+}, (t) => ({
+  byCode: uniqueIndex('idx_aegis_chain_code').on(t.code),
+  byFrom: index('idx_aegis_chain_from').on(t.fromId, t.at),
+  byTo: index('idx_aegis_chain_to').on(t.toId, t.openedAt),
+  byOpened: index('idx_aegis_chain_opened').on(t.openedAt).where(sql`opened_at > 0`),
+  byRoot: index('idx_aegis_chain_root').on(t.id).where(sql`parent = 0`),
+}));
+
+/* 💌 A group's thank-you card for the creator: open while members sign; sent (it becomes an aegis_presents row, kind 'c') or closed. */
+export const cards = table('aegis_cards', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  chatId: integer('chat_id').notNull(),
+  byId: integer('by_id').notNull(),
+  at: integer('at').notNull(),
+  title: text('title').notNull().default(''),
+  status: text('status').notNull().default('open'),
+  signs: integer('signs').notNull().default(0),
+  msgId: integer('msg_id').notNull().default(0),
+  sentAt: integer('sent_at').notNull().default(0),
+}, (t) => ({
+  byChat: index('idx_aegis_cards_chat').on(t.chatId, t.status),
+  byStatus: index('idx_aegis_cards_status').on(t.status, t.at),
+}));
+
+/* The members who signed a thank-you card (their first name as it was then). */
+export const cardSigns = table('aegis_card_signs', {
+  cardId: integer('card_id').notNull(),
+  userId: integer('user_id').notNull(),
+  name: text('name').notNull().default(''),
+  at: integer('at').notNull(),
+}, (t) => ({
+  once: uniqueIndex('idx_aegis_card_signs_once').on(t.cardId, t.userId),
+  byCard: index('idx_aegis_card_signs_card').on(t.cardId, t.at),
+}));
+
+/* 💐 Symbolic gifts members give a group's admins (a reply with /gift), for /me and the daily limit. */
+export const adminGifts = table('aegis_admin_gifts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  chatId: integer('chat_id').notNull(),
+  fromId: integer('from_id').notNull(),
+  toId: integer('to_id').notNull(),
+  item: text('item').notNull().default(''),
+  at: integer('at').notNull(),
+}, (t) => ({
+  byTo: index('idx_aegis_admin_gifts_to').on(t.chatId, t.toId),
+  byFrom: index('idx_aegis_admin_gifts_from').on(t.chatId, t.fromId, t.at),
 }));
 
 /* Commands from the owner's mother bot (engines/system.js mother): the id refuses a replay; reported = the result went back. */

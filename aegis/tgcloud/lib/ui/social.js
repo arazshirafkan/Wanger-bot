@@ -187,7 +187,8 @@ export async function card(lang, chat, userId, name) {
     t(lang, 'soc.card_level', { level: num(lang, lvl), points: num(lang, Number(m.points)), next: num(lang, next) }),
     t(lang, 'soc.card_rank', { rank: num(lang, await stats.rank(c, Number(m.points))) }),
     t(lang, 'soc.card_activity', { messages: num(lang, Number(m.messages)), thanks: num(lang, Number(m.thanks_got)), streak: num(lang, Number(m.streak)) }),
-    shown.length ? t(lang, 'soc.card_badges', { list: shown.join(t(lang, 'common.sep')) }) : t(lang, 'soc.card_no_badges')].join('\n');
+    shown.length ? t(lang, 'soc.card_badges', { list: shown.join(t(lang, 'common.sep')) }) : t(lang, 'soc.card_no_badges'),
+    ...((n) => (n ? [t(lang, 'gift.ag_me', { n })] : []))(await gifts.adminCount(c, Number(userId)))].join('\n');
 }
 
 export async function leaderboard(lang, chat, s) {

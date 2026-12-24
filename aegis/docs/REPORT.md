@@ -76,3 +76,22 @@ Found and fixed on the way:
 | 2 | Lines Aegis builds itself (a progress bar, gift counts, the blocked list) had no right-to-left mark. | In Persian they could start on the wrong side. | The mark added, and Persian's own percent sign (٪). |
 | 3 | A giver's name with `<` or `>` lost those characters on a Telegram gift. | The gift's text (plain, not HTML) showed a different name. | The name goes as typed. |
 | 4 | An empty answer from the owner was refused as «too long». | A confusing message. | «That's empty. Write a few words.» |
+
+## 6. Dec 24 — gifts to the creator, second round
+
+Built (all free): the gift of the week; Mehregan, Sadeh, Sepandarmazgan and Teacher's Day gifts by the Persian calendar;
+giver levels and days in a row; the owner's own gifts; «🔗 pass kindness on» by a link that opens once; a group's 💌
+thank-you card (signed with a button, the owner's thanks and answer posted back in the group); 💐 a thank-you for a
+group's admin; the 🫙 monthly gratitude jar (in the owner's calendar); the gift wall as a picture, drawn on the person's
+own device in a Mini App and sent to their own chat. Four tables, three columns, no new module (still 95/95). Details in
+the README; limits (stories, writing first to someone) in NOT_BUILT.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | The monthly jar read «the month it saw last» from the kv object that `kv.set` had just updated. | The first sweep after a deploy would have sent the owner last month's jar at once, instead of only remembering the month. | The old value is read before the set; a test for the first sweep and for a change of calendar. |
+| 2 | The wall picture went through the `media` endpoint after the team's «media tools off» check. | Turning media tools off would also have broken the gift wall's picture. | The wall is handled before that check (a shutdown still stops it). |
+| 3 | The jar's «from N people» counted everyone who paid for anything that month. | «3 symbolic gifts from 4 people» could appear (the card's sender or a Telegram gift's payer counted). | Counted from symbolic gifts only, like the number before it. |
+| 4 | On the drawn picture, `@username` and Latin names in a Persian line were reordered by the right-to-left layout. | `aegis_bot@`, and a level emoji next to the wrong name. | The username drawn left to right; each name isolated. Checked in Chromium in Persian and English. |
+| 5 | Two messages put an item name with its article after «your» («Your 🌹 a rose…») and said «reached 1 people». | Clumsy in English, French, Spanish, Portuguese, German, Russian, Ukrainian, Arabic. | Reworded in all 13 languages. |

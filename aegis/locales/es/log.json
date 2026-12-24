@@ -127,5 +127,8 @@
   "chat_copy": "copió los ajustes de otro chat ({key})",
   "stats_weekly": "envió el informe semanal a los admins",
   "chat_tagall": "mencionó a los miembros que escribieron esta semana",
-  "contest_gifts": "envió los regalos del concurso"
+  "contest_gifts": "envió los regalos del concurso",
+  "system_gifts_card_open": "abrió una tarjeta de agradecimiento para el creador",
+  "system_gifts_card_sent": "envió la tarjeta de agradecimiento del grupo al creador",
+  "system_gifts_admin": "dio un regalo de agradecimiento a {target}"
 }

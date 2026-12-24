@@ -127,5 +127,8 @@
   "chat_copy": "die Einstellungen eines anderen Chats kopiert ({key})",
   "stats_weekly": "den Wochenbericht an die Admins gesendet",
   "chat_tagall": "die Mitglieder markiert, die diese Woche geschrieben haben",
-  "contest_gifts": "Wettbewerbsgeschenke gesendet"
+  "contest_gifts": "Wettbewerbsgeschenke gesendet",
+  "system_gifts_card_open": "hat eine Dankeskarte für den Entwickler geöffnet",
+  "system_gifts_card_sent": "hat die Dankeskarte der Gruppe an den Entwickler geschickt",
+  "system_gifts_admin": "hat ein Dankesgeschenk gegeben an: {target}"
 }
