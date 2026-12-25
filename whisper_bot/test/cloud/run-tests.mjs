@@ -384,6 +384,20 @@ async function main() {
       return { detail: `@${me.username} (id ${me.id}): inline on, groups ${me.groups ? 'allowed' : 'not allowed'}` };
     });
 
+    await scenario('1f. per language: the forced-join, sponsored-line and wall language screens open for the owner (nothing is changed)', () => {
+      const ch = devtools({ op: 'channels' })[0];
+      expect(ch, 'no channel to open');
+      const picker = ok(pressPm(OWNER, `a:chl:${ch.id}`), { view: 'admin_channel_langs', callback: true });
+      expect(picker.data.filter((d) => d.startsWith(`a:chlt:${ch.id}:`)).length === 13, `channel languages ${JSON.stringify(picker.data)}`);
+      const sp = ok(pressPm(OWNER, 'a:spl'), { view: 'admin_ads_langs', callback: true });
+      expect(sp.data.filter((d) => d.startsWith('a:spv:')).length === 13, `sponsored line languages ${JSON.stringify(sp.data)}`);
+      ok(pressPm(OWNER, 'a:spv:es'), { view: 'admin_ads_lang', callback: true });
+      const cf = ok(pressPm(OWNER, 'a:cfl'), { view: 'cf_langs', callback: true });
+      expect(cf.data.filter((d) => d.startsWith('a:cflv:')).length === 13, `wall languages ${JSON.stringify(cf.data)}`);
+      ok(pressPm(OWNER, 'a:cflv:es'), { view: 'cf_lang', callback: true });
+      return { detail: `@${ch.username}: 13 languages to tick; sponsored line and wall: 13 languages each` };
+    });
+
     await scenario('2. typing many inline queries in a row keeps ONE draft row and creates no whispers', () => {
       const before = devtools({ op: 'whisper_count', user: T.sender });
       const typed = 'zz typing test @zzw_t3';

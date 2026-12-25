@@ -2,10 +2,13 @@
 // whisper never needs it). Each channel is checked with getChatMember, in parallel. A channel whose
 // check fails for a channel-side reason (bot not admin, channel gone) is skipped so one broken channel
 // can't lock everyone out, and the owner is warned at most once per WARN_INTERVAL_SEC.
+// A channel can be for some languages only (channels.langs, set in /admin → 📋): a user is asked to join
+// the channels of the language they talk to the bot in. (After a language change, a positive result
+// cached for the old one is reused for at most JOIN_CACHE_SEC.)
 import {
   JOIN_CACHE_SEC, JOIN_NEG_CACHE_SEC, OWNER_ID, WARN_INTERVAL_SEC,
 } from './config.js';
-import { langOf, t } from './i18n.js';
+import { isLang, langOf, t } from './i18n.js';
 import { call, describeError, isApiError, send } from './tg.js';
 import {
   addJoins, claimChannelWarning, getChannels, getUser, setJoinCache, setJoinMissing,
@@ -51,6 +54,9 @@ export async function joinChannels(kv) {
   return getChannels(kv);
 }
 
+/** Must users of `lang` join `ch`? (a channel without languages is for everyone) */
+export const appliesTo = (ch, lang) => !ch.langs || !ch.langs.length || ch.langs.includes(lang);
+
 /**
  * Checks `user` against every forced-join channel. Returns { ok, missing: [channels] }.
  * The owner and a switched-off join always pass. A positive result is cached for JOIN_CACHE_SEC.
@@ -60,12 +66,13 @@ export async function joinChannels(kv) {
 export async function checkJoin(ctx, user, kv, { inline = false, fresh = false } = {}) {
   if (user.id === OWNER_ID || kv.join === '0') return { ok: true, missing: [] };
   const now = nowSec();
+  const lang = isLang(ctx.lang) ? ctx.lang : langOf(user);
   const ver = Number(kv.chv || 0);
   if (!fresh && user.joinVer === ver && user.joinUntil > now) {
     if (user.joinOk) return { ok: true, missing: [] };
     if (inline) return { ok: false, missing: [] };
   }
-  const channels = await joinChannels(kv);
+  const channels = (await joinChannels(kv)).filter((ch) => appliesTo(ch, lang));
   if (!channels.length) return { ok: true, missing: [] };
 
   const results = await Promise.all(channels.map((ch) => checkChannel(ctx, ch, user.id)));
