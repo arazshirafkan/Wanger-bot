@@ -4,7 +4,9 @@
 //   node --no-warnings --import ./test/core/sdk/register.mjs test/e2e.mjs
 // so `import … from 'sdk'` resolves to the emulator.
 import { createMockTelegram } from './mock-telegram.mjs';
+import fs from 'node:fs';
 import { setupDatabase } from './sdk/db.mjs';
+import { known, queue } from './sdk/tasks.mjs';
 
 // Telegram runs modules in a bare V8 isolate: ECMAScript built-ins, `console` and the `sdk` only.
 const WEB_GLOBALS = ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Blob', 'File', 'FormData', 'Headers', 'Request',
@@ -16,7 +18,7 @@ const WEB_GLOBALS = ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Bl
  * botDir: the bot's folder as a file URL ending in "/" (new URL('..', import.meta.url) from test/e2e.mjs).
  */
 export async function createHarness(botDir, { botId = 7000000001, start = Date.UTC(2026, 11, 1, 8, 0), bare = true, copy = 1 } = {}) {
-  const KINDS = ['message', 'callback_query', 'channel_post', 'my_chat_member', 'inline_query', 'poll'];
+  const KINDS = ['message', 'callback_query', 'channel_post', 'my_chat_member', 'inline_query', 'chosen_inline_result', 'poll'];
   const paths = {
     schema: new URL('tgcloud/schema.js', botDir).href,
     mother: new URL('tgcloud/lib/core/mother.js', botDir).href,
@@ -30,6 +32,10 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
   for (const kind of KINDS) paths[kind] = new URL(`tgcloud/handlers/${kind}.js`, botDir).href; // before the web globals go
   const schema = await import(paths.schema);
   setupDatabase(schema);
+  const tasksDir = new URL('tgcloud/tasks/', botDir);
+  const taskPaths = {};
+  if (fs.existsSync(tasksDir)) for (const f of fs.readdirSync(tasksDir)) if (f.endsWith('.js')) taskPaths[f.slice(0, -3)] = new URL(f, tasksDir).href;
+  for (const name of Object.keys(taskPaths)) known.add(name);
   if (bare) for (const name of WEB_GLOBALS) delete globalThis[name];
 
   let clock = start;
@@ -73,8 +79,13 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
     const from = { id, is_bot: false, first_name: firstName, language_code: languageCode, ...(username ? { username } : {}) };
     const chat = { id, type: 'private', first_name: firstName };
     let lastBotMessage = 500;
+    let lastText = '.';
     const remember = (out) => {
-      for (const c of out.calls) if (c.method === 'sendMessage' && c.result.ok && Number(c.params.chat_id) === id) lastBotMessage = c.result.result.message_id;
+      for (const c of out.calls) {
+        if ((c.method !== 'sendMessage' && c.method !== 'editMessageText') || !c.result.ok || Number(c.params.chat_id) !== id) continue;
+        lastBotMessage = c.method === 'sendMessage' ? c.result.result.message_id : Number(c.params.message_id);
+        lastText = plainText(c.params.text);
+      }
       return out;
     };
     return {
@@ -87,18 +98,18 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
         return remember(await run('message', message));
       },
       /** The user presses a button with this callback_data on the bot's last message to them. */
-      async press(data, { messageIdOverride, chatType = 'private' } = {}) {
+      async press(data, { messageIdOverride, chatType = 'private', text = lastText } = {}) {
         const query = {
           id: `cq${updateId}`,
           from,
           chat_instance: '42',
           data,
-          message: { message_id: messageIdOverride || lastBotMessage, date: nowSec() - 5, chat: chatType === 'private' ? chat : { id: -100777, type: chatType }, text: '.' },
+          message: { message_id: messageIdOverride || lastBotMessage, date: nowSec() - 5, chat: chatType === 'private' ? chat : { id: -100777, type: chatType }, text },
         };
         return remember(await run('callback_query', query));
       },
-      async inline(queryText) {
-        return run('inline_query', { id: `iq${updateId}`, from, query: queryText, offset: '' });
+      async inline(queryText, offset = '') {
+        return run('inline_query', { id: `iq${updateId}`, from, query: queryText, offset });
       },
       /** The user blocks (or unblocks) the bot: Telegram sends my_chat_member and refuses messages. */
       async block() {
@@ -149,6 +160,19 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
     run,
     since,
     nowSec,
+    /** Runs the queued tasks that are due now (one round, at most `max`); returns their names and the calls. */
+    async runTasks(max = 20) {
+      since();
+      const ran = [];
+      const due = queue.filter((q) => q.runAt <= nowSec()).slice(0, max);
+      for (const q of due) {
+        queue.splice(queue.indexOf(q), 1);
+        await (await import(taskPaths[q.name])).default(q.input, { task: { name: q.name, enqueued_at: q.enqueuedAt, run_at: q.runAt } });
+        ran.push(q.name);
+      }
+      return { ran, calls: since() };
+    },
+    queue,
     /** Moves the clock forward. */
     advance(seconds) {
       clock += seconds * 1000;
@@ -156,6 +180,9 @@ export async function createHarness(botDir, { botId = 7000000001, start = Date.U
     close: () => tg.close(),
   };
 }
+
+/** A message's text as Telegram gives it back: without the HTML tags. */
+const plainText = (html) => String(html).replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"');
 
 // ---------- reading what the bot did ----------
 

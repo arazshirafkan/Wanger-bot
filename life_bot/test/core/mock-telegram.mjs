@@ -62,6 +62,7 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     },
     editMessageText: (p) => {
       if (typeof p.text !== 'string' || !p.text.length) return err(400, 'Bad Request: message text is empty');
+      for (const c of state.chats.values()) if (Number(c.id) === Number(p.chat_id) && c.pinned_message && c.pinned_message.message_id === Number(p.message_id)) c.pinned_message.text = p.text;
       return ok({ message_id: p.message_id, chat: { id: p.chat_id }, date: 0, text: p.text });
     },
     copyMessage: (p) => {
@@ -72,6 +73,21 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
       return ok({ message_id: state.nextMessageId++ });
     },
     deleteMessage: () => ok(true),
+    getChatMemberCount: (p) => {
+      const c = state.chats.get(key(p.chat_id));
+      return c ? ok(c.members ?? 100) : err(400, 'Bad Request: chat not found');
+    },
+    // Pinning, as a later getChat of that chat shows it (a chat without a username is found by its id).
+    pinChatMessage: (p) => {
+      const c = state.chats.get(key(p.chat_id));
+      if (!c) return err(400, 'Bad Request: chat not found');
+      const sent = state.calls.find((x) => x.method === 'sendMessage' && x.result.ok && x.result.result.message_id === Number(p.message_id));
+      c.pinned_message = { message_id: Number(p.message_id), text: sent ? sent.params.text : '' };
+      return ok(true);
+    },
+    sendDocument: (p) => (isPrivate(p.chat_id) && state.blocked.has(Number(p.chat_id))
+      ? err(403, 'Forbidden: bot was blocked by the user')
+      : ok({ message_id: state.nextMessageId++, chat: { id: p.chat_id }, document: { file_id: `file${state.nextMessageId}` } })),
   };
 
   // HTML the bot sends must be well-formed for parse_mode HTML: only Telegram's tags, all closed.

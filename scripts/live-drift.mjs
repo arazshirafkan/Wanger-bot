@@ -94,7 +94,7 @@ for (const mod of walk(remote).sort()) {
 const live = new Set(rows.map((r) => r.mod));
 const notLive = git(['ls-tree', '-r', '--name-only', ref, '--', `${folder ? `${folder}/` : ''}tgcloud/`]).out
   .split('\n').filter(Boolean).map((p) => p.slice(`${folder ? `${folder}/` : ''}tgcloud/`.length))
-  .filter((m) => m.endsWith('.js') && !live.has(m) && (m === 'schema.js' || /^(lib|handlers|endpoints)\//.test(m)));
+  .filter((m) => m.endsWith('.js') && !live.has(m) && (m === 'schema.js' || /^(lib|handlers|endpoints|tasks)\//.test(m)));
 
 const count = (s) => rows.filter((r) => r.state === s).length;
 const drift = rows.filter((r) => r.state === 'DRIFT');

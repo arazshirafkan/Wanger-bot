@@ -21,7 +21,10 @@
 //     inline(c, query),                      // inline queries (handlers/inline_query.js)
 //     group(c, message),                     // messages in groups (default: ignored)
 //     otherCallback(c, query),               // buttons on group or inline messages (default: just answered)
-//     channelPost(post),                     // channel posts that aren't the mother bot's
+//     channelPost(post, c),                     // channel posts that aren't the mother bot's
+//     open: ['delete_me'],                   // commands and callbacks that work before forced join (privacy)
+//     panel(c),                              // extra button rows for the owner panel (/admin)
+//     after(c),                              // after each served private update (small background work)
 //   })
 // Names starting with "~" (callback_data, states) belong to the core; createBot refuses them.
 import * as config from '../config.js';
@@ -72,6 +75,11 @@ function context({ userId, chatId, firstName = '', messageId = null, callbackId 
     return store.setState(c.userId, name, data);
   };
   c.clear = () => store.clearState(c.userId);
+  /** Erases the core's rows about this user (/delete_me); this update isn't counted afterwards either. */
+  c.forgetUser = async () => {
+    await store.forgetUser(c.userId);
+    c.forgotten = true;
+  };
   c.dir = (text) => dir(c.lang, text);
   c.menuBtn = () => btn(t(c.lang, 'btn_menu'), '~m');
   c.langBtn = () => btn(t(c.lang, 'btn_lang'), '~L');
@@ -153,6 +161,21 @@ export function createBot(spec) {
     }
   }
   addTexts(spec.texts);
+  const isOpen = (name) => Array.isArray(spec.open) && spec.open.includes(name);
+
+  /** What follows every served private update: the bot's own background work, the mother bot, the copies. */
+  async function finish(c) {
+    if (typeof spec.after === 'function' && !c.forgotten) {
+      try {
+        await spec.after(c);
+      } catch (err) {
+        console.error('after failed:', err);
+        await mother.reportError('after', err);
+      }
+    }
+    if (!c.forgotten) await mother.track(c.userId, c.isNew);
+    await peers.keepInSync(c);
+  }
 
   async function start(c, arg = '') {
     return spec.start(c, arg);
@@ -191,6 +214,7 @@ export function createBot(spec) {
       }
       if (c.isOwner && cmd && cmd.name === 'admin') {
         if (state) await store.clearState(from.id);
+        if (typeof spec.panel === 'function') c.panelRows = () => spec.panel(c);
         await admin.showPanel(c);
         return done(c);
       }
@@ -199,7 +223,7 @@ export function createBot(spec) {
         await store.clearState(from.id); // a command, or someone who is no longer an owner: drop the panel's input
         state = null;
       }
-      if (!(await joined(c))) return done(c);
+      if (!(cmd && isOpen(cmd.name)) && !(await joined(c))) return done(c);
       if (cmd) {
         if (state) await store.clearState(from.id);
         await runCommand(c, cmd, msg);
@@ -214,10 +238,7 @@ export function createBot(spec) {
     } catch (err) {
       await failed(c, 'handlers/message', err);
     } finally {
-      if (served) {
-        await mother.track(from.id, c.isNew);
-        await peers.keepInSync(c);
-      }
+      if (served) await finish(c);
     }
     return done(c);
   }
@@ -278,8 +299,9 @@ export function createBot(spec) {
       served = true;
       const data = String(q.data || '');
       if (data.startsWith('~')) {
+        if (typeof spec.panel === 'function') c.panelRows = () => spec.panel(c);
         await coreCallback(c, data);
-      } else if (await joined(c)) {
+      } else if (isOpen(data.split(':')[0]) || (await joined(c))) {
         const [prefix, ...args] = data.split(':');
         if (own(spec.callbacks, prefix)) await spec.callbacks[prefix](c, args, q);
         else await c.answer(t(c.lang, 'expired'), true);
@@ -288,10 +310,7 @@ export function createBot(spec) {
       await failed(c, 'handlers/callback_query', err);
     } finally {
       if (!c.answered) await c.answer();
-      if (served) {
-        await mother.track(from.id, c.isNew);
-        await peers.keepInSync(c);
-      }
+      if (served) await finish(c);
     }
     return done(c);
   }
@@ -303,7 +322,7 @@ export function createBot(spec) {
     if (await mother.onHubPost(post)) return { hub: true };
     if (typeof spec.channelPost !== 'function') return { ignored: true };
     try {
-      return (await spec.channelPost(post)) || { ok: true };
+      return (await spec.channelPost(post, c)) || { ok: true };
     } catch (err) {
       console.error('channel post failed:', err);
       await mother.reportError('handlers/channel_post', err);

@@ -52,6 +52,14 @@ export async function markBlocked(userId, blocked) {
   await db.run(sql`UPDATE core_users SET blocked = ${blocked ? 1 : 0} WHERE id = ${userId}`);
 }
 
+/** Deletes everything the core keeps about a user (/delete_me). The mother bot's own records aren't here. */
+export async function forgetUser(userId) {
+  await clearState(userId);
+  const r = await db.run(sql`DELETE FROM core_users WHERE id = ${userId}`);
+  if (r.rowsAffected > 0) await kvAdd('users', -1);
+  await db.run(sql`DELETE FROM mother_hub WHERE key IN (${`u:${userId}`}, ${`b:${userId}`})`);
+}
+
 /** Up to `limit` user ids after `afterId`, in id order, skipping users who blocked the bot. */
 export async function usersAfter(afterId, limit) {
   const rows = await db.all(sql`SELECT id FROM core_users WHERE id > ${afterId} AND blocked = 0 ORDER BY id LIMIT ${limit}`);

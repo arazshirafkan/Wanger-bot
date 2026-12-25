@@ -77,7 +77,7 @@ export function checkBot(root, folder, { allManifests = new Map(), warnings = []
   const tg = path.join(dir, 'tgcloud');
   const modules = jsFiles(tg);
   if (modules.length > MAX_MODULES) problems.push(`tgcloud/ has ${modules.length} modules (at most ${MAX_MODULES})`);
-  for (const flat of ['handlers', 'endpoints']) {
+  for (const flat of ['handlers', 'endpoints', 'tasks']) {
     const d = path.join(tg, flat);
     if (fs.existsSync(d) && fs.readdirSync(d, { withFileTypes: true }).some((e) => e.isDirectory())) problems.push(`tgcloud/${flat}/ must be one level only`);
   }

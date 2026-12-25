@@ -68,4 +68,13 @@ async function call(method, params = {}) {
   return data.result;
 }
 
-export const api = new Proxy({}, { get: (_, method) => (params) => call(method, params) });
+/** Files a test made readable with api.getFileContent: file_id -> Uint8Array. */
+export const files = new Map();
+
+async function getFileContent(fileId) {
+  if (typeof fileId === 'object') return call('getFileContent', fileId); // a test's own mock (tg.on)
+  if (!files.has(fileId)) throw new BotApiError(400, 'Bad Request: invalid file_id', 'getFile');
+  return files.get(fileId);
+}
+
+export const api = new Proxy({}, { get: (_, method) => (method === 'getFileContent' ? getFileContent : (params) => call(method, params)) });
