@@ -109,8 +109,6 @@ export const rCountries = table('r_countries', {
   queuedAt: integer('queued_at'),
   awaySince: integer('away_since'), // the bot was removed
   mute: integer('mute').notNull().default(0), // 1 = no second message a day, 2 = nothing unasked
-  boardMsg: integer('board_msg'),
-  warnedAt: integer('warned_at').notNull().default(0),
   createdAt: integer('created_at').notNull(),
 }, (t) => ({
   byWorld: index('idx_r_countries_world').on(t.worldId, t.slot),

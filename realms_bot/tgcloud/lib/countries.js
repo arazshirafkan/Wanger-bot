@@ -17,8 +17,6 @@ export const byCode = async (code) => fix(await db.get(sql`SELECT * FROM r_count
 export const citizen = (userId) => db.get(sql`SELECT * FROM r_citizens WHERE user_id = ${userId}`);
 export const citizenCount = async (id) => n((await db.get(sql`SELECT count(*) AS c FROM r_citizens WHERE country_id = ${id}`)).c);
 
-export const movedCount = async (id, day) => n((await db.get(sql`SELECT count(*) AS c FROM r_moves m JOIN r_citizens z ON z.user_id = m.user_id WHERE z.country_id = ${id} AND m.day = ${day} AND m.country_id = ${id}`)).c);
-
 const ABC = 'abcdefghjkmnpqrstuvwxyz23456789';
 const newCode = () => Array.from({ length: 10 }, () => ABC[Math.floor(Math.random() * ABC.length)]).join('');
 
@@ -36,7 +34,7 @@ export const leave = (chatId) => db.run(sql`UPDATE r_countries SET away_since = 
 
 /** The bot is (back) in the group. A country whose land was already given up starts again from the queue. */
 export async function comeBack(chatId) {
-  await db.run(sql`UPDATE r_countries SET away_since = NULL WHERE chat_id = ${chatId} AND away_since IS NOT NULL`);
+  await db.run(sql`UPDATE r_countries SET away_since = NULL WHERE chat_id = ${chatId} AND away_since IS NOT NULL AND status <> 'blocked'`);
   await db.run(sql`UPDATE r_countries SET world_id = NULL, slot = NULL,
     status = CASE WHEN EXISTS (SELECT 1 FROM r_citizens z WHERE z.country_id = r_countries.id) THEN 'founding' ELSE 'setup' END
     WHERE chat_id = ${chatId} AND status = 'gone'`);
