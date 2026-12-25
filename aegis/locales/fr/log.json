@@ -131,5 +131,12 @@
   "system_gifts_card_open": "a ouvert une carte de remerciement pour le créateur",
   "system_gifts_card_sent": "a envoyé la carte de remerciement du groupe au créateur",
   "system_gifts_admin": "a offert un cadeau de remerciement à {target}",
-  "chat_purge": "a supprimé jusqu'à {key} messages avec /purge"
+  "chat_purge": "a supprimé jusqu'à {key} messages avec /purge",
+  "feed_add": "a ajouté un flux RSS",
+  "feed_remove": "a supprimé un flux RSS",
+  "feed_every": "a changé la fréquence de vérification d’un flux RSS",
+  "feed_ask": "a changé si un flux RSS demande l’approbation",
+  "feed_pause": "a mis un flux RSS en pause",
+  "feed_resume": "a repris un flux RSS",
+  "feed_latest": "a publié le dernier article d’un flux RSS"
 }

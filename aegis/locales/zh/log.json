@@ -131,5 +131,12 @@
   "system_gifts_card_open": "为作者打开了一张感谢卡",
   "system_gifts_card_sent": "把本群的感谢卡发给了作者",
   "system_gifts_admin": "送给{target}一份感谢礼物",
-  "chat_purge": "用 /purge 删除了最多 {key} 条消息"
+  "chat_purge": "用 /purge 删除了最多 {key} 条消息",
+  "feed_add": "添加了一个 RSS 订阅源",
+  "feed_remove": "删除了一个 RSS 订阅源",
+  "feed_every": "更改了 RSS 订阅源的检查频率",
+  "feed_ask": "更改了 RSS 订阅源是否需要审核",
+  "feed_pause": "暂停了一个 RSS 订阅源",
+  "feed_resume": "恢复了一个 RSS 订阅源",
+  "feed_latest": "发布了 RSS 订阅源的最新一条"
 }

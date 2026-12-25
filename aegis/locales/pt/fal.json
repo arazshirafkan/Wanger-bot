@@ -53,7 +53,7 @@
   "abjad_note": "<i>Numerologia é tradição, não ciência — é por diversão.</i>",
   "coffee_title": "☕ {user}, na sua xícara eu vejo:",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>Uma leitura simbólica: o Aegis não consegue olhar uma foto da sua xícara, então os sinais são sorteados. Só por diversão.</i>",
+  "coffee_note": "<i>Uma leitura simbólica: os sinais são sorteados. Só por diversão.</i>",
   "font_uni_none": "🔤 Fontes Unicode só existem para letras latinas e dígitos; para texto em persa, veja os estilos desta página e as combinações.",
   "font_long": "Envie no máximo {n} caracteres, ex.: /font Olá",
   "t_bold": "Negrito",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 O cântaro",
   "btn_yl_kuzeh_again": "🏺 Tirar de novo",
   "btn_yl_hafez": "📜 Hafez de Yalda",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 Quer que eu leia a sua própria xícara? Responda /coffee a uma foto do interior da sua xícara. A foto vai para o Gemini do Google para ser lida e o Aegis não a guarda.",
+  "cup_title": "☕ {user}, é isto que vejo na sua xícara:",
+  "cup_note": "<i>Lido pelo Gemini a partir da sua foto, só por diversão. A foto foi enviada ao Google para ser lida e o Aegis não a guarda.</i>",
+  "cup_none": "☕ Isso não parece o interior de uma xícara de café. Vire a xícara sobre o pires, deixe esfriar e envie uma foto nítida do interior.",
+  "cup_bad": "☕ Não consegui ler essa foto. Envie-a como uma foto comum (JPEG ou PNG, até 4 MB)."
 }

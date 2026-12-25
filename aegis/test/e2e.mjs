@@ -990,7 +990,30 @@ await scenario('phase 2 — the panel: level, rights, outside admins, sections; 
   assert.match(root.plain, /Aegis has every permission it needs/);
   assert.match(root.plain, /Admins not appointed through Aegis: 1/);
   const s = (x) => `g:${ALPHA}:${x}`;
-  assert.deepEqual(dataOf(root), [s('K'), s('S'), s('L'), s('P'), s('W'), s('B'), s('F'), s('U'), s('V'), s('T'), s('nt'), s('wz'), s('st'), s('pt'), s('ct'), s('pl'), s('qa'), s('ap'), s('fn'), s('md'), s('O'), s('p'), s('a'), s('l'), s('g'), s('r'), s('h'), s('x'), 'cl']);
+  const tipData = dataOf(root).slice(-2);
+  assert.deepEqual(dataOf(root).slice(0, -2), [s('K'), s('S'), s('L'), s('P'), s('W'), s('B'), s('F'), s('U'), s('V'), s('T'), s('nt'), s('wz'), s('st'), s('pt'), s('ct'), s('pl'), s('qa'), s('ap'), s('fn'), s('md'), s('O'), s('p'), s('a'), s('l'), s('g'), s('r'), s('h'), s('x'), 'cl']);
+  /* 💡 a «did you know» tip under the panel: the next one, then hidden (❓ Help shows them again) */
+  assert.match(tipData[0], new RegExp(`^g:${ALPHA}:tp:\\d+$`));
+  assert.equal(tipData[1], s('tp:h'));
+  assert.match(root.plain, /💡 Did you know\? \S/);
+  const tipText = root.plain.split('Did you know?')[1];
+  await press(P.carol, tipData[0], carolPanel);
+  const next = screenOf(P.carol, carolPanel);
+  assert.notEqual(next.plain.split('Did you know?')[1], tipText, 'another tip');
+  assert.equal(dataOf(next).at(-2), s(`tp:${(Number(tipData[0].split(':').pop()) % 16) + 1}`));
+  await press(P.carol, s('tp:h'), carolPanel);
+  const hidden = screenOf(P.carol, carolPanel);
+  assert.match(hidden.plain, /^🙈 Tips are hidden\. ❓ Help can show them again\./);
+  assert.ok(!/Did you know/.test(hidden.plain) && !dataOf(hidden).some((d) => d.includes(':tp:')), 'no tip, no tip buttons');
+  assert.equal(row('SELECT tips FROM aegis_users WHERE user_id = ?', P.carol.id).tips, 0);
+  await press(P.carol, 'hp', carolPanel);
+  assert.ok(dataOf(screenOf(P.carol, carolPanel)).includes('tp:on'), '❓ Help offers the tips again');
+  await press(P.carol, 'tp:on', carolPanel);
+  assert.match(screenOf(P.carol, carolPanel).plain, /^💡 Tips are back in your chats' panels\./);
+  assert.ok(!dataOf(screenOf(P.carol, carolPanel)).includes('tp:on'));
+  assert.equal(row('SELECT tips FROM aegis_users WHERE user_id = ?', P.carol.id).tips, 1);
+  await press(P.carol, `g:${ALPHA}`, carolPanel);
+  assert.match(screenOf(P.carol, carolPanel).plain, /💡 Did you know\?/);
   await press(P.carol, s('p'), carolPanel);
   const perms = screenOf(P.carol, carolPanel).plain;
   assert.equal((perms.match(/✅/g) || []).length, 7);
@@ -3841,6 +3864,116 @@ await scenario('phase 7 — ✍️ an admin with the right to post writes throug
   chReset('ch_approval');
 });
 
+await scenario('📰 RSS feeds for a channel: added by address (or a site that names its feed), items there now skipped, new ones posted by the clock with the footer, sent for approval when asked, paused after failed checks, removed', async () => {
+  const feedRow = (id) => row('SELECT * FROM aegis_feeds WHERE id = ?', id);
+  const rss = (items) => `<?xml version="1.0"?><rss version="2.0"><channel><title>Example News</title><link>https://news.example.org/</link>${items.map(([g, t, d]) => `<item><title>${t}</title><link>https://news.example.org/${g}</link><guid>${g}</guid><description>${d}</description></item>`).join('')}</channel></rss>`;
+  let news = [['s2', 'Story two', '&lt;p&gt;Second &amp;amp; body&lt;/p&gt;'], ['s1', 'Story one', 'First body']];
+  let blogDown = false;
+  const hits = [];
+  stubFetch(async (url, opts) => {
+    const u = String(url);
+    hits.push([u, opts.headers]);
+    const ok = (body) => ({ ok: true, status: 200, statusText: 'OK', headers: new Map(), text: async () => body });
+    if (u === 'https://news.example.org/feed') return ok(rss(news));
+    if (u === 'https://blog.example.org/') return ok('<html><head><link rel="alternate" type="application/atom+xml" title="Blog" href="/atom.xml"></head><body>Hi</body></html>');
+    if (u === 'https://blog.example.org/atom.xml') {
+      if (blogDown) return { ok: false, status: 503, statusText: 'Down', headers: new Map(), text: async () => '' };
+      return ok('<feed xmlns="http://www.w3.org/2005/Atom"><title>The Blog</title><entry><title>Hello world</title><id>tag:b,1</id><link rel="alternate" href="https://blog.example.org/hello"/><summary>Hi there</summary></entry></feed>');
+    }
+    if (u === 'https://nofeed.example.org/') return ok('<html><body>No feed here</body></html>');
+    if (u === 'https://third.example.org/rss') return ok(rss([['t1', 'Third', 'x']]));
+    return { ok: false, status: 404, statusText: 'Not Found', headers: new Map(), text: async () => '' };
+  });
+  chSet('ch_footer', '— @omega_news');
+  await cp(Cg('C'));
+  assert.ok(dataOf(cscreen()).includes(Cg('C:r')), '📰 RSS feeds in 📝 Posts');
+  await cp(Cg('C:r'));
+  assert.match(cscreen().plain, /📰 RSS feeds · ⁨Omega News⁩[^]*up to 3 new items each time[^]*No feeds yet\./);
+  await cp(Cg('C:r:n'));
+  const bad = await olgaSays('localhost/feed');
+  assert.match(toOlga(bad).at(-1).params.text, /That isn't a public web address/);
+  const none = await olgaSays('https://nofeed.example.org/');
+  assert.match(toOlga(none).at(-1).params.text, /No RSS or Atom feed was found/);
+  const added = await olgaSays('https://news.example.org/feed');
+  const fscreen = lastTo(added, Q.olga.id, /C:r:\d+:e/);
+  assert.match(fscreen.params.text, /Feed added\. The 2 items in it now won't be posted[^]*Example News[^]*https:\/\/news\.example\.org\/feed[^]*Every 1 h[^]*posted straight away/);
+  const f1 = row("SELECT * FROM aegis_feeds WHERE chat_id = ? AND url = 'https://news.example.org/feed'", CH);
+  assert.equal(JSON.parse(f1.seen).length, 2);
+  assert.equal(f1.title, 'Example News');
+  assert.ok(hits.every(([, h]) => /AegisBot\/1\.0/.test(h['User-Agent'])), 'a generic user agent, nothing else');
+  assert.equal(row("SELECT count(*) AS n FROM aegis_audit WHERE action = 'feed.add' AND chat_id = ?", CH).n, 1);
+  /* 📤 post the latest now: the newest item, bold title linked, start of the text, the channel's footer */
+  const fmid = midOf(fscreen);
+  const latest = await press(Q.olga, Cg(`C:r:${f1.id}:l`), fmid);
+  const p1 = toChat(latest.calls, CH)[0].params;
+  assert.equal(p1.text, 'Story two\n\nSecond & body\n\n— @omega_news');
+  assert.deepEqual(p1.entities, [{ type: 'bold', offset: 0, length: 9 }, { type: 'text_link', offset: 0, length: 9, url: 'https://news.example.org/s2' }]);
+  assert.match(screenOf(Q.olga, fmid).plain, /Checked: 1 new posted/);
+  /* the clock: a new item is posted once the hour is up, the old ones aren't posted again */
+  news = [['s3', 'Story three', 'Third body'], ...news];
+  tick(1800);
+  assert.equal(toChat(await olgaSays('/help'), CH).length, 0, 'not due yet');
+  tick(1801);
+  const due = toChat(await olgaSays('/help'), CH);
+  assert.deepEqual(due.map((x) => x.params.text), ['Story three\n\nThird body\n\n— @omega_news']);
+  assert.equal(feedRow(f1.id).posted, 2);
+  tick(3601);
+  assert.equal(toChat(await olgaSays('/help'), CH).length, 0, 'nothing new: nothing posted');
+  /* ⏱ how often, 📝 always ask: the next item waits for approval, from the feed */
+  await press(Q.olga, Cg(`C:r:${f1.id}:e`), fmid);
+  assert.equal(feedRow(f1.id).every, 10800);
+  await press(Q.olga, Cg(`C:r:${f1.id}:a`), fmid);
+  assert.match(screenOf(Q.olga, fmid).plain, /Every 3 h[^]*wait for approval/);
+  news = [['s4', 'Story four', 'Fourth body'], ...news];
+  const chk = await press(Q.olga, Cg(`C:r:${f1.id}:k`), fmid);
+  assert.equal(toChat(chk.calls, CH).length, 0, 'not posted');
+  assert.ok(toOlga(chk.calls).some((x) => /From the RSS feed «⁨Example News⁩»/.test(x.params.text)), 'the approver is asked');
+  const q = row("SELECT * FROM aegis_post_queue WHERE chat_id = ? AND origin = 'feed' ORDER BY id DESC LIMIT 1", CH);
+  assert.equal(q.status, 'pending');
+  assert.match(screenOf(Q.olga, fmid).plain, /Checked: 1 new sent for approval/);
+  /* a site's address: its feed is found on the page */
+  await cp(Cg('C:r:n'));
+  const blog = await olgaSays('blog.example.org/');
+  assert.match(lastTo(blog, Q.olga.id, /C:r:\d+:e/).params.text, /The 1 items in it now[^]*The Blog[^]*https:\/\/blog\.example\.org\/atom\.xml/);
+  const f2 = row("SELECT * FROM aegis_feeds WHERE chat_id = ? AND url = 'https://blog.example.org/atom.xml'", CH);
+  await cp(Cg('C:r:n'));
+  const dup = await olgaSays('https://news.example.org/feed');
+  assert.match(sent(dup).map((x) => x.params.text || '').join('\n'), /already follows that feed/);
+  await cp(Cg('C:r:n'));
+  await olgaSays('https://third.example.org/rss');
+  await cp(Cg('C:r'));
+  assert.ok(!dataOf(cscreen()).includes(Cg('C:r:n')), 'three feeds: no ➕');
+  assert.equal((cscreen().plain.match(/✅/g) || []).length, 3);
+  await cp(Cg('C:r:n'));
+  assert.match(cscreen().plain, /A channel can follow up to 3 feeds/);
+  /* a feed that keeps failing is paused and the owner told */
+  blogDown = true;
+  let told = null;
+  for (let i = 0; i < 6; i += 1) {
+    const r = await cp(Cg(`C:r:${f2.id}:k`));
+    told = told || toOlga(r.calls).find((x) => /was paused/.test(x.params.text));
+    tick(301);
+  }
+  assert.equal(feedRow(f2.id).active, 0);
+  assert.match(told.params.text, /The feed «⁨The Blog⁩» was paused: its last 6 checks didn't work/);
+  assert.match(cscreen().plain, /⏸ Paused[^]*The last 6 checks didn't work/);
+  blogDown = false;
+  await cp(Cg(`C:r:${f2.id}:o`));
+  assert.deepEqual([feedRow(f2.id).active, feedRow(f2.id).fails], [1, 0]);
+  /* 🗑 remove (asks first); the change log keeps it */
+  await cp(Cg(`C:r:${f2.id}:x`));
+  assert.match(cscreen().plain, /Remove the feed ⁨The Blog⁩\? Posts already published stay\./);
+  await cp(Cg(`C:r:${f2.id}:xy`));
+  assert.equal(feedRow(f2.id), undefined);
+  assert.match(cscreen().plain, /The feed was removed/);
+  await cp(Cg('h'));
+  assert.match(cscreen().plain, /removed an RSS feed[^]*added an RSS feed/);
+  rawDatabase().prepare("UPDATE aegis_post_queue SET status = 'rejected' WHERE chat_id = ? AND origin = 'feed'").run(CH);
+  rawDatabase().prepare('DELETE FROM aegis_feeds WHERE chat_id = ?').run(CH);
+  chReset('ch_footer');
+  stubFetch(null);
+});
+
 await scenario('phase 7 — 🛂 join requests: rule, look-alike names, blacklist, captcha in private, the guard bot\'s Mini App, bursts, the admins\' list', async () => {
   const joinGuard = (await import('../tgcloud/endpoints/joinGuard.js')).default;
   tick(120);
@@ -3993,6 +4126,10 @@ await scenario('phase 7 — 🚨 alerts about admins and their rights; the chann
   assert.match(toOlga(tl)[0].params.text, /The title was changed to \u2068Hacked News\u2069; Aegis put back \u2068Omega News\u2069/);
   chan.title = 'Omega News';
   chReset('ch_title_lock');
+  /* Bo was an admin only in the update above: his rights go again, as Telegram would tell (the cached list then matches) */
+  await run(H.chat_member, { chat: chanChat, from: Q.olga, date: 0, old_chat_member: { user: P7.bo, status: 'administrator', can_post_messages: true, can_promote_members: true },
+    new_chat_member: { user: P7.bo, status: 'member' } });
+  assert.equal(row('SELECT count(*) AS n FROM aegis_chat_admins WHERE chat_id = ? AND user_id = ?', CH, P7.bo.id).n, 0);
 });
 
 await scenario('phase 7 — 💬 the discussion group: comments as other channels, «first comment» bots, non-subscribers, known fakes', async () => {
@@ -5785,7 +5922,7 @@ await scenario('🔮 fortune telling and 🔠 fonts — /fal and its buttons, Ha
   assert.match(inIota(await imsg(P9.kit, '/abjad 李'))[0], /^I can count Persian\/Arabic, Latin and Cyrillic letters only/);
   /* coffee */
   const cof = inIota(await imsg(P9.nia, '/coffee'))[0];
-  assert.match(cof, /^☕ ⁨Nia⁩, in your cup I see:\n\n.+ <b>[^<]+<\/b> — .+\n.+ <b>[^<]+<\/b> — .+\n.+ <b>[^<]+<\/b> — .+\n\n<i>A symbolic reading: Aegis can't look at a photo of your cup/);
+  assert.match(cof, /^☕ ⁨Nia⁩, in your cup I see:\n\n.+ <b>[^<]+<\/b> — .+\n.+ <b>[^<]+<\/b> — .+\n.+ <b>[^<]+<\/b> — .+\n\n<i>A symbolic reading: the signs are drawn at random\. For fun only\.<\/i>$/);
   /* fonts: one message — the combinations first, a button per page; only the one who asked turns pages */
   const f = toChat(await imsg(P9.lux, '/font Hello'), IOTA);
   assert.equal(f.length, 1, 'one message');
@@ -6800,7 +6937,7 @@ await scenario('phase 10 — 🛠 Management from the owner panel: version, heal
   for (const d of ['sa:c:f:a:0', 'sa:h', 'sa:e', 'sa:q', 'sa:v', 'sa:l:a:0', 'sa:s', 'sa:g', 'sa:b', 'sy:st', 'op']) assert.ok(saData().includes(d), d);
   await saPress('sa:v');
   assert.match(saText(), /Aegis 1\.0\.0 · فاز ۱۰ · انتشار 2026-10-31/);
-  assert.match(saText(), /جدول‌های پایگاه داده: ۸۸/);
+  assert.match(saText(), /جدول‌های پایگاه داده: ۸۹/);
   await saPress('sa:h');
   assert.match(saText(), /سلامت سرویس/);
   assert.match(saText(), /Bot API: پاسخ می‌دهد/);
@@ -9226,6 +9363,63 @@ await scenario('🎯 a group goal for the creator: Premium or a Telegram gift, p
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
   for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals', 'aegis_payments']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
   Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], premiumGifts: [], starBalance: 0 });
+});
+
+await scenario('☕ a coffee cup read from its photo by Gemini: «Read my cup» under a photo in private, /coffee as a reply in a group; not a cup; the photo goes once, without Google Search', async () => {
+  const setKv = (k, v) => rawDatabase().prepare('INSERT INTO aegis_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
+  const KEY = 'AIzaSyTESTKEY-0123456789abcdefghijklmn';
+  /* not connected: the symbolic reading has no photo hint */
+  tick(61);
+  assert.ok(!/Reply \/coffee to a photo/.test(inIota(await imsg(P9.kit, '/coffee'))[0]), 'no Gemini: no hint');
+  setKv('gemini_key', KEY);
+  setKv('gemini_model', 'models/gemini-2.5-flash');
+  const asks = [];
+  let reading = 'A bird near the rim: good news is on its way.\n* A tree at the bottom: a steady year.';
+  stubFetch(async (url, opts) => {
+    asks.push({ url: String(url), body: JSON.parse(opts.body), key: opts.headers['x-goog-api-key'] });
+    return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: reading }] }, finishReason: 'STOP' }] }) };
+  });
+  tick(61);
+  assert.match(inIota(await imsg(P9.kit, '/coffee'))[0], /<i>A symbolic reading[^]*📸 Want your own cup read\? Reply \/coffee to a photo of the inside of your cup\. The photo goes to Google's Gemini/);
+  assert.equal(asks.length, 0, 'the symbolic reading asks nobody');
+  /* private: «☕ Read my coffee cup» under a photo */
+  const tools = await dm(P9.ivy, null, { photo: PHOTO });
+  const j = row('SELECT * FROM aegis_media_jobs WHERE user_id = ? ORDER BY id DESC LIMIT 1', P9.ivy.id);
+  const tmid = midOf(lastSentTo(tools, P9.ivy.id));
+  const cupBtn = kb(mock.get(P9.ivy.id, tmid)).find((b) => b.callback_data === `md:${j.id}:cf`);
+  assert.equal(cupBtn && cupBtn.text, '☕ Read my coffee cup');
+  const r1 = await press(P9.ivy, `md:${j.id}:cf`, tmid);
+  const out = lastSentTo(r1.calls, P9.ivy.id).params.text;
+  assert.equal(out, '☕ ⁨Ivy⁩, here\'s what I see in your cup:\n\nA bird near the rim: good news is on its way.\n• A tree at the bottom: a steady year.\n\n'
+    + '<i>Read by Gemini from your photo, for fun only. The photo was sent to Google to be read and isn\'t kept by Aegis.</i>');
+  assert.equal(asks.length, 1);
+  const a = asks[0];
+  assert.match(a.url, /models\/gemini-2\.5-flash:generateContent$/);
+  assert.equal(a.key, KEY);
+  assert.deepEqual(Object.keys(a.body.contents[0].parts[0]), ['inline_data']);
+  assert.equal(a.body.contents[0].parts[0].inline_data.mime_type, 'image/jpeg');
+  assert.equal(a.body.contents[0].parts[0].inline_data.data, Buffer.from(fixture('base420.jpg')).toString('base64'), 'the photo itself, once');
+  assert.equal(a.body.contents[0].parts[1].text, 'Read this coffee cup.');
+  assert.ok(!a.body.tools, 'no Google Search with a photo');
+  assert.match(a.body.system_instruction.parts[0].text, /NOCUP[^]*Never predict death[^]*Write in English/);
+  assert.ok(sent(r1.calls, 'sendChatAction').length, '«typing…»');
+  /* the coffee reading's own cooldown applies to the button too */
+  const again = await press(P9.ivy, `md:${j.id}:cf`, tmid);
+  assert.match(lastSentTo(again.calls, P9.ivy.id).params.text, /^⏳/);
+  assert.equal(asks.length, 1);
+  /* a group: /coffee as a reply to a photo; Gemini says it isn't a cup */
+  reading = 'NOCUP';
+  tick(61);
+  const g = await imsg(P9.lux, '/coffee', { reply_to_message: { message_id: 77, from: P9.lux, chat: iotaChat, date: 0, photo: PHOTO } });
+  assert.equal(inIota(g)[0], '☕ That doesn\'t look like the inside of a coffee cup. Turn the cup over onto its saucer, let it cool, then send a clear photo of the inside.');
+  assert.equal(asks.length, 2);
+  /* a photo Telegram won't give: told, Gemini not asked */
+  tick(61);
+  const lost = await imsg(P9.lux, '/coffee', { reply_to_message: { message_id: 78, from: P9.lux, chat: iotaChat, date: 0, photo: [{ file_id: 'gone-photo', file_unique_id: 'gp', width: 50, height: 50 }] } });
+  assert.match(inIota(lost)[0], /^☕ I couldn't read that photo/);
+  assert.equal(asks.length, 2);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gemini_key', 'gemini_model', 'ai_day', 'ai_n')").run();
+  stubFetch(null);
 });
 
 await scenario('🖼 pictures drawn on the member\'s device and sent to their own chat: a meme from a photo, the /me card, a group\'s statistics; 📚 the feature catalog Mini App', async () => {

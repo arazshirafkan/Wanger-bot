@@ -95,3 +95,39 @@ Found and fixed on the way:
 | 3 | The jar's «from N people» counted everyone who paid for anything that month. | «3 symbolic gifts from 4 people» could appear (the card's sender or a Telegram gift's payer counted). | Counted from symbolic gifts only, like the number before it. |
 | 4 | On the drawn picture, `@username` and Latin names in a Persian line were reordered by the right-to-left layout. | `aegis_bot@`, and a level emoji next to the wrong name. | The username drawn left to right; each name isolated. Checked in Chromium in Persian and English. |
 | 5 | Two messages put an item name with its article after «your» («Your 🌹 a rose…») and said «reached 1 people». | Clumsy in English, French, Spanish, Portuguese, German, Russian, Ukrainian, Arabic. | Reworded in all 13 languages. |
+
+## 7. Dec 24–25 — tools, more gifts, pictures, the cup, feeds and tips
+
+Built (all free, no new module — still 95/95):
+
+- **Tools**: /remind (in the group, snoozed, privately when the group can't have them), /purge in bulk by the clock, away
+  (AFK) and welcome back, /tr through the owner's free Gemini key, and 📈 Usage in /staff (counts only, never who or where).
+- **Gifts, third round**: time capsules sealed until Nowruz or the owner's birthday, 🎆 the year with gifts (as text and as
+  a picture, by itself at Nowruz), 🙏 one thank-you to every giver as a broadcast.
+- **Pictures drawn on the device**: a meme from a member's own photo, the /me card and a group's statistics, drawn in a
+  Mini App and sent to the person's own chat; **📚 the feature catalog** Mini App.
+- **☕ A coffee cup read from its photo** by Gemini (the owner's free key), **📰 RSS feeds for channels** (3 per channel,
+  checked by the clock, with the channel's footer and approval), and **💡 tips** at the end of the admins' panels.
+
+Details in the README; limits in NOT_BUILT; choices in ASSUMPTIONS.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | A feed that kept failing was written to the failure log twice: once per failed request (by the shared outside-request code) and again when it was paused. | The failure log and its CSV would have counted each paused feed one time too many. | The pause only alerts the owner; the failed requests are already logged. |
+| 2 | /coffee's note said Aegis can't look at a photo of the cup. | Wrong once the owner has connected Gemini. | The note now says the reading is symbolic, with a hint to reply to a photo once a key is set. |
+
+## 8. What to try on a real device
+
+The emulation and the cloud smoke test cover the server side; these need a person and a phone:
+
+- **The Mini App pictures** (meme, /me card, statistics, gift wall, the year): open each on Android and iOS, in Persian and
+  in English; check the letters join, the lines run right to left, and «📨 Send it to my chat» delivers the picture.
+- **The cup**: with Gemini connected, send a photo of a real cup in private and press «☕ Read my coffee cup»; then reply
+  /coffee to a photo of something else in a group (it should say it isn't a cup).
+- **A feed**: in a test channel, 📝 Posts → 📰 RSS feeds → add a news site's address; «📤 Post the latest», then wait for
+  the next check.
+- **Stars at zero cost**: open a test group goal for a Telegram gift, pay a ⭐10 share from a second account, then cancel
+  the goal: every share is refunded by Telegram (`refundStarPayment`), so the Stars come back and the whole payment path
+  (Telegram's check before paying, the receipt, the refund message) has been seen once for real.

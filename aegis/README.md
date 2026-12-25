@@ -285,6 +285,25 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
   (from `site-strings.js`, like the landing page, now also 🧰 Tools and 💝 Gifts) and all 111 fun features by their group
   in the member's language (`media` endpoint, `catalog`), each with its commands and whether it also works in private;
   a search box filters on the device; «Add to a group / channel» use the same rights as the main menu.
+- **☕ A coffee cup read from its photo** (Dec 25; `ui/fun.js` `cupReading`, `engines/fun.js` `ai.ask` with an image): the
+  photo (the largest size up to 1280 px, ≤ 4 MB, JPEG or PNG) goes once to Google's Gemini with the owner's free key, without
+  Google Search; Gemini answers in the member's language, or `NOCUP` when the photo isn't the inside of a cup (Aegis then
+  says how to take one). No frightening, medical or money predictions; the reading says it is for fun and that the photo
+  went to Google and isn't kept by Aegis. It counts against the coffee feature's cooldown and daily limit and the bot's
+  shared Gemini cap of 300 a day. Without a key, /coffee stays the symbolic reading (with a hint once a key is set).
+- **📰 RSS feeds for a channel** (Dec 25; 📝 Posts → «📰 RSS feeds», `g:c:<ch>:r…`, `aegis_feeds`, `channels.feeds`,
+  `ui/channel.js` `feedStep`): up to 3 RSS or Atom feeds per channel — a feed's address, or a site's address when its page
+  names its feed (`<link rel="alternate">`). Items already in the feed when it is added are not posted. The clock checks
+  each feed every 15 min / 30 min / 1 h / 3 h / 6 h (two feeds per tick) and posts up to 3 new items each time as text:
+  the title in bold, linked to the article, the start of the text (400 characters) and the channel's footer, buttons,
+  silent and protected settings, as any post through Aegis. «Always ask» (or the channel's own approval switch) sends
+  each item to the approvers instead (origin «feed» in the queue). «🔄 Check now», «📤 Post the latest» (to try a feed),
+  ⏸ pause, 🗑 remove (asks first). A feed whose last 6 checks failed is paused and the owner told (the 🚨 alerts).
+  Only public http(s) addresses (no localhost or private networks), 2 MB at most, with a generic user agent;
+  changes need Settings access and are in the change log (`feed.*`).
+- **💡 Did you know?** (Dec 25; `ui/panel.js` `tipOf`, `g:c:tp:<n>`, `tp:on`): a group's or channel's panel ends with one
+  of 16 group tips or 8 channel tips (a different one each day and per admin) and «💡 Another tip» / «🙈 Hide tips». Hidden
+  per person (`aegis_users.tips`); ❓ Help offers «💡 Show admin tips again».
 - **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
   menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
   was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four
@@ -420,8 +439,10 @@ the other languages) — words only as the whole message, or with valid argument
   - **🧮 /abjad** (/numerology) — the number of a name: abjad values for Persian/Arabic letters,
     the Pythagorean table for Latin, a Cyrillic table for Russian; reduced to 1–9 (11 and 22 kept as
     master numbers) with its meaning. With no name: the member's own.
-  - **☕ /coffee** — a symbolic coffee-cup reading: three of 30 symbols and their meanings (Aegis
-    can't look at a photo of the cup, and says so). **🥠 /fortune** — the fortune cookie.
+  - **☕ /coffee** — a symbolic coffee-cup reading: three of 30 symbols and their meanings, drawn at
+    random (it says so). Once the bot's owner has connected Gemini, `/coffee` **as a reply to a photo of
+    the cup**, or «☕ Read my coffee cup» under a photo sent in private, has Gemini read that photo
+    (Dec 25; see below). **🥠 /fortune** — the fortune cookie.
   - **🍷 /khayyam** and **🏔 /babataher** — a quatrain of Khayyam (all 178) or a dobeyti of Baba
     Taher (all 366), from Ganjoor (public domain), with an **interpretation written for every poem**
     (in Persian), a link to Ganjoor and «another». `/khayyam 30` or `/babataher 249` opens a chosen one.

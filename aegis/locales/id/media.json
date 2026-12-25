@@ -108,5 +108,6 @@
   "pic_sent": "✅ Terkirim — ada di chatmu dengan Aegis, untuk diteruskan atau disimpan.",
   "pic_limit": "Paling banyak {n} gambar per jam; coba lagi sebentar lagi.",
   "pic_bad": "Gambar itu tidak bisa dikirim; coba lagi.",
-  "pic_hint": "Digambar di perangkatmu; hanya gambar jadi yang dikirim, ke chatmu sendiri."
+  "pic_hint": "Digambar di perangkatmu; hanya gambar jadi yang dikirim, ke chatmu sendiri.",
+  "btn_cup": "☕ Baca cangkir kopiku"
 }

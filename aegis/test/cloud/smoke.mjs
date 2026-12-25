@@ -102,6 +102,14 @@ try {
   check('time capsules and the year with gifts on the real platform: the opens column, the Persian year, the capsule and recap queries; the pictures\' hourly count (read only)',
     gb.column === true && gb.year.join() === 'true,true,true' && gb.lists.every(Boolean) && gb.counts.join() === 'number,number,number,true,number,number'
     && gb.pics === 'number', JSON.stringify(gb));
+  /* RSS feeds for channels and the admins' tips switch */
+  check('RSS feeds table aegis_feeds', tables.includes('aegis_feeds'));
+  check('feed indexes exist', ['feeds_due', 'feeds_chat'].every((x) => idx.has(`idx_aegis_${x}`)));
+  const fd = dev('fd');
+  check('RSS feeds on the real platform: the tips column, the feed queries, RSS and Atom parsed in the isolate, private addresses refused (read only)',
+    fd.tips === true && fd.queries.join() === 'true,true,number,true'
+    && fd.parse.join('|') === 'T & Co|1|One|https://a.example/1|https://a.example/e|One\n\nHi|bold+text_link'
+    && fd.urls.join() === 'https://example.org/feed,,,', JSON.stringify(fd));
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
   check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',

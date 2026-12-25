@@ -108,5 +108,6 @@
   "pic_sent": "✅ Gönderildi — Aegis ile sohbetinde, iletmek ya da kaydetmek için.",
   "pic_limit": "Saatte en fazla {n} resim; biraz sonra yeniden dene.",
   "pic_bad": "Bu resim gönderilemedi; yeniden dene.",
-  "pic_hint": "Cihazında çizilir; yalnızca bitmiş resim, yalnızca kendi sohbetine gönderilir."
+  "pic_hint": "Cihazında çizilir; yalnızca bitmiş resim, yalnızca kendi sohbetine gönderilir.",
+  "btn_cup": "☕ Kahve fincanımı oku"
 }

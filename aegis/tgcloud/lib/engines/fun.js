@@ -1653,12 +1653,15 @@ export const ai = (() => {
    * First with Google Search (fresh facts) and quick answers; if the key or the model doesn't offer that, or a
    * thinking model used up the answer's room, once more plainly with more room.
    */
-  async function ask(key, model, question, { system = '', search = true, max = 1024 } = {}) {
+  async function ask(key, model, question, { system = '', search = true, max = 1024, image = null } = {}) {
+    /* image: { mime, data (base64) } sent with the question (a photo to look at); no Google Search then */
+    if (image) search = false;
+    const parts = [...(image ? [{ inline_data: { mime_type: image.mime, data: image.data } }] : []), { text: String(question) }];
     const body = (lean) => {
       const think = lean ? null : thinking(model);
       return {
         ...(system ? { system_instruction: { parts: [{ text: system }] } } : {}),
-        contents: [{ role: 'user', parts: [{ text: String(question) }] }],
+        contents: [{ role: 'user', parts }],
         ...(search && !lean ? { tools: [{ google_search: {} }] } : {}),
         generationConfig: { maxOutputTokens: lean ? max + 2048 : (think ? max : max + 1024), temperature: 0.4, ...(think ? { thinkingConfig: think } : {}) },
       };

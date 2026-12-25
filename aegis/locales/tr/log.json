@@ -131,5 +131,12 @@
   "system_gifts_card_open": "yapımcı için bir teşekkür kartı açtı",
   "system_gifts_card_sent": "grubun teşekkür kartını yapımcıya gönderdi",
   "system_gifts_admin": "teşekkür hediyesi verdi: {target}",
-  "chat_purge": "/purge ile en fazla {key} mesaj sildi"
+  "chat_purge": "/purge ile en fazla {key} mesaj sildi",
+  "feed_add": "bir RSS akışı ekledi",
+  "feed_remove": "bir RSS akışını kaldırdı",
+  "feed_every": "bir RSS akışının ne sıklıkla kontrol edileceğini değiştirdi",
+  "feed_ask": "bir RSS akışının onay isteyip istemeyeceğini değiştirdi",
+  "feed_pause": "bir RSS akışını duraklattı",
+  "feed_resume": "bir RSS akışını sürdürdü",
+  "feed_latest": "bir RSS akışının en yeni öğesini yayımladı"
 }

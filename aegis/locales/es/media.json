@@ -108,5 +108,6 @@
   "pic_sent": "✅ Enviado — está en tu chat con Aegis, para reenviarlo o guardarlo.",
   "pic_limit": "Como mucho {n} imágenes por hora; inténtalo un poco más tarde.",
   "pic_bad": "No se pudo enviar esa imagen; inténtalo de nuevo.",
-  "pic_hint": "Se dibuja en tu dispositivo; solo se envía la imagen final, a tu propio chat."
+  "pic_hint": "Se dibuja en tu dispositivo; solo se envía la imagen final, a tu propio chat.",
+  "btn_cup": "☕ Lee mi taza de café"
 }

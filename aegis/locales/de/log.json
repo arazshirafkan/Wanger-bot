@@ -131,5 +131,12 @@
   "system_gifts_card_open": "hat eine Dankeskarte für den Entwickler geöffnet",
   "system_gifts_card_sent": "hat die Dankeskarte der Gruppe an den Entwickler geschickt",
   "system_gifts_admin": "hat ein Dankesgeschenk gegeben an: {target}",
-  "chat_purge": "hat mit /purge bis zu {key} Nachrichten gelöscht"
+  "chat_purge": "hat mit /purge bis zu {key} Nachrichten gelöscht",
+  "feed_add": "hat einen RSS-Feed hinzugefügt",
+  "feed_remove": "hat einen RSS-Feed entfernt",
+  "feed_every": "hat geändert, wie oft ein RSS-Feed geprüft wird",
+  "feed_ask": "hat geändert, ob ein RSS-Feed um Freigabe bittet",
+  "feed_pause": "hat einen RSS-Feed pausiert",
+  "feed_resume": "hat einen RSS-Feed fortgesetzt",
+  "feed_latest": "hat den neuesten Eintrag eines RSS-Feeds veröffentlicht"
 }

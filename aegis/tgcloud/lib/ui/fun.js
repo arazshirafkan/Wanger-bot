@@ -37,6 +37,7 @@ import * as errors from '../core/errors.js';
 import * as kv from '../core/kv.js';
 import { asciiDigits, dateOf, parseDuration, toJalali, tzOf } from '../core/clock.js';
 import { answer, btn, edit, markup, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
+import { base64 } from '../core/files.js';
 import * as img from '../core/image.js';
 import { esc, foldApos, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
@@ -990,6 +991,8 @@ async function abjad(ctx, x) {
 
 async function coffee(ctx, x) {
   const { chatId, s, lang, message } = x;
+  const shot = message.reply_to_message && message.reply_to_message.photo;
+  if (Array.isArray(shot) && shot.length) return cupReading(ctx, x, cupSize(shot));
   const items = flist(lang, 'coffee');
   const lines = [t(lang, 'fal.coffee_title', { user: nameOf(message.from) }), ''];
   for (const i of fun.fal.symbols(items.length, 3)) {
@@ -997,7 +1000,55 @@ async function coffee(ctx, x) {
     lines.push(t(lang, 'fal.coffee_line', { emoji, name: esc(name), meaning: esc(meaning) }));
   }
   lines.push('', t(lang, 'fal.coffee_note'));
+  if (await kv.get('gemini_model')) lines.push(t(lang, 'fal.cup_hint'));
   return say(ctx, chatId, s, lines.join('\n'), [[btn(t(lang, 'fal.btn_coffee'), 'fn:f:coffee')]], 'fun-coffee', reply(message));
+}
+
+/*
+ * ☕ A reading of the member's own cup: /coffee (or the coffee word) as a reply to a photo of it, or «☕ Read my cup» under a
+ * photo sent to Aegis in private. The photo goes to Gemini with the bot owner's key (the shared daily limit) and isn't kept;
+ * a photo that isn't a coffee cup gets a friendly «that's not a cup». For fun only.
+ */
+const CUP_MAX_BYTES = 4 * 1024 * 1024;
+const cupSystem = (name) => 'You read coffee cups (Turkish and Persian style) for fun. You get a photo. If it does not clearly show the inside of a cup '
+  + 'or its saucer with coffee grounds, reply with the single word NOCUP. Otherwise name 3 to 5 shapes you can really see in the grounds and where they '
+  + 'are (near the rim: soon; the bottom: later; the handle side: home and family), each with a short, warm, traditional meaning, then end with one '
+  + `kind sentence. Never predict death, illness, accidents or anything frightening; no medical, money or legal advice. Write in ${name}, at most `
+  + 'about 160 words, in plain sentences: no headings, no tables, no markdown.';
+
+/* the size of a photo to send: the largest one up to 1280 px on its longer side */
+function cupSize(sizes) {
+  const fit = sizes.filter((p) => Math.max(Number(p.width) || 0, Number(p.height) || 0) <= 1280);
+  const p = fit.length ? fit[fit.length - 1] : sizes[0];
+  return { id: p.file_id, size: Number(p.file_size) || 0 };
+}
+
+async function cupReading(ctx, x, photo, extra = null) {
+  const { message, chatId, s, lang } = x;
+  const r = extra || reply(message);
+  const bad = () => say(ctx, chatId, s, t(lang, 'fal.cup_bad'), null, 'fun-cup-bad', r);
+  if (!photo || !photo.id || photo.size > CUP_MAX_BYTES) return bad();
+  const bytes = await tryCall(ctx, 'getFileContent', { file_id: photo.id }, 'fun-cup-get');
+  const kind = bytes && bytes.length ? img.sniff(bytes) : null;
+  if (!kind || bytes.length > CUP_MAX_BYTES || (kind !== 'jpeg' && kind !== 'png')) return bad();
+  const res = await aiCall(ctx, x, 'Read this coffee cup.', cupSystem(TR_LANGS[lang] || 'English'),
+    'fun-cup', { image: { mime: `image/${kind}`, data: base64(bytes) }, max: 900 }, r);
+  if (!res) return null;
+  if (/^\W*NOCUP\b/i.test(res.text)) return say(ctx, chatId, s, t(lang, 'fal.cup_none'), null, 'fun-cup-none', r);
+  const text = [t(lang, 'fal.cup_title', { user: nameOf(message.from) }), '', aiHtml(res.text), '', t(lang, 'fal.cup_note')].join('\n');
+  return say(ctx, chatId, s, text, null, 'fun-cup', r);
+}
+
+/* «☕ Read my cup» under a photo sent in private (ui/media.js): the coffee reading's cooldown and daily limit, then the reading. */
+export async function cupFromJob(ctx, user, fileId) {
+  const lang = user.lang;
+  const use = await fun.claimUse(0, user.user_id, 'coffee', fun.conf(null, 'coffee'), dayOf(null, lang));
+  if (use !== 'ok') {
+    const text = use === 'daily' ? t(lang, 'fun.limit_daily', { n: num(lang, fun.conf(null, 'coffee').daily) }) : t(lang, 'fun.limit_wait', { time: dur(lang, use.wait) });
+    return send(ctx, user.user_id, text, null, 'fun-limit');
+  }
+  const from = { id: user.user_id, first_name: user.first_name || '', last_name: user.last_name || '' };
+  return cupReading(ctx, { message: { from, chat: { id: user.user_id, type: 'private' } }, chatId: user.user_id, s: null, lang }, { id: fileId, size: 0 }, {});
 }
 
 /* ---------- 💱 prices ---------- */
@@ -3944,9 +3995,9 @@ const AI_SYSTEM = 'You are Aegis, a helpful assistant answering a question in a 
  * A question to Gemini with the bot owner's key: the daily limit shared by every feature (AI_DAILY_MAX), «typing…», a model
  * Google retired picked again. Gives { text, sources }, or null once the member was told why not (`view`-off, -daily, -<error>).
  */
-async function aiCall(ctx, x, question, system, view, opts = {}) {
+async function aiCall(ctx, x, question, system, view, opts = {}, extra = null) {
   const { message, chatId, s, lang } = x;
-  const r = reply(message);
+  const r = extra || reply(message);
   const k = await kv.all(ctx);
   if (!k.gemini_key || !k.gemini_model) {
     await say(ctx, chatId, s, t(lang, 'fun.ai_not_connected'), null, `${view}-off`, r);

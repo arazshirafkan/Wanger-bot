@@ -65,6 +65,11 @@ export async function setCity(userId, place) {
   await db.run(sql`UPDATE aegis_users SET city = ${JSON.stringify(place)} WHERE user_id = ${userId}`);
 }
 
+/* 💡 the «did you know» tips in the panels: shown (1) or hidden (0) */
+export async function setTips(userId, on) {
+  await db.run(sql`UPDATE aegis_users SET tips = ${on ? 1 : 0} WHERE user_id = ${userId}`);
+}
+
 export async function markBlocked(userId) {
   await db.run(sql`UPDATE aegis_users SET blocked = 1, blocked_at = ${nowSec()} WHERE user_id = ${userId} AND blocked = 0`);
 }

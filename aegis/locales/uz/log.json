@@ -131,5 +131,12 @@
   "system_gifts_card_open": "yaratuvchi uchun minnatdorlik kartasini ochdi",
   "system_gifts_card_sent": "guruhning minnatdorlik kartasini yaratuvchiga yubordi",
   "system_gifts_admin": "minnatdorlik sovgʻasi berdi: {target}",
-  "chat_purge": "/purge bilan {key} tagacha xabarni oʻchirdi"
+  "chat_purge": "/purge bilan {key} tagacha xabarni oʻchirdi",
+  "feed_add": "RSS lenta qoʻshdi",
+  "feed_remove": "RSS lentani oʻchirdi",
+  "feed_every": "RSS lenta qanchalik tez tekshirilishini oʻzgartirdi",
+  "feed_ask": "RSS lenta tasdiq soʻrashini oʻzgartirdi",
+  "feed_pause": "RSS lentani toʻxtatdi",
+  "feed_resume": "RSS lentani davom ettirdi",
+  "feed_latest": "RSS lentaning eng yangi yozuvini chop etdi"
 }

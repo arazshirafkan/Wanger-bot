@@ -446,3 +446,18 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | The statistics picture | The same live admin check as the dashboard (View access at least); the last 30 days and the hours as the dashboard shows them. |
 | The catalog | The fun features from the code's own list (so it never shows a feature that doesn't exist); in a group each can still be off. The groups-and-channels part is the landing page's summary, not every setting. |
 
+## After the release — the cup, feeds and tips (Dec 25)
+
+| Topic | Assumption |
+|---|---|
+| The cup's photo | The photo the reply points to (or the private photo's media job), its largest size up to 1280 px, sent once to Gemini without Google Search; only JPEG and PNG, at most 4 MB. Nothing is stored; the reading says the photo went to Google. |
+| Not a cup | Gemini is asked to answer `NOCUP` when the photo isn't the inside of a coffee cup; Aegis then explains how to take one. |
+| The cup's limits | The coffee feature's own cooldown and daily limit (60 s, 5 a day by default), in private too, plus the bot's Gemini cap (300 a day). |
+| The cup's tone | Light and warm; no death, illness, money or other frightening predictions; in the member's language; ≈ 150 words. |
+| Who adds feeds | Admins with Settings access in the channel's panel; View access only sees them. Every change is in the change log. |
+| A feed's first check | Everything in the feed when it is added counts as already seen (so a channel isn't flooded with old items); «📤 Post the latest» posts the newest one to try it. |
+| What a feed posts | Up to 3 new items per check, oldest first; text only: the title (bold, linked), up to 400 characters of the item's text without HTML, then the channel's footer and buttons. |
+| Approval | With the channel's «Approval before publishing» on, or the feed's own «always ask», every item goes to the approvers as a pending post from the feed. |
+| A failing feed | 6 failed checks in a row pause it and alert the owner; «▶️ Resume» clears the count. Each failed request is also in the failure log (source `feed`). |
+| What is remembered | The ids of the last 80 items per feed (a hash of the guid or link), to post each item once. |
+| Tips | 16 for groups, 8 for channels, chosen by the day and the admin's id; «Hide tips» is per person and for every chat; ❓ Help shows them again. |

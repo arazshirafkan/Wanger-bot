@@ -14,6 +14,7 @@
  *   g:c:a:i:u            why an admin appointed outside Aegis can't be managed
  *   g:c:l                access levels            g:c:l:u      choose a level → g:c:l:u:<0-3|d|3y>
  *   g:c:g[:lang]         the chat's language      g:c:r        reminder on/off
+ *   g:c:tp:<i>|h         💡 the next «did you know» tip / hide the tips (❓ Help: tp:on shows them again)
  *   g:c:h                change log
  *   g:c:K…               locks — ui/panel_locks.js
  *   g:c:S…  g:c:F…       security, federation — ui/panel_security.js, ui/panel_fed.js
@@ -130,7 +131,21 @@ async function recheckAdmins(ctx, user, place, section = 'adm') {
 
 /* ---------- root, permissions, re-check ---------- */
 
-async function root(ctx, user, g, place, notice = '') {
+/*
+ * 💡 «Did you know»: one tip about a real feature under a chat's panel (groups and channels have their own), a different one
+ * each day; «💡 Another» shows the next, «🙈 Hide tips» hides them for this admin (❓ Help shows them again: tp:on).
+ */
+const TIPS_GROUP = 16;
+const TIPS_CHANNEL = 8;
+function tipOf(user, channel, pick) {
+  if (Number(user.tips) === 0) return null;
+  const n = channel ? TIPS_CHANNEL : TIPS_GROUP;
+  const i = pick === null ? (Math.floor(nowSec() / 86400) + Number(user.user_id)) % n : ((pick % n) + n) % n;
+  return { i, text: t(user.lang, 'tip.head', { tip: t(user.lang, `tip.${channel ? 'c' : 'g'}${i + 1}`) }) };
+}
+const tipRow = (lang, c, tip) => [btn(t(lang, 'tip.btn_next'), `g:${c}:tp:${tip.i + 1}`), btn(t(lang, 'tip.btn_hide'), `g:${c}:tp:h`)];
+
+async function root(ctx, user, g, place, notice = '', pick = null) {
   const lang = user.lang;
   const { chat, acc } = g;
   const c = chat.chat_id;
@@ -148,7 +163,8 @@ async function root(ctx, user, g, place, notice = '') {
   if (chat.type === 'group') lines.push('', t(lang, 'group.basic_group'));
   const s = await settings.all(ctx, c);
   if (settings.flag(s, 'audit')) lines.push('', t(lang, 'chat.root_audit'));
-  if (chat.type === 'channel') return channelRoot(ctx, user, g, place, lines, s);
+  const tip = tipOf(user, chat.type === 'channel', pick);
+  if (chat.type === 'channel') return channelRoot(ctx, user, g, place, lines, s, tip);
   const rows = [
     [btn(t(lang, 'chat.btn_locks'), `g:${c}:K`), btn(t(lang, 'chat.btn_security'), `g:${c}:S`)],
     [btn(t(lang, 'chat.btn_lists'), `g:${c}:L`), btn(t(lang, 'chat.btn_punish'), `g:${c}:P`)],
@@ -167,11 +183,15 @@ async function root(ctx, user, g, place, notice = '') {
     [btn(t(lang, 'chat.btn_recheck'), `g:${c}:x`)],
     [btn(t(lang, 'chat.btn_my_chats'), 'cl')],
   ];
+  if (tip) {
+    lines.push('', tip.text);
+    rows.push(tipRow(lang, c, tip));
+  }
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'panel');
 }
 
 /* A channel's root: its own sections (Phase 7) and the shared ones that apply to channels. */
-async function channelRoot(ctx, user, g, place, lines, s) {
+async function channelRoot(ctx, user, g, place, lines, s, tip = null) {
   const lang = user.lang;
   const c = g.chat.chat_id;
   const pend = (await channels.pending(c, 0)).total;
@@ -194,6 +214,10 @@ async function channelRoot(ctx, user, g, place, lines, s) {
     [btn(t(lang, 'chat.btn_log'), `g:${c}:h`), btn(t(lang, 'chat.btn_recheck'), `g:${c}:x`)],
     [btn(t(lang, 'chat.btn_dashboard'), 'db'), btn(t(lang, 'chat.btn_my_chats'), 'cl')],
   ];
+  if (tip) {
+    lines.push('', tip.text);
+    rows.push(tipRow(lang, c, tip));
+  }
   return screen(ctx, user.user_id, place, lines.join('\n'), rows, 'panel-channel');
 }
 
@@ -672,6 +696,11 @@ export async function callback(ctx, user, parts, place) {
     case 'l': return accessAction(ctx, user, g, parts, place);
     case 'g': return langAction(ctx, user, g, parts, place);
     case 'r': return reminderToggle(ctx, user, g, place);
+    case 'tp': {
+      if (parts[3] !== 'h') return root(ctx, user, g, place, '', toInt(parts[3]) || 0);
+      await users.setTips(user.user_id, false);
+      return root(ctx, { ...user, tips: 0 }, g, place, t(user.lang, 'tip.hidden'));
+    }
     case 'h': return logScreen(ctx, user, g, place);
     case 'K': return lockPanel.callback(ctx, user, g, parts, place);
     case 'S': return secPanel.callback(ctx, user, g, parts, place);

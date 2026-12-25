@@ -108,5 +108,6 @@
   "pic_sent": "✅ Envoyé — c'est dans votre chat avec Aegis, à transférer ou garder.",
   "pic_limit": "{n} images par heure au plus ; réessayez un peu plus tard.",
   "pic_bad": "Cette image n'a pas pu être envoyée ; réessayez.",
-  "pic_hint": "Dessinée sur votre appareil ; seule l'image finie est envoyée, dans votre propre chat."
+  "pic_hint": "Dessinée sur votre appareil ; seule l'image finie est envoyée, dans votre propre chat.",
+  "btn_cup": "☕ Lire ma tasse de café"
 }

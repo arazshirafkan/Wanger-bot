@@ -32,6 +32,7 @@ export const users = table('aegis_users', {
   lastSeen: integer('last_seen').notNull().default(0),
   currency: text('currency').notNull().default(''), /* 💱 the currency chosen for prices ('' = the language's) */
   city: text('city').notNull().default(''), /* 🌤 the place saved for /weather: JSON { id, n, a, c, lat, lon } ('' = none) */
+  tips: integer('tips').notNull().default(1), /* 💡 «did you know» tips in a chat's panel (0 = hidden by the admin) */
 }, (t) => ({
   reachable: index('idx_aegis_users_reachable').on(t.userId).where(sql`started = 1 AND blocked = 0`),
   startedAt: index('idx_aegis_users_started_at').on(t.startedAt).where(sql`started = 1`),
@@ -1076,6 +1077,31 @@ export const dmVotes = table('aegis_dm_votes', {
   due: index('idx_aegis_dm_votes_due').on(t.endsAt).where(sql`status = 'open'`),
   byChannel: index('idx_aegis_dm_votes_channel').on(t.channelId, t.status),
   byMessage: uniqueIndex('idx_aegis_dm_votes_message').on(t.dmChatId, t.messageId),
+}));
+
+/*
+ * 📰 An RSS or Atom feed a channel follows (at most FEEDS_MAX per channel): checked every `every` seconds by the clock,
+ * new items posted (or sent for approval). seen: the ids (hashes) of the items already there, newest first; fails: checks
+ * in a row that didn't work (the feed is paused after FEED_FAILS_MAX); ask: always send its items for approval.
+ */
+export const feeds = table('aegis_feeds', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  chatId: integer('chat_id').notNull(),
+  url: text('url').notNull(),
+  title: text('title').notNull().default(''),
+  every: integer('every').notNull().default(3600),
+  ask: integer('ask').notNull().default(0),
+  active: integer('active').notNull().default(1),
+  seen: text('seen').notNull().default('[]'),
+  nextAt: integer('next_at').notNull().default(0),
+  lastAt: integer('last_at').notNull().default(0),
+  fails: integer('fails').notNull().default(0),
+  posted: integer('posted').notNull().default(0),
+  createdBy: integer('created_by').notNull().default(0),
+  createdAt: integer('created_at').notNull().default(0),
+}, (t) => ({
+  due: index('idx_aegis_feeds_due').on(t.nextAt).where(sql`active = 1`),
+  byChat: uniqueIndex('idx_aegis_feeds_chat').on(t.chatId, t.url),
 }));
 
 /* One admin's vote on a direct message (they may change it until the vote ends). choice: y · n. */

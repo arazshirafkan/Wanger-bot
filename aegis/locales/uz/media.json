@@ -108,5 +108,6 @@
   "pic_sent": "✅ Yuborildi — Aegis bilan chatingizda, uzatish yoki saqlash uchun.",
   "pic_limit": "Soatiga koʻpi bilan {n} ta rasm; birozdan keyin urinib koʻring.",
   "pic_bad": "Bu rasmni yuborib boʻlmadi; yana urinib koʻring.",
-  "pic_hint": "Qurilmangizda chiziladi; faqat tayyor rasm, faqat oʻz chatingizga yuboriladi."
+  "pic_hint": "Qurilmangizda chiziladi; faqat tayyor rasm, faqat oʻz chatingizga yuboriladi.",
+  "btn_cup": "☕ Qahva finjonimni oʻqi"
 }

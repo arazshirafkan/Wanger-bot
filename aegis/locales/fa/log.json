@@ -131,5 +131,12 @@
   "system_gifts_card_open": "کارت تشکر برای سازنده باز کرد",
   "system_gifts_card_sent": "کارت تشکر گروه را برای سازنده فرستاد",
   "system_gifts_admin": "به {target} هدیه‌ی تشکر داد",
-  "chat_purge": "با /purge تا {key} پیام را پاک کرد"
+  "chat_purge": "با /purge تا {key} پیام را پاک کرد",
+  "feed_add": "یک فید RSS اضافه کرد",
+  "feed_remove": "یک فید RSS را حذف کرد",
+  "feed_every": "فاصلهٔ بررسی یک فید RSS را تغییر داد",
+  "feed_ask": "تأیید خواستنِ یک فید RSS را تغییر داد",
+  "feed_pause": "یک فید RSS را متوقف کرد",
+  "feed_resume": "یک فید RSS را ادامه داد",
+  "feed_latest": "آخرین مطلب یک فید RSS را منتشر کرد"
 }

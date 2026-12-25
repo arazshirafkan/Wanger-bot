@@ -53,7 +53,7 @@
   "abjad_note": "<i>Numerology is a tradition, not a science — for fun.</i>",
   "coffee_title": "☕ {user}, in your cup I see:",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>A symbolic reading: Aegis can't look at a photo of your cup, so the signs are drawn at random. For fun only.</i>",
+  "coffee_note": "<i>A symbolic reading: the signs are drawn at random. For fun only.</i>",
   "font_uni_none": "🔤 Unicode fonts exist only for Latin letters and digits; for Persian text, see the styles on this page and the combinations.",
   "font_long": "Send at most {n} characters, e.g. /font Hello",
   "t_bold": "Bold",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 Jug fortune",
   "btn_yl_kuzeh_again": "🏺 Draw again",
   "btn_yl_hafez": "📜 Yalda Hafez",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 Want your own cup read? Reply /coffee to a photo of the inside of your cup. The photo goes to Google's Gemini to be read and isn't kept by Aegis.",
+  "cup_title": "☕ {user}, here's what I see in your cup:",
+  "cup_note": "<i>Read by Gemini from your photo, for fun only. The photo was sent to Google to be read and isn't kept by Aegis.</i>",
+  "cup_none": "☕ That doesn't look like the inside of a coffee cup. Turn the cup over onto its saucer, let it cool, then send a clear photo of the inside.",
+  "cup_bad": "☕ I couldn't read that photo. Send it as an ordinary photo (JPEG or PNG, up to 4 MB)."
 }

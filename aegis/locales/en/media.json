@@ -108,5 +108,6 @@
   "pic_sent": "✅ Sent — it's in your chat with Aegis, to forward or save.",
   "pic_limit": "At most {n} pictures an hour; try again a little later.",
   "pic_bad": "That picture couldn't be sent; try again.",
-  "pic_hint": "Drawn on your device; only the finished picture is sent, to your own chat."
+  "pic_hint": "Drawn on your device; only the finished picture is sent, to your own chat.",
+  "btn_cup": "☕ Read my coffee cup"
 }

@@ -131,5 +131,12 @@
   "system_gifts_card_open": "membuka kartu terima kasih untuk pembuat",
   "system_gifts_card_sent": "mengirim kartu terima kasih grup kepada pembuat",
   "system_gifts_admin": "memberi {target} hadiah terima kasih",
-  "chat_purge": "menghapus hingga {key} pesan dengan /purge"
+  "chat_purge": "menghapus hingga {key} pesan dengan /purge",
+  "feed_add": "menambahkan feed RSS",
+  "feed_remove": "menghapus feed RSS",
+  "feed_every": "mengubah seberapa sering feed RSS diperiksa",
+  "feed_ask": "mengubah apakah feed RSS meminta persetujuan",
+  "feed_pause": "menjeda feed RSS",
+  "feed_resume": "melanjutkan feed RSS",
+  "feed_latest": "memposting item terbaru dari feed RSS"
 }

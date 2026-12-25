@@ -131,5 +131,12 @@
   "system_gifts_card_open": "abriu um cartão de agradecimento para o criador",
   "system_gifts_card_sent": "enviou o cartão de agradecimento do grupo ao criador",
   "system_gifts_admin": "deu um presente de agradecimento a {target}",
-  "chat_purge": "apagou até {key} mensagens com /purge"
+  "chat_purge": "apagou até {key} mensagens com /purge",
+  "feed_add": "adicionou um feed RSS",
+  "feed_remove": "removeu um feed RSS",
+  "feed_every": "mudou a frequência de verificação de um feed RSS",
+  "feed_ask": "mudou se um feed RSS pede aprovação",
+  "feed_pause": "pausou um feed RSS",
+  "feed_resume": "retomou um feed RSS",
+  "feed_latest": "publicou o item mais recente de um feed RSS"
 }

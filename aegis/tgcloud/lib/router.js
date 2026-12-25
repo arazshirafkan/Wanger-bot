@@ -36,7 +36,9 @@
  *   lg            language picker            lg:<fa|en|ru|zh|fr>   set language
  *   jc            "✅ I joined" (re-check, no cache)
  *   mm            main menu                  hp                    help
- *   cl… g:…       my chats and a chat's panel (any admin with access) — ui/panel.js
+ *   tp:on         💡 show the panels' «did you know» tips again (from ❓ Help) — ui/start.js
+ *   cl… g:…       my chats and a chat's panel (any admin with access) — ui/panel.js; g:c:tp:<i>|h the next tip /
+ *                 hide tips; g:c:C:r… a channel's 📰 RSS feeds — ui/panel_posts.js
  *   db… xp…       the channels dashboard and posting to several channels — ui/dashboard.js
  *   op os oj… ob… bc:… ox sy:…   owner panel and global switch (OWNER_ID only; anyone else gets a
  *                 silent answer) — ui/owner.js, ui/owner_bc.js, ui/admin.js
@@ -638,6 +640,7 @@ async function privateCallback(ctx, cq, from, place) {
   if (PANEL_HEADS.has(head)) return panel.callback(ctx, user, parts, place);
   if (DASH_HEADS.has(head)) return dashboard.callback(ctx, user, parts, place);
   if (head === 'hp') return start.help(ctx, user, place);
+  if (head === 'tp') return start.tipsOn(ctx, user, place);
   if (head === 'dn') return (await admin.supportCallback(ctx, user, parts, place)) || start.welcome(ctx, user, from, place);
   if (head === 'gf') return owner.giftCallback(ctx, user, parts, place);
   return start.welcome(ctx, user, from, place);

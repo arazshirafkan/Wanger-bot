@@ -17,15 +17,16 @@
  *   suggested posts (settings dm_*); offending messages are deleted (or a suggested post declined).
  *   With dm_vote, every other message goes to the channel's admins in private for a vote (dv:<id>:y|n);
  *   after 24 h it is forwarded (or copied) to the channel when ✅ outnumber ❌ (resolved in sweep()).
- * sweep() (at most once a minute): scheduled posts, one step of copying older posts to backup, and the
- *   direct-message votes whose 24 hours are over.
+ * sweep() (at most once a minute): two due 📰 feed checks (feedStep: new RSS / Atom items posted or sent for approval),
+ *   scheduled posts, one step of copying older posts to backup, and the direct-message votes whose 24 hours are over.
  * Audit Mode (of the channel): nothing is held, reverted, declined, removed or deleted by Aegis on
  * its own; it is logged instead.
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
-import { APP_URL, BACKUP_BATCH, DM_WINDOW_SEC, JR_FLOOD_HOLD_SEC, QUEUE_MAX } from '../config.js';
+import { APP_URL, BACKUP_BATCH, DM_WINDOW_SEC, FEED_FAILS_MAX, FEED_POST_MAX, JR_FLOOD_HOLD_SEC, QUEUE_MAX } from '../config.js';
 import * as audit from '../core/audit.js';
+import * as errors from '../core/errors.js';
 import * as kv from '../core/kv.js';
 import { answer, btn, call, describeError, edit, isFlood, me, retryAfter, send, tryCall, urlBtn, wakeSoon } from '../core/tg.js';
 import { canPublish, contentOf, editTo, hasCaption, parseButtons, publish, same, withFooter } from '../core/content.js';
@@ -244,7 +245,8 @@ export async function notifyApprovers(ctx, chat, id, exceptId = 0) {
     }
     const who = item.origin === 'channel'
       ? t(u.lang, 'ch.q_from_channel', { signature: opts.signature ? iso(opts.signature, 40) : '—' })
-      : t(u.lang, 'ch.q_from', { user: iso(await users.displayName(Number(item.author_id))) });
+      : (item.origin === 'feed' ? t(u.lang, 'feed.q_from', { feed: iso(opts.feed || '—', 60) })
+        : t(u.lang, 'ch.q_from', { user: iso(await users.displayName(Number(item.author_id))) }));
     const when = Number(item.publish_at) ? [t(u.lang, 'ch.q_when', { time: fmtWhen(Number(item.publish_at)) })] : [];
     if (await send(ctx, uid, [t(u.lang, 'ch.q_title', { title: title(chat) }), who, ...when].join('\n'), queueRows(u.lang, id), 'queue-ask')) n += 1;
   }
@@ -861,8 +863,58 @@ export async function backupStep(ctx, job) {
 }
 
 /* Scheduled posts that are due, and a step of a backup job (lib/jobs.js, at most once a minute). */
+/*
+ * 📰 One check of a channel's feed: new items (at most FEED_POST_MAX, the newest; the rest only marked as seen) are posted with
+ * the channel's footer, buttons, silent and protect settings, or sent for approval when the feed always asks or the channel's
+ * approval is on. A feed that fails FEED_FAILS_MAX times in a row is paused and the channel's owner told (the fetch failures
+ * themselves are in the failure log, from outFetch); a post Telegram refuses is recorded with errors.record().
+ * latest: post the newest item even if it was seen («📤 Post the latest», to try a feed). Gives { n } or { error }.
+ */
+export async function feedStep(ctx, f, { latest = false, now = nowSec() } = {}) {
+  const { feeds } = channels;
+  const chat = await chats.get(Number(f.chat_id));
+  if (!isChannel(chat)) {
+    await feeds.setActive(f.id, 0, now);
+    return { error: 'chat' };
+  }
+  const got = await feeds.read(f.url);
+  if (got.error) {
+    const n = await feeds.failed(f.id, FEED_FAILS_MAX);
+    /* the network failures themselves are in the failure log already (outFetch); the owner hears once it is paused */
+    if (n >= FEED_FAILS_MAX) await alert(ctx, chat, 'security', (l) => t(l, 'feed.paused_alert', { feed: esc(iso(f.title || f.url, 60)), n }));
+    return { error: got.error };
+  }
+  const seen = new Set(feeds.seenOf(f));
+  const fresh = latest ? got.items.slice(0, 1) : got.items.filter((i) => !seen.has(i.id)).slice(0, FEED_POST_MAX);
+  const s = await settings.all(ctx, chat.chat_id);
+  const ask = Number(f.ask) === 1 || flag(s, 'ch_approval');
+  let n = 0;
+  for (const item of fresh.reverse()) {
+    const c = feeds.content(item);
+    if (ask) {
+      if (await posts.countWaiting(chat.chat_id) >= QUEUE_MAX) break;
+      const qid = await posts.enqueue(chat.chat_id, 'text', c, { origin: 'feed', options: { feed: short(f.title || f.url, 60) }, status: 'pending' });
+      await notifyApprovers(ctx, chat, qid, 0);
+    } else {
+      try {
+        const m = await publish(ctx, chat.chat_id, 'text', c, { rows: buttonRows(s), silent: flag(s, 'ch_silent'), protect: flag(s, 'ch_protect'), footer: s.ch_footer }, 'feed-post');
+        await afterPublish(ctx, chat, s, m.message_id, 'text', { ...c, t: withFooter('text', c.t, s.ch_footer) }, { viaAegis: true });
+      } catch (err) {
+        await errors.record(ctx, err, { source: 'feed.post', chatId: chat.chat_id, notify: false });
+        break;
+      }
+    }
+    n += 1;
+  }
+  const ids = got.items.map((i) => i.id);
+  await feeds.checked(f.id, [...ids, ...[...seen].filter((x) => !ids.includes(x))], n, short(got.title || '', 80), now);
+  return { n, ask };
+}
+
 export async function sweep(ctx) {
   const now = nowSec();
+  /* 📰 feeds: two due checks a tick (each is a fetch from the feed's site) */
+  for (const f of await channels.feeds.due(now, 2)) if (await channels.feeds.claim(f, now)) await feedStep(ctx, f, { now });
   for (const item of await posts.due(now, 5)) {
     const chat = await chats.get(Number(item.chat_id));
     if (!isChannel(chat)) {

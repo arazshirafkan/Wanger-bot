@@ -11,6 +11,7 @@
  * limit per member (media_daily) apply. Security (ui/security.js) uses qrText() and pdfReport()
  * for the suspicious-content checks.
  *
+ * A photo sent in private also has «☕ Read my cup» (op cf): the coffee reading of ui/fun.js with Gemini.
  * callback_data: md:<job>:<op>   (only the member who asked)  · Panel: g:c:md[:s:<key>]
  * /start payload: md_<job> (a group's tools, opened in private)
  */
@@ -28,6 +29,7 @@ import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';
 import { num, pickLang, t, wordCommand } from '../i18n/index.js';
 import { isAdmin } from './enforce.js';
+import { cupFromJob } from './fun.js';
 import { back } from './guard.js';
 import { settingBtn, toggle } from './panel_channel.js';
 
@@ -208,7 +210,7 @@ function toolRows(lang, j, priv) {
     if (priv) last.push(appBtn(t(lang, 'media.btn_ocr'), `${APP_URL}media?j=${j.id}`));
     rows.push(last);
     /* 😂 a meme from this photo: drawn on the member's device (webapp/meme.html), sent back to their own chat */
-    if (priv) rows.push([appBtn(t(lang, 'media.btn_meme'), `${APP_URL}meme?j=${j.id}`)]);
+    if (priv) rows.push([appBtn(t(lang, 'media.btn_meme'), `${APP_URL}meme?j=${j.id}`)], [btn(t(lang, 'media.btn_cup'), `${p}:cf`)]);
     return rows;
   }
   if (j.kind === 'sticker') {
@@ -379,6 +381,12 @@ export async function callback(ctx, cq, parts) {
   const op = parts[2];
   const msg = cq.message;
   const chatId = msg ? msg.chat.id : from.id;
+  /* ☕ «Read my cup» (private, a photo): the coffee reading's own limits and Gemini's daily one (ui/fun.js) */
+  if (op === 'cf') {
+    if (chatId < 0 || j.kind !== 'photo') return answer(ctx, t(lang, 'media.gone'), true);
+    await answer(ctx, t(lang, 'media.working'));
+    return cupFromJob(ctx, { user_id: from.id, first_name: from.first_name || '', last_name: from.last_name || '', lang }, j.file_id);
+  }
   if (chatId < 0) {
     const s = await settings.all(ctx, chatId);
     const left = await allowed(ctx, chatId, s, from.id);

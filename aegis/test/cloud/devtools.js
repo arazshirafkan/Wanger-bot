@@ -470,6 +470,28 @@ export default async function (input) {
       pics: typeof (await fun.picsLately(LO, Math.floor(Date.now() / 1000))),
     };
   }
+  if (action === 'fd') {
+    /* RSS feeds and the tips switch: the new table and column, the read-only feed queries, the parser and the address check in the isolate (nothing written) */
+    const f = channels.feeds;
+    let tips = false;
+    try {
+      await db.all(sql`SELECT tips FROM aegis_users WHERE user_id = 0 LIMIT 1`);
+      tips = true;
+    } catch (e) {
+      tips = String(e && e.message);
+    }
+    const rss = '<rss><channel><title>T &amp; Co</title><item><title><![CDATA[One]]></title><link>https://a.example/1</link><guid>g1</guid><description>&lt;b&gt;Hi&lt;/b&gt;</description></item></channel></rss>';
+    const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><entry><title>E</title><id>e1</id><link rel="alternate" href="https://a.example/e"/><summary>S</summary></entry></feed>';
+    const p1 = f.parse(rss);
+    const p2 = f.parse(atom);
+    const c = f.content(p1.items[0]);
+    return {
+      tips,
+      queries: [Array.isArray(await f.due(0, 1)), Array.isArray(await f.list(FAKE_CHAT)), typeof (await f.count(FAKE_CHAT)), (await f.get(0)) == null],
+      parse: [p1.title, p1.items.length, p1.items[0].title, p1.items[0].link, p2.items[0].link, c.t, c.e.map((x) => x.type).join('+')],
+      urls: [f.cleanUrl('example.org/feed'), f.cleanUrl('http://127.0.0.1/x'), f.cleanUrl('https://localhost/'), f.cleanUrl('ftp://a.example/')],
+    };
+  }
   if (action === 'cleanup') {
     for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily']) await db.run(sql`DELETE FROM ${sql.raw(t)} WHERE chat_id = ${FAKE_CHAT}`);
     await db.run(sql`DELETE FROM aegis_media_jobs WHERE user_id BETWEEN ${LO} AND ${HI}`);

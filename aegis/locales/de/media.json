@@ -108,5 +108,6 @@
   "pic_sent": "✅ Gesendet — es ist in deinem Chat mit Aegis, zum Weiterleiten oder Speichern.",
   "pic_limit": "Höchstens {n} Bilder pro Stunde; versuch es etwas später noch einmal.",
   "pic_bad": "Dieses Bild konnte nicht gesendet werden; versuch es noch einmal.",
-  "pic_hint": "Wird auf deinem Gerät gezeichnet; nur das fertige Bild wird gesendet, in deinen eigenen Chat."
+  "pic_hint": "Wird auf deinem Gerät gezeichnet; nur das fertige Bild wird gesendet, in deinen eigenen Chat.",
+  "btn_cup": "☕ Lies meine Kaffeetasse"
 }
