@@ -1,0 +1,68 @@
+name: Wanger Realms tick
+
+# The backup clock of Wanger Realms (realms_bot/), copy 1. The main clock is a post in the tick channel
+# (realms_bot/README.md); ordinary use of the bot works out a finished day too. This only makes sure the night
+# and its newspapers aren't late when nobody writes: a few runs around the end of the day (17:30 UTC), which
+# also fits a private repository's free minutes. It runs the DEPLOYED endpoints/tick, not the checkout.
+# Does nothing until the secret REALMS_BOT_TGCLOUD_TOKEN exists.
+
+on:
+  schedule:
+    - cron: '40 14 * * *' # reminders
+    - cron: '32,42,57 17 * * *'
+    - cron: '20 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: realms-tick
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TGCLOUD_TOKEN: ${{ secrets.REALMS_BOT_TGCLOUD_TOKEN }}
+    defaults:
+      run:
+        working-directory: realms_bot
+    steps:
+      - name: Skip until the secret exists
+        id: gate
+        working-directory: .
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then
+            echo "REALMS_BOT_TGCLOUD_TOKEN is not set: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: realms_bot/package-lock.json
+      - if: steps.gate.outputs.run == 'true'
+        name: Install the tgcloud CLI
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Use the deployed modules, not the checkout
+        run: |
+          OWNER=$(sed -nE 's/^export const OWNERS = \[([0-9]+).*/\1/p' tgcloud/lib/config.js)
+          echo "OWNER=$OWNER" >> "$GITHUB_ENV"
+          rm -rf tgcloud .tgcloud
+          mkdir .tgcloud
+          npx tgcloud pull --force
+      - if: steps.gate.outputs.run == 'true'
+        name: Run the tick
+        run: |
+          set -o pipefail
+          npx tgcloud run endpoints/tick '{}' --ctx "{ initData: { user: { id: $OWNER } } }" | tee tick.log
+          grep -q 'ok' tick.log

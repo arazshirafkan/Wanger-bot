@@ -1,5 +1,5 @@
-// Every number of the game in one place. SPEC = the owner's first numbers; GAME = SPEC with what the
-// simulation changed (../SIMULATION.md says why). In phase 1-2 GAME becomes tgcloud/lib/rules.js.
+// SPEC = the owner's first numbers, for comparison. GAME = the bot's real numbers, tgcloud/lib/rules.js
+// (../SIMULATION.md says what changed and why).
 // Forces are integers in hundredths (1 force = 100), so the same moves give the same map on any machine.
 
 export const SPEC = {
@@ -49,12 +49,4 @@ export const SPEC = {
   traitorDays: 7,
 };
 
-export const GAME = {
-  ...SPEC,
-  lateInside: true, // late joiners on the rim did better than those who came on time
-  smallOutside: true, // the rim has fewer enemies: worth about 8 places of 40
-  workSqrt: true, // was 2 coins a person: a big group could build 10+ walls a day
-  siege: true, // without it walls only pile up and the map freezes
-  fortCost: 30, // was 20
-  guardEach: 4, // the first 5 movers bring 4 extra force each
-};
+export { GAME } from '../../tgcloud/lib/rules.js';

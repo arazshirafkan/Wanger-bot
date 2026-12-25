@@ -150,6 +150,10 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     state,
     botId,
     addChat,
+    /** Adds (or replaces) a Bot API method: fn(params) gives ok(result) or err(code, description, parameters). */
+    on: (method, fn) => { handlers[method] = fn; },
+    ok,
+    err,
     setMember: (username, userId, member) => state.members.set(`@${username.toLowerCase()}:${userId}`, member),
     join: (username, userId) => state.members.set(`@${username.toLowerCase()}:${userId}`, { status: 'member' }),
     leave: (username, userId) => state.members.set(`@${username.toLowerCase()}:${userId}`, { status: 'left' }),

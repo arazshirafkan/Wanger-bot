@@ -18,7 +18,7 @@ const WEB_GLOBALS = ['TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams', 'Bl
  * botDir: the bot's folder as a file URL ending in "/" (new URL('..', import.meta.url) from test/e2e.mjs).
  */
 export async function createHarness(botDir, { botId = 7000000001, start = Date.UTC(2026, 11, 1, 8, 0), bare = true, copy = 1 } = {}) {
-  const KINDS = ['message', 'callback_query', 'channel_post', 'my_chat_member', 'inline_query', 'chosen_inline_result'];
+  const KINDS = ['message', 'callback_query', 'channel_post', 'my_chat_member', 'inline_query', 'chosen_inline_result', 'poll'];
   const paths = {
     schema: new URL('tgcloud/schema.js', botDir).href,
     mother: new URL('tgcloud/lib/core/mother.js', botDir).href,

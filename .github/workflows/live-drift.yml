@@ -40,6 +40,9 @@ jobs:
           - { folder: search_bot, secret: SEARCH_BOT_TGCLOUD_TOKEN }
           - { folder: search_bot, secret: SEARCH_BOT_2_TGCLOUD_TOKEN }
           - { folder: search_bot, secret: SEARCH_BOT_3_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_2_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_3_TGCLOUD_TOKEN }
     defaults:
       run:
         working-directory: ${{ matrix.folder }}

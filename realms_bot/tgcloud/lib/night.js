@@ -1,7 +1,7 @@
 // The night: a pure function of (rules, map, yesterday's state, the day's summed-up moves). No clock, no
 // randomness, integers only, and every loop runs in cell or country order, so the order in which the moves
-// arrived can't matter and a night can be computed again at any time with the same result.
-import { distance, MINE, TERRAIN, WATER } from './map.mjs';
+// arrived can't matter and a night can be computed again at any time with the same result. Pure: no sdk.
+import { distance, MINE, TERRAIN, WATER } from './hexmap.js';
 
 /** floor(sqrt(n)) for integers. */
 export function isqrt(n) {
@@ -21,7 +21,7 @@ export function emptyState(map) {
 }
 
 /** A new country on the given site (default: the first free one): the capital and two cells next to it. */
-export function addCountry(cfg, map, state, { late = false, site } = {}) {
+export function addCountry(cfg, map, state, { late = false, site, id = 0 } = {}) {
   const slot = state.countries.length;
   const used = new Set(state.countries.map((c) => c.site));
   const at = site === undefined ? map.sites.findIndex((_, i) => !used.has(i)) : site;
@@ -30,6 +30,7 @@ export function addCountry(cfg, map, state, { late = false, site } = {}) {
   state.owner[capital] = slot;
   for (const x of map.next[capital].filter((i) => state.owner[i] < 0).slice(0, 2)) state.owner[x] = slot;
   state.countries.push({
+    id, // the country's row (r_countries.id)
     site: at,
     capital,
     coins: cfg.startCoins + (late ? cfg.lateCoins : 0),
@@ -38,6 +39,13 @@ export function addCountry(cfg, map, state, { late = false, site } = {}) {
     revoltTo: 0,
     revoltNext: 0,
     gone: false,
+    held: 0, // attacks beaten off
+    peace: 0, // days with a pact
+    betrayed: 0, // pacts broken
+    traitorTo: 0, // everyone sees the badge while day < traitorTo
+    people: 0, // moves in all
+    days: 0,
+    hist: [], // cells at the end of the last scoreDays days
   });
   return slot;
 }
@@ -51,7 +59,7 @@ export function cellCounts(state) {
 /** Free land kept for a country that may still join. */
 const reserved = (cfg, map, state, x) => state.day <= cfg.lateJoinDay && map.site[x] >= 0 && !state.countries.some((c) => c.site === map.site[x]);
 
-const pactKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export const pactKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 /** Why country c can't attack cell x today, or null. `pacts` is a Set of pactKey(); `betray` of "c>other". */
 export function attackProblem(cfg, map, state, c, x, pacts = new Set(), betray = new Set()) {
@@ -78,12 +86,13 @@ export function standing(cfg, map, state, x, counts, fort = state.fort[x]) {
 
 /**
  * One night. `input` = { countries: { [slot]: { movers, attack: {cell: people}, defend: {cell: people}, work,
- * scout: {cell: people}, build: [cells] } }, pacts: [[a, b]], betray: [[from, to]], gone: [slots] }.
+ * scout: {cell: people}, build: [cells] } }, pacts: [[a, b]], betray: [[from, to]], gone: [slots],
+ * join: [{ id, site, late }] }.
  * Gives { state, events }; the given state is not changed.
  */
 export function night(cfg, map, before, input) {
-  const s = { day: before.day, owner: [...before.owner], fort: [...before.fort], countries: before.countries.map((c) => ({ ...c })) };
-  const ev = { taken: [], held: [], cracked: [], built: [], revolt: [], betrayed: [], gone: [] };
+  const s = { day: before.day, owner: [...before.owner], fort: [...before.fort], countries: before.countries.map((c) => ({ ...c, hist: [...c.hist] })) };
+  const ev = { taken: [], held: [], cracked: [], built: [], revolt: [], betrayed: [], gone: [], joined: [] };
   const counts = cellCounts(before);
   const pacts = new Set((input.pacts || []).map(([a, b]) => pactKey(a, b)));
   const betray = new Set((input.betray || []).map(([a, b]) => `${a}>${b}`));
@@ -130,7 +139,12 @@ export function night(cfg, map, before, input) {
       if (before.owner[x] >= 0) ev.held.push([x, before.owner[x], who, top, defence]);
       if (cfg.siege && s.fort[x] > 0 && top > defence - walls) { s.fort[x] -= 1; ev.cracked.push([x, who]); }
     }
-    for (const [, a] of list) if (before.owner[x] >= 0 && pacts.has(pactKey(a, before.owner[x]))) ev.betrayed.push([a, before.owner[x]]);
+  }
+  for (const b of [...betray].sort()) {
+    const [from, to] = b.split('>').map(Number);
+    if (!pacts.has(pactKey(from, to)) || s.countries[from].gone) continue;
+    ev.betrayed.push([from, to]);
+    s.countries[from].traitorTo = before.day + 1 + cfg.traitorDays;
   }
 
   // 4. at most maxCaptures cells a night, the clearest victories first; the others stay as they were
@@ -179,6 +193,36 @@ export function night(cfg, map, before, input) {
       ev.revolt.push(c);
     }
   }
+  // 7. what the season's titles are counted from
+  for (const c of slots) {
+    const k = s.countries[c];
+    if (k.gone) continue;
+    k.held += ev.held.filter((h) => h[1] === c).length;
+    if ([...pacts].some((p) => p.split('-').map(Number).includes(c))) k.peace += 1;
+    k.betrayed += ev.betrayed.filter(([a]) => a === c).length;
+    k.people += of(c).movers || 0;
+    k.days += 1;
+    k.hist = [...k.hist, after[c]].slice(-cfg.scoreDays);
+  }
   s.day = before.day + 1;
+
+  // 8. countries that join: on the map from tomorrow, with a full shield
+  for (const j of input.join || []) {
+    const slot = addCountry(cfg, map, s, j);
+    if (slot >= 0) ev.joined.push(slot);
+  }
   return { state: s, events: ev };
+}
+
+/** The season's score of a country: the mean number of cells over the last scoreDays days. */
+export const scoreOf = (cfg, country) => (country.gone ? 0 : country.hist.reduce((s, x) => s + x, 0) / cfg.scoreDays);
+
+/** What a cell's defence was in a night: the state at the start of that day and the night's input. In hundredths. */
+export function defenceOf(cfg, map, before, input, x) {
+  const { soft, walls } = standing(cfg, map, before, x, cellCounts(before));
+  const o = before.owner[x];
+  const m = o >= 0 && input && input.countries && input.countries[o];
+  if (!m || !m.movers || !m.defend || !m.defend[x]) return soft + walls;
+  const force = forceOf(cfg, m.movers) + (before.day < before.countries[o].revoltTo ? cfg.revoltForce * 100 : 0);
+  return soft + walls + Math.floor((force * m.defend[x]) / m.movers);
 }

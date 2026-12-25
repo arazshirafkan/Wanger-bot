@@ -20,6 +20,7 @@ Two top-level folders aren't bots: `core/` (the shared core new bots are built o
 | `whisper_bot/` | Whisper and anonymous messages (tgcloud) |
 | `x_downloader_bot/` | X (Twitter) media downloader (tgcloud) |
 | `search_bot/` | Wanger Search: built on the shared core (tgcloud) |
+| `realms_bot/` | Wanger Realms: built on the shared core (tgcloud) |
 
 ## Rules for every folder
 

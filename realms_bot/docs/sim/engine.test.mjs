@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GAME } from './config.mjs';
-import { addCountry, cellCounts, emptyState, forceOf, isqrt, night } from './engine.mjs';
-import { makeMap, PLAIN, WATER } from './map.mjs';
+import { addCountry, cellCounts, emptyState, forceOf, isqrt, night } from '../../tgcloud/lib/night.js';
+import { makeMap, PLAIN, WATER } from '../../tgcloud/lib/hexmap.js';
 import { playSeason } from './season.mjs';
 
 const cfg = { ...GAME, startShield: 0, guardEach: 0 };
