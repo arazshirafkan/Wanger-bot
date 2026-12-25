@@ -24,7 +24,8 @@ export const num = (v) => Number(v || 0);
 export const KV_KEYS = ['join', 'chv', 'seeded', 'bot_id', 'bot_username', 'bc', 'gc_at', 'cmds',
   'cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title', 'qd_day', 'qd_cursor',
   'ad_on', 'ad_text', 'ad_url', 'ad_gap', 'n_ad_views', 'wk_week', 'wk_cursor', 'cf_top', 'cf_top_week',
-  'store_on', 'store_p_themes', 'store_p_badge', 'store_p_noads', 'n_stars'];
+  'store_on', 'store_p_themes', 'store_p_badge', 'store_p_noads', 'n_stars',
+  'cf_langs', 'ad_langs']; // per-language settings of the wall (lib/confess.js) and the sponsored line (lib/ads.js)
 
 export async function getKv(keys = KV_KEYS) {
   const rows = await db.all(sql`SELECT key, value FROM kv WHERE key IN (${list(keys)})`);
@@ -308,6 +309,7 @@ function toChannel(r) {
     title: r.title || r.username,
     warnedAt: num(r.warned_at),
     joins: num(r.joins), // people who joined it after the bot's join screen showed it to them
+    langs: String(r.langs || '').split(',').filter(Boolean), // [] = every language
   };
 }
 
@@ -328,13 +330,18 @@ export async function getChannels(kv) {
     kv.seeded = '1';
   }
   const rows = await db.all(sql`
-    SELECT id, uname, username, chat_id, title, warned_at, joins FROM channels ORDER BY id LIMIT ${MAX_CHANNELS}`);
+    SELECT id, uname, username, chat_id, title, warned_at, joins, langs FROM channels ORDER BY id LIMIT ${MAX_CHANNELS}`);
   return rows.map(toChannel);
 }
 
 export async function getChannel(id) {
-  const r = await db.get(sql`SELECT id, uname, username, chat_id, title, warned_at, joins FROM channels WHERE id = ${id}`);
+  const r = await db.get(sql`SELECT id, uname, username, chat_id, title, warned_at, joins, langs FROM channels WHERE id = ${id}`);
   return r ? toChannel(r) : null;
+}
+
+/** Which languages' users must join the channel: [] = all of them. */
+export async function setChannelLangs(id, langs) {
+  return (await db.run(sql`UPDATE channels SET langs = ${langs.join(',')} WHERE id = ${id}`)).rowsAffected > 0;
 }
 
 /** Adds a channel unless there are already MAX_CHANNELS or it is a duplicate: 'ok' | 'full' | 'dup'. */

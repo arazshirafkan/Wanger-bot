@@ -32,11 +32,13 @@
 //   question boxes: qb list · qb:n connect · qb:v|l|p|t|r|x|xy:<box>[:<i>] · qb:a|d|b:<question> · qba:<code>
 //   random chat: rc home · rc:go, rc:x, rc:m, rc:e, rc:n, rc:r, rc:ry, rc:rn
 //   confessions: cf, cw, co:c|d, cs · cm:<id>:<offset> comments · cc:<id> comment · cr:<cid> report · cxw:<id>
-//   staff (a:*, ADMIN_ACTIONS gives the permission each needs): channels ch, add, rm, rmy, j · ban, unban
+//   staff (a:*, ADMIN_ACTIONS gives the permission each needs): channels ch, add, rm, rmy, j, chl:<id>
+//              (its languages), chlt:<id>:<lang>, chla:<id> · ban, unban
 //              st · reports rp, rv, rb, rr, rd · confessions cf, cfv, cfa, cfr, cfb, cfh · broadcast bc, bcy,
 //              bcn, bcc, bcs, bcp, bca, bcb, bcbx · owner only: admins ad, adn, adv, adp, adx, adxy ·
-//              confession channel cfs, cfsc, cfst, cfsx · scheduler wk, wkc, wkp, wkg · health hl ·
-//              smart filter ai, aik, aio, ait, aim, aims, aimc, aix
+//              confession channel cfs, cfsc, cfst, cfsx, cfsw, per language cfl, cflv|cflc|cfld|cflo:<lang> ·
+//              scheduler wk, wkc, wkp, wkg · health hl · smart filter ai, aik, aio, ait, aim, aims, aimc, aix ·
+//              sponsored line sp, spt, spu, spg, spo, spx, per language spl, spv|splt|splu|splo|spld:<lang>
 //
 // poll: the bot's own wake (lib/wake.js) → a step of the due work. channel_post: a post in the wake
 // channel ticks the outside clock → the due work; posts elsewhere only carry the usual side work.
@@ -80,22 +82,25 @@ import * as wpm from './wpm.js';
 const STAFF_STATES = {
   add_channel: 'ch', ban: 'ban', unban: 'ban', bc_wait: 'bc', bc_btn: 'bc', wake_chat: 'owner', admin_add: 'owner', cf_chat: 'owner',
   ai_key: 'owner', ai_model: 'owner', ad_text: 'owner', ad_url: 'owner', ad_gap: 'owner', store_price: 'owner',
+  ad_ltext: 'owner', ad_lurl: 'owner',
 };
 // What each panel button needs: 'any' = any staff member, 'owner' = the owner alone.
 const ADMIN_ACTIONS = {
   '': 'any', x: 'any',
-  ch: 'ch', add: 'ch', rm: 'ch', rmy: 'ch', j: 'ch',
+  ch: 'ch', add: 'ch', rm: 'ch', rmy: 'ch', j: 'ch', chl: 'ch', chlt: 'ch', chla: 'ch',
   ban: 'ban', unban: 'ban',
   st: 'st',
   rp: 'rp', rv: 'rp', rb: 'rp', rr: 'rp', rd: 'rp',
   bc: 'bc', bcy: 'bc', bcn: 'bc', bcc: 'bc', bcs: 'bc', bcp: 'bc', bca: 'bc', bcb: 'bc', bcbx: 'bc',
   cf: 'cf', cfv: 'cf', cfa: 'cf', cfr: 'cf', cfb: 'cf', cfh: 'cf',
   cfs: 'owner', cfsc: 'owner', cfst: 'owner', cfsx: 'owner', cfsw: 'owner',
+  cfl: 'owner', cflv: 'owner', cflc: 'owner', cfld: 'owner', cflo: 'owner',
   ad: 'owner', adn: 'owner', adv: 'owner', adp: 'owner', adx: 'owner', adxy: 'owner',
   wk: 'owner', wkc: 'owner', wkp: 'owner', wkg: 'owner',
   hl: 'owner',
   ai: 'owner', aik: 'owner', aio: 'owner', ait: 'owner', aim: 'owner', aims: 'owner', aimc: 'owner', aix: 'owner',
   sp: 'owner', spt: 'owner', spu: 'owner', spg: 'owner', spo: 'owner', spx: 'owner',
+  spl: 'owner', spv: 'owner', splt: 'owner', splu: 'owner', splo: 'owner', spld: 'owner',
   sto: 'owner', stot: 'owner', stop: 'owner', stoy: 'owner', stor: 'owner', storx: 'owner',
 };
 const PROFILE_STATES = new Set(['profile_name', 'profile_bio', 'profile_photo']);
@@ -182,10 +187,10 @@ async function routeState(ctx, message, user, kv, st) {
     if (st.state === 'add_channel') return admin.onChannelInput(ctx, user, kv, message.text);
     if (st.state === 'wake_chat') return admin.onWakeChatInput(ctx, user, kv, message);
     if (st.state === 'admin_add') return admin.onAdminInput(ctx, user, message);
-    if (st.state === 'cf_chat') return confess.onChannelInput(ctx, user, kv, message);
+    if (st.state === 'cf_chat') return confess.onChannelInput(ctx, user, kv, message, st.data);
     if (st.state === 'ai_key') return admin.onAiKey(ctx, user, message);
     if (st.state === 'ai_model') return admin.onAiModel(ctx, user, message);
-    if (st.state === 'ad_text' || st.state === 'ad_url' || st.state === 'ad_gap') return ads.onInput(ctx, user, kv, st.state, message.text);
+    if (['ad_text', 'ad_url', 'ad_gap', 'ad_ltext', 'ad_lurl'].includes(st.state)) return ads.onInput(ctx, user, kv, st.state, message.text, st.data);
     if (st.state === 'store_price') return stars.onPrice(ctx, user, kv, message.text, st);
     return admin.onBanInput(ctx, user, message.text, st.state === 'ban');
   }
@@ -601,6 +606,12 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
       return admin.doRemove(ctx, kv, arg);
     case 'j':
       return admin.toggleJoin(ctx, kv, staff);
+    case 'chl':
+      return admin.showChannelLangs(ctx, arg);
+    case 'chlt':
+      return admin.toggleChannelLang(ctx, kv, arg, arg2);
+    case 'chla':
+      return admin.setChannelAllLangs(ctx, kv, arg);
     case 'ban':
       return admin.askBan(ctx, user, true);
     case 'unban':
@@ -664,6 +675,19 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
       return ads.ask(ctx, user, action.slice(2));
     case 'spo':
       return ads.toggle(ctx, kv);
+    case 'spl':
+      await clearState(user.id);
+      return ads.showLangs(ctx, kv);
+    case 'spv':
+      await clearState(user.id); // also "cancel" while asked for a language's text or link
+      return ads.showLang(ctx, kv, arg);
+    case 'splt':
+    case 'splu':
+      return ads.askLang(ctx, user, kv, action.slice(3), arg);
+    case 'splo':
+      return ads.setLangMode(ctx, kv, arg, 'off');
+    case 'spld':
+      return ads.setLangMode(ctx, kv, arg, 'default');
     case 'sto':
       await clearState(user.id);
       return stars.showOwner(ctx, kv);
@@ -726,6 +750,18 @@ async function routeAdmin(ctx, user, kv, staff, action, arg, arg2) {
       return confess.removeChannel(ctx, kv);
     case 'cfsw':
       return confess.toggleTop(ctx, kv);
+    case 'cfl':
+      await clearState(user.id);
+      return confess.showLangWalls(ctx, kv);
+    case 'cflv':
+      await clearState(user.id); // also "cancel" while asked for a language's channel
+      return confess.showLangWall(ctx, kv, arg);
+    case 'cflc':
+      return confess.askChannel(ctx, user, arg);
+    case 'cfld':
+      return confess.setLangWall(ctx, kv, arg, 'main');
+    case 'cflo':
+      return confess.setLangWall(ctx, kv, arg, 'off');
     default:
       return answer(ctx, t(ctx.lang, 'e.old_button'));
   }

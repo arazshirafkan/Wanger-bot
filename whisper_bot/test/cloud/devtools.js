@@ -19,7 +19,7 @@ const TARGET_403 = -1001005640892; // @telegram
 const TABLES = ['users', 'kv', 'channels', 'drafts', 'whispers', 'whisper_rcpts', 'snoops', 'blocks', 'user_state', 'broadcasts',
   'anon_msgs', 'anon_blocks', 'anon_words', 'ratings', 'reports', 'strikes', 'link_visits', 'admins', 'confessions', 'cf_comments',
   'rc_queue', 'rc_blocks', 'qboxes', 'qbox_questions', 'intros', 'gboxes', 'gbox_msgs', 'gbox_bans', 'payments', 'daily_stats'];
-const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title'];
+const CF_KEYS = ['cf_on', 'cf_chat', 'cf_chat_title', 'cf_username', 'cf_lang', 'cf_group', 'cf_group_title', 'cf_langs'];
 // The owner's own anonymous-section fields: saved before the run, restored after it.
 const OWNER_FIELDS = ['anon_code', 'anon_on', 'a_filter', 'a_links', 'a_text', 'a_silent', 'q_mode', 'q_text'];
 const TEST_IDS = [990000001, 990000002, 990000003, 990000004, 990000005, 990000009];
@@ -223,6 +223,8 @@ export default async function (input) {
       for (const [key, value] of [['cf_on', '1'], ['cf_chat', String(TARGET_403)], ['cf_chat_title', 'zz cloud test'], ['cf_username', ''], ['cf_lang', 'fa']]) {
         await db.run(sql`INSERT INTO kv (key, value) VALUES (${key}, ${value}) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
       }
+      // no language's own channel during the test (restored with the rest): every post goes to @telegram
+      await db.run(sql`DELETE FROM kv WHERE key = 'cf_langs'`);
       return true;
     case 'restore_cf_kv': {
       const saved = new Map((input.kv || []).map((r) => [r.key, r.value]));
@@ -352,8 +354,9 @@ export default async function (input) {
     case 'restore_channel': {
       const c = input.channel;
       const r = await db.run(sql`
-        INSERT INTO channels (uname, username, chat_id, title, warned_at, created_at)
-        VALUES (${c.uname}, ${c.username}, ${c.chat_id ?? null}, ${c.title ?? null}, ${c.warned_at ?? 0}, ${c.created_at ?? now})
+        INSERT INTO channels (uname, username, chat_id, title, warned_at, created_at, joins, langs)
+        VALUES (${c.uname}, ${c.username}, ${c.chat_id ?? null}, ${c.title ?? null}, ${c.warned_at ?? 0}, ${c.created_at ?? now},
+          ${c.joins ?? 0}, ${c.langs ?? ''})
         ON CONFLICT(uname) DO NOTHING`);
       return r.rowsAffected;
     }

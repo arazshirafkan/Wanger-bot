@@ -21,6 +21,7 @@ mock.addChat('not_admin_chan', { admin: false });
 mock.addChat('some_person', { type: 'private' });
 mock.addChat('wake_room', { title: 'Wake room' }); // the owner's private channel for the bot's wakes
 mock.addChat('confess_room', { title: 'Confessions' }); // the confession channel
+mock.addChat('muro_es', { title: 'Muro ES' }); // the wall's own channel for Spanish
 mock.addChat('qbox_chan', { title: 'Q Channel' }); // a user's channel with a question box
 process.env.TG_MOCK_URL = `http://127.0.0.1:${await mock.listen()}`;
 setupDatabase(schema); // what `npx tgcloud migrate` does on the platform
@@ -3074,6 +3075,153 @@ await scenario('eight more languages (zh uz es uk fr id de pt): picked or detect
   const end = await say(P.de, '❌ Chat beenden');
   assert.match(textsTo(end.calls, P.de.id), /✅ Chat beendet[\s\S]*Wie war dein letzter Chat/);
   assert.ok(!partnerOf(P.de) && !partnerOf(dora), 'the German control button ended the chat');
+});
+
+await scenario('per language: a forced-join channel for some languages only; the sponsored line per language (own text, or none); the wall\'s channel per language (or closed)', async () => {
+  // ---- forced join: @HIDE_i_SEEK for Persian users only ----
+  const hide = rows('SELECT id, username FROM channels ORDER BY id').find((c) => c.username === 'HIDE_i_SEEK');
+  assert.ok(hide, 'the seeded channel');
+  const list = await press(U.owner, 'a:ch');
+  assert.ok(dataOf(list.kb).includes(`a:chl:${hide.id}`), 'each channel has a languages button');
+  assert.match(list.text, /🌍 همه‌ی زبان‌ها/);
+  const pick = await press(U.owner, `a:chl:${hide.id}`);
+  assert.equal(dataOf(pick.kb).filter((d) => d.startsWith(`a:chlt:${hide.id}:`)).length, 13, 'all 13 languages to tick');
+  const chv = Number(row("SELECT value FROM kv WHERE key = 'chv'").value);
+  const onlyFa = await press(U.owner, `a:chlt:${hide.id}:fa`);
+  assert.equal(row('SELECT langs FROM channels WHERE id = ?', hide.id).langs, 'fa', 'from "all", the first tick means only that one');
+  assert.ok(buttons(onlyFa.kb).some((b) => b.text === '✅ 🇮🇷 فارسی'));
+  assert.ok(Number(row("SELECT value FROM kv WHERE key = 'chv'").value) > chv, 'cached join checks are dropped');
+  assert.match((await press(U.owner, `a:chlt:${hide.id}:fa`)).answer.text, /دست‌کم یک زبان/, 'the last language stays');
+  assert.match((await press(U.owner, 'a:ch')).text, /🇮🇷/);
+  const sofia = person(711000001, 'sofia_t', 'es', 'Sofía');
+  const parsa = person(711000002, 'parsa_t', 'fa', 'پارسا');
+  for (const u of [sofia, parsa]) for (const ch of ['Nepenthw_ir', 'wangerBots']) mock.setMember(ch, u.id, { status: 'member' });
+  assert.match((await onboard(sofia, 'es')).text, /Chat aleatorio/, 'Spanish: not asked to join the Persian-only channel');
+  const locked = await onboard(parsa, 'fa');
+  assert.match(locked.text, /@HIDE_i_SEEK/);
+  assert.ok(!/@wangerBots|@Nepenthw_ir/.test(locked.text), 'only the channel they miss');
+  await say(parsa, '/lang');
+  assert.match((await press(parsa, 'L:es')).text, /Chat aleatorio/, 'in Spanish, the Persian-only channel is not asked for');
+  await press(U.owner, `a:chla:${hide.id}`);
+  assert.equal(row('SELECT langs FROM channels WHERE id = ?', hide.id).langs, '', 'everyone again');
+
+  // ---- the sponsored line: a main text, Spanish with its own text and link, none in Chinese ----
+  await press(U.owner, 'a:sp');
+  await press(U.owner, 'a:spt');
+  await say(U.owner, 'تبلیغ برای همه');
+  await press(U.owner, 'a:spu');
+  await say(U.owner, '-');
+  if (row("SELECT value FROM kv WHERE key = 'ad_on'")?.value !== '1') await press(U.owner, 'a:spo');
+  const langs = await press(U.owner, 'a:spl');
+  assert.equal(dataOf(langs.kb).filter((d) => d.startsWith('a:spv:')).length, 13);
+  assert.match((await press(U.owner, 'a:spv:es')).text, /تبلیغ — 🇪🇸 Español[\s\S]*الان: ↪️ متن اصلی[\s\S]*متن: تبلیغ برای همه/);
+  assert.match((await press(U.owner, 'a:splu:es')).answer.text, /اول متن/, 'a link needs the language\'s own text first');
+  await press(U.owner, 'a:splt:es');
+  assert.match((await say(U.owner, '¡Oferta <b>especial</b>!')).text, /ذخیره شد[\s\S]*الان: ✏️ متن خودش/);
+  await press(U.owner, 'a:splu:es');
+  assert.match((await say(U.owner, 'https://example.es/oferta')).text, /لینک: https:\/\/example\.es\/oferta/);
+  assert.match((await press(U.owner, 'a:splo:zh')).text, /الان: 🚫 بدون تبلیغ/);
+  assert.match((await press(U.owner, 'a:sp')).text, /برای هر زبان: 🇨🇳 🚫 · 🇪🇸 ✏️/);
+  const [vEs, vZh, vFa] = [['es', 3], ['zh', 4], ['fa', 5]].map(([l, i]) => person(711000000 + i, `adv_${l}`, l));
+  for (const u of [vEs, vZh, vFa]) join(u);
+  const mEs = await onboard(vEs, 'es');
+  assert.match(mEs.text, /¡Oferta &lt;b&gt;especial&lt;\/b&gt;!/, 'its own text, escaped');
+  assert.ok(buttons(mEs.kb).some((b) => b.url === 'https://example.es/oferta'));
+  assert.ok(!/📢/.test((await onboard(vZh, 'zh')).text), 'no sponsored line in Chinese');
+  const mFa = await onboard(vFa, 'fa');
+  assert.match(mFa.text, /📢 <i>تبلیغ:<\/i> تبلیغ برای همه/, 'the main text elsewhere');
+  assert.ok(!buttons(mFa.kb).some((b) => b.url), 'the main text has no link');
+  await press(U.owner, 'a:spld:zh');
+  assert.ok(!JSON.parse(row("SELECT value FROM kv WHERE key = 'ad_langs'").value).zh, 'back to the main text');
+  await press(U.owner, 'a:spx');
+  assert.equal(row("SELECT value FROM kv WHERE key = 'ad_langs'").value, null, 'removing it removes the per-language texts too');
+
+  // ---- the wall: Spanish posts go to their own channel, closed for Chinese, the rest to the main one ----
+  if (row("SELECT value FROM kv WHERE key = 'cf_on'").value !== '1') await press(U.owner, 'a:cfst');
+  const walls = await press(U.owner, 'a:cfl');
+  assert.equal(dataOf(walls.kb).filter((d) => d.startsWith('a:cflv:')).length, 13);
+  assert.match((await press(U.owner, 'a:cflv:es')).text, /دیوار ناشناس — 🇪🇸 Español[\s\S]*↪️ کانال اصلی \(Confessions\)/);
+  await press(U.owner, 'a:cflc:es');
+  assert.match((await say(U.owner, 'fwd', fwdChannel(mock.state.chats.get('@not_admin_chan')))).text, /ادمین نیست/);
+  const muro = mock.state.chats.get('@muro_es');
+  assert.match((await say(U.owner, 'fwd', fwdChannel(muro))).text, /نوشته‌های 🇪🇸 Español از این به بعد به «Muro ES» می‌روند[\s\S]*📍 Muro ES/);
+  assert.match((await press(U.owner, 'a:cflo:zh')).text, /⛔ برای این زبان بسته است/);
+  assert.match((await press(U.owner, 'a:cfs')).text, /برای هر زبان: 🇨🇳 ⛔ · 🇪🇸 📍/);
+  assert.match((await press(U.owner, 'a:hl')).text, /Muro ES · 🇪🇸 Español/, 'every wall channel on the status page');
+  assert.deepEqual(dataOf((await press(vZh, 'cf')).kb), ['m'], 'closed for Chinese: nothing to write');
+  assert.match((await press(vZh, 'cw')).answer.text, /⏸/);
+  // a Spanish post: the reviewer sees its language; posted in Spanish to the Spanish channel only
+  await press(vEs, 'cf');
+  await press(vEs, 'cw');
+  await say(vEs, 'Hola muro, esto es anónimo');
+  const sent = await press(vEs, 'cs');
+  const esId = row('SELECT id FROM confessions WHERE author_id = ? ORDER BY id DESC', vEs.id).id;
+  assert.match(textsTo(sent.calls, OWNER), /🌐 زبان: 🇪🇸 Español/);
+  const ap = await press(U.owner, `a:cfa:${esId}`);
+  const esPost = ap.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === muro.id);
+  assert.ok(esPost, 'posted to the Spanish channel');
+  assert.match(esPost.params.text, /^🧱 <b>Muro anónimo n\.º \d+<\/b>/, 'in Spanish');
+  assert.ok(!ap.calls.some((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom), 'not in the main channel');
+  assert.equal(confession(esId).channel_id, muro.id);
+  const toAuthor = ap.calls.filter((c) => Number(c.params.chat_id) === vEs.id).flatMap((c) => buttons(c.params.reply_markup && c.params.reply_markup.inline_keyboard));
+  assert.ok(toAuthor.some((b) => b.url === `https://t.me/muro_es/${esPost.result.result.message_id}`), 'the author gets a link to the post in that channel');
+  // a Persian post still goes to the main channel
+  const faPost = await wallPost(vFa, 'یک نوشته‌ی فارسی برای کانال اصلی');
+  assert.ok(faPost.post, 'Persian: the main channel');
+  // the Spanish channel's discussion group is learned from Telegram's copy; a closed post's copy is deleted there
+  const talk = mock.addChat('muro_es_talk', { title: 'Muro chat', type: 'supergroup' });
+  mock.linkChats(muro, talk);
+  const copyOf = (post) => {
+    const mid = 92000 + seq++;
+    mock.seedMessage(talk.id, mid, post.params.text);
+    const channel = { id: muro.id, type: 'channel', title: muro.title };
+    return {
+      message_id: mid, from: { id: 777000, is_bot: false, first_name: 'Telegram' }, sender_chat: channel,
+      chat: { id: talk.id, type: 'supergroup', title: talk.title }, date: nowSec(), is_automatic_forward: true,
+      forward_origin: { type: 'channel', chat: channel, message_id: post.result.result.message_id, date: nowSec() },
+      text: post.params.text.replace(/<[^>]+>/g, ''),
+    };
+  };
+  const deliver = async (message) => {
+    since();
+    track(await onMessage(message, { update: { update_id: seq++, message } }));
+    return since();
+  };
+  await deliver(copyOf(esPost));
+  assert.equal(JSON.parse(row("SELECT value FROM kv WHERE key = 'cf_langs'").value).es.group, String(talk.id), 'the group, kept with the Spanish channel');
+  advance(60);
+  await press(vEs, 'cf');
+  await press(vEs, 'cw');
+  await say(vEs, 'Este no admite comentarios');
+  await press(vEs, 'co:n');
+  await press(vEs, 'cs');
+  const closedId = row('SELECT id FROM confessions WHERE author_id = ? ORDER BY id DESC', vEs.id).id;
+  const closed = (await press(U.owner, `a:cfa:${closedId}`)).calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === muro.id);
+  const copy = copyOf(closed);
+  assert.ok((await deliver(copy)).some((c) => c.method === 'deleteMessage' && Number(c.params.chat_id) === talk.id && c.params.message_id === copy.message_id),
+    'comments closed: its copy in the Spanish group is deleted');
+  // reactions count per channel, and the week's top goes up in each channel, in its language
+  track(await onReactionCount({
+    chat: { id: muro.id, type: 'channel', title: 'Muro ES' }, message_id: esPost.result.result.message_id, date: nowSec(),
+    reactions: [{ type: { type: 'emoji', emoji: '❤' }, total_count: 4 }],
+  }));
+  assert.equal(confession(esId).reactions, 4);
+  track(await onReactionCount(reactions(faPost.postId, [['🔥', 2]])));
+  rawDatabase().prepare("INSERT INTO kv (key, value) VALUES ('cf_top', '1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
+  rawDatabase().prepare("DELETE FROM kv WHERE key = 'cf_top_week'").run();
+  const { postWeeklyTop } = await import('../tgcloud/lib/confess.js');
+  const { createCtx } = await import('../tgcloud/lib/tg.js');
+  since();
+  assert.equal(await postWeeklyTop(createCtx({}), Object.fromEntries(rows('SELECT key, value FROM kv').map((r) => [r.key, r.value]))), true);
+  const tops = since().filter((c) => c.method === 'sendMessage' && /🔥/.test(c.params.text || ''));
+  const esTop = tops.find((c) => Number(c.params.chat_id) === muro.id);
+  assert.ok(esTop && esTop.params.text.includes(`https://t.me/muro_es/${esPost.result.result.message_id}`), 'the Spanish channel\'s own top');
+  assert.ok(!/confess_room/.test(esTop.params.text), 'only its own posts');
+  assert.ok(tops.some((c) => Number(c.params.chat_id) === confessRoom && c.params.text.includes(`confess_room/${faPost.postId}`)), 'and the main channel\'s');
+  // back to the main channel for both
+  await press(U.owner, 'a:cfld:es');
+  await press(U.owner, 'a:cfld:zh');
+  assert.equal(row("SELECT value FROM kv WHERE key = 'cf_langs'").value, null);
 });
 
 await scenario('security: whisper and anonymous texts never in callback_data or traces; Telegram rejected nothing unexpected', async () => {
