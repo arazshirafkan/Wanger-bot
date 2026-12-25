@@ -27,5 +27,16 @@
   "how_2": "Guruhda /config yuboring yoki Aegis’ni shaxsiy chatda ochib, guruhni tanlang.",
   "how_3": "Sozlash ustasida andozani tanlang — tayyor. Keyinchalik istalgan narsani oʻzgartirishingiz mumkin.",
   "honest": "Aegis faqat Telegram botlarga ruxsat bergan ishlarni qiladi: u admin boʻlishi kerak, baʼzi imkoniyatlar uchun maxsus admin huquqlari zarur. Aʼzolarning shaxsiy chatlariga kirish huquqi yoʻq.",
-  "footer": "Aegis Telegram’ning serversiz (serverless) platformasida ishlaydi."
+  "footer": "Aegis Telegram’ning serversiz (serverless) platformasida ishlaydi.",
+  "cat_title": "📚 Aegis qila oladigan hamma narsa",
+  "cat_search": "Imkoniyat yoki buyruqni qidirish…",
+  "cat_none": "Hech narsa topilmadi.",
+  "cat_priv": "shaxsiyda ham",
+  "cat_core": "🛡 Guruhlar va kanallar",
+  "cat_fun": "🎮 Koʻngilochar, oʻyinlar va vositalar",
+  "cat_hint": "Guruhda adminlar har birini panelda (🎮 Koʻngilochar) yoqadi yoki oʻchiradi; koʻp buyruqlar oddiy soʻz bilan ham ishlaydi.",
+  "f_tools_t": "🧰 Vositalar",
+  "f_tools": "Eslatmalar, «hozir yoʻqman» (AFK), tarjima, koʻp xabarni birdan oʻchirish uchun /purge va bot jamoasi uchun eng koʻp ishlatiladigan imkoniyatlar.",
+  "f_gift_t": "💝 Yaratuvchiga sovgʻalar",
+  "f_gift": "Aʼzolar bot yaratuvchisiga ramziy sovgʻa (bepul) yoki Telegram sovgʻasi bilan rahmat aytishi mumkin; sovgʻalar devori, vaqt kapsulalari va sovgʻalar yili."
 }

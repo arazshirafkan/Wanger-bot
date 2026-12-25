@@ -191,5 +191,21 @@
   "dbd_k_kick": "Chiqarib yuborishlar",
   "dbd_k_ban": "Bloklashlar",
   "dbd_k_blacklist": "Qora roʻyxat",
-  "dbd_k_demote": "Lavozimdan tushirishlar"
+  "dbd_k_demote": "Lavozimdan tushirishlar",
+  "btn_card_pic": "🖼 Rasm sifatida",
+  "card_pic_none": "U guruhda siz uchun karta yoʻq: avval u yerda yozing, yoki guruhda statistika va ballar oʻchirilgan.",
+  "card_pic_hint": "🖼 «Rasm sifatida» bu kartani qurilmangizda chizadi; u shu chatga, ulashishga tayyor holda keladi.",
+  "card_pic_title": "🪪 Mening kartam",
+  "card_caption": "🪪 {user} — {title} · @{bot}",
+  "card_l_level": "Daraja",
+  "card_l_points": "Ball",
+  "card_l_rank": "Oʻrin",
+  "card_l_messages": "Xabarlar",
+  "card_l_thanks": "Rahmatlar",
+  "card_l_streak": "Ketma-ket kun",
+  "card_l_badges": "Nishonlar",
+  "card_l_next": "Keyingi darajagacha {n} ball",
+  "dbd_pic": "🖼 Rasm sifatida yuborish",
+  "dbd_pic_head": "soʻnggi 30 kun",
+  "dbd_pic_caption": "📊 {title} — soʻnggi 30 kun · @{bot}"
 }

@@ -3,7 +3,7 @@
  * Every screen edits the pressed message when there is one, else sends a new message.
  */
 import { OWNER_ID } from '../config.js';
-import { appUrl, btn, me, screen, urlBtn } from '../core/tg.js';
+import { appBtn, appUrl, btn, me, screen, urlBtn } from '../core/tg.js';
 import { fullName, iso } from '../core/util.js';
 import { addToChannelUrl, addToGroupUrl, deepLinkRights } from '../engines/rights.js';
 import { staff, stars } from '../engines/system.js';
@@ -61,7 +61,10 @@ export async function help(ctx, user, place = null) {
   const lang = user.lang;
   const parts = [t(lang, 'start.help')];
   if (user.user_id === OWNER_ID) parts.push('', t(lang, 'start.help_owner'));
-  return screen(ctx, user.user_id, place, parts.join('\n'), [[urlBtn(t(lang, 'start.btn_site'), await siteUrl(ctx, lang))], [btn(t(lang, 'common.back'), 'mm')]], 'help');
+  const site = await siteUrl(ctx, lang);
+  /* 📚 every feature, searchable, with the add links (webapp/catalog.html: the same fragment as the landing page) */
+  return screen(ctx, user.user_id, place, parts.join('\n'), [[appBtn(t(lang, 'start.btn_catalog'), site.replace('/about#', '/catalog#'))],
+    [urlBtn(t(lang, 'start.btn_site'), site)], [btn(t(lang, 'common.back'), 'mm')]], 'help');
 }
 
 /* "Join these channels first": one URL button per missing channel, then "✅ I joined". */

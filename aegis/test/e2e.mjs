@@ -9228,6 +9228,107 @@ await scenario('🎯 a group goal for the creator: Premium or a Telegram gift, p
   Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], premiumGifts: [], starBalance: 0 });
 });
 
+await scenario('🖼 pictures drawn on the member\'s device and sent to their own chat: a meme from a photo, the /me card, a group\'s statistics; 📚 the feature catalog Mini App', async () => {
+  const code = async (fn) => {
+    try {
+      await fn();
+      return 'ok';
+    } catch (e) {
+      return (e && e.parameters && e.parameters.code) || String(e);
+    }
+  };
+  const jpeg = `data:image/jpeg;base64,${Buffer.from(fixture('base420.jpg')).toString('base64')}`;
+  const ep = (u, input) => mediaEndpoint(input, { initData: { user: u, auth_date: 1 } });
+  const bot = mock.bot.username;
+  let mark = 0;
+  const newCalls = () => mock.state.calls.slice(mark);
+  /* 😂 a meme: the button on a photo in private; the endpoint gives the photo; the picture comes back to the member's chat */
+  const tools = await dm(P9.ivy, null, { photo: PHOTO });
+  const j = row('SELECT * FROM aegis_media_jobs WHERE user_id = ? ORDER BY id DESC LIMIT 1', P9.ivy.id);
+  const memeBtn = kb(mock.get(P9.ivy.id, midOf(lastSentTo(tools, P9.ivy.id)))).find((b) => b.web_app && /meme\?j=/.test(b.web_app.url));
+  assert.ok(memeBtn, 'a meme button');
+  assert.equal(memeBtn.web_app.url, `${APP_URL}meme?j=${j.id}`);
+  assert.equal(memeBtn.text, '😂 Make a meme');
+  const m = await ep(P9.ivy, { action: 'meme', job: j.id });
+  assert.equal(m.mime, 'image/jpeg');
+  assert.ok(m.image.length > 100);
+  assert.deepEqual([m.text.meme_title, m.text.meme_top, m.text.pic_send], ['😂 Meme maker', 'Top text', '📨 Send it to my chat']);
+  assert.equal(await code(() => ep(P9.jay, { action: 'meme', job: j.id })), 'GONE', 'someone else\'s photo');
+  mark = mock.state.calls.length;
+  const sentMeme = await ep(P9.ivy, { action: 'meme_send', job: j.id, image: jpeg });
+  assert.equal(sentMeme.text, '✅ Sent — it\'s in your chat with Aegis, to forward or save.');
+  const photo = newCalls().find((c) => c.method === 'sendPhoto' && c.params.chat_id === P9.ivy.id);
+  assert.ok(photo, 'sent to the member\'s own chat');
+  assert.equal(photo.params.caption, `😂 Made with @${bot}`);
+  assert.equal(await code(() => ep(P9.ivy, { action: 'meme_send', job: j.id, image: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })), 'BAD');
+  assert.ok(row("SELECT id FROM aegis_audit WHERE action = 'media.pic' AND actor_id = ?", P9.ivy.id));
+  /* 🪪 the /me card: a button in the group leads to the member's own card in private, then to the picture */
+  const meMsg = toChat(await tmsg(P8.pat, '/me'), THETA)[0];
+  const cardUrl = kb({ markup: meMsg.params.reply_markup })[0].url;
+  assert.equal(cardUrl, `https://t.me/${bot}?start=mc_${THETA}`);
+  /* Pat never opened Aegis in private: the language first, then the card (the payload waits) */
+  join(P8.pat, -1001, -1002, -1004, -1005);
+  const pickMsg = lastSentTo(await dm(P8.pat, `/start mc_${THETA}`), P8.pat.id);
+  assert.match(pickMsg.params.text, /Choose your language/);
+  await press(P8.pat, 'lg:en', midOf(pickMsg));
+  const open = mock.get(P8.pat.id, midOf(pickMsg));
+  assert.match(open.text, /👤 <b>⁨Pat⁩<\/b> in ⁨Theta⁩/);
+  assert.match(open.text, /🖼 «As a picture» draws this card on your device/);
+  assert.equal(kb(open)[0].web_app.url, `${APP_URL}card?c=${THETA}`);
+  const c = await ep(P8.pat, { action: 'card', chat: THETA });
+  assert.equal(c.name, 'Pat');
+  assert.equal(c.title, 'Theta');
+  const ms = row('SELECT * FROM aegis_member_stats WHERE chat_id = ? AND user_id = ?', THETA, P8.pat.id);
+  assert.deepEqual([c.points, c.messages, c.thanks], [String(ms.points), String(ms.messages), String(ms.thanks_got)]);
+  assert.ok(c.progress >= 0 && c.progress <= 1);
+  assert.match(c.toNext, /^\d+ points to the next level$/);
+  assert.deepEqual([c.text.level, c.text.streak, c.text.pic_title], ['Level', 'Days in a row', '🪪 My card']);
+  assert.ok(Array.isArray(c.badges) && c.badges.every((b) => !/[<>]/.test(b)));
+  mark = mock.state.calls.length;
+  await ep(P8.pat, { action: 'card_send', chat: THETA, image: jpeg });
+  const cardPhoto = newCalls().find((x) => x.method === 'sendPhoto' && x.params.chat_id === P8.pat.id);
+  assert.equal(cardPhoto.params.caption, `🪪 Pat in Theta · @${bot}`);
+  const stranger = { id: 860000777, is_bot: false, first_name: 'Zed', language_code: 'en' };
+  assert.equal(await code(() => ep(stranger, { action: 'card', chat: THETA })), 'NONE', 'no card for someone who never wrote there');
+  assert.equal(await code(() => ep(P8.pat, { action: 'card', chat: -42 })), 'NONE');
+  assert.match(lastSentTo(await dm(P9.ivy, `/start mc_${THETA}`), P9.ivy.id).params.text, /There's no card for you in that group/);
+  /* 📊 a group's statistics as a picture: admins only, checked live, to their own chat */
+  const dash = (await import('../tgcloud/endpoints/dash.js')).default;
+  const dd = await dash({ chat: DELTA }, { initData: { user: Q.olga } });
+  assert.equal(dd.text.pic, '🖼 Send as a picture');
+  assert.equal(dd.bot, bot);
+  mark = mock.state.calls.length;
+  assert.equal((await dash({ chat: DELTA, action: 'send', image: jpeg }, { initData: { user: Q.olga } })).ok, true);
+  const dp = newCalls().find((x) => x.method === 'sendPhoto' && x.params.chat_id === Q.olga.id);
+  assert.equal(dp.params.caption, `📊 Delta — the last 30 days · @${bot}`);
+  assert.equal(await code(() => dash({ chat: DELTA, action: 'send', image: jpeg }, { initData: { user: P5.ivy } })), 'NO_ACCESS', 'a member can\'t');
+  /* at most 10 pictures an hour, all kinds together */
+  let limited = '';
+  for (let i = 0; i < 12 && !limited; i += 1) {
+    const r = await code(() => ep(P9.ivy, { action: 'meme_send', job: j.id, image: jpeg }));
+    if (r !== 'ok') limited = r;
+  }
+  assert.equal(limited, 'LIMIT');
+  assert.equal(row("SELECT COUNT(*) AS n FROM aegis_audit WHERE action = 'media.pic' AND actor_id = ? AND at >= ?", P9.ivy.id, nowS() - 3600).n, 10);
+  tick(3601);
+  assert.equal(await code(() => ep(P9.ivy, { action: 'meme_send', job: j.id, image: jpeg })), 'ok', 'an hour later');
+  /* 📚 the catalog: a Mini App button on ❓ Help with the landing page's fragment; every fun feature by its group */
+  const help = lastSentTo(await dm(P9.ivy, '/help'), P9.ivy.id);
+  const cat = kb({ markup: help.params.reply_markup }).find((b) => b.web_app);
+  assert.equal(cat.text, '📚 All features');
+  assert.match(cat.web_app.url, new RegExp(`^${APP_URL.replace(/[.]/g, '\\.')}catalog#bot=${bot}&lang=en&g=[a-z_]+(%2B[a-z_]+)+&c=[a-z_]+(%2B[a-z_]+)+$`));
+  const list = await ep(P9.ivy, { action: 'catalog' });
+  assert.equal(list.cats.length, 16);
+  assert.equal(list.cats.reduce((a, x) => a + x.feats.length, 0), 111);
+  const dice = list.cats.find((x) => x.code === 'dice');
+  assert.deepEqual([dice.name, dice.feats[0].e, dice.feats[0].n, dice.feats[0].cmds[0], dice.feats[0].priv], ['🎲 Dice games', '🎲', 'Dice', 'dice', true]);
+  assert.equal(list.cats.flatMap((x) => x.feats).find((f) => f.cmds.includes('mafia')).priv, false, 'a group game');
+  assert.ok(list.cats.every((x) => x.feats.every((f) => f.n && f.d && !/[<>‏]/.test(f.n + f.d))));
+  const fa = await ep(U.owner, { action: 'catalog' });
+  assert.equal(fa.lang, 'fa');
+  assert.equal(fa.rtl, true);
+});
+
 await scenario('🌐 the failure log: Telegram refusals and 5xx, an update Telegram had to send again, an outside site that fails or is slow (then skipped a while) — kept with no time limit, shown in /staff, exported as CSV', async () => {
   rawDatabase().prepare('DELETE FROM aegis_fail_log').run();
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key LIKE 'net_skip_%'").run();

@@ -1,6 +1,7 @@
 // A group's statistics dashboard: asks the dash endpoint (which checks the admin live) for 30 days
 // of numbers and draws them with plain SVG. Names come from the server and are set with
-// textContent only.
+// textContent only. «🖼» draws the headline numbers, the 30 days and the hours on a canvas here and
+// sends the picture through the same endpoint to the admin's own private chat.
 (function () {
   const tg = window.Telegram && window.Telegram.WebApp;
   const $ = (id) => document.getElementById(id);
@@ -157,6 +158,93 @@
     }
   }
 
+  /* the picture: 1080×1350, drawn here with the device's fonts (every script, right to left too) */
+  function picture(d, labels, col) {
+    const W = 1080;
+    const H = 1350;
+    const c = $('canvas');
+    const g = c.getContext('2d');
+    const font = (px, bold) => `${bold ? 'bold ' : ''}${px}px system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", Vazirmatn, Tahoma, sans-serif`;
+    const blue = '#2a78d6';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = blue;
+    g.fillRect(0, 0, W, 210);
+    g.direction = d.rtl ? 'rtl' : 'ltr';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff';
+    g.font = font(34);
+    g.fillText(`📊 ${T.title} · ${T.pic_head}`, W / 2, 62);
+    g.font = font(58, true);
+    let title = d.title;
+    while (g.measureText(title).width > W - 120 && title.length > 4) title = `${title.slice(0, -2)}…`;
+    g.fillText(title, W / 2, 140);
+    /* four tiles */
+    const tiles = [[fmt(d.totals.d1.messages), `${T.messages} · ${T.today}`], [fmt(d.totals.d7.messages), `${T.messages} · ${T.d7}`],
+      [fmt(d.totals.d30.writers), `${T.active} · ${T.d30}`], [d.members ? fmt(d.members) : '—', T.count]];
+    const tw = (W - 120 - 30 * 3) / 4;
+    tiles.forEach(([v, k], i) => {
+      const x = 60 + (d.rtl ? 3 - i : i) * (tw + 30);
+      g.fillStyle = '#f2f4f8';
+      g.fillRect(x, 250, tw, 160);
+      g.fillStyle = '#111111';
+      g.font = font(52, true);
+      g.fillText(v, x + tw / 2, 310);
+      g.fillStyle = '#666666';
+      g.font = font(24);
+      let kk = k;
+      while (g.measureText(kk).width > tw - 20 && kk.length > 4) kk = `${kk.slice(0, -2)}…`;
+      g.fillText(kk, x + tw / 2, 375);
+    });
+    /* columns: the 30 days, then the 24 hours (left to right in every language, like the page's charts) */
+    const bars = (top, height, values, head) => {
+      g.direction = d.rtl ? 'rtl' : 'ltr';
+      g.textAlign = d.rtl ? 'right' : 'left';
+      g.fillStyle = '#111111';
+      g.font = font(32, true);
+      g.fillText(head, d.rtl ? W - 60 : 60, top);
+      const max = niceMax(Math.max(1, ...values));
+      const x0 = 60;
+      const w = W - 120;
+      const y0 = top + 40 + height;
+      g.strokeStyle = '#e3e6ec';
+      g.lineWidth = 2;
+      for (let k = 0; k <= 4; k += 1) {
+        const y = y0 - (height * k) / 4;
+        g.beginPath();
+        g.moveTo(x0, y);
+        g.lineTo(x0 + w, y);
+        g.stroke();
+      }
+      const step = w / values.length;
+      g.fillStyle = blue;
+      values.forEach((v, i) => {
+        const h = (v / max) * height;
+        g.fillRect(x0 + i * step + step * 0.15, y0 - h, step * 0.7, Math.max(h, v ? 3 : 0));
+      });
+      g.direction = 'ltr';
+      g.textAlign = 'left';
+      g.fillStyle = '#888888';
+      g.font = font(22);
+      g.fillText(fmt(max), x0, top + 40 - 14);
+    };
+    bars(470, 250, col('messages'), `${T.messages} · ${T.d30}`);
+    bars(860, 200, d.hours, T.hours);
+    /* the most active (first three) */
+    g.direction = d.rtl ? 'rtl' : 'ltr';
+    g.textAlign = 'center';
+    g.fillStyle = '#333333';
+    g.font = font(30);
+    const top3 = d.top.slice(0, 3).map((x, i) => `${['🥇', '🥈', '🥉'][i]} \u2068${x.name.slice(0, 18)}\u2069 ${fmt(x.messages)}`).join('   ');
+    if (top3) g.fillText(top3, W / 2, 1180, W - 100);
+    g.fillStyle = blue;
+    g.font = font(30, true);
+    g.direction = 'ltr';
+    g.fillText(`@${d.bot}`, W / 2, H - 60);
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+
   function render(d) {
     T = d.text;
     document.documentElement.lang = d.lang;
@@ -206,6 +294,20 @@
       html('td', null, labels[i], r);
       for (const k of ['messages', 'active', 'joins', 'leaves']) html('td', null, fmt(col(k)[i]), r);
     }
+    let busy = false;
+    $('b-pic').textContent = T.pic;
+    $('b-pic').onclick = () => {
+      if (busy) return;
+      busy = true;
+      $('b-pic').disabled = true;
+      $('pic-status').textContent = T.pic_sending;
+      tg.Serverless.call('dash', { chat, action: 'send', image: picture(d, labels, col) }, (err, res) => {
+        busy = false;
+        $('b-pic').disabled = false;
+        $('pic-status').textContent = err ? err.message : res.text;
+        if (!err && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      });
+    };
     $('b-close').textContent = T.close;
     $('b-close').onclick = () => (tg ? tg.close() : window.close());
     $('loading').hidden = true;

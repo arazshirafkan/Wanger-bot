@@ -10,7 +10,8 @@
 </head>
 <body class="dash">
   <!-- A group's statistics dashboard (opened from 📊 Statistics in the panel: dash?c=<chat id>).
-       Every text and number comes from the dash endpoint, which checks the admin live. -->
+       Every text and number comes from the dash endpoint, which checks the admin live. «🖼» draws the same numbers as a
+       picture here, on this device, and the endpoint sends it to the admin's own chat. -->
   <main id="app" class="viz-root" hidden>
     <h1 id="title"></h1>
     <p id="note" class="muted"></p>
@@ -22,6 +23,9 @@
     <section class="card"><h2 id="h-top"></h2><div class="hbars" id="c-top"></div></section>
     <section class="card"><h2 id="h-punish"></h2><div class="hbars" id="c-punish"></div></section>
     <details class="card"><summary id="h-table"></summary><div class="table-wrap"><table id="t-days"></table></div></details>
+    <div class="actions"><button id="b-pic" type="button"></button></div>
+    <p id="pic-status" class="muted small"></p>
+    <canvas id="canvas" width="1080" height="1350" hidden></canvas>
     <button id="b-close" type="button" class="plain"></button>
   </main>
   <div id="tip" class="tip" role="status" hidden></div>

@@ -64,9 +64,7 @@ const flist = (lang, key) => t(lang, `fallist.${key}`).split('\n').map((x) => x.
 const norm = (s) => foldApos(normalizeWord(String(s || '').replace(RLM, '').replace(new RegExp(fun.PASTE_MARK, 'g'), '')).replace(/\u0307/g, '').replace(/ı/g, 'i'));
 /* Capitals as the language writes them: Turkish «i» is «İ» (there is no Intl here for toLocaleUpperCase) */
 const upper = (lang, s) => (lang === 'tr' ? String(s).replace(/i/g, 'İ') : String(s)).toUpperCase();
-/* features that need a group (members, replies, the group's own lists); the rest also work in private */
-const GROUP_ONLY = new Set(['mafia', 'spy', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme', 'story', 'whois', 'ask', 'bell', 'afk']);
-const PRIVATE_OK = new Set(fun.CODES.filter((c) => !GROUP_ONLY.has(c)));
+const { GROUP_ONLY, PRIVATE_OK } = fun;
 const KEY_CODE = { hug: 'act', pat: 'act', highfive: 'act', wave: 'act', cheer: 'act', birthday: 'bday', birthdays: 'bday', fun: 'fun', fal: 'fal', kuzeh: 'yalda', reminders: 'remind' };
 const MENUS = new Set(['fun', 'fal']);
 /* not features: an admin marks or unmarks a fun special member (a reply, an id or @username) */

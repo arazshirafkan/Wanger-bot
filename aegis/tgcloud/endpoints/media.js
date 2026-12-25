@@ -9,6 +9,11 @@
  * (a JPEG or PNG, base64) to the member's own private chat, a few an hour.
  * And 🎆 the year with gifts, drawn the same way: { action: 'recap', who: 'yr' (the owner's year, the owner only) | 'me' (the
  * caller's own share), back: 0 | 1 } gives the texts; wall_send with m: 'yr' | 'me' sends it with the year's caption.
+ * 😂 A meme from a photo job (webapp/meme.html): { action: 'meme', job } gives the photo and the texts, { action: 'meme_send',
+ * job, image } sends the finished picture to the member's own chat. 🪪 The /me card (webapp/card.html): { action: 'card', chat }
+ * gives the caller's own card in that group, { action: 'card_send', chat, image } sends its picture. Pictures: ui/media.js
+ * sendPicture (JPEG or PNG, ≤ 3 MB, a few an hour). 📚 { action: 'catalog' } gives every fun feature, by group, in the
+ * caller's language (webapp/catalog.html; the rest of that page comes from site-strings.js).
  */
 import { EndpointError, InputFile } from 'sdk';
 import { OWNER_ID } from '../lib/config.js';
@@ -19,10 +24,14 @@ import { base64, unbase64 } from '../lib/core/files.js';
 import { sniff } from '../lib/core/image.js';
 import { call, createCtx, me, send } from '../lib/core/tg.js';
 import { tzOf } from '../lib/core/clock.js';
-import { esc, nowSec, short, toInt } from '../lib/core/util.js';
+import { esc, fullName, nowSec, short, toInt } from '../lib/core/util.js';
+import * as chats from '../lib/engines/chats.js';
 import * as fun from '../lib/engines/fun.js';
 import { gifts } from '../lib/engines/system.js';
+import * as settings from '../lib/engines/settings.js';
 import * as users from '../lib/engines/users.js';
+import { sendPicture } from '../lib/ui/media.js';
+import { cardData } from '../lib/ui/social.js';
 import { isRtl, num, pickLang, t } from '../lib/i18n/index.js';
 
 const plain = (s) => String(s).replace(/[\u200F\u2068\u2069]/g, '');
@@ -105,6 +114,52 @@ async function recap(ctx, input, user, lang, cfg, owner, now) {
   };
 }
 
+/* 📚 every fun feature by its group, in the caller's language: the catalog Mini App filters it on the device */
+function catalog(lang) {
+  const cats = [];
+  for (const f of fun.FEATURES) {
+    let c = cats.find((x) => x.code === f.cat);
+    if (!c) cats.push((c = { code: f.cat, name: bare(t(lang, `fun.cat_${f.cat}`)), feats: [] }));
+    c.feats.push({ e: f.emoji, n: bare(t(lang, `fun.n_${f.code}`)), d: bare(t(lang, `fun.d_${f.code}`)), cmds: f.cmds.slice(0, 5), priv: fun.PRIVATE_OK.has(f.code) });
+  }
+  return { lang, rtl: isRtl(lang), cats };
+}
+
+const picError = (lang, why) => new EndpointError(bare(t(lang, why === 'limit' ? 'media.pic_limit' : 'media.pic_bad', { n: fun.PICS_HOUR })), { code: why.toUpperCase() });
+const PIC_WORDS = ['pic_send', 'pic_sending', 'pic_hint'];
+const picWords = (lang) => Object.fromEntries(PIC_WORDS.map((w) => [w, bare(t(lang, `media.${w}`))]));
+
+/* 🪪 the caller's own card in a group (as /me shows it), for the picture; only where the group keeps statistics or points */
+async function cardPic(input, user, lang) {
+  const ctx = createCtx({ kind: 'endpoint' });
+  try {
+    const c = toInt(input.chat);
+    const chat = c < 0 ? await chats.get(c) : null;
+    const s = chat && Number(chat.registered) && Number(chat.active) && chat.type !== 'channel' ? await settings.all(ctx, c) : null;
+    const d = s && (settings.flag(s, 'stats_on') || settings.flag(s, 'pts_on')) ? await cardData(lang, chat, user.id) : null;
+    if (!d || !d.known) throw new EndpointError(bare(t(lang, 'soc.card_pic_none')), { code: 'NONE' });
+    const name = fullName(user).slice(0, 64);
+    const title = bare(chat.title || '').slice(0, 64);
+    const bot = (await me(ctx)).username;
+    if (input.action === 'card_send') {
+      const why = await sendPicture(ctx, user.id, input.image, t(lang, 'soc.card_caption', { user: esc(name), title: esc(short(title, 40)), bot: esc(bot) }), 'card');
+      if (why) throw picError(lang, why);
+      return { ok: true, text: bare(t(lang, 'media.pic_sent')) };
+    }
+    const labels = ['level', 'points', 'rank', 'messages', 'thanks', 'streak', 'badges'];
+    return {
+      lang, rtl: isRtl(lang), bot, name, title, level: bare(num(lang, d.level)), points: bare(num(lang, d.points)), rank: bare(num(lang, d.rank)),
+      messages: bare(num(lang, d.messages)), thanks: bare(num(lang, d.thanks)), streak: bare(num(lang, d.streak)), badges: d.badges.map(bare).slice(0, 12),
+      progress: d.next > 0 ? Math.max(0, Math.min(1, d.points / d.next)) : 1, toNext: bare(t(lang, 'soc.card_l_next', { n: Math.max(0, d.next - d.points) })),
+      text: { ...picWords(lang), pic_title: bare(t(lang, 'soc.card_pic_title')), ...Object.fromEntries(labels.map((w) => [w, bare(t(lang, `soc.card_l_${w}`))])) },
+    };
+  } catch (err) {
+    if (err instanceof EndpointError) throw err;
+    await errors.record(ctx, err, { source: 'endpoint.media', userId: user.id });
+    throw err;
+  }
+}
+
 export default async function (input, pctx) {
   const init = (pctx && pctx.initData) || {};
   const user = init.user;
@@ -115,6 +170,11 @@ export default async function (input, pctx) {
   if (input && (input.action === 'wall' || input.action === 'wall_send' || input.action === 'recap')) {
     if ((await kv.get('shutdown')) === '1') throw new EndpointError(bare(t(lang, 'gift.closed_toast')), { code: 'OFF' });
     return wall(input, user, lang);
+  }
+  if (input && input.action === 'catalog') return catalog(lang);
+  if (input && (input.action === 'card' || input.action === 'card_send')) {
+    if ((await kv.get('shutdown')) === '1') throw new EndpointError(bare(t(lang, 'gift.closed_toast')), { code: 'OFF' });
+    return cardPic(input, user, lang);
   }
   if ((await kv.get('g_media')) === '0') throw new EndpointError('Media tools are turned off', { code: 'OFF' });
   const j = await fun.job(toInt(input && input.job));
@@ -127,10 +187,16 @@ export default async function (input, pctx) {
       await send(ctx, user.id, t(lang, 'media.app_sent_text', { text: `<code>${esc(text)}</code>` }), null, 'media-ocr-text');
       return { ok: true, text: plain(t(lang, 'media.app_sent')) };
     }
+    if (input.action === 'meme_send') {
+      const why = await sendPicture(ctx, user.id, input.image, t(lang, 'media.meme_caption', { bot: esc((await me(ctx)).username) }), 'meme');
+      if (why) throw picError(lang, why);
+      return { ok: true, text: bare(t(lang, 'media.pic_sent')) };
+    }
     const bytes = await call(ctx, 'getFileContent', { file_id: fun.jobData(j).big || j.file_id }, 'media-app-get');
     if (bytes.length > 6 * 1024 * 1024) throw new EndpointError(plain(t(lang, 'media.too_big')), { code: 'TOO_BIG' });
     const kind = sniff(bytes);
-    const words = ['app_title', 'app_ocr', 'app_qr', 'app_lang', 'app_run', 'app_running', 'app_copy', 'app_copied', 'app_send', 'app_none', 'app_qr_none', 'app_note'];
+    const words = input.action === 'meme' ? ['meme_title', 'meme_top', 'meme_bottom', 'meme_size', ...PIC_WORDS]
+      : ['app_title', 'app_ocr', 'app_qr', 'app_lang', 'app_run', 'app_running', 'app_copy', 'app_copied', 'app_send', 'app_none', 'app_qr_none', 'app_note'];
     return {
       lang, rtl: isRtl(lang), ocrLang: OCR_LANGS[lang] || 'eng', mime: kind === 'png' ? 'image/png' : 'image/jpeg', image: base64(bytes),
       text: Object.fromEntries(words.map((w) => [w, plain(t(lang, `media.${w}`))])),

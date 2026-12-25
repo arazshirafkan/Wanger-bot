@@ -96,5 +96,17 @@
   "app_note": "一切都在你的设备上用免费开源库完成；语言数据只下载一次。",
   "app_empty": "没有可发送的内容。",
   "app_sent": "已发送。",
-  "app_sent_text": "🔤 你照片中的文字：\n{text}"
+  "app_sent_text": "🔤 你照片中的文字：\n{text}",
+  "btn_meme": "😂 做个表情包",
+  "meme_title": "😂 表情包制作",
+  "meme_top": "上方文字",
+  "meme_bottom": "下方文字",
+  "meme_size": "文字大小",
+  "meme_caption": "😂 用 @{bot} 制作",
+  "pic_send": "📨 发到我的聊天",
+  "pic_sending": "正在发送…",
+  "pic_sent": "✅ 已发送——在你和 Aegis 的聊天里，可转发或保存。",
+  "pic_limit": "每小时最多 {n} 张图片；请稍后再试。",
+  "pic_bad": "这张图片发送失败；请再试一次。",
+  "pic_hint": "在你的设备上绘制；只发送最终的图片，而且只发到你自己的聊天。"
 }

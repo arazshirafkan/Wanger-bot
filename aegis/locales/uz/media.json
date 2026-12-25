@@ -96,5 +96,17 @@
   "app_note": "Hammasi shu yerda, qurilmangizda bepul ochiq kodli kutubxonalar bilan oʻqiladi; til maʼlumotlari bir marta yuklab olinadi.",
   "app_empty": "Yuboradigan narsa yoʻq.",
   "app_sent": "Yuborildi.",
-  "app_sent_text": "🔤 Rasmingizdagi matn:\n{text}"
+  "app_sent_text": "🔤 Rasmingizdagi matn:\n{text}",
+  "btn_meme": "😂 Mem yasash",
+  "meme_title": "😂 Mem yasagich",
+  "meme_top": "Yuqoridagi matn",
+  "meme_bottom": "Pastdagi matn",
+  "meme_size": "Matn oʻlchami",
+  "meme_caption": "😂 @{bot} bilan yasalgan",
+  "pic_send": "📨 Chatimga yuborish",
+  "pic_sending": "Yuborilmoqda…",
+  "pic_sent": "✅ Yuborildi — Aegis bilan chatingizda, uzatish yoki saqlash uchun.",
+  "pic_limit": "Soatiga koʻpi bilan {n} ta rasm; birozdan keyin urinib koʻring.",
+  "pic_bad": "Bu rasmni yuborib boʻlmadi; yana urinib koʻring.",
+  "pic_hint": "Qurilmangizda chiziladi; faqat tayyor rasm, faqat oʻz chatingizga yuboriladi."
 }

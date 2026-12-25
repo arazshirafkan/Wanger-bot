@@ -6,7 +6,8 @@
  *   a reply that only thanks gives its author the points instead — the giver at most once a minute);
  *   level-ups and new badges are announced (pts_announce); running contests count messages (activity)
  *   or check the answer (quiz); replies in a channel's discussion group count as comments on its post.
- * command(): /me (level, points, rank, badges), /top (leaderboard) — members; /give /take N — admins.
+ * command(): /me (level, points, rank, badges; a button to the card as a picture: /start mc_<chat> → cardOpen, which opens
+ *   webapp/card.html, drawn on the member's device), /top (leaderboard) — members; /give /take N — admins.
  * callback(): ct:<id>:j joins a raffle.
  * Polls: sendPoll() (panel), onPoll() / onPollAnswer() keep the results; reactions on channel posts
  *   (message_reaction_count) are kept for the analytics.
@@ -18,7 +19,7 @@
 import { InputFile } from 'sdk';
 import { APPEAL_MAX, CONTEST_ENTRIES_MAX, NOTIFY_ADMINS_MAX, OWNER_ID, QUESTION_GAP_SEC, QUESTION_MAX, TOP_N } from '../config.js';
 import * as audit from '../core/audit.js';
-import { answer, btn, call, me, send, tryCall, urlBtn } from '../core/tg.js';
+import { answer, appBtn, appUrl, btn, call, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
 import { asciiDigits, localMinutes, tzOf } from '../core/clock.js';
 import { contentOf } from '../core/content.js';
 import { autoEmoji, earned, isThanks, levelOf, pointsFor } from '../core/levels.js';
@@ -171,11 +172,12 @@ export function parseCommand(text) {
 }
 
 /* A member's card: level and progress, points and rank, messages, thanks, streak, badges. */
-export async function card(lang, chat, userId, name) {
+/* The numbers of a member's card in a group (/me, and its picture in webapp/card.html through endpoints/media.js). */
+export async function cardData(lang, chat, userId) {
   const c = chat.chat_id;
-  const m = (await stats.member(c, userId)) || { points: 0, messages: 0, thanks_got: 0, streak: 0 };
+  const row = await stats.member(c, userId);
+  const m = row || { points: 0, messages: 0, thanks_got: 0, streak: 0 };
   const lvl = levelOf(m.points);
-  const next = pointsFor(lvl + 1);
   const owned = await badges.of(c, userId);
   const defs = new Map((await badges.defs(c)).map((d) => [`c${d.id}`, d]));
   const shown = owned.map((b) => (defs.has(b.code) ? `${defs.get(b.code).emoji} ${esc(defs.get(b.code).name)}` : `${autoEmoji(b.code)} ${t(lang, `soc.b_${b.code}`)}`));
@@ -183,12 +185,30 @@ export async function card(lang, chat, userId, name) {
   if ((await stars.badged(nowSec())).has(Number(userId))) shown.unshift(t(lang, 'soc.b_aegis_supporter'));
   /* someone who gave the creator a gift lately and chose to be named on the gift wall (ui/owner.js) */
   if ((await gifts.badged(nowSec())).has(Number(userId))) shown.unshift(t(lang, 'gift.badge'));
+  return { known: !!row, level: lvl, points: Number(m.points), next: pointsFor(lvl + 1), rank: await stats.rank(c, Number(m.points)),
+    messages: Number(m.messages), thanks: Number(m.thanks_got), streak: Number(m.streak), badges: shown, adminGifts: await gifts.adminCount(c, Number(userId)) };
+}
+
+export async function card(lang, chat, userId, name) {
+  const d = await cardData(lang, chat, userId);
   return [t(lang, 'soc.card_title', { user: iso(name), title: iso(chat.title || '', 40) }),
-    t(lang, 'soc.card_level', { level: num(lang, lvl), points: num(lang, Number(m.points)), next: num(lang, next) }),
-    t(lang, 'soc.card_rank', { rank: num(lang, await stats.rank(c, Number(m.points))) }),
-    t(lang, 'soc.card_activity', { messages: num(lang, Number(m.messages)), thanks: num(lang, Number(m.thanks_got)), streak: num(lang, Number(m.streak)) }),
-    shown.length ? t(lang, 'soc.card_badges', { list: shown.join(t(lang, 'common.sep')) }) : t(lang, 'soc.card_no_badges'),
-    ...((n) => (n ? [t(lang, 'gift.ag_me', { n })] : []))(await gifts.adminCount(c, Number(userId)))].join('\n');
+    t(lang, 'soc.card_level', { level: num(lang, d.level), points: num(lang, d.points), next: num(lang, d.next) }),
+    t(lang, 'soc.card_rank', { rank: num(lang, d.rank) }),
+    t(lang, 'soc.card_activity', { messages: num(lang, d.messages), thanks: num(lang, d.thanks), streak: num(lang, d.streak) }),
+    d.badges.length ? t(lang, 'soc.card_badges', { list: d.badges.join(t(lang, 'common.sep')) }) : t(lang, 'soc.card_no_badges'),
+    ...(d.adminGifts ? [t(lang, 'gift.ag_me', { n: d.adminGifts })] : [])].join('\n');
+}
+
+/* /start mc_<chat>: my own card in that group in private, with «🖼 As a picture» (webapp/card.html, drawn on this device). */
+export async function cardOpen(ctx, user, chatId, place = null) {
+  const lang = user.lang;
+  const chat = await chats.get(chatId);
+  const s = chat && Number(chat.registered) && Number(chat.active) && chat.type !== 'channel' && !ctx.suspended.has(chatId) ? await settings.all(ctx, chatId) : null;
+  const d = s && (flag(s, 'stats_on') || flag(s, 'pts_on')) ? await cardData(lang, chat, user.user_id) : null;
+  const home = [btn(t(lang, 'common.back'), 'mm')];
+  if (!d || !d.known) return screen(ctx, user.user_id, place, t(lang, 'soc.card_pic_none'), [home], 'soc-card-none');
+  const text = `${await card(lang, chat, user.user_id, fullName(user))}\n\n${t(lang, 'soc.card_pic_hint')}`;
+  return screen(ctx, user.user_id, place, text, [[appBtn(t(lang, 'soc.btn_card_pic'), `${await appUrl(ctx)}card?c=${chatId}`)], home], 'soc-card-open');
 }
 
 export async function leaderboard(lang, chat, s) {
@@ -226,7 +246,8 @@ export async function command(ctx, message) {
       const target = message.reply_to_message && message.reply_to_message.from && !message.reply_to_message.from.is_bot ? message.reply_to_message.from : user;
       text = await card(lang, chat, target.id, fullName(target));
     }
-    await send(ctx, chat.chat_id, text, null, `soc-${parsed.cmd}`, reply(message));
+    const pic = parsed.cmd === 'me' ? [[urlBtn(t(lang, 'soc.btn_card_pic'), `https://t.me/${(await me(ctx)).username}?start=mc_${chat.chat_id}`)]] : null;
+    await send(ctx, chat.chat_id, text, pic, `soc-${parsed.cmd}`, reply(message));
     return true;
   }
   if (!admin) return true;

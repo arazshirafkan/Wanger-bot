@@ -434,3 +434,15 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | /purge | Who: the group's creator, or an admin with Telegram's «Delete messages» and at least View access in Aegis (Aegis's level alone isn't enough: Telegram's right is checked live). Up to 1000 ids; 3 calls of 100 now, the rest by the clock. Topics → a confirm button, 10 minutes. |
 | Usage | Slash commands Aegis knows, moderation words and fun features (typed or by command); a key is `c.<command>` or `f.<feature>`. Buttons and panels aren't counted. 90 days kept; one upsert per counted message. |
 
+## After the release — pictures on the device and the catalog (Dec 25)
+
+| Topic | Assumption |
+|---|---|
+| Who draws | The person's own device, in a Mini App canvas; the server only checks and forwards the finished picture. Fonts are the device's, so a picture can look slightly different from phone to phone. |
+| Where a picture goes | Only to the person's own private chat (never to a group or to someone else), so a picture can't be used to post in a group behind the admins' back. |
+| How many | 10 an hour per person for memes, cards and statistics together (the gift wall and the year keep their own 5 an hour); JPEG or PNG, at most 3 MB. |
+| The meme | Only from a photo the member sent Aegis in private (their own media job); up to 120 characters a line, 4 lines each; the photo at most 1280 px on its longer side. |
+| The card | The caller's own card only, in a group that keeps statistics or points and where they have written; a group's /me rule for members («member commands») doesn't apply in private, since nothing is posted in the group. |
+| The statistics picture | The same live admin check as the dashboard (View access at least); the last 30 days and the hours as the dashboard shows them. |
+| The catalog | The fun features from the code's own list (so it never shows a feature that doesn't exist); in a group each can still be off. The groups-and-channels part is the landing page's summary, not every setting. |
+

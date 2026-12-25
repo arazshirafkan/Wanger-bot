@@ -96,5 +96,17 @@
   "app_note": "Alles wird hier auf deinem Gerät mit kostenlosen Open-Source-Bibliotheken gelesen; die Sprachdaten werden einmal heruntergeladen.",
   "app_empty": "Es gibt nichts zu senden.",
   "app_sent": "Gesendet.",
-  "app_sent_text": "🔤 Text aus deinem Foto:\n{text}"
+  "app_sent_text": "🔤 Text aus deinem Foto:\n{text}",
+  "btn_meme": "😂 Meme machen",
+  "meme_title": "😂 Meme-Generator",
+  "meme_top": "Text oben",
+  "meme_bottom": "Text unten",
+  "meme_size": "Textgröße",
+  "meme_caption": "😂 Gemacht mit @{bot}",
+  "pic_send": "📨 In meinen Chat schicken",
+  "pic_sending": "Wird gesendet…",
+  "pic_sent": "✅ Gesendet — es ist in deinem Chat mit Aegis, zum Weiterleiten oder Speichern.",
+  "pic_limit": "Höchstens {n} Bilder pro Stunde; versuch es etwas später noch einmal.",
+  "pic_bad": "Dieses Bild konnte nicht gesendet werden; versuch es noch einmal.",
+  "pic_hint": "Wird auf deinem Gerät gezeichnet; nur das fertige Bild wird gesendet, in deinen eigenen Chat."
 }

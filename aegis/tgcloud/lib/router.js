@@ -58,7 +58,8 @@
  * poll / poll_answer / message_reaction_count: poll results and votes, reactions on channel posts
  * (ui/social.js). Group messages that passed every check count for stats, points and contests;
  * /me /top /give /take (ui/social.js) and /ask /anon (qa in ui/social.js) come before the moderation commands.
- * Private: /appeal (or «اعتراض»), /start q_<chat> a_<chat> ap_<punishment> (qa in ui/social.js).
+ * Private: /appeal (or «اعتراض»), /start q_<chat> a_<chat> ap_<punishment> (qa in ui/social.js); /start mc_<chat>: my /me card
+ *   in that group, with «🖼 As a picture» (webapp/card.html; ui/social.js cardOpen).
  * Phase 9: fun commands and games (ui/fun.js) and media tools (ui/media.js) come after /ask /anon in
  * groups (their answers after the stats); in private, after the other commands: a fun command, a media
  * command, a private game's answer, a photo / sticker / video / GIF / PDF (its tools); /start md_<job>.
@@ -187,6 +188,8 @@ async function openPayload(ctx, user, from, payload, place = null) {
   if (q) return qa.startQuestion(ctx, user, toInt(q[2]), q[1] === 'a');
   const ap = /^ap_(\d{1,12})$/.exec(String(payload || ''));
   if (ap) return qa.startAppeal(ctx, user, toInt(ap[1]));
+  const mc = /^mc_(-\d{5,16})$/.exec(String(payload || ''));
+  if (mc) return social.cardOpen(ctx, user, toInt(mc[1]), place);
   if (payload === 'help') return start.help(ctx, user);
   if (payload === 'support' && (await admin.supportScreen(ctx, user))) return null;
   if (payload === 'gift') return user.user_id === OWNER_ID ? owner.giftOwnerHome(ctx, user.lang, place) : owner.giftMenu(ctx, user, place);

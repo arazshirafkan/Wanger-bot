@@ -138,6 +138,10 @@ export const FEATURES = [
 ];
 export const CATS = ['dice', 'luck', 'fal', 'hours', 'numbers', 'social', 'daily', 'games', 'puzzle', 'duel', 'text', 'culture', 'mind', 'dream', 'info', 'tools'];
 export const CODES = FEATURES.map((f) => f.code);
+/* features that need a group (members, replies, the group's own lists); the rest also work in private */
+export const GROUP_ONLY = new Set(['mafia', 'spy', 'love', 'wyr', 'act', 'couple', 'motd', 'bday', 'daily', 'click', 'ttt', 'lottery', 'vote', 'likely', 'lie', 'match', 'knowme',
+  'story', 'whois', 'ask', 'bell', 'afk']);
+export const PRIVATE_OK = new Set(CODES.filter((c) => !GROUP_ONLY.has(c)));
 export const byCode = (code) => FEATURES.find((f) => f.code === code) || null;
 export const SLASH = Object.fromEntries(FEATURES.flatMap((f) => f.cmds.map((c) => [c, f.code])));
 export const ACTS = ['hug', 'pat', 'highfive', 'wave', 'cheer'];
@@ -400,6 +404,12 @@ export async function addJob(userId, chatId, kind, fileId, data = {}) {
 }
 export const job = (id) => db.get(sql`SELECT * FROM aegis_media_jobs WHERE id = ${id}`);
 export const jobData = (j) => parseJson(j && j.data, {}) || {};
+/* 🖼 pictures a Mini App drew on the person's device (a meme, the /me card, a group's statistics) and sent to their own chat */
+export const PICS_HOUR = 10;
+export async function picsLately(userId, now) {
+  const r = await db.get(sql`SELECT COUNT(*) AS n FROM aegis_audit WHERE actor_id = ${userId} AND at >= ${now - 3600} AND action = 'media.pic'`);
+  return Number((r && r.n) || 0);
+}
 export async function setJobData(id, data) {
   await db.run(sql`UPDATE aegis_media_jobs SET data = ${JSON.stringify(data)} WHERE id = ${id}`);
 }

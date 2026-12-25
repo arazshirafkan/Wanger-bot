@@ -96,5 +96,17 @@
   "app_note": "Semuanya dibaca di sini, di perangkat Anda, dengan pustaka gratis sumber terbuka; data bahasa diunduh sekali.",
   "app_empty": "Tidak ada yang dikirim.",
   "app_sent": "Terkirim.",
-  "app_sent_text": "🔤 Teks dari foto Anda:\n{text}"
+  "app_sent_text": "🔤 Teks dari foto Anda:\n{text}",
+  "btn_meme": "😂 Buat meme",
+  "meme_title": "😂 Pembuat meme",
+  "meme_top": "Teks atas",
+  "meme_bottom": "Teks bawah",
+  "meme_size": "Ukuran teks",
+  "meme_caption": "😂 Dibuat dengan @{bot}",
+  "pic_send": "📨 Kirim ke chatku",
+  "pic_sending": "Mengirim…",
+  "pic_sent": "✅ Terkirim — ada di chatmu dengan Aegis, untuk diteruskan atau disimpan.",
+  "pic_limit": "Paling banyak {n} gambar per jam; coba lagi sebentar lagi.",
+  "pic_bad": "Gambar itu tidak bisa dikirim; coba lagi.",
+  "pic_hint": "Digambar di perangkatmu; hanya gambar jadi yang dikirim, ke chatmu sendiri."
 }

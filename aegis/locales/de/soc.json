@@ -191,5 +191,21 @@
   "dbd_k_kick": "Rauswürfe",
   "dbd_k_ban": "Sperren",
   "dbd_k_blacklist": "Schwarze Liste",
-  "dbd_k_demote": "Herabstufungen"
+  "dbd_k_demote": "Herabstufungen",
+  "btn_card_pic": "🖼 Als Bild",
+  "card_pic_none": "In dieser Gruppe gibt es keine Karte für dich: schreib dort zuerst etwas, oder die Gruppe hat Statistik und Punkte aus.",
+  "card_pic_hint": "🖼 „Als Bild“ zeichnet diese Karte auf deinem Gerät; sie kommt in diesen Chat, bereit zum Teilen.",
+  "card_pic_title": "🪪 Meine Karte",
+  "card_caption": "🪪 {user} in {title} · @{bot}",
+  "card_l_level": "Stufe",
+  "card_l_points": "Punkte",
+  "card_l_rank": "Rang",
+  "card_l_messages": "Nachrichten",
+  "card_l_thanks": "Danke",
+  "card_l_streak": "Tage in Folge",
+  "card_l_badges": "Abzeichen",
+  "card_l_next": "{n} Punkte bis zur nächsten Stufe",
+  "dbd_pic": "🖼 Als Bild senden",
+  "dbd_pic_head": "die letzten 30 Tage",
+  "dbd_pic_caption": "📊 {title} — die letzten 30 Tage · @{bot}"
 }

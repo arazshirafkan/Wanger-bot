@@ -191,5 +191,21 @@
   "dbd_k_kick": "اخراج",
   "dbd_k_ban": "بن",
   "dbd_k_blacklist": "لیست سیاه",
-  "dbd_k_demote": "عزل ادمین"
+  "dbd_k_demote": "عزل ادمین",
+  "btn_card_pic": "🖼 به‌صورت تصویر",
+  "card_pic_none": "در آن گروه کارتی برایتان نیست: اول آنجا پیامی بنویسید، یا آمار و امتیاز آن گروه خاموش است.",
+  "card_pic_hint": "🖼 «به‌صورت تصویر» این کارت را روی دستگاه خودتان می‌کشد؛ تصویر به همین چت می‌آید، آماده‌ی اشتراک.",
+  "card_pic_title": "🪪 کارت من",
+  "card_caption": "🪪 {user} در {title} · @{bot}",
+  "card_l_level": "سطح",
+  "card_l_points": "امتیاز",
+  "card_l_rank": "رتبه",
+  "card_l_messages": "پیام",
+  "card_l_thanks": "تشکر",
+  "card_l_streak": "روز پیاپی",
+  "card_l_badges": "نشان‌ها",
+  "card_l_next": "{n} امتیاز تا سطح بعد",
+  "dbd_pic": "🖼 ارسال به‌صورت تصویر",
+  "dbd_pic_head": "۳۰ روز اخیر",
+  "dbd_pic_caption": "📊 {title} — ۳۰ روز اخیر · @{bot}"
 }

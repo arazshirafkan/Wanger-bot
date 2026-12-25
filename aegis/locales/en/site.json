@@ -27,5 +27,16 @@
   "how_2": "Send /config in the group, or open Aegis in a private chat and pick the group.",
   "how_3": "Choose a preset in the setup wizard — done. You can change anything later.",
   "honest": "Aegis does only what Telegram lets bots do: it must be an admin, and some features need particular admin rights. It has no access to members' private chats.",
-  "footer": "Aegis runs on Telegram's serverless platform."
+  "footer": "Aegis runs on Telegram's serverless platform.",
+  "cat_title": "📚 Everything Aegis can do",
+  "cat_search": "Search a feature or a command…",
+  "cat_none": "Nothing found.",
+  "cat_priv": "also in private",
+  "cat_core": "🛡 Groups and channels",
+  "cat_fun": "🎮 Fun, games and tools",
+  "cat_hint": "In a group, the admins turn each one on or off in the panel (🎮 Fun); most commands also work as plain words.",
+  "f_tools_t": "🧰 Tools",
+  "f_tools": "Reminders, «away» (AFK), translation, /purge to clean many messages at once, and the most used features for the bot's team.",
+  "f_gift_t": "💝 Gifts to the creator",
+  "f_gift": "Members can thank the bot's creator with a symbolic gift (free) or a Telegram gift; a gift wall, time capsules and a year in gifts."
 }

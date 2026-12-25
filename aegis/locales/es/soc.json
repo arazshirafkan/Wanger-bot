@@ -191,5 +191,21 @@
   "dbd_k_kick": "Expulsiones",
   "dbd_k_ban": "Bloqueos",
   "dbd_k_blacklist": "Lista negra",
-  "dbd_k_demote": "Degradaciones"
+  "dbd_k_demote": "Degradaciones",
+  "btn_card_pic": "🖼 Como imagen",
+  "card_pic_none": "No tienes tarjeta en ese grupo: escribe allí primero, o el grupo tiene apagadas las estadísticas y los puntos.",
+  "card_pic_hint": "🖼 «Como imagen» dibuja esta tarjeta en tu dispositivo; llega a este chat, lista para compartir.",
+  "card_pic_title": "🪪 Mi tarjeta",
+  "card_caption": "🪪 {user} en {title} · @{bot}",
+  "card_l_level": "Nivel",
+  "card_l_points": "Puntos",
+  "card_l_rank": "Puesto",
+  "card_l_messages": "Mensajes",
+  "card_l_thanks": "Gracias",
+  "card_l_streak": "Días seguidos",
+  "card_l_badges": "Insignias",
+  "card_l_next": "{n} puntos para el siguiente nivel",
+  "dbd_pic": "🖼 Enviar como imagen",
+  "dbd_pic_head": "los últimos 30 días",
+  "dbd_pic_caption": "📊 {title} — los últimos 30 días · @{bot}"
 }

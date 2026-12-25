@@ -307,3 +307,12 @@ an existing feature:
 | **/tr** without Gemini | **Not built (free-only rule)** | There is no free translation API without a key that the platform can reach reliably; /tr uses the owner's free Gemini key, within its free quota. Until the key is set /tr says Gemini isn't connected. | — |
 | **Usage**: who used what | **Not built (by design)** | Only counts per day and key; no user or chat ids, so the owner's screen can't reveal anyone. | — |
 
+### After the release — pictures on the device and the catalog (Dec 25)
+
+| Feature | State | Why | What it would need |
+|---|---|---|---|
+| A picture **straight to a story** or a group | **Not built (free-only rule; by design)** | `shareToStory` needs a public web address for the picture and Aegis has no free hosting for made pictures; posting to a group from a Mini App would skip the group's own rules. The picture comes to the person's own chat, from where it can be forwarded or posted as a story. | Free picture hosting. |
+| **Meme templates** (well-known meme pictures) | **Not built (by design)** | Those pictures belong to others and would need hosting; the meme maker uses the member's own photo. | — |
+| **The /me card picture** from inside the group | **Partial (Telegram)** | A Mini App button can't be used in a group message, so the group's button opens Aegis in private first (`/start mc_<group>`), where the picture button works. | — (Bot API limit). |
+| **Server-drawn** pictures (the same look on every device) | **Not built (platform)** | Drawing text in every script on the server needs fonts and a text shaper that don't fit the platform's CPU budget; the device draws them instead. | — |
+

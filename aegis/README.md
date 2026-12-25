@@ -268,6 +268,23 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
   slash command Aegis knows, each moderation word and each fun feature (by command or word) was used in the last
   7 / 30 / 90 days — the top 25 and the total. Counts only, per day and key; never who or where. Buttons and panels
   aren't counted. Kept 90 days.
+- **🖼 Pictures drawn on the device** (Dec 25): no server draws anything; a Mini App draws on a canvas with the device's own
+  fonts (every script, right to left too) and «📨 Send it to my chat» sends the finished JPEG through an endpoint to the
+  person's **own** private chat, to forward or save (`ui/media.js` `sendPicture`: JPEG or PNG, ≤ 3 MB, 10 an hour per
+  person, all kinds together; each one in the audit log as `media.pic`).
+  - **😂 Meme maker**: a photo sent to Aegis in private has «😂 Make a meme» (`webapp/meme.html`): a top and a bottom line,
+    white letters with a black edge, a size slider; the photo comes from the member's own media job (`media` endpoint,
+    `meme` / `meme_send`).
+  - **🪪 The /me card as a picture**: `/me` in a group has «🖼 As a picture» → `/start mc_<group>` in private: the
+    member's own card there, then `webapp/card.html` draws it (level ring, points, rank, messages, thanks, days in a row,
+    badges). Only the caller's own card, only where the group keeps statistics or points (`media` endpoint, `card` /
+    `card_send`).
+  - **📊 A group's statistics as a picture**: «🖼 Send as a picture» on the dashboard (`webapp/dash.html`) draws the
+    headline numbers, the 30 days and the busy hours; the `dash` endpoint checks the admin live again before sending.
+- **📚 The feature catalog** (Dec 25; ❓ Help → «📚 All features», `webapp/catalog.html`): the groups-and-channels areas
+  (from `site-strings.js`, like the landing page, now also 🧰 Tools and 💝 Gifts) and all 111 fun features by their group
+  in the member's language (`media` endpoint, `catalog`), each with its commands and whether it also works in private;
+  a search box filters on the device; «Add to a group / channel» use the same rights as the main menu.
 - **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
   menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
   was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four

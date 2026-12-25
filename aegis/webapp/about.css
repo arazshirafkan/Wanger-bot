@@ -21,3 +21,15 @@ a.button.plain-link { background: var(--card); color: var(--accent); }
 .how li { margin: 4px 0; }
 footer { text-align: center; font-size: 13px; margin-top: 18px; }
 html[lang="fa"] .how ol { list-style-type: persian; }
+/* the catalog (catalog.html) */
+.cat-head { font-size: 18px; margin: 22px 0 6px; }
+.cat { background: var(--card); border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.cat h3 { font-size: 16px; margin: 4px 0 6px; }
+.feat { padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--hint) 20%, transparent); }
+.feat:first-of-type { border-top: 0; }
+.feat b { font-weight: 600; }
+.feat p { margin: 2px 0 0; font-size: 14px; }
+.feat code { font-size: 13px; color: var(--accent); direction: ltr; unicode-bidi: isolate; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); margin-inline-start: 6px; }
+.center-text { text-align: center; }
+#q { margin: 10px 0 4px; }

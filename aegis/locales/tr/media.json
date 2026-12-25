@@ -96,5 +96,17 @@
   "app_note": "Her şey burada, cihazında ücretsiz açık kaynaklı kütüphanelerle okunur; dil verileri bir kez indirilir.",
   "app_empty": "Gönderilecek bir şey yok.",
   "app_sent": "Gönderildi.",
-  "app_sent_text": "🔤 Fotoğrafındaki metin:\n{text}"
+  "app_sent_text": "🔤 Fotoğrafındaki metin:\n{text}",
+  "btn_meme": "😂 Mim yap",
+  "meme_title": "😂 Mim yapıcı",
+  "meme_top": "Üst yazı",
+  "meme_bottom": "Alt yazı",
+  "meme_size": "Yazı boyutu",
+  "meme_caption": "😂 @{bot} ile yapıldı",
+  "pic_send": "📨 Sohbetime gönder",
+  "pic_sending": "Gönderiliyor…",
+  "pic_sent": "✅ Gönderildi — Aegis ile sohbetinde, iletmek ya da kaydetmek için.",
+  "pic_limit": "Saatte en fazla {n} resim; biraz sonra yeniden dene.",
+  "pic_bad": "Bu resim gönderilemedi; yeniden dene.",
+  "pic_hint": "Cihazında çizilir; yalnızca bitmiş resim, yalnızca kendi sohbetine gönderilir."
 }

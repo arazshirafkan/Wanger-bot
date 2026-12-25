@@ -467,6 +467,7 @@ export default async function (input) {
       year: [/^y14\d\d$/.test(y.key), y.end > y.start, y.gy === y.jy + 621],
       lists: [Array.isArray(await g.sealedList()), Array.isArray(await g.dueCapsules(0, 1)), Array.isArray(await g.openings(1)), Array.isArray(await g.mySealed(LO, 3))],
       counts: [typeof (await g.capsuleCount(1)).n, typeof r.n, typeof r.people, Array.isArray(r.top), typeof mine.sealed, typeof mine.passed],
+      pics: typeof (await fun.picsLately(LO, Math.floor(Date.now() / 1000))),
     };
   }
   if (action === 'cleanup') {
