@@ -1,0 +1,67 @@
+name: Wanger Traveler tick
+
+# The outside clock of Wanger Traveler (traveler_bot/). Telegram Serverless has no cron: due steps run on
+# the side of every update, and this moves the travelers when all groups are quiet. It runs the DEPLOYED
+# code's endpoints/tick (the modules live in the cloud, not the checkout) on each of the bot's three
+# copies; only the main copy does something. A copy whose secret doesn't exist is skipped. GitHub may
+# start scheduled runs late: a late step is only late, it is never lost or done twice.
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: traveler-tick
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        secret: [TRAVELER_BOT_TGCLOUD_TOKEN, TRAVELER_BOT_2_TGCLOUD_TOKEN, TRAVELER_BOT_3_TGCLOUD_TOKEN]
+    env:
+      TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
+    steps:
+      - name: Skip until the secret exists
+        id: gate
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then
+            echo "${{ matrix.secret }} is not set: skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: traveler_bot/package-lock.json
+      - if: steps.gate.outputs.run == 'true'
+        name: Install the tgcloud CLI
+        working-directory: traveler_bot
+        run: npm ci
+      - if: steps.gate.outputs.run == 'true'
+        name: Use the deployed modules, not the checkout
+        working-directory: traveler_bot
+        run: |
+          rm -rf tgcloud .tgcloud
+          mkdir .tgcloud
+          npx tgcloud pull --force
+      - if: steps.gate.outputs.run == 'true'
+        name: Run what is due
+        working-directory: traveler_bot
+        run: |
+          if [ ! -f tgcloud/endpoints/tick.js ]; then echo "Not deployed yet: skipping."; exit 0; fi
+          npx tgcloud run endpoints/tick '{}' --ctx '{ initData: { user: { id: 5557901897 } } }' | tee tick.log
+          # a failed tick fails this run, so GitHub notifies the repository owner even if the bot can't
+          grep -Eq 'ok"?: ?true' tick.log

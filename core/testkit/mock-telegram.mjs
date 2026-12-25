@@ -128,6 +128,7 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
   return {
     state,
     botId,
+    handlers, // the methods themselves, for a test that wraps one; on() adds or replaces
     addChat,
     /** Adds (or replaces) a Bot API method: fn(params) gives ok(result) or err(code, description, parameters). */
     on: (method, fn) => { handlers[method] = fn; },

@@ -1,0 +1,19 @@
+{
+  "key": "traveler_bot",
+  "title": "Wanger Traveler",
+  "hub": -1005942693401,
+  "instances": [
+    {
+      "secret": "TRAVELER_BOT_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "TRAVELER_BOT_2_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "TRAVELER_BOT_3_TGCLOUD_TOKEN",
+      "username": ""
+    }
+  ]
+}

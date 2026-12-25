@@ -92,6 +92,8 @@ class Index {
 }
 export const index = (name) => new Index(name, false);
 export const uniqueIndex = (name) => new Index(name, true);
+/** A table-level CHECK (no parameters, like the platform's DDL). */
+export const check = (name, cond) => ({ check: true, name, cond });
 
 export function table(name, columns, extras) {
   // Like Drizzle, the table's own fields stay out of the way of column names (a column may be called "name").
@@ -103,7 +105,9 @@ export function table(name, columns, extras) {
     refs[key] = { __column: true, table: name, name: col.name };
     t[key] = refs[key];
   }
-  if (extras) t.__indexes = Object.values(extras(refs));
+  const made = extras ? Object.values(extras(refs)) : [];
+  t.__indexes = made.filter((x) => !x.check);
+  t.__checks = made.filter((x) => x.check);
   return t;
 }
 
@@ -125,6 +129,7 @@ export function ddl(schema) {
       if ('def' in c.mods) s += ` DEFAULT ${literal(c.mods.def)}`;
       return s;
     });
+    for (const k of t.__checks) cols.push(`CONSTRAINT "${k.name}" CHECK (${k.cond.render().text})`);
     out.push(`CREATE TABLE "${t.__name}" (${cols.join(', ')})`);
     for (const ix of t.__indexes) {
       const on = ix.cols.map((c) => `"${c.name}"`).join(', ');
