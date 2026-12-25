@@ -67,16 +67,27 @@ export default async function (input) {
       return { id: me.id, username: me.username, inline: !!me.supports_inline_queries, groups: !!me.can_join_groups };
     }
     case 'bot_texts': {
-      // What the bot set on its first update (lib/menu.js ensureBotTexts), read back from Telegram.
-      const out = [];
-      for (const lang of ['', ...LANGS]) {
+      // What the bot set (lib/menu.js ensureBotTexts), read back from Telegram: `input.langs` ('' = the
+      // default), all of them by default; each language's three reads at once, so a few languages fit
+      // in one run (the platform stops a run after about 3 seconds).
+      const langs = Array.isArray(input.langs) ? input.langs.filter((l) => l === '' || LANGS.includes(l)) : ['', ...LANGS];
+      const read = async (fn) => {
+        try {
+          return await fn();
+        } catch (err) {
+          return { error: String((err && (err.description || err.message)) || err) }; // e.g. a 429: that language is reported unread
+        }
+      };
+      return Promise.all(langs.map(async (lang) => {
         const p = lang ? { language_code: lang } : {};
-        const commands = await api.getMyCommands(p);
-        const { description } = await api.getMyDescription(p);
-        const { short_description: short } = await api.getMyShortDescription(p);
-        out.push({ lang: lang || 'default', commands: commands.map((c) => c.command), description, short });
-      }
-      return out;
+        const [c, d, s] = await Promise.all([
+          read(() => api.getMyCommands(p)), read(() => api.getMyDescription(p)), read(() => api.getMyShortDescription(p))]);
+        const error = [c, d, s].map((x) => x && x.error).filter(Boolean).join('; ');
+        return {
+          lang: lang || 'default', commands: Array.isArray(c) ? c.map((x) => x.command) : [], description: d && d.description,
+          short: s && s.short_description, ...(error ? { error } : {}),
+        };
+      }));
     }
     case 'tables': {
       const out = {};
