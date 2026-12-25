@@ -137,6 +137,7 @@ export default {
   top_note: "Skor musim adalah rata-rata wilayah 7 hari terakhir.",
   card: "{color} {country}\n🗺 Petak: {cells} · peringkat {rank}",
   reported: "🚩 Terima kasih. Pemilik akan memeriksanya.",
+  frozen: "🧊 Dunia ini sedang dijeda. Wilayah, koin, dan pakta tetap tersimpan.",
   final: "🏁 <b>Musim telah usai!</b>\n{country}: peringkat {rank} dari {all}, skor {score}\n👑 Pemenang: {winner}",
   final_next: "Negara kalian menunggu dunia berikutnya dan trofinya tetap ada. Sampai saat itu, ajak warga baru!",
   title_champion: "👑 Juara",

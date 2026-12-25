@@ -137,6 +137,7 @@ export default {
   top_note: "The season's score is the average land of the last 7 days.",
   card: "{color} {country}\n🗺 Cells: {cells} · rank {rank}",
   reported: "🚩 Thank you. The owner will look at it.",
+  frozen: "🧊 This world is paused for now. Land, coins and pacts stay as they are.",
   final: "🏁 <b>The season is over!</b>\n{country}: rank {rank} of {all}, score {score}\n👑 Winner: {winner}",
   final_next: "Your country waits for the next world; its trophies stay. Until then, bring new citizens!",
   title_champion: "👑 Champion",

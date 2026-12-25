@@ -21,6 +21,7 @@ import { resolveWorld } from './clock.js';
 import { movedToday } from './moves.js';
 import { appBtn } from './mail.js';
 import { pactLines } from './politics.js';
+import { cups } from './seasons.js';
 import * as V from './views.js';
 import { countriesOf, loadWorld, queueLength } from './worlds.js';
 
@@ -162,6 +163,7 @@ export async function needWorld(c) {
   const k = c.country;
   if (k.status === 'live' && k.world_id && k.slot !== null) {
     const w = await loadWorld(k.world_id);
+    if (w && w.status === 'frozen') { await (c.callbackId ? c.answer(c.t('frozen'), true) : c.send('frozen', c.t('frozen'))); return null; }
     if (w) return w;
   }
   if (k.status === 'blocked') await c.show('blocked', c.t('blocked'));
@@ -189,6 +191,8 @@ async function realm(c) {
   ];
   if (w.state.day < me.shieldTo) lines.push(c.t('realm_shield', { n: c.num(me.shieldTo - w.state.day) }));
   if (w.state.day < me.traitorTo) lines.push(c.t('realm_traitor', { n: c.num(me.traitorTo - w.state.day) }));
+  const won = await cups(c, k.id);
+  if (won) lines.push(won);
   lines.push(...(await pactLines(c, w, await countriesOf(w.id), k.slot)));
   return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.menuBtn()]]);
 }

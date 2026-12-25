@@ -91,12 +91,23 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     return stack.length ? `unclosed <${stack.pop()}>` : null;
   }
 
+  /** A request with a file: its fields as text, a file as { name, text }. */
+  function formFields(body) {
+    const out = {};
+    for (const part of body.split(body.slice(0, body.indexOf('\r\n')))) {
+      const m = part.match(/^\r\nContent-Disposition: form-data; name="([^"]+)"(?:; filename="([^"]*)")?[^\r]*\r\n(?:[^\r]+\r\n)*\r\n([\s\S]*)\r\n$/);
+      if (m) out[m[1]] = m[2] === undefined ? m[3] : { name: m[2], text: m[3] };
+    }
+    return out;
+  }
+
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const m = req.url.match(/^\/bot([^/]+)\/(\w+)/);
-      const params = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      const body = Buffer.concat(chunks).toString('utf8');
+      const params = /^multipart/.test(req.headers['content-type'] || '') ? formFields(body) : JSON.parse(body || '{}');
       const method = m && m[2];
       let result;
       const forced = state.failOnce.get(method);

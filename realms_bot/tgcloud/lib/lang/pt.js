@@ -137,6 +137,7 @@ export default {
   top_note: "A pontuação da temporada é a média de terra dos últimos 7 dias.",
   card: "{color} {country}\n🗺 Casas: {cells} · posição {rank}",
   reported: "🚩 Obrigado. O dono vai verificar.",
+  frozen: "🧊 Este mundo está em pausa. Terras, moedas e pactos continuam guardados.",
   final: "🏁 <b>A temporada acabou!</b>\n{country}: posição {rank} de {all}, pontuação {score}\n👑 Vencedor: {winner}",
   final_next: "Seu país espera o próximo mundo e guarda seus troféus. Até lá, tragam novos cidadãos!",
   title_champion: "👑 Campeão",

@@ -14,6 +14,7 @@ import { mail } from './mail.js';
 import { slotsOf } from './moves.js';
 import { night } from './night.js';
 import { dayOf, endOf, GAME } from './rules.js';
+import { endSeason } from './seasons.js';
 import * as V from './views.js';
 import { openWorlds, packState, settle, unpackState } from './worlds.js';
 import { unpackMap } from './hexmap.js';
@@ -98,6 +99,7 @@ export async function resolveWorld(id, now = nowSec(), stop = 0) {
       await db.run(sql`UPDATE r_pacts SET status = 'broken', to_day = ${day + 1} WHERE world_id = ${id} AND a = ${Math.min(x, y)} AND b = ${Math.max(x, y)} AND status = 'signed' AND from_day <= ${day}`);
     }
     if (stop === 4) return 'cut';
+    if (state.day >= GAME.seasonDays) return (await endSeason(id, day + 1, state, now, (step) => step === stop)) ? 'done' : 'cut';
     // one newspaper for days that were worked out together: the older ones that didn't go out are dropped
     await db.run(sql`UPDATE r_outbox SET status = 'dropped' WHERE world_id = ${id} AND kind = 'paper' AND status = 'pending' AND day <= ${day}`);
     await db.run(sql`INSERT OR IGNORE INTO r_outbox (country_id, day, slot, kind, world_id)
@@ -190,7 +192,8 @@ async function clean(now) {
     sql`DELETE FROM r_moves WHERE id IN (SELECT id FROM r_moves WHERE day < ${day - 3} LIMIT 4000)`,
     sql`DELETE FROM r_outbox WHERE id IN (SELECT id FROM r_outbox WHERE day < ${day - 10} LIMIT 4000)`,
     sql`DELETE FROM r_orders WHERE id IN (SELECT id FROM r_orders WHERE day < ${day - 3} LIMIT 4000)`,
-    sql`DELETE FROM r_pacts WHERE id IN (SELECT id FROM r_pacts WHERE to_day < ${day - 10} LIMIT 4000)`,
+    sql`DELETE FROM r_pacts WHERE id IN (SELECT id FROM r_pacts WHERE to_day < ${day - 40} LIMIT 4000)`, // a stopped world's wait longer
+    sql`DELETE FROM r_nights WHERE id IN (SELECT x.id FROM r_nights x JOIN r_worlds w ON w.id = x.world_id WHERE w.status = 'ended' AND x.day < w.day LIMIT 100)`, // the last day stays
   ]) await db.run(q);
 }
 
@@ -207,7 +210,7 @@ export async function waiting(now = nowSec()) {
 export async function tick(now = nowSec(), { wake = true } = {}) {
   await openWorlds(now);
   const due = await db.all(sql`SELECT id FROM r_worlds WHERE status = 'live' AND day < ${dayOf(now)} AND lease_until <= ${now} ORDER BY day, id LIMIT 4`);
-  for (const w of due) await resolveWorld(n(w.id), now);
+  for (const w of due) if (nowSec() - now < 10) await resolveWorld(n(w.id), now); // the rest in the next run
   await remind(now);
   const sent = await sendMail(now);
   await clean(now);
