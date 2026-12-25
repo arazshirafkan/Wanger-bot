@@ -90,7 +90,6 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
       : ok({ message_id: state.nextMessageId++, chat: { id: p.chat_id }, document: { file_id: `file${state.nextMessageId}` } })),
   };
 
-  /** The fields of an upload; a file comes out as { name, text }. */
   // HTML the bot sends must be well-formed for parse_mode HTML: only Telegram's tags, all closed.
   const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'a', 'code', 'pre', 'blockquote', 'tg-spoiler', 'span', 'tg-emoji']);
   function htmlProblem(text) {
