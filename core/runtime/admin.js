@@ -14,7 +14,7 @@ import { dir, t } from './i18n.js';
 import { asciiDigits, esc, num } from './text.js';
 import { answer, btn, call, describeError, isApiError, retryAfter, send, show } from './tg.js';
 
-export const CORE_VERSION = '1.0.0';
+export const CORE_VERSION = '1.1.0';
 
 const MAX_CHANNELS = Math.max(1, Number(config.MAX_CHANNELS) || 10);
 const BATCH = Math.min(50, Math.max(1, Number(config.BROADCAST_BATCH) || 25)); // well under Telegram's ~30 messages a second
@@ -46,6 +46,7 @@ export async function showPanel(ctx, notice) {
   })}${await copiesLines(ctx)}`;
   const kb = [
     [btn(t(L, 'btn_channels'), '~c'), btn(t(L, 'btn_broadcast'), '~b')],
+    ...(typeof ctx.panelRows === 'function' ? await ctx.panelRows() : []), // the bot's own (createBot({ panel }))
     [btn(t(L, 'btn_refresh'), '~a'), btn(t(L, 'btn_menu'), '~m')],
   ];
   return show(ctx, 'admin_panel', dir(L, withNotice(notice, text)), kb);

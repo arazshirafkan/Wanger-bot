@@ -16,7 +16,7 @@ runtime, so `scripts/core-sync.mjs` copies the core into each bot built on it (a
 | `runtime/` | `<bot>/tgcloud/lib/core/` | What the platform runs (below) |
 | `../mother_bot/bot/client/mother-client.js` | `<bot>/tgcloud/lib/core/mother.js` | The mother bot's client, with the bot's `key` and `hub` from `bot.json` |
 | the bot's `bot.json` (`instances`) | `<bot>/tgcloud/lib/core/instances.js` | The usernames of the bot's three copies |
-| `testkit/` | `<bot>/test/core/` | SDK emulator (node:sqlite), strict mock Bot API, harness for end-to-end tests |
+| `testkit/` | `<bot>/test/core/` | SDK emulator (node:sqlite, `cache`, `kv`, `tasks`), strict mock Bot API, harness for end-to-end tests |
 | `template/` | a new bot folder | What `scripts/new-bot.mjs` copies (an example bot: menu, about, feedback, echo) |
 | `workflow.yml` | `.github/workflows/<bot>.yml` | The bot's manual `CHECK_ONLY` / `DEPLOY_<KEY>` workflow (from `main` only) |
 
@@ -24,7 +24,7 @@ runtime, so `scripts/core-sync.mjs` copies the core into each bot built on it (a
 
 | Module | What it does |
 |---|---|
-| `app.js` | `createBot(spec)`: the handlers, in the order every bot follows: load the user → the mother bot's gate (ban, maintenance, slow mode; owners pass) → the owner panel → forced join (not for owners) → the bot's feature → activity for the mother bot. Errors: a friendly message, the technical reason for owners, a report to the mother bot. Also `/lang`, `/backup`, `/cancel` |
+| `app.js` | `createBot(spec)`: the handlers, in the order every bot follows: load the user → the mother bot's gate (ban, maintenance, slow mode; owners pass) → the owner panel → forced join (not for owners) → the bot's feature → activity for the mother bot. Errors: a friendly message, the technical reason for owners, a report to the mother bot. Also `/lang`, `/backup`, `/cancel`. Optional parts of the spec: `open` (commands and callbacks before forced join), `panel` (extra rows in `/admin`), `after` (work after each update); `c.forgetUser()` for `/delete_me` |
 | `peers.js` | The bot's three copies: each finds itself (getMe), shows users the others («🛟 Backup bots»), and shares the owner's forced-join settings with them through the hub (`#wc1` posts, newest version wins; one post per copy is kept) |
 | `admin.js` | `/admin` for the ids in `config.OWNERS`: users, active in 24 h, blocked; forced-join channels (add with every check, remove, on/off); broadcasts in batches (429 resumes where it stopped, blocked users are marked) |
 | `join.js` | Forced join: the owner's channels and the mother bot's central channels for this bot, checked in parallel; a broken channel is skipped and the owner warned at most every 3 hours |

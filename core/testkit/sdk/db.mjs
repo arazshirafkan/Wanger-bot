@@ -93,6 +93,9 @@ class Index {
 export const index = (name) => new Index(name, false);
 export const uniqueIndex = (name) => new Index(name, true);
 
+/** A key of several columns: primaryKey({ columns: [t.a, t.b] }). */
+export const primaryKey = ({ columns }) => ({ __pk: columns.map((c) => c.name) });
+
 export function table(name, columns, extras) {
   // Like Drizzle, the table's own fields stay out of the way of column names (a column may be called "name").
   const t = { __table: true, __name: name, __columns: [], __indexes: [] };
@@ -103,7 +106,13 @@ export function table(name, columns, extras) {
     refs[key] = { __column: true, table: name, name: col.name };
     t[key] = refs[key];
   }
-  if (extras) t.__indexes = Object.values(extras(refs));
+  const parts = extras ? Object.values(extras(refs)) : [];
+  t.__indexes = parts.filter((p) => p instanceof Index);
+  t.__pk = (parts.find((p) => p && p.__pk) || {}).__pk;
+  t.withoutRowid = () => {
+    t.__withoutRowid = true;
+    return t;
+  };
   return t;
 }
 
@@ -125,7 +134,8 @@ export function ddl(schema) {
       if ('def' in c.mods) s += ` DEFAULT ${literal(c.mods.def)}`;
       return s;
     });
-    out.push(`CREATE TABLE "${t.__name}" (${cols.join(', ')})`);
+    if (t.__pk) cols.push(`PRIMARY KEY (${t.__pk.map((c) => `"${c}"`).join(', ')})`);
+    out.push(`CREATE TABLE "${t.__name}" (${cols.join(', ')})${t.__withoutRowid ? ' WITHOUT ROWID' : ''}`);
     for (const ix of t.__indexes) {
       const on = ix.cols.map((c) => `"${c.name}"`).join(', ');
       const where = ix.cond ? ` WHERE ${ix.cond.render().text}` : '';
@@ -152,6 +162,9 @@ export function setupDatabase(schema, file = ':memory:') {
   return database;
 }
 
+/** For speed tests: `statements.on = true` keeps every statement's text in `statements.list`. */
+export const statements = { on: false, list: [] };
+
 function prepare(query, params) {
   if (!database) throw new Error('setupDatabase() was not called');
   let text = query;
@@ -160,6 +173,7 @@ function prepare(query, params) {
   // The platform binds booleans as 0/1 and undefined as NULL.
   const clean = {};
   for (const [k, v] of Object.entries(bound)) clean[k] = v === undefined ? null : typeof v === 'boolean' ? Number(v) : v;
+  if (statements.on) statements.list.push(text);
   return { stmt: database.prepare(text), params: clean, text };
 }
 

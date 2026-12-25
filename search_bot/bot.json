@@ -1,0 +1,19 @@
+{
+  "key": "search_bot",
+  "title": "Wanger Search",
+  "hub": -1005942693401,
+  "instances": [
+    {
+      "secret": "SEARCH_BOT_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "SEARCH_BOT_2_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "SEARCH_BOT_3_TGCLOUD_TOKEN",
+      "username": ""
+    }
+  ]
+}

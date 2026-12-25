@@ -37,6 +37,9 @@ jobs:
           - { folder: wanger-music, secret: WANGER_MUSIC_TGCLOUD_TOKEN }
           - { folder: mother_bot/bot, secret: MOTHER_TGCLOUD_TOKEN }
           - { folder: wanger-stickers, secret: STICKERS_BOT_TGCLOUD_TOKEN }
+          - { folder: search_bot, secret: SEARCH_BOT_TGCLOUD_TOKEN }
+          - { folder: search_bot, secret: SEARCH_BOT_2_TGCLOUD_TOKEN }
+          - { folder: search_bot, secret: SEARCH_BOT_3_TGCLOUD_TOKEN }
     defaults:
       run:
         working-directory: ${{ matrix.folder }}
