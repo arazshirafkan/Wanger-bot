@@ -1,0 +1,16 @@
+{
+  "name": "traveler-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Wanger Traveler: a Wanger bot for Telegram Serverless (tgcloud), built on the shared core (../core)",
+  "scripts": {
+    "test": "node test/all.mjs",
+    "status": "tgcloud status",
+    "predeploy": "node ../scripts/deploy-guard.mjs .",
+    "deploy": "tgcloud migrate --safe --local && tgcloud push tgcloud && tgcloud migrate --dry-run"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "^0.2.0"
+  }
+}

@@ -90,12 +90,26 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     return stack.length ? `unclosed <${stack.pop()}>` : null;
   }
 
+  /** JSON, or the multipart form of an upload: a file field becomes { name, text }. */
+  function readParams(type, body) {
+    const m = /boundary=(.+)$/.exec(type || '');
+    if (!m) return JSON.parse(body || '{}');
+    const out = {};
+    for (const part of body.split(`--${m[1]}`).slice(1, -1)) {
+      const at = part.indexOf('\r\n\r\n');
+      const value = part.slice(at + 4, -2);
+      const file = /filename="([^"]*)"/.exec(part.slice(0, at));
+      out[/ name="([^"]*)"/.exec(part.slice(0, at))[1]] = file ? { name: file[1], text: value } : value;
+    }
+    return out;
+  }
+
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const m = req.url.match(/^\/bot([^/]+)\/(\w+)/);
-      const params = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+      const params = readParams(req.headers['content-type'], Buffer.concat(chunks).toString('utf8'));
       const method = m && m[2];
       let result;
       const forced = state.failOnce.get(method);
@@ -117,6 +131,9 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
   return {
     state,
     botId,
+    handlers, // method -> (params) => reply: a bot's test adds the methods only that bot uses, or replaces one
+    ok,
+    err,
     addChat,
     setMember: (username, userId, member) => state.members.set(`@${username.toLowerCase()}:${userId}`, member),
     join: (username, userId) => state.members.set(`@${username.toLowerCase()}:${userId}`, { status: 'member' }),

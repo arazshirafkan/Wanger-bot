@@ -19,6 +19,7 @@ Two top-level folders aren't bots: `core/` (the shared core new bots are built o
 | `wanger-stickers/` | Wanger Stickers: sticker and GIF studio with a Mini App and an Android companion app (tgcloud; live on @Wanger_Motionbot) |
 | `whisper_bot/` | Whisper and anonymous messages (tgcloud) |
 | `x_downloader_bot/` | X (Twitter) media downloader (tgcloud) |
+| `traveler_bot/` | Wanger Traveler: built on the shared core (tgcloud) |
 
 ## Rules for every folder
 
@@ -97,7 +98,7 @@ code; moving one of them onto the core is a separate task, done only when the ow
   "New bots" section above (tests: `node --test scripts/core-tools.test.mjs`, CI job `core`).
 - `.github/workflows/`: `ci.yml` (the deploy guard's tests, the core's checks and every core bot's tests, and tests for `todo_bot/`, `x_downloader_bot/`, `memebot/`, `wanger-media/`,
   `whisper_bot/`, `game_bot/`, `wanger-stickers/`, `relay_bot/`, `wanger-music/` and `mother_bot/bot/`), `aegis-heartbeat.yml` (`aegis/`),
-  `wanger-music-tick.yml` (`wanger-music/`), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
+  `wanger-music-tick.yml` (`wanger-music/`), `traveler-tick.yml` (`traveler_bot/`, every 15 minutes), `mother-tick.yml` (`mother_bot/bot/`, manual runs only for
   now), `deploy-mother-diag-summary.yml` and `read-mother-diag-summary.yml` (`mother_bot/bot/`
   diagnostics, manual only), `todo-bot.yml` (`todo_bot/`), `x-bot.yml` (`x_downloader_bot/`), `meme-bot.yml` (`memebot/`), `media-bot.yml`
   (`wanger-media/`), `whisper-bot.yml` (`whisper_bot/`), `game-bot.yml` (`game_bot/`) and `music-bot.yml` (`wanger-music/`):
