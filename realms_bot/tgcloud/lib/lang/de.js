@@ -137,6 +137,7 @@ export default {
   top_note: "Die Saisonwertung ist das durchschnittliche Gebiet der letzten 7 Tage.",
   card: "{color} {country}\n🗺 Felder: {cells} · Rang {rank}",
   reported: "🚩 Danke. Der Besitzer sieht es sich an.",
+  frozen: "🧊 Diese Welt ist gerade angehalten. Land, Münzen und Pakte bleiben erhalten.",
   final: "🏁 <b>Die Saison ist vorbei!</b>\n{country}: Rang {rank} von {all}, Wertung {score}\n👑 Sieger: {winner}",
   final_next: "Euer Land wartet auf die nächste Welt und behält seine Pokale. Holt bis dahin neue Bürger!",
   title_champion: "👑 Meister",

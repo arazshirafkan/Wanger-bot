@@ -69,7 +69,12 @@ export async function openWorlds(now = nowSec()) {
   let world = await db.get(sql`SELECT * FROM r_worlds WHERE status = 'forming' ORDER BY id LIMIT 1`);
   if (!world) {
     const q = await db.get(sql`SELECT count(*) AS c, min(queued_at) AS first FROM r_countries WHERE status = 'queue' AND away_since IS NULL AND world_id IS NULL`);
-    if (n(q.c) < OPEN_AT && !(n(q.c) >= OPEN_MIN && n(q.first) <= now - OPEN_WAIT_SEC)) return null;
+    if (n(q.c) < OPEN_AT && !(n(q.c) >= OPEN_MIN && n(q.first) <= now - OPEN_WAIT_SEC)) {
+      if (n(q.c) && n(q.c) < OPEN_MIN && n(q.first) <= now - OPEN_WAIT_SEC) { // too few for a world of their own, left over from a season: a young world takes them
+        for (const k of await db.all(sql`SELECT id, members FROM r_countries WHERE status = 'queue' AND away_since IS NULL AND world_id IS NULL AND queued_at <= ${now - OPEN_WAIT_SEC} ORDER BY queued_at LIMIT 5`)) await joinLive({ ...k, id: n(k.id) }, now);
+      }
+      return null;
+    }
   }
   if (!(await kvClaim('open_world', 40))) return null;
   if (!world) {
@@ -102,7 +107,8 @@ export async function openWorlds(now = nowSec()) {
   const mid = await db.get(sql`SELECT size FROM r_worlds WHERE id = ${id}`);
   await db.run(sql`UPDATE r_worlds SET size = ${sizeOf(mid.size)} WHERE id = ${id}`);
   await db.run(sql`INSERT OR IGNORE INTO r_outbox (country_id, day, slot, kind, world_id)
-    SELECT id, ${n(world.day)}, 1, 'open', ${id} FROM r_countries WHERE world_id = ${id} AND mute < 2`);
+    SELECT c.id, ${n(world.day)}, 1 + EXISTS (SELECT 1 FROM r_outbox o WHERE o.country_id = c.id AND o.day = ${n(world.day)} AND o.slot = 1), 'open', ${id}
+    FROM r_countries c WHERE c.world_id = ${id} AND (c.mute = 0 OR (c.mute = 1 AND NOT EXISTS (SELECT 1 FROM r_outbox o WHERE o.country_id = c.id AND o.day = ${n(world.day)})))`); // a season may have ended the same night
   return id;
 }
 

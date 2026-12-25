@@ -17,7 +17,7 @@ import { orderWall } from './politics.js';
 import { dayOf, endOf, GAME, MAX_TARGETS } from './rules.js';
 import * as V from './views.js';
 import { moveText } from './war.js';
-import { countriesOf, loadWorld, unpackState } from './worlds.js';
+import { countriesOf, loadWorld, queueLength, unpackState } from './worlds.js';
 
 const n = (v) => Number(v || 0);
 const plain = (s) => s.replace(/<[^>]+>|\u200F/g, '');
@@ -42,7 +42,8 @@ async function enter(ctx) {
   if (k.world_id && (await resolveWorld(k.world_id)) !== 'done') throw new EndpointError(plain(c.t('expired')), { code: 'BUSY' });
   c.country = await K.byId(k.id);
   const world = c.country.status === 'live' && c.country.slot !== null ? await loadWorld(c.country.world_id) : null;
-  if (!world) throw new EndpointError(plain(c.t(c.country.status === 'blocked' ? 'blocked' : c.country.status === 'queue' ? 'queue_joined' : 'founding', { country: V.plainTitle(c.country) })), { code: 'NO_WORLD' });
+  if (!world) throw new EndpointError(plain(c.t(c.country.status === 'blocked' ? 'blocked' : c.country.status === 'queue' ? (c.country.world_id ? 'queue_joined' : 'queue') : 'founding', { country: V.plainTitle(c.country), n: c.num(await queueLength()) })), { code: 'NO_WORLD' });
+  if (world.status === 'frozen') throw new EndpointError(plain(c.t('frozen')), { code: 'FROZEN' });
   return { c, world };
 }
 

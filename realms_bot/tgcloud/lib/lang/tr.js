@@ -137,6 +137,7 @@ export default {
   top_note: "Sezon puanı, son 7 günün ortalama toprağıdır.",
   card: "{color} {country}\n🗺 Hücre: {cells} · sıra {rank}",
   reported: "🚩 Teşekkürler. Bot sahibi bakacak.",
+  frozen: "🧊 Bu dünya şimdilik durduruldu. Topraklar, paralar ve anlaşmalar olduğu gibi kalır.",
   final: "🏁 <b>Sezon bitti!</b>\n{country}: sıra {rank} / {all}, puan {score}\n👑 Kazanan: {winner}",
   final_next: "Ülkeniz sonraki dünyayı bekliyor, kupaları kalıyor. O zamana kadar yeni vatandaşlar getirin!",
   title_champion: "👑 Şampiyon",
