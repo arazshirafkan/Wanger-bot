@@ -377,3 +377,12 @@ export const packItems = table('pack_items', {
 }, (t) => ({
   pair: uniqueIndex('uidx_pack_items').on(t.userId, t.memeId),
 }));
+
+/*
+ * The mother bot's hub (lib/mother.js): the config it posted for this bot, bans, discount codes and the
+ * activity, errors and blocked users queued for its next batch. Keys are short strings like 'cfg' or 'u:<id>'.
+ */
+export const motherHub = table('mother_hub', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+});

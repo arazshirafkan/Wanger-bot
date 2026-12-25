@@ -17,6 +17,7 @@ import { BROADCAST_BATCH, BROADCAST_SIDE } from './config.js';
 import * as admin from './adminstore.js';
 import { langOf, t } from './i18n.js';
 import * as store from './store.js';
+import { reportBlocked } from './mother.js';
 import { answer, call, edit, isApiError, send } from './tg.js';
 
 export const STATE_BROADCAST = 'adm:bc';
@@ -81,7 +82,10 @@ async function runBatch(ctx, b, limit, nowSec) {
         waiting = true;
         break;
       }
-      if (isApiError(err) && err.code === 403) await admin.markBlocked(r.id);
+      if (isApiError(err) && err.code === 403) {
+        await admin.markBlocked(r.id);
+        await reportBlocked(r.id); /* counted by the mother bot */
+      }
       failed += 1;
     }
     last = r.id;

@@ -6,6 +6,43 @@ on:
   pull_request:
 
 jobs:
+  # scripts/deploy-guard.mjs (what goes live must contain origin/main, be committed and pushed) and
+  # scripts/live-drift.mjs (the daily check that every live bot's code is in main): root AGENTS.md.
+  deploy_guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/deploy-guard.test.mjs
+      - run: node --test scripts/live-drift.test.mjs
+      - run: node --test scripts/sync-main.test.mjs
+
+  # The shared core (core/) and every bot built on it (a top-level folder with a bot.json): the "New bots"
+  # rules in the root AGENTS.md. The bots' tests need no npm packages (node:sqlite and a mock Bot API).
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The core's tools, and a bot freshly made from the template
+        run: node --test scripts/core-tools.test.mjs
+      - name: Every core bot's copy of the core is up to date
+        run: node scripts/core-sync.mjs --check
+      - name: Every core bot follows the rules for new bots
+        run: node scripts/check-bots.mjs
+      - name: Every core bot's tests
+        shell: bash
+        run: |
+          for bot in $(node scripts/check-bots.mjs --list); do
+            echo "::group::$bot"
+            (cd "$bot" && npm test) || exit 1
+            echo "::endgroup::"
+          done
+
   # The to-do bot (todo_bot/). The job keeps its old name, `test`.
   test:
     runs-on: ubuntu-latest
@@ -22,6 +59,109 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run test:cloud:local
+
+  # The X downloader bot (x_downloader_bot/). X_MOCK=1: the platform runs use the recorded X responses
+  # in test/mock-x.mjs instead of the real X APIs.
+  x_downloader_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: x_downloader_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: x_downloader_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:cloud:local
+        env:
+          X_MOCK: '1'
+
+  # The meme bot (memebot/): gen-env, static platform checks, unit tests and the end-to-end scenarios.
+  memebot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: memebot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: memebot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # The media bot (wanger-media/): Vitest (guard rules, unit and end-to-end tests against a fake Telegram).
+  wanger_media:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wanger-media
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wanger-media/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # The whisper bot (whisper_bot/): static checks (imports, isolate globals, layout, i18n in 13 languages) and
+  # the end-to-end scenarios against the local SDK and a strict fake Bot API.
+  whisper_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: whisper_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: whisper_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # The game bot (game_bot/): static checks, the rule unit tests (chess perft, simulations) and the server
+  # end-to-end scenarios. The Mini App's browser test (npm run test:ui) needs a build and Chromium: run it locally.
+  game_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: game_bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game_bot/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  # Wanger Stickers (wanger-stickers/, @Wanger_Motionbot): the server's unit and end-to-end tests. The Mini App's
+  # build (which downloads its models) and the Android app (android/) are built locally.
+  wanger_stickers:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: wanger-stickers
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: wanger-stickers/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
 
   relay_bot:
     runs-on: ubuntu-latest
@@ -54,3 +194,18 @@ jobs:
       - run: npm test
       # Phase 8: every full scan of a growing table must be on the reviewed list
       - run: npm run query-review
+
+  mother_bot:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mother_bot/bot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mother_bot/bot/package-lock.json
+      - run: npm ci
+      - run: npm test

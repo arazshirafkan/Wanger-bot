@@ -4,6 +4,7 @@
  * Telegram answered.
  */
 import { api, BotApiError } from 'sdk';
+import { reportBlocked } from './mother.js';
 
 /* Per-update context: who we talk to, where, in which language, and what was sent so far. */
 export function createCtx(init = {}) {
@@ -70,6 +71,8 @@ export async function send(ctx, view, text, kb, opts = {}) {
     return await call(ctx, 'sendMessage', params, view);
   } catch (err) {
     console.warn(`sendMessage(${view}) failed: ${describeError(err)}`);
+    /* A user who blocked the bot: the mother bot counts it (private chats have the user's id). */
+    if (isApiError(err) && err.code === 403 && Number(params.chat_id) > 0) await reportBlocked(params.chat_id);
     if (opts.rethrow) throw err;
     return null;
   }

@@ -9,6 +9,7 @@ import { inlineGateAnswer } from '../forcejoin/gate.js';
 import { captionValues, renderCaption } from '../publishing/captions.js';
 import { classify } from '../telegram/errors.js';
 import { sendTrackTo, menuRows } from './listener_ui.js';
+import { isStaff } from '../permissions/policy.js';
 
 const PRIVATE_PAGE = 10;
 const label = (lang, tr) => truncate(`${tr.title || tp(lang, 'trk.untitled')} — ${tr.artist || '?'}`, 56);
@@ -26,6 +27,24 @@ export function inlineAnswer(queryId, page, { lang, cacheTime, caption }) {
   const answer = { inline_query_id: queryId, results, is_personal: true, cache_time: cacheTime, next_offset: page.more ? String(page.offset + page.tracks.length) : '' };
   if (!results.length && page.offset === 0 && page.q.tokens.length) answer.button = { text: tp(lang, 'inline.no_results_button'), start_parameter: 'search' };
   return answer;
+}
+
+/**
+ * The mother bot's gate (app.mother; the router asks it for messages and buttons, onInlineQuery for inline
+ * queries): null when the user may go on, else { reason, text } — plain text in their language, or the team's
+ * own words. Staff pass. Inline queries use peek: ban and maintenance only, and nothing is written (a query
+ * comes with every keystroke, so slow mode would stop the typing; the inline path writes nothing first).
+ * @param {any} app @param {any} user @param {{inline?: boolean}} [opts]
+ */
+export async function motherStop(app, user, { inline = false } = {}) {
+  const admin = isStaff(user);
+  const g = inline ? await app.mother.peek(user.telegram_id, { admin }) : await app.mother.gate(user.telegram_id, { admin });
+  if (g.ok) return null;
+  if (g.reason === 'ban') return { reason: 'ban', text: tp(app.lang, 'mother.ban') };
+  const cfg = await app.mother.config();
+  if (cfg && cfg.msg) return { reason: g.reason, text: g.text };
+  if (g.reason === 'slow') return { reason: 'slow', text: tp(app.lang, 'mother.slow', { n: Math.max(5, Number(cfg && cfg.slow) || 30) }) };
+  return { reason: 'closed', text: tp(app.lang, 'mother.closed') };
 }
 
 /** inline_query: gate, search, answer (one Bot API call). */
@@ -50,6 +69,12 @@ export async function onInlineQuery(app, q) {
     await answer({ inline_query_id: q.id, results: [], is_personal: true, cache_time: 0 });
     await app.users.noteActive(user);
     return 'banned';
+  }
+  const stop = await motherStop(app, user, { inline: true });
+  if (stop) {
+    await answer({ inline_query_id: q.id, results: [], is_personal: true, cache_time: 0, button: { text: [...stop.text].slice(0, 64).join(''), start_parameter: 'help' } });
+    await app.users.noteActive(user);
+    return `mother_${stop.reason}`;
   }
   const verdict = await app.forcejoin.check(user);
   if (!verdict.passed) {
@@ -85,6 +110,7 @@ export async function onChosenInlineResult(app, r) {
   if (!r || !/^[A-Za-z0-9]{8,10}$/.test(String(r.result_id || ''))) return 'ignored';
   const id = await app.search.addPlay(r.result_id);
   if (!id) return 'unknown_track';
+  if (r.from && !r.from.is_bot) app.motherServed = { id: r.from.id, isNew: false }; // a track sent from inline mode
   app.stats.count('play.inline');
   app.stats.count('track.play', id);
   return 'counted';

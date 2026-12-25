@@ -21,6 +21,7 @@ import { botUsername } from './bot.js';
 import { likeButton } from './collection.js';
 import { langOf, t } from './i18n.js';
 import { DEFAULT_LANG } from './locales/index.js';
+import { reportBlocked } from './mother.js';
 import { findMedia, findMemes } from './finder.js';
 import { indexWords } from './normalize.js';
 import * as social from './socialstore.js';
@@ -115,7 +116,10 @@ export async function onMyChatMember(u) {
   const status = u.new_chat_member.status;
   const inside = status === 'member' || status === 'administrator';
   if (u.chat.type === 'private') {
-    if (status === 'kicked') await admin.markBlocked(u.chat.id);
+    if (status === 'kicked') {
+      await admin.markBlocked(u.chat.id);
+      await reportBlocked(u.chat.id); /* counted by the mother bot (lib/mother.js) */
+    }
     return { trace: ctx.trace };
   }
   if (!isGroup(u.chat)) return { trace: ctx.trace };

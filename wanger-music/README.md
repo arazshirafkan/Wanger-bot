@@ -90,7 +90,7 @@ Everything runs from this folder. The repository root and its other folders are 
 ```bash
 cd wanger-music
 npm ci
-npm test                         # 186 tests: unit + end-to-end (local SDK emulation, fake Telegram)
+npm test                         # 246 tests: unit + end-to-end (local SDK emulation, fake Telegram)
 npm run query-review             # query plans of every statement the tests run (no unexpected full scans)
 export Music_BOT_TGCLOUD_TOKEN=app9280424458:…   # CLI access token (BotFather → bot → Serverless → CLI Access)
 npm run tg -- status             # the CLI, for this bot only
@@ -109,6 +109,17 @@ After the first deploy:
 
 Docs: [ARCHITECTURE](docs/ARCHITECTURE.md) · [CONFIG](docs/CONFIG.md) ·
 [PLATFORM_NOTES](docs/PLATFORM_NOTES.md) · [ROADMAP](docs/ROADMAP.md) · [SPEC](docs/SPEC.md).
+
+## The mother bot
+
+The bot reports to the Wanger mother bot (catalog key `music`) through the private hub channel "Bot hub"
+(`tgcloud/lib/repositories/mother.js`). The team's ban, maintenance and slow mode there apply to private
+messages, buttons and inline mode (inline mode is never slowed down: a query comes with every keystroke), after
+the bot's own ban; staff are never stopped, a ⭐ payment is always recorded, groups are not gated. Notices are
+in the user's language unless the team wrote its own words. Activity, errors and users who blocked the bot go
+to the hub in one post every two minutes at most; a hub problem never stops the bot. To disconnect: `HUB_CHAT = 0`
+in that file, then deploy. From GitHub: the manual workflow **Music bot (check or deploy)**
+(`.github/workflows/music-bot.yml`, secret `WANGER_MUSIC_TGCLOUD_TOKEN`): `CHECK_ONLY`, then `DEPLOY_MUSIC`.
 
 ## Known limitations
 

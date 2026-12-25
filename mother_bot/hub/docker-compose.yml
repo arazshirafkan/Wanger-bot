@@ -1,0 +1,53 @@
+# Local development: PostgreSQL 16, Redis 7, the API and the arq worker. `docker compose up --build`
+# The project name is fixed so containers and the pgdata volume keep the names they had when this
+# folder was wanger-hub/ (the folder is now mother_bot/hub/).
+name: wanger-hub
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wanger
+      POSTGRES_PASSWORD: wanger
+      POSTGRES_DB: wanger
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wanger -d wanger"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://wanger:wanger@postgres:5432/wanger
+      REDIS_URL: redis://redis:6379/0
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: .
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://wanger:wanger@postgres:5432/wanger
+      REDIS_URL: redis://redis:6379/0
+    command: arq app.workers.settings.WorkerSettings
+    depends_on:
+      api: { condition: service_started }
+
+volumes:
+  pgdata:

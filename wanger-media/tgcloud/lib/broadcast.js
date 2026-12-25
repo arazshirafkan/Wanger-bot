@@ -4,6 +4,7 @@
 // advances after every message, a 429 stops the batch until retry_after has passed, and users who
 // blocked the bot are marked (and counted). Never more than ~30 messages a second.
 import * as broadcasts from './db/broadcasts.js';
+import { reportBlocked } from './db/mother.js';
 import * as system from './db/system.js';
 import * as users from './db/users.js';
 import { t } from './i18n/index.js';
@@ -43,6 +44,7 @@ export async function runBatch(ctx, id, { max = 25, budgetMs = 8000 } = {}) {
         if (err && err.kind === 'blocked') {
           delta.blocked = 1;
           if (await users.setBlocked(u.id, true)) await system.count([['users_blocked', '', 1]]);
+          await reportBlocked(u.id); // counted by the mother bot
         } else {
           delta.failed = 1;
         }

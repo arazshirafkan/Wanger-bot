@@ -148,6 +148,10 @@ npx tgcloud webhook    # show the bot's webhook and whether it matches your hand
 After you change `tgcloud/schema.js`, `push` reports what the DB *would* change but applies
 nothing — run `npx tgcloud migrate` to actually apply it.
 
+From GitHub: `.github/workflows/whisper-bot.yml` (manual, main only, secret `WHISPER_BOT_TGCLOUD_TOKEN`):
+`CHECK_ONLY` compares the live bot with main; `DEPLOY_WHISPER` runs the tests, `migrate --safe --local` and
+`push tgcloud` (a targeted push: it never deletes a cloud-only module and leaves the Mini App's static site as it is).
+
 The platform manages the bot's webhook for you, derived from your deployed
 `handlers/*`, and refreshes it on `push`. If it ever drifts — e.g. someone called
 `setWebhook` with the raw bot token — `npx tgcloud webhook` shows the mismatch and
@@ -202,6 +206,16 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   invoices (XTR, payload `st:<product>:<user>:<price>`); pre-checkout confirms only that buyer and today's price;
   `successful_payment` is recorded once per charge id (unique) and grants `themes_paid` / `badge` / `noads_until`;
   refunds through `refundStarPayment` take it back; the owner's list never names buyers. Never sell identity.
+- **Mother bot hub** (`lib/mother.js`: a copy of `mother_bot/bot/client/mother-client.js`, `BOT_KEY` `whisper`,
+  `HUB_CHAT` the private hub channel; table `mother_hub`). `channel_post` reads the hub first. The router asks
+  `mother.gate` right after the user is loaded for private messages and buttons, and `mother.peek` (ban and
+  maintenance only, no writes: a query comes with every keystroke) for inline queries; the owner and
+  admins (`getStaff`) always pass; reading a whisper (`s:…`, `/start w_…`) and `successful_payment` are never held
+  back; group messages are not gated. Notices: `mother.ban` / `mother.closed` / `mother.slow` in all thirteen
+  languages, or the team's own words (`cfg.msg`). Served messages and buttons and chosen inline results are
+  counted (`track`), handler errors reported (`reportError`), and `store.markInactive` (every 403 path) and a
+  failed `send` report users who blocked the bot. `HUB_CHAT = 0` disconnects it. The e2e test keeps hub posts
+  out of each step's calls (`hubDocs()` reads them).
 - **Dashboard** (`lib/dstats.js`, `lib/dashboard.js`, endpoint `ownerStats`, `webapp/stats.*`): `bump()` also adds
   to today's `daily_stats` row for `DAY_KEYS`; `n_dau` counts a person's first update of the day; the endpoint
   is for staff with `st` only and returns numbers only. The cloud cleanup takes test users' share back out.

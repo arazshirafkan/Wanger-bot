@@ -123,6 +123,23 @@ Platform limits, and what in the plan has to work differently: **[docs/PLATFORM.
 
 All limits are in `tgcloud/lib/config.js`; the switches and thresholds are in ⚙️ Settings.
 
+## Mother bot connection
+
+The bot reports to the Wanger mother bot (catalog key `meme`) through its private hub channel "Bot hub":
+`tgcloud/lib/mother.js`, a copy of `mother_bot/bot/client/mother-client.js`.
+
+- The mother's **ban**, **maintenance** and **slow mode** apply here right after this bot's own ban, mute and
+  spam checks: in private messages, buttons and inline search (slow mode doesn't apply to typing). Staff are
+  never stopped. Group commands and the meme maker Mini App are not stopped. The notice is in the user's language unless the team wrote its own.
+- **Activity** (messages, buttons, memes sent from inline mode), **new users**, **errors** and users who
+  **blocked** the bot go to the hub in one post every two minutes at most.
+- A hub problem never stops the bot: the mother just hears less. To disconnect: `HUB_CHAT = 0` in
+  `lib/mother.js`, then deploy.
+
+Deploy from GitHub: the manual workflow `.github/workflows/meme-bot.yml` (secret `MEME_BOT_TGCLOUD_TOKEN`):
+`CHECK_ONLY` compares the live bot with `main` and changes nothing; `DEPLOY_MEME` runs the tests, creates new
+tables (`migrate --local --safe`), then pushes every module without deleting anything in the cloud.
+
 ## Setup
 
 ### 1. In Telegram
@@ -173,7 +190,7 @@ repository root would act on the to-do bot.
 **Locally (no token needed):**
 
 ```bash
-npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 70 end-to-end scenarios
+npm test     # static platform checks → unit tests (normalisation, query syntax, calendar, locales) → 75 end-to-end scenarios
 ```
 
 The end-to-end scenarios run the real handlers against a local stand-in for the SDK
@@ -278,10 +295,13 @@ memebot/
                                    reports, admins, channels, broadcasts, favorites,
                                    likes, meme_week, user_week, meme_day, motd,
                                    stat_day, search_q, search_pending, synonyms, requests,
-                                   battles, battle_votes, awards, subs, groups, pack_items
-    handlers/                      message, callback_query, inline_query, chosen_inline_result → lib/router.js
+                                   battles, battle_votes, awards, subs, groups, pack_items, mother_hub
+    handlers/                      message, callback_query, inline_query, chosen_inline_result → lib/router.js;
+                                   my_chat_member → lib/groups.js; channel_post → the mother bot's hub only
+                                   (lib/mother.js)
     lib/
       router.js                    order of checks + table of every callback_data
+      mother.js  mothergate.js     the mother bot's client (a copy) and its one-query gate for inline mode
       upload.js  backup.js         upload flow (pending / public), backup channel
       inline.js                    inline search / home page / usage counts (ban and join gates)
       mine.js                      "my memes" list, card, delete

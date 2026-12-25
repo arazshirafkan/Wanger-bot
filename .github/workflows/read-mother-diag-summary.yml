@@ -1,0 +1,94 @@
+name: Read Mother Bot diagnostic summary
+# Manual and read-only. Runs endpoints/diagSummary and endpoints/hubStatus once against
+# the live mother bot and shows their answers on the run page: counts, true/false, and per
+# bot its catalog key, minutes since its last hub report, versions and counts (no names,
+# ids, tokens, settings or error text). It deploys nothing and writes nothing: no push, no
+# migration, no tick, no broadcast. `tgcloud run` sends the checked-out code to the
+# platform for this one call, so it runs only from main.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mother-diag-summary-read
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mother_bot/bot
+    steps:
+      - name: Check out the approved main branch
+        uses: actions/checkout@v4
+
+      - name: Check prerequisites
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${TGCLOUD_TOKEN:-}" ]; then
+            echo "::error::Required repository secret MOTHER_TGCLOUD_TOKEN is not configured."
+            exit 1
+          fi
+          echo "Prerequisites are present."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mother_bot/bot/package-lock.json
+
+      - name: Install the pinned project dependencies
+        run: npm ci
+
+      - name: Read the diagnostic summary (read-only)
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+          FORCE_COLOR: '0'
+        run: |
+          owner="$(grep -oE 'OWNER_ID = [0-9]+' tgcloud/lib/config.js | grep -oE '[0-9]+$' || true)"
+          if [ -z "$owner" ]; then
+            echo "::error::OWNER_ID was not found in tgcloud/lib/config.js."
+            exit 1
+          fi
+          npx tgcloud run endpoints/diagSummary '{}' --ctx "{ initData: { user: { id: ${owner} } } }" \
+            | sed -E 's/\x1b\[[0-9;]*m//g' | tee "$RUNNER_TEMP/summary.txt"
+          {
+            echo '### Mother Bot diagnostic summary'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Read the hub status of every bot (read-only)
+        shell: bash
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.MOTHER_TGCLOUD_TOKEN }}
+          FORCE_COLOR: '0'
+        run: |
+          owner="$(grep -oE 'OWNER_ID = [0-9]+' tgcloud/lib/config.js | grep -oE '[0-9]+$' || true)"
+          if [ -z "$owner" ]; then
+            echo "::error::OWNER_ID was not found in tgcloud/lib/config.js."
+            exit 1
+          fi
+          npx tgcloud run endpoints/hubStatus '{}' --ctx "{ initData: { user: { id: ${owner} } } }" \
+            | sed -E 's/\x1b\[[0-9;]*m//g' | tee "$RUNNER_TEMP/hub.txt"
+          {
+            echo
+            echo '### Hub status of every bot'
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/hub.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

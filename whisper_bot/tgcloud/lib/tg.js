@@ -3,6 +3,7 @@
 // (and what Telegram answered) for a test payload. Whisper text is never put in the trace.
 import { api, BotApiError } from 'sdk';
 import { ALERT_MAX } from './config.js';
+import { reportBlocked } from './mother.js';
 import { truncate, utf8Length } from './util.js';
 
 /** Per-update context: who we talk to, where, in which language, and what we have sent so far. */
@@ -95,6 +96,8 @@ export async function send(ctx, view, text, kb, chatId = ctx.chatId, opts = {}) 
     }, view, opts);
   } catch (err) {
     console.warn(`sendMessage(${view}) failed: ${describeError(err)}`);
+    // A user who blocked the bot: the mother bot counts it (private chats have the user's id).
+    if (isApiError(err) && err.code === 403 && Number(chatId) > 0) await reportBlocked(chatId);
     if (opts.rethrow) throw err;
     return null;
   }

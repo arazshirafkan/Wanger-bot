@@ -1,0 +1,53 @@
+name: Repo hygiene
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Android app's fonts are its source files: no package manager provides them.
+      - name: Block binary blobs (>100 KB)
+        run: |
+          bad=$(find . -not -path './.git/*' -type f -size +100k \
+            ! -name '*.js' ! -name '*.mjs' ! -name '*.cjs' ! -name '*.ts' \
+            ! -name '*.json' ! -name '*.md' ! -name '*.txt' ! -name '*.yml' \
+            ! -name '*.yaml' ! -name '*.css' ! -name '*.html' ! -name '*.svg' \
+            ! -name '*.py' ! -name '*.sh' ! -name '*.sql' ! -name '*.toml' \
+            ! -name '*.cfg' ! -name '*.ini' ! -name '*.lock' \
+            ! -path './wanger-stickers/android/app/src/main/res/font/*.ttf' \
+            2>/dev/null || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Binary or large non-source files found — remove them and use the package manager in CI instead:"
+            echo "$bad"
+            exit 1
+          fi
+
+      - name: Block duplicate wanger-news (migrated to public-bot-wanger)
+        run: |
+          if [ -d "wanger-news" ]; then
+            echo "::error::wanger-news/ must not exist here — it was migrated to public-bot-wanger."
+            exit 1
+          fi
+
+      - name: Warn on hardcoded Telegram user IDs in non-test source
+        run: |
+          # Matches 10-digit numeric IDs typical of Telegram user IDs in source files (not tests)
+          hits=$(grep -rn '5557901897' --include='*.js' --include='*.mjs' --include='*.py' \
+            . 2>/dev/null | grep -v '/test/' | grep -v '/tests/' | grep -v '/spike/' \
+            | grep -v node_modules | grep -v '.git/' || true)
+          if [ -n "$hits" ]; then
+            echo "::warning::Hardcoded owner ID found in source files (not tests). Consider reading from env:"
+            echo "$hits"
+            # Warning only — not blocking, since old bots still have them
+          fi

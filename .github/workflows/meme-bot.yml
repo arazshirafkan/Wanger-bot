@@ -1,0 +1,133 @@
+name: Meme bot (check or deploy)
+# Manual only, from main only. Uses the repository secret MEME_BOT_TGCLOUD_TOKEN: the meme bot's CLI access
+# token (BotFather → @Wanger_Chaosbot → Serverless → CLI Access; it looks like app<id>:<secret>).
+# The CLI runs through the bot's own wrapper (npm run tg), which reads it as Meme_BOT_TGCLOUD_TOKEN and
+# regenerates tgcloud/lib/env.js (its deploy-time settings, defaults from scripts/gen-env.mjs) first, so
+# the comparison shows any difference in env.js too.
+#   CHECK_ONLY  read-only: compares the live bot with main (modules and database schema). Changes nothing.
+#   DEPLOY_MEME runs the tests, applies only safe database changes from main's schema.js (new tables), then
+#               pushes every module of main. The push names the module folder: a named push never
+#               deletes a module that exists only in the cloud and leaves the meme maker Mini App
+#               (webapp/) as deployed, so nothing on the live bot is removed. Finally it shows the
+#               database and webhook state.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What to do"
+        required: true
+        type: choice
+        options:
+          - NO
+          - CHECK_ONLY
+          - DEPLOY_MEME
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meme-bot-deploy
+  cancel-in-progress: false
+
+jobs:
+  memebot:
+    if: github.ref == 'refs/heads/main' && inputs.action != 'NO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: memebot
+    env:
+      FORCE_COLOR: '0'
+    steps:
+      - name: Check out the approved main branch
+        uses: actions/checkout@v4
+
+      - name: Check prerequisites
+        shell: bash
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: |
+          set +x
+          if [ -z "${Meme_BOT_TGCLOUD_TOKEN:-}" ]; then
+            echo "::error::Required repository secret MEME_BOT_TGCLOUD_TOKEN is not configured."
+            exit 1
+          fi
+          case "$Meme_BOT_TGCLOUD_TOKEN" in
+            app*:*) echo "Prerequisites are present." ;;
+            *) echo "::error::MEME_BOT_TGCLOUD_TOKEN is not a CLI access token (it looks like app<id>:<secret>, not the bot token)."; exit 1 ;;
+          esac
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: memebot/package-lock.json
+
+      - name: Install the pinned project dependencies
+        run: npm ci
+
+      - name: Fetch the deployed revision (changes nothing)
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: npm run --silent tg -- fetch
+
+      - name: Compare the live bot with main (read-only)
+        shell: bash
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: |
+          npm run --silent tg -- status | tee "$RUNNER_TEMP/status.txt"
+          echo "::group::Line-by-line differences"
+          npm run --silent tg -- diff || true
+          echo "::endgroup::"
+          npm run --silent tg -- migrate --dry-run --local | tee "$RUNNER_TEMP/schema.txt"
+          {
+            echo "### Meme bot: main compared with the live bot"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/status.txt"
+            echo '```'
+            echo
+            echo "#### Database changes main's schema.js would need"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/schema.txt"
+            echo '```'
+          } | sed -E 's/\x1b\[[0-9;]*m//g' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the tests before deploying
+        if: inputs.action == 'DEPLOY_MEME'
+        run: npm test
+
+      - name: Make sure no test helper is left in the module folder
+        if: inputs.action == 'DEPLOY_MEME'
+        shell: bash
+        run: |
+          if [ -e tgcloud/endpoints/zz_devtools.js ]; then
+            echo "::error::tgcloud/endpoints/zz_devtools.js must never be deployed."
+            exit 1
+          fi
+
+      - name: Apply only safe database changes from main's schema.js
+        if: inputs.action == 'DEPLOY_MEME'
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: npm run --silent tg -- migrate --local --safe
+
+      - name: Deploy every module of main (never deletes a cloud-only module)
+        if: inputs.action == 'DEPLOY_MEME'
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: npm run --silent tg -- push tgcloud
+
+      - name: Show the database and webhook state
+        if: inputs.action == 'DEPLOY_MEME'
+        env:
+          Meme_BOT_TGCLOUD_TOKEN: ${{ secrets.MEME_BOT_TGCLOUD_TOKEN }}
+        run: |
+          npm run --silent tg -- migrate --dry-run
+          npm run --silent tg -- webhook

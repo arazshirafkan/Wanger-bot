@@ -8,6 +8,7 @@
 //   429 (too many requests) -> the batch stops; nothing is sent before retry_after has passed;
 //   other errors            -> counted as failed.
 import { BROADCAST_BATCH, BROADCAST_LOCK_SEC, BROADCAST_TICK, OWNER_ID } from './config.js';
+import { reportBlocked } from './mother.js';
 import { answer, btn, call, describeError, edit, isApiError, send, show } from './tg.js';
 import { fa, nowSec } from './text.js';
 import * as store from './store.js';
@@ -179,6 +180,7 @@ export async function sendBatch(ctx, id, limit = BROADCAST_BATCH, { quiet = fals
       if (err.code === 403) {
         blocked += 1;
         await store.markInactive(uid);
+        await reportBlocked(uid); // counted by the mother bot
       }
     }
     cursor = uid;

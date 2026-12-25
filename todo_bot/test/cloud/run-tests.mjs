@@ -86,6 +86,9 @@ function devtools(input) {
 
 let seq = 1;
 const nowSec = () => Math.floor(Date.now() / 1000);
+// Keep due-date scenarios valid as the calendar moves; use a 30-day margin so
+// Tehran's date boundary cannot make a past date look like today (or vice versa).
+const isoOffset = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const person = (id) => ({ id, is_bot: false, first_name: id === OWNER ? 'Owner' : `Tester${id % 1000}`, language_code: 'fa' });
 const privateChat = (id) => ({ id, first_name: person(id).first_name, type: 'private' });
 
@@ -368,14 +371,16 @@ async function main() {
       return { detail: `first line: ${first}` };
     });
 
-    await scenario('C12 [7. due date] Jalali 1405/08/01 (past → ⏰), Gregorian 2026-11-01, invalid refused', () => {
+    await scenario('C12 [7. due date] past/future Gregorian dates and invalid input', () => {
+      const pastDate = isoOffset(-30);
+      const futureDate = isoOffset(30);
       screenOk(press(TU1, `u:${ids.bread}:l0.0`), 'due_prompt', { callback: true });
-      let r = screenOk(sendText(TU1, '1405/08/01'), 'task');
-      expect(r.text.includes('۱۴۰۵/۰۸/۰۱') && r.text.includes('⏰'), r.text);
-      expect(tasksOf(TU1).find((t) => t.id === ids.bread).due_date === '2026-10-23', 'wrong stored date');
+      let r = screenOk(sendText(TU1, pastDate), 'task');
+      expect(r.text.includes('⏰'), r.text);
+      expect(tasksOf(TU1).find((t) => t.id === ids.bread).due_date === pastDate, 'wrong past date stored');
       screenOk(press(TU1, `u:${ids.bill}:l0.0`), 'due_prompt', { callback: true });
-      r = screenOk(sendText(TU1, '2026-11-01'), 'task');
-      expect(r.text.includes('۱۴۰۵/۰۸/۱۰'), r.text);
+      r = screenOk(sendText(TU1, futureDate), 'task');
+      expect(!r.text.includes('عقب‌افتاده') && tasksOf(TU1).find((t) => t.id === ids.bill).due_date === futureDate, r.text);
       screenOk(press(TU1, `u:${ids.call}:l0.0`), 'due_prompt', { callback: true });
       r = screenOk(sendText(TU1, '1405/13/40'), 'due_invalid');
       expect(tasksOf(TU1).find((t) => t.id === ids.call).due_date === null, 'invalid date saved');

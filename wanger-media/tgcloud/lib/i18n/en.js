@@ -21,6 +21,9 @@ export default {
   'banned.forever': '⛔ You are not allowed to use this bot.',
   'banned.until': '⛔ You are not allowed to use this bot until {date}.',
   'maintenance': '🛠 The bot is under maintenance. Please try again later.',
+  'mother.ban': '⛔ Your access to this bot is restricted.',
+  'mother.closed': '🔧 The bot is down for maintenance and updates for a while. Please come back a little later.',
+  'mother.slow': '⏳ The bot is busy right now. Please try again in {n} seconds.',
   'error.generic': '⚠️ Something went wrong. Please try again.',
 
   'alert.channel': '⚠️ Forced-join channel {channel}: I can’t check its members ({detail}).\nMake the bot an admin there; until then users can’t pass the membership check.',

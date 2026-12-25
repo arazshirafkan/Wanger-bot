@@ -3,12 +3,14 @@
  * The work is in lib/router.js. Returns the trace of Bot API calls (shown by `npx tgcloud run`).
  */
 import { onMessage } from '../lib/router.js';
+import { reportError } from '../lib/mother.js';
 
 export default async function (message) {
   try {
     return await onMessage(message);
   } catch (err) {
     console.error('message handler failed:', err);
+    await reportError('handlers/message', err);
     return { error: String((err && err.message) || err) };
   }
 }

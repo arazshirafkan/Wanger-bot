@@ -514,3 +514,10 @@ export const dailyStats = table('daily_stats', {
 }, (t) => ({
   byDayKey: uniqueIndex('uq_daily_stats').on(t.day, t.key),
 }));
+
+// The mother bot's hub (lib/mother.js): the config it posted for this bot, bans, discount codes and the
+// activity, errors and blocked users queued for its next batch. Keys are short strings like 'cfg' or 'u:<id>'.
+export const motherHub = table('mother_hub', {
+  key: text('key').primaryKey(),
+  value: text('value'),
+});

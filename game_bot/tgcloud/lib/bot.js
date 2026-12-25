@@ -9,6 +9,8 @@
  * (links.js): the answer is a button that opens that game — after the forced-join screen if needed.
  * Buttons: lg:<lang> (language), jc / jc:<payload> (re-check forced join), ad… / bc… (owner panel).
  * my_chat_member: a user blocking / unblocking the bot in private.
+ * The mother bot's gate (lib/mothergate.js: ban, maintenance, slow mode; the owner passes) runs right after
+ * the user is loaded, for messages and buttons; served ones are counted, errors reported (lib/mother.js).
  * The bot sets its own menu button and command list (ensureSetup), so BotFather isn't needed for them.
  */
 import { APP_URL, OWNER_ID } from './config.js';
@@ -16,6 +18,8 @@ import { isAdminData, ownerCallback, ownerMessage, panel } from './admin.js';
 import { LANGS, t } from './i18n/index.js';
 import { joinKeyboard, joinStatus } from './join.js';
 import { botInfo, openButton, parsePayload } from './links.js';
+import * as mother from './mother.js';
+import { motherNotice, motherTrack } from './mothergate.js';
 import { loadRoom } from './rooms.js';
 import * as store from './store.js';
 import { answer, btn, createCtx, edit, esc, send, short, tryCall } from './tg.js';
@@ -26,9 +30,10 @@ function result(ctx) {
   return out;
 }
 
-function failure(ctx, err) {
+async function failure(ctx, err, where) {
   ctx.error = String((err && err.stack) || err);
   console.error(err);
+  await mother.reportError(where, err);
 }
 
 function parseCommand(text) {
@@ -118,16 +123,24 @@ export async function onMessage(message) {
   try {
     await handleMessage(ctx, message);
   } catch (err) {
-    failure(ctx, err);
+    await failure(ctx, err, 'handlers/message');
   }
+  await motherTrack(ctx);
   return result(ctx);
 }
 
 async function handleMessage(ctx, message) {
   const from = message.from;
   if (!from || from.is_bot || !message.chat || message.chat.type !== 'private') return;
+  const since = store.nowSec();
   const user = await store.touchUser(from, { started: true });
   const lang = user.lang;
+  const notice = await motherNotice(from.id, lang);
+  if (notice) {
+    await send(ctx, from.id, esc(notice), null, 'mother');
+    return;
+  }
+  ctx.motherServed = { id: from.id, isNew: Number(user.first_seen) >= since };
   const command = parseCommand(message.text);
   const isOwner = from.id === OWNER_ID;
   await ensureSetup(ctx);
@@ -166,9 +179,10 @@ export async function onCallback(cq) {
   try {
     await handleCallback(ctx, cq);
   } catch (err) {
-    failure(ctx, err);
+    await failure(ctx, err, 'handlers/callback_query');
   }
   await answer(ctx);
+  await motherTrack(ctx);
   return result(ctx);
 }
 
@@ -176,7 +190,14 @@ async function handleCallback(ctx, cq) {
   const data = String(cq.data || '');
   const place = cq.message ? { chat_id: cq.message.chat.id, message_id: cq.message.message_id } : null;
   if (!place || cq.message.chat.type !== 'private') return;
+  const since = store.nowSec();
   const user = await store.touchUser(cq.from);
+  const notice = await motherNotice(cq.from.id, user.lang);
+  if (notice) {
+    await answer(ctx, notice, true);
+    return;
+  }
+  ctx.motherServed = { id: cq.from.id, isNew: Number(user.first_seen) >= since };
   if (isAdminData(data)) {
     if (cq.from.id === OWNER_ID) await ownerCallback(ctx, user.lang, data, place);
     return;
@@ -220,7 +241,7 @@ export async function onMyChatMember(update) {
       else if (status === 'member') await store.touchUser(update.from, { started: true });
     }
   } catch (err) {
-    failure(ctx, err);
+    await failure(ctx, err, 'handlers/my_chat_member');
   }
   return result(ctx);
 }

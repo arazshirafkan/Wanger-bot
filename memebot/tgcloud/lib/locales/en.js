@@ -118,6 +118,9 @@ export default {
 
   'ban.notice': '⛔️ You are banned from this bot.',
   'ban.alert': '⛔️ You are banned.',
+  'mother.ban': '⛔️ Your access to this bot is restricted.',
+  'mother.closed': '🔧 The bot is down for maintenance and updates for a while. Please come back a little later.',
+  'mother.slow': '⏳ The bot is busy right now. Please try again in {n} seconds.',
   'join.lock': '📢 To use the bot, join these channels first, then press "✅ I joined".',
   'join.check_btn': '✅ I joined',
   'join.ok': '✅ Thanks! You can use the bot now.',

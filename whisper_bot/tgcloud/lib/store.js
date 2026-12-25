@@ -8,6 +8,7 @@ import {
   DEFAULT_CHANNELS, FILTERED_TTL_SEC, GC_BATCH, MAX_BLOCKS, MAX_CHANNELS, STATE_TTL_SEC,
 } from './config.js';
 import { detectLang } from './i18n.js';
+import { reportBlocked } from './mother.js';
 import { localDay, nowSec, parseJson } from './util.js';
 
 /** `a, b, c` as SQL parameters, for IN (...). */
@@ -229,8 +230,12 @@ async function releaseUsername(lc, ownerId) {
     UPDATE users SET username = NULL, username_lc = NULL WHERE username_lc = ${lc} AND user_id != ${ownerId}`);
 }
 
-/** After a 403 (the user blocked the bot): stop messaging them until they write again. */
+/**
+ * After a 403 (the user blocked the bot): stop messaging them until they write again. The mother bot
+ * counts them too (lib/mother.js).
+ */
 export async function markInactive(id) {
+  await reportBlocked(id);
   const r = await db.run(sql`UPDATE users SET active = 0 WHERE user_id = ${Number(id)} AND active = 1 AND started = 1`);
   if (r.rowsAffected > 0) {
     await bump('n_active', -1);
