@@ -5,7 +5,7 @@ import { sql } from 'sdk/db';
 import { plainContext } from './context.js';
 import { esc, short } from './core/text.js';
 import { whoAmI } from './core/peers.js';
-import { nowSec } from './core/store.js';
+import { kvGet, kvSet, nowSec } from './core/store.js';
 import { choices, movedToday } from './moves.js';
 import { cellCounts } from './night.js';
 import { dayOf, endOf, GAME } from './rules.js';
@@ -13,6 +13,27 @@ import * as V from './views.js';
 import { countriesOf, loadWorld, unpackState } from './worlds.js';
 
 const n = (v) => Number(v || 0);
+
+/**
+ * The button of the Mini App. In private Telegram opens it by its address (every copy has its own); in groups only
+ * a link works, and only once BotFather has a Main Mini App, so until then it leads to the private chat's /map.
+ */
+export async function appBtn(c) {
+  if (Number(c.chatId) > 0) {
+    const { id } = await whoAmI(c);
+    return id ? { text: c.t('btn_app'), web_app: { url: `https://app${id}.tgcloud.ai/` } } : null;
+  }
+  return c.urlBtn(c.t('btn_app'), await link(c, (await hasMainApp(c)) ? 'startapp=map' : 'start=map'));
+}
+
+async function hasMainApp(c) {
+  const [yes, at] = String((await kvGet('mainapp')) || '').split(':').map(Number);
+  if (at > nowSec() - 3600) return yes === 1;
+  const me = await c.call('getMe', {}, 'mainapp').catch(() => null);
+  if (!me) return yes === 1;
+  await kvSet('mainapp', `${me.has_main_web_app ? 1 : 0}:${nowSec()}`);
+  return !!me.has_main_web_app;
+}
 
 export const link = async (c, query) => `https://t.me/${(await whoAmI(c)).username}?${query}`;
 
@@ -124,11 +145,24 @@ const kinds = {
   },
 };
 
+/** The season's result, whole from its row: the country may be in a new world by now. */
+function final(c, country, data) {
+  const lines = [c.t('final', { country: V.title(country), rank: c.num(data.rank), all: c.num(data.all), score: c.num(data.score), winner: data.winner })];
+  if (data.titles.length) lines.push('', ...data.titles.map((t) => c.t(`title_${t}`)));
+  if (data.again) lines.push('', c.t('final_next'));
+  return { text: lines.join('\n'), kb: data.again ? null : [[c.btn(c.t('btn_citizen'), 'cit')]] };
+}
+
 export async function mail(row, country) {
+  if (country && row.kind === 'final') {
+    const c = plainContext(country.chat_id, null);
+    c.lang = country.lang;
+    return final(c, country, JSON.parse(row.data));
+  }
   if (!country || !Object.prototype.hasOwnProperty.call(kinds, row.kind)) return null;
   const c = plainContext(country.chat_id, null);
   c.lang = country.lang;
   const world = await loadWorld(n(row.world_id));
-  if (!world || (country.slot === null && row.kind !== 'final')) return null;
+  if (!world || world.id !== country.world_id || country.slot === null) return null;
   return kinds[row.kind](c, row, country, world, await countriesOf(world.id), row.data ? JSON.parse(row.data) : {});
 }

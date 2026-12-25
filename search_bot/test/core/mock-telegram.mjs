@@ -91,20 +91,6 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
   };
 
   /** The fields of an upload; a file comes out as { name, text }. */
-  function parseMultipart(body) {
-    const text = body.toString('utf8');
-    const boundary = text.slice(0, text.indexOf('\r\n'));
-    const out = {};
-    for (const part of text.split(boundary).slice(1, -1)) {
-      const i = part.indexOf('\r\n\r\n');
-      const head = part.slice(0, i);
-      const value = part.slice(i + 4, -2);
-      const file = /filename="([^"]*)"/.exec(head);
-      out[/name="([^"]*)"/.exec(head)[1]] = file ? { name: file[1], text: value } : value;
-    }
-    return out;
-  }
-
   // HTML the bot sends must be well-formed for parse_mode HTML: only Telegram's tags, all closed.
   const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'a', 'code', 'pre', 'blockquote', 'tg-spoiler', 'span', 'tg-emoji']);
   function htmlProblem(text) {
@@ -122,13 +108,23 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     return stack.length ? `unclosed <${stack.pop()}>` : null;
   }
 
+  /** A request with a file: its fields as text, a file as { name, text }. */
+  function formFields(body) {
+    const out = {};
+    for (const part of body.split(body.slice(0, body.indexOf('\r\n')))) {
+      const m = part.match(/^\r\nContent-Disposition: form-data; name="([^"]+)"(?:; filename="([^"]*)")?[^\r]*\r\n(?:[^\r]+\r\n)*\r\n([\s\S]*)\r\n$/);
+      if (m) out[m[1]] = m[2] === undefined ? m[3] : { name: m[2], text: m[3] };
+    }
+    return out;
+  }
+
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const m = req.url.match(/^\/bot([^/]+)\/(\w+)/);
-      const body = Buffer.concat(chunks);
-      const params = /^multipart/.test(req.headers['content-type'] || '') ? parseMultipart(body) : JSON.parse(body.toString('utf8') || '{}');
+      const body = Buffer.concat(chunks).toString('utf8');
+      const params = /^multipart/.test(req.headers['content-type'] || '') ? formFields(body) : JSON.parse(body || '{}');
       const method = m && m[2];
       let result;
       const forced = state.failOnce.get(method);

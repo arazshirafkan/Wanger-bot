@@ -11,6 +11,7 @@ import { isGroup, needWorld } from './game.js';
 import { cellCounts } from './night.js';
 import { choices, ordersOf, pactsOn } from './moves.js';
 import { dayOf, GAME, MAX_COMMANDERS, MAX_PACTS, MAX_TARGETS } from './rules.js';
+import { cups } from './seasons.js';
 import * as V from './views.js';
 import { countriesOf } from './worlds.js';
 
@@ -140,6 +141,8 @@ async function card(c, [code]) {
   const k = w.state.countries[other.slot];
   if (w.state.day < k.shieldTo) lines.push(c.t('realm_shield', { n: c.num(k.shieldTo - w.state.day) }));
   if (w.state.day < k.traitorTo) lines.push(c.t('realm_traitor', { n: c.num(k.traitorTo - w.state.day) }));
+  const won = await cups(c, other.id);
+  if (won) lines.push(won);
   const kb = [];
   if (!p) kb.push([c.btn(c.t('btn_offer'), `of:${code}`)]);
   else if (p.status === 'signed') {

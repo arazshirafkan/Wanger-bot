@@ -19,7 +19,9 @@ import { cellCounts } from './night.js';
 import { COLORS, dayOf, EMBLEMS, GAME, MIN_CITIZENS, NAME_MAX, SWITCH_WAIT_DAYS } from './rules.js';
 import { resolveWorld } from './clock.js';
 import { movedToday } from './moves.js';
+import { appBtn } from './mail.js';
 import { pactLines } from './politics.js';
+import { cups } from './seasons.js';
 import * as V from './views.js';
 import { countriesOf, loadWorld, queueLength } from './worlds.js';
 
@@ -63,6 +65,7 @@ export async function adminOnly(c) {
 export async function start(c, arg = '') {
   await setCountry(c);
   if (arg === 'mv') return menu.mv(c, []);
+  if (arg === 'map') return map(c);
   const kb = [];
   if (c.country) kb.push([c.btn(c.t('btn_move'), 'mv')], [c.btn(c.t('btn_realm'), 'rl'), c.btn(c.t('btn_map'), 'mp')]);
   kb.push([urlBtn(c.t('btn_add'), await botLink(c, 'startgroup=go'))]);
@@ -160,6 +163,7 @@ export async function needWorld(c) {
   const k = c.country;
   if (k.status === 'live' && k.world_id && k.slot !== null) {
     const w = await loadWorld(k.world_id);
+    if (w && w.status === 'frozen') { await (c.callbackId ? c.answer(c.t('frozen'), true) : c.send('frozen', c.t('frozen'))); return null; }
     if (w) return w;
   }
   if (k.status === 'blocked') await c.show('blocked', c.t('blocked'));
@@ -187,6 +191,8 @@ async function realm(c) {
   ];
   if (w.state.day < me.shieldTo) lines.push(c.t('realm_shield', { n: c.num(me.shieldTo - w.state.day) }));
   if (w.state.day < me.traitorTo) lines.push(c.t('realm_traitor', { n: c.num(me.traitorTo - w.state.day) }));
+  const won = await cups(c, k.id);
+  if (won) lines.push(won);
   lines.push(...(await pactLines(c, w, await countriesOf(w.id), k.slot)));
   return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.menuBtn()]]);
 }
@@ -196,7 +202,7 @@ async function map(c) {
   if (!w) return null;
   const countries = await countriesOf(w.id);
   const near = V.neighbours(w, c.country.slot).slice(0, 8).map((s) => V.title(countries[s]));
-  return c.show('map', `${V.mapRows(w, countries, c.country.slot)}\n\n${c.t('map_key', { color: V.color(c.country), near: near.length ? near.join(' · ') : '—' })}`, navigation(c));
+  return c.show('map', `${V.mapRows(w, countries, c.country.slot)}\n\n${c.t('map_key', { color: V.color(c.country), near: near.length ? near.join(' · ') : '—' })}`, [[await appBtn(c)].filter(Boolean), ...navigation(c)].filter((r) => r.length));
 }
 
 // ---------- settings ----------

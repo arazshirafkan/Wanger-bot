@@ -73,6 +73,7 @@ async function call(method, params = {}) {
 export const files = new Map();
 
 async function getFileContent(fileId) {
+  if (typeof fileId === 'object') return call('getFileContent', fileId); // a test's own mock (tg.on)
   if (!files.has(fileId)) throw new BotApiError(400, 'Bad Request: invalid file_id', 'getFile');
   return files.get(fileId);
 }

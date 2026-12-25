@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Wanger Realms</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <canvas id="map"></canvas>
+  <header id="bar" hidden>
+    <b id="mine"></b>
+    <span id="day"></span><span id="left"></span><span id="coins"></span>
+  </header>
+  <button id="play" class="round" type="button" hidden></button>
+  <p id="hint" class="hint" hidden></p>
+  <section id="sheet" hidden>
+    <h1 id="where"></h1>
+    <p id="who"></p>
+    <div id="acts"></div>
+  </section>
+  <footer id="foot" hidden>
+    <p id="now"></p>
+    <button id="work" type="button"></button>
+  </footer>
+  <p id="said" role="status" hidden></p>
+  <div id="cover"><p id="why">⏳</p><button id="retry" type="button" hidden>↻</button></div>
+  <script src="app.js"></script>
+</body>
+</html>
