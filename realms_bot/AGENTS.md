@@ -28,13 +28,13 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
 | `tgcloud/lib/hexmap.js`, `night.js` | Pure: the map, and a whole night computed from state + input. Never import the sdk there |
 | `tgcloud/lib/worlds.js`, `countries.js` | The database: worlds, days, the queue; countries and citizens |
 | `tgcloud/lib/moves.js`, `clock.js` | Storing a move; the nights, the outbox, reminders, `tick()` and waking itself |
-| `tgcloud/lib/game.js`, `war.js` | Screens and buttons in groups and private. `game.menu` / `game.words`: every button and command, filled in by `bot.js` |
+| `tgcloud/lib/game.js`, `war.js`, `politics.js` | Screens and buttons in groups and private. `game.menu` / `game.words`: every button and command, filled in by `bot.js` |
 | `tgcloud/lib/mail.js`, `views.js`, `names.js`, `context.js`, `owner.js` | Messages sent unasked (built from stored rows only); map and titles; country names; a context without an update; the owner's commands |
 | `tgcloud/endpoints/tick.js` | The backup clock, for `.github/workflows/realms-tick.yml` (owner only) |
 | `tgcloud/lib/texts.js`, `lib/lang/*.js` | This bot's texts in the 13 languages (`en.js` is the source) |
 | `tgcloud/lib/core/` | **Generated** copy of the repository's `core/runtime/` (+ `mother.js` from the mother bot's client and `instances.js` from `bot.json`). Never edit it |
 | `tgcloud/handlers/` | One-line handlers that hand each update to the core (`bot.message(…)`, …) |
-| `test/e2e.mjs`, `test/unit.test.mjs`, `test/game.mjs`, `test/war.mjs` (+ `world.mjs`: groups for them), `docs/sim/engine.test.mjs` | Tests: the core as used here, the game, the night; the real handlers against an emulated SDK and a strict mock Bot API |
+| `test/e2e.mjs`, `test/unit.test.mjs`, `test/game.mjs`, `test/war.mjs`, `test/politics.mjs` (+ `world.mjs`: groups for them), `docs/sim/engine.test.mjs` | Tests: the core as used here, the game, the night; the real handlers against an emulated SDK and a strict mock Bot API |
 | `test/core/` | **Generated** copy of `core/testkit/` (SDK emulator, mock Bot API, harness). Never edit it |
 
 ## Rules
@@ -77,7 +77,7 @@ are in the core, this bot's in `tgcloud/lib/texts.js`, every key in all 13.
 
 ## Test and deploy
 
-- `npm test` runs `test:unit`, `test:e2e`, `test:game` and `test:war` locally (no network, no real bot).
+- `npm test` runs `test:unit`, `test:e2e`, `test:game`, `test:war` and `test:politics` locally (no network, no real bot).
 - Deploy from GitHub: `.github/workflows/realms_bot.yml` (manual, `main` only; secrets `REALMS_BOT_TGCLOUD_TOKEN`,
   `REALMS_BOT_2_TGCLOUD_TOKEN`, `REALMS_BOT_3_TGCLOUD_TOKEN`, one per copy, a missing one skips its copy): `CHECK_ONLY` compares each live
   copy with `main` and changes nothing; `DEPLOY_REALMS_BOT` goes through the copies one at a time: the tests,

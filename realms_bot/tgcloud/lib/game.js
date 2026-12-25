@@ -19,6 +19,7 @@ import { cellCounts } from './night.js';
 import { COLORS, dayOf, EMBLEMS, GAME, MIN_CITIZENS, NAME_MAX, SWITCH_WAIT_DAYS } from './rules.js';
 import { resolveWorld } from './clock.js';
 import { movedToday } from './moves.js';
+import { pactLines } from './politics.js';
 import * as V from './views.js';
 import { countriesOf, loadWorld, queueLength } from './worlds.js';
 
@@ -185,7 +186,9 @@ async function realm(c) {
     }),
   ];
   if (w.state.day < me.shieldTo) lines.push(c.t('realm_shield', { n: c.num(me.shieldTo - w.state.day) }));
-  return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.menuBtn()]]);
+  if (w.state.day < me.traitorTo) lines.push(c.t('realm_traitor', { n: c.num(me.traitorTo - w.state.day) }));
+  lines.push(...(await pactLines(c, w, await countriesOf(w.id), k.slot)));
+  return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_pacts'), 'pc'), c.menuBtn()]]);
 }
 
 async function map(c) {

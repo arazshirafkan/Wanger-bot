@@ -109,6 +109,19 @@ const kinds = {
     const h = Math.max(1, Math.round((endOf(day) - nowSec()) / 3600));
     return { text: c.t('remind_group', { h: c.num(h), n: c.num(await movedToday(country.id, day)), country: V.title(country) }), kb: await boardKb(c, world, countries, country.slot) };
   },
+  async offer(c, row, country, world, countries, data) {
+    const p = await db.get(sql`SELECT id FROM r_pacts WHERE id = ${data.pact} AND status = 'asked' AND to_day > ${world.day}`);
+    const from = countries.find((k) => k && k.id === data.from);
+    return p && from ? { text: c.t('mail_offer', { country: V.title(from), n: c.num(GAME.pactDays) }), kb: [[c.btn(c.t('btn_accept'), `ac:${n(p.id)}`), c.btn(c.t('btn_refuse'), `rf:${n(p.id)}`)]] } : null;
+  },
+  async signed(c, row, country, world, countries, data) {
+    const from = countries.find((k) => k && k.id === data.from);
+    return from ? { text: c.t('mail_signed', { country: V.title(from) }) } : null;
+  },
+  async say(c, row, country, world, countries, data) {
+    const from = countries.find((k) => k && k.id === data.from);
+    return from ? { text: c.t(`mail_say_${data.say}`, { country: V.title(from) }), kb: [[c.btn(V.plainTitle(from), `dp:${from.code}`)]] } : null;
+  },
 };
 
 export async function mail(row, country) {
