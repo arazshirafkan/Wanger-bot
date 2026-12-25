@@ -7,7 +7,8 @@ name: Wanger Realms (check or deploy)
 #   CHECK_ONLY     read-only: compares each live copy with main (modules and database schema). Changes nothing.
 #   DEPLOY_REALMS_BOT  for each copy in turn: runs the tests, applies only safe database changes from main's
 #                  schema.js (new tables and columns), then pushes every module of main. The push names the
-#                  module folder, so it never deletes a module that exists only in the cloud. If a copy fails,
+#                  module folder, so it never deletes a module that exists only in the cloud. The
+#                  Mini App (webapp/) is pushed with it. If a copy fails,
 #                  the copies after it are not touched and keep running the code they had.
 
 on:
@@ -133,7 +134,7 @@ jobs:
         if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_REALMS_BOT'
         env:
           TGCLOUD_TOKEN: ${{ secrets[matrix.secret] }}
-        run: npx tgcloud push tgcloud
+        run: npx tgcloud push tgcloud webapp
 
       - name: Confirm the database matches the deployed schema
         if: steps.token.outputs.ok == 'true' && inputs.action == 'DEPLOY_REALMS_BOT'

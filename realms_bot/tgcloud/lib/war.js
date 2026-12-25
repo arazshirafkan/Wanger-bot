@@ -5,7 +5,7 @@ import { sql } from 'sdk/db';
 import { kvClaim, nowSec } from './core/store.js';
 import * as K from './countries.js';
 import { isGroup, needWorld } from './game.js';
-import { boardKb, hotNews, paper } from './mail.js';
+import { appBtn, boardKb, hotNews, paper } from './mail.js';
 import { choices, myMove, setMove, spy } from './moves.js';
 import { dayOf, GAME } from './rules.js';
 import * as V from './views.js';
@@ -42,6 +42,8 @@ export async function board(c, [mode = 'a'] = []) {
   const kb = [['a', 'd', 's'].map((k) => c.btn(`${k === tab ? '• ' : ''}${icon[k]}`, `mv:${k}`))];
   for (let i = 0; i < cells.length; i += 3) kb.push(cells.slice(i, i + 3).map((x) => c.btn(`${tab === 'a' && can.targets.includes(x) ? '🎯 ' : ''}${V.place(w, countries, x)}`, `${tab}:${w.day}:${x}`)));
   kb.push([c.btn(c.t('btn_work'), `w:${w.day}`), c.btn(c.t('btn_map'), 'mp')]);
+  const app = await appBtn(c);
+  if (app) kb.push([app]);
   kb.push([c.btn(c.t('btn_remind', { state: c.citizen && n(c.citizen.remind) ? '✅' : '➖' }), 'rm')], [c.menuBtn()]);
   return c.show('board', `${head}\n\n${plain(await moveText(c, w, countries, await myMove(c.userId, w.day)))}`, kb);
 }

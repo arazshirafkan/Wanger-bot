@@ -5,7 +5,7 @@ import { sql } from 'sdk/db';
 import { plainContext } from './context.js';
 import { esc, short } from './core/text.js';
 import { whoAmI } from './core/peers.js';
-import { nowSec } from './core/store.js';
+import { kvGet, kvSet, nowSec } from './core/store.js';
 import { choices, movedToday } from './moves.js';
 import { cellCounts } from './night.js';
 import { dayOf, endOf, GAME } from './rules.js';
@@ -13,6 +13,27 @@ import * as V from './views.js';
 import { countriesOf, loadWorld, unpackState } from './worlds.js';
 
 const n = (v) => Number(v || 0);
+
+/**
+ * The button of the Mini App. In private Telegram opens it by its address (every copy has its own); in groups only
+ * a link works, and only once BotFather has a Main Mini App, so until then it leads to the private chat's /map.
+ */
+export async function appBtn(c) {
+  if (Number(c.chatId) > 0) {
+    const { id } = await whoAmI(c);
+    return id ? { text: c.t('btn_app'), web_app: { url: `https://app${id}.tgcloud.ai/` } } : null;
+  }
+  return c.urlBtn(c.t('btn_app'), await link(c, (await hasMainApp(c)) ? 'startapp=map' : 'start=map'));
+}
+
+async function hasMainApp(c) {
+  const [yes, at] = String((await kvGet('mainapp')) || '').split(':').map(Number);
+  if (at > nowSec() - 3600) return yes === 1;
+  const me = await c.call('getMe', {}, 'mainapp').catch(() => null);
+  if (!me) return yes === 1;
+  await kvSet('mainapp', `${me.has_main_web_app ? 1 : 0}:${nowSec()}`);
+  return !!me.has_main_web_app;
+}
 
 export const link = async (c, query) => `https://t.me/${(await whoAmI(c)).username}?${query}`;
 
