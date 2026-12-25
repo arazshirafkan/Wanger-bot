@@ -87,7 +87,8 @@ async function top(c) {
   const lines = rank.slice(0, 10).map(line);
   const mine = rank.findIndex(([s]) => s === c.country.slot);
   if (mine >= 10) lines.push('…', line(rank[mine], mine));
-  return c.show('top', `${c.t('top', { day: c.num(w.state.day + 1), days: c.num(GAME.seasonDays) })}\n\n${lines.map((l) => c.dir(l)).join('\n')}\n\n${c.t('top_note')}`, isGroup(c) ? null : [[c.menuBtn()]]);
+  return c.show('top', `${c.t('top', { day: c.num(w.state.day + 1), days: c.num(GAME.seasonDays) })}\n\n${lines.map((l) => c.dir(l)).join('\n')}\n\n${c.t('top_note')}`, isGroup(c) ? null : [
+    ...[0, 5].map((i) => rank.slice(i, i + 5).filter(([s]) => s !== c.country.slot && countries[s]).map(([s]) => c.btn(V.flag(countries[s]), `dp:${countries[s].code}`))).filter((r) => r.length), [c.menuBtn()]]);
 }
 
 export const actions = {

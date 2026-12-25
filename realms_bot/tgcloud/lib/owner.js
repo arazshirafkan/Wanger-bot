@@ -1,5 +1,11 @@
 // The owner's own commands, in private: /clock (the tick channel and what waits). Others get "unknown command".
+import { db } from 'sdk';
+import { sql } from 'sdk/db';
 import * as clock from './clock.js';
+import * as K from './countries.js';
+import { inventName } from './names.js';
+import { ownerRow } from './politics.js';
+import * as V from './views.js';
 import { esc } from './core/text.js';
 import { kvGet, kvSet, nowSec } from './core/store.js';
 
@@ -25,4 +31,25 @@ async function showClock(c, arg) {
 const only = (fn) => (c, arg, msg) => (c.isOwner ? fn(c, arg, msg) : c.send('unknown_command', c.t('unknown_command'), [[c.menuBtn()]]));
 
 export const commands = { clock: only(showClock) };
-export const actions = {};
+
+async function rename(c, [code]) {
+  const k = await K.byCode(code);
+  if (!k) return c.answer(c.t('expired'), true);
+  k.name = inventName();
+  await db.run(sql`UPDATE r_countries SET name = ${k.name} WHERE id = ${k.id}`);
+  await db.run(sql`DELETE FROM r_reports WHERE country_id = ${k.id}`);
+  return c.show('own_country', `${c.t('own_done')}\n${V.title(k)}`, ownerRow(c, k));
+}
+
+/** A blocked country can do nothing; if it stays blocked for 48 hours its land becomes free. */
+async function block(c, [code]) {
+  const k = await K.byCode(code);
+  if (!k) return c.answer(c.t('expired'), true);
+  await db.run(sql`UPDATE r_countries SET away_since = CASE WHEN status = 'blocked' THEN NULL ELSE ${nowSec()} END,
+    status = CASE WHEN status <> 'blocked' THEN 'blocked' WHEN slot IS NOT NULL THEN 'live' ELSE 'setup' END WHERE id = ${k.id}`);
+  const now = await K.byId(k.id);
+  return c.show('own_country', `${c.t('own_done')}\n${V.title(now)} — ${now.status}`, ownerRow(c, now));
+}
+
+const button = (fn) => (c, args) => (c.isOwner ? fn(c, args) : c.answer(c.t('expired'), true));
+export const actions = { orn: button(rename), obl: button(block) };

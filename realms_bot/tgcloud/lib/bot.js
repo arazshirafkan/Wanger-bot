@@ -9,11 +9,12 @@ import * as clock from './clock.js';
 import { plainContext } from './context.js';
 import * as game from './game.js';
 import * as owner from './owner.js';
+import * as politics from './politics.js';
 import * as war from './war.js';
 import { texts } from './texts.js';
 
-Object.assign(game.menu, game.actions, war.actions);
-Object.assign(game.words, game.commands, war.commands);
+Object.assign(game.menu, game.actions, war.actions, politics.actions);
+Object.assign(game.words, game.commands, war.commands, politics.commands);
 const each = (list, wrap) => Object.fromEntries(Object.entries(list).map(([k, fn]) => [k, wrap(fn)]));
 
 const core = createBot({

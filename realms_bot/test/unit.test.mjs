@@ -47,6 +47,13 @@ test("this bot's own texts exist in all 13 languages, with English's placeholder
   }
 });
 
+test('what is shown as an alert fits: Telegram cuts it at 200 characters', () => {
+  const name = '🦁 ' + 'n'.repeat(24);
+  const vars = { country: name, old: name, cell: '⛰ AA31 🦁', n: 28, walls: 2, def: 140, max: 24, min: 5, cost: 30, coins: 999 };
+  const keys = Object.keys(texts.en).filter((k) => /^(mv_|cit_|offer_|say_|pact_(signed|refused)|betray_ok|build_(ok|no)|admin_only|not_|too_late|founder_join|blocked|reported)/.test(k));
+  for (const lang of LANGS) for (const k of keys) assert.ok(t(lang, k, vars).length <= 200, `${lang}.${k}: ${t(lang, k, vars).length}`);
+});
+
 test('Telegram languages, the fallback, and the picker', () => {
   assert.equal(fromTelegram('zh-hans'), 'zh');
   assert.equal(fromTelegram('pt-br'), 'pt');
