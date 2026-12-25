@@ -4,36 +4,36 @@
 // lib/rules.js (every number), lib/worlds.js and lib/countries.js (the database).
 import { createBot } from './core/app.js';
 import * as mother from './core/mother.js';
-import { pickLang, t } from './core/i18n.js';
 import { migrate } from './countries.js';
+import * as clock from './clock.js';
+import { plainContext } from './context.js';
 import * as game from './game.js';
+import * as owner from './owner.js';
+import * as war from './war.js';
 import { texts } from './texts.js';
-import * as tg from './core/tg.js';
-import { esc, num } from './core/text.js';
 
+Object.assign(game.menu, game.actions, war.actions);
+Object.assign(game.words, game.commands, war.commands);
 const each = (list, wrap) => Object.fromEntries(Object.entries(list).map(([k, fn]) => [k, wrap(fn)]));
 
 const core = createBot({
   texts,
   start: game.start,
-  commands: each(game.commands, game.inPrivate),
-  callbacks: each(game.actions, game.inPrivate),
+  commands: { ...each(game.words, game.inPrivate), ...owner.commands },
+  callbacks: { ...each(game.menu, game.inPrivate), ...owner.actions },
+  channelPost: clock.onChannelPost,
   group: game.onGroupMessage,
   otherCallback: game.onGroupButton,
 });
 
-/** A context like the core's, for updates the core has none for (my_chat_member in groups, the clock). */
-export function plainContext(chatId, from) {
-  const c = { chatId, userId: from ? from.id : 0, firstName: '', lang: pickLang(null, from && from.language_code), isOwner: false, trace: [], messageId: null, callbackId: null };
-  c.t = (key, vars) => t(c.lang, key, vars);
-  c.num = (v) => num(c.lang, v);
-  c.esc = esc;
-  c.btn = tg.btn;
-  c.call = (method, params, view) => tg.call(c, method, params, view);
-  c.send = (view, text, kb, chat) => tg.send(c, view, text, kb, chat);
-  c.show = (view, text, kb) => tg.show(c, view, text, kb);
-  c.answer = async () => null;
-  return c;
+/** Every update may find that a day has ended or that mail waits. */
+async function after() {
+  try {
+    await clock.pulse();
+  } catch (err) {
+    console.error('pulse failed:', err);
+    await mother.reportError('realms/pulse', err);
+  }
 }
 
 export const bot = {
@@ -44,8 +44,16 @@ export const bot = {
       await migrate(m.migrate_from_chat_id || m.chat.id, m.migrate_to_chat_id || m.chat.id);
       return { migrated: true };
     }
-    return core.message(m);
+    const out = await core.message(m);
+    await after();
+    return out;
   },
+  async callback_query(q) {
+    const out = await core.callback_query(q);
+    await after();
+    return out;
+  },
+  poll: clock.onPoll,
   async my_chat_member(u) {
     if (!u || !u.chat || u.chat.type === 'private') return core.my_chat_member(u);
     const c = plainContext(u.chat.id, u.from);

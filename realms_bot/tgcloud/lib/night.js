@@ -42,6 +42,7 @@ export function addCountry(cfg, map, state, { late = false, site, id = 0 } = {})
     held: 0, // attacks beaten off
     peace: 0, // days with a pact
     betrayed: 0, // pacts broken
+    traitorTo: 0, // everyone sees the badge while day < traitorTo
     people: 0, // moves in all
     days: 0,
     hist: [], // cells at the end of the last scoreDays days
@@ -58,7 +59,7 @@ export function cellCounts(state) {
 /** Free land kept for a country that may still join. */
 const reserved = (cfg, map, state, x) => state.day <= cfg.lateJoinDay && map.site[x] >= 0 && !state.countries.some((c) => c.site === map.site[x]);
 
-const pactKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export const pactKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 /** Why country c can't attack cell x today, or null. `pacts` is a Set of pactKey(); `betray` of "c>other". */
 export function attackProblem(cfg, map, state, c, x, pacts = new Set(), betray = new Set()) {
@@ -138,7 +139,12 @@ export function night(cfg, map, before, input) {
       if (before.owner[x] >= 0) ev.held.push([x, before.owner[x], who, top, defence]);
       if (cfg.siege && s.fort[x] > 0 && top > defence - walls) { s.fort[x] -= 1; ev.cracked.push([x, who]); }
     }
-    for (const [, a] of list) if (before.owner[x] >= 0 && pacts.has(pactKey(a, before.owner[x]))) ev.betrayed.push([a, before.owner[x]]);
+  }
+  for (const b of [...betray].sort()) {
+    const [from, to] = b.split('>').map(Number);
+    if (!pacts.has(pactKey(from, to)) || s.countries[from].gone) continue;
+    ev.betrayed.push([from, to]);
+    s.countries[from].traitorTo = before.day + 1 + cfg.traitorDays;
   }
 
   // 4. at most maxCaptures cells a night, the clearest victories first; the others stay as they were
@@ -188,13 +194,12 @@ export function night(cfg, map, before, input) {
     }
   }
   // 7. what the season's titles are counted from
-  const broke = new Set(ev.betrayed.map(([a, b]) => `${a}>${b}`));
   for (const c of slots) {
     const k = s.countries[c];
     if (k.gone) continue;
     k.held += ev.held.filter((h) => h[1] === c).length;
     if ([...pacts].some((p) => p.split('-').map(Number).includes(c))) k.peace += 1;
-    k.betrayed += [...broke].filter((b) => Number(b.split('>')[0]) === c).length;
+    k.betrayed += ev.betrayed.filter(([a]) => a === c).length;
     k.people += of(c).movers || 0;
     k.days += 1;
     k.hist = [...k.hist, after[c]].slice(-cfg.scoreDays);
@@ -211,3 +216,13 @@ export function night(cfg, map, before, input) {
 
 /** The season's score of a country: the mean number of cells over the last scoreDays days. */
 export const scoreOf = (cfg, country) => (country.gone ? 0 : country.hist.reduce((s, x) => s + x, 0) / cfg.scoreDays);
+
+/** What a cell's defence was in a night: the state at the start of that day and the night's input. In hundredths. */
+export function defenceOf(cfg, map, before, input, x) {
+  const { soft, walls } = standing(cfg, map, before, x, cellCounts(before));
+  const o = before.owner[x];
+  const m = o >= 0 && input && input.countries && input.countries[o];
+  if (!m || !m.movers || !m.defend || !m.defend[x]) return soft + walls;
+  const force = forceOf(cfg, m.movers) + (before.day < before.countries[o].revoltTo ? cfg.revoltForce * 100 : 0);
+  return soft + walls + Math.floor((force * m.defend[x]) / m.movers);
+}

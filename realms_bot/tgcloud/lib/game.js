@@ -17,10 +17,15 @@ import * as K from './countries.js';
 import { cleanName, inventName } from './names.js';
 import { cellCounts } from './night.js';
 import { COLORS, dayOf, EMBLEMS, GAME, MIN_CITIZENS, NAME_MAX, SWITCH_WAIT_DAYS } from './rules.js';
+import { resolveWorld } from './clock.js';
+import { movedToday } from './moves.js';
 import * as V from './views.js';
 import { countriesOf, loadWorld, queueLength } from './worlds.js';
 
 const n = (v) => Number(v || 0);
+/** Every button and command of the game, by name; lib/bot.js fills them in from the modules. */
+export const menu = {};
+export const words = {};
 export const isGroup = (c) => Number(c.chatId) < 0;
 
 export const botLink = async (c, query) => `https://t.me/${(await whoAmI(c)).username}?${query}`;
@@ -56,11 +61,9 @@ export async function adminOnly(c) {
 
 export async function start(c, arg = '') {
   await setCountry(c);
-  const [what, code] = String(arg).split('_');
-  if (what === 'help') return help(c);
-  if (code && actions[what]) return actions[what](c, [code]);
+  if (arg === 'mv') return menu.mv(c, []);
   const kb = [];
-  if (c.country) kb.push([c.btn(c.t('btn_realm'), 'rl'), c.btn(c.t('btn_map'), 'mp')]);
+  if (c.country) kb.push([c.btn(c.t('btn_move'), 'mv')], [c.btn(c.t('btn_realm'), 'rl'), c.btn(c.t('btn_map'), 'mp')]);
   kb.push([urlBtn(c.t('btn_add'), await botLink(c, 'startgroup=go'))]);
   kb.push([c.btn(c.t('btn_help'), 'hp'), c.btn(c.t('btn_forget'), 'fg')], [c.backupBtn(), c.langBtn()]);
   return c.show('menu', `${c.t('menu')}\n\n${c.country ? c.t('menu_country', { country: V.title(c.country) }) : c.t('menu_none')}`, kb);
@@ -146,8 +149,14 @@ export async function noCountry(c) {
 
 /** The country's world, or a message why there is none yet. */
 export async function needWorld(c) {
+  if (!c.country) { await noCountry(c); return null; }
+  if (c.country.world_id && (await resolveWorld(c.country.world_id)) !== 'done') { // another run is at it: try again in a moment
+    if (c.callbackId) await c.answer(c.t('expired'), true);
+    else await c.send('busy', c.t('expired'));
+    return null;
+  }
+  c.country = await K.byId(c.country.id); // the night may have put it on the map
   const k = c.country;
-  if (!k) { await noCountry(c); return null; }
   if (k.status === 'live' && k.world_id && k.slot !== null) {
     const w = await loadWorld(k.world_id);
     if (w) return w;
@@ -172,11 +181,11 @@ async function realm(c) {
   const lines = [
     c.t('realm', {
       country: V.title(k), color: V.color(k), day: c.num(w.state.day + 1), days: c.num(GAME.seasonDays), cells: c.num(cellCounts(w.state)[k.slot]), rank: c.num(rank),
-      all: c.num(w.state.countries.length), citizens: c.num(await K.citizenCount(k.id)), moved: c.num(await K.movedCount(k.id, w.day)), coins: c.num(me.coins), h: c.num(h), m: c.num(m),
+      all: c.num(w.state.countries.length), citizens: c.num(await K.citizenCount(k.id)), moved: c.num(await movedToday(k.id, w.day)), coins: c.num(me.coins), h: c.num(h), m: c.num(m),
     }),
   ];
   if (w.state.day < me.shieldTo) lines.push(c.t('realm_shield', { n: c.num(me.shieldTo - w.state.day) }));
-  return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_map'), 'mp'), c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_map'), 'mp')], [c.menuBtn()]]);
+  return c.show('realm', lines.join('\n'), isGroup(c) ? [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.btn(c.t('btn_citizen'), 'cit')]] : [[c.btn(c.t('btn_move'), 'mv'), c.btn(c.t('btn_map'), 'mp')], [c.menuBtn()]]);
 }
 
 async function map(c) {
@@ -284,7 +293,6 @@ export const commands = {
   settings,
   name: rename,
 };
-const GROUP_ONLY_START = (c) => hello(c);
 
 /** A function for createBot's callbacks / commands: private chats, already gated and joined by the core. */
 export const inPrivate = (fn) => async (c, args, extra) => {
@@ -297,8 +305,8 @@ export const inPrivate = (fn) => async (c, args, extra) => {
 export async function onGroupMessage(c, msg) {
   const cmd = parseCommand(msg.text);
   if (!cmd) return null; // nothing else people write is looked at
-  const run = cmd.name === 'start' ? GROUP_ONLY_START : commands[cmd.name];
-  if (!run || !Object.prototype.hasOwnProperty.call({ start: 1, ...commands }, cmd.name)) return null;
+  const run = cmd.name === 'start' ? hello : Object.prototype.hasOwnProperty.call(words, cmd.name) && words[cmd.name];
+  if (!run) return null;
   const to = /^\/\w+@(\w+)/.exec(msg.text.trim());
   if (to && to[1].toLowerCase() !== String((await whoAmI(c)).username).toLowerCase()) return null; // for another bot, or another copy of this one
   await setCountry(c);
@@ -319,8 +327,8 @@ export async function onGroupButton(c, q) {
     if (!(await guard(c))) return null;
     if (c.country && c.country.status === 'blocked') return await c.answer(c.t('blocked'), true);
     const [name, ...args] = String(q.data || '').split(':');
-    if (!Object.prototype.hasOwnProperty.call(actions, name)) return await c.answer(c.t('expired'), true);
-    await actions[name](c, args, q);
+    if (!Object.prototype.hasOwnProperty.call(menu, name)) return await c.answer(c.t('expired'), true);
+    await menu[name](c, args, q);
     return await mother.track(c.userId);
   } catch (err) {
     // the core's own handling would post the technical details into the group when the owner pressed
