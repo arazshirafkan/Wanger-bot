@@ -40,6 +40,9 @@ jobs:
           - { folder: life_bot, secret: LIFE_BOT_TGCLOUD_TOKEN }
           - { folder: life_bot, secret: LIFE_BOT_2_TGCLOUD_TOKEN }
           - { folder: life_bot, secret: LIFE_BOT_3_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_2_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_3_TGCLOUD_TOKEN }
     defaults:
       run:
         working-directory: ${{ matrix.folder }}

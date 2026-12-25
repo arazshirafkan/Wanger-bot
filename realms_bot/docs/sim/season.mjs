@@ -1,8 +1,8 @@
 // A whole season with invented groups: who turns up, what a commander suggests, who listens. Only for the
 // simulation (nothing here goes into the bot). The players know what real players would know: the map, and
 // walls and defenders only where they scouted or fought.
-import { MINE, MOUNTAIN, FOREST, makeMap, rng } from './map.mjs';
-import { addCountry, attackProblem, cellCounts, emptyState, forceOf, night } from './engine.mjs';
+import { MINE, MOUNTAIN, FOREST, makeMap, rng } from '../../tgcloud/lib/hexmap.js';
+import { addCountry, attackProblem, cellCounts, emptyState, forceOf, night } from '../../tgcloud/lib/night.js';
 
 /** 40 groups of 5-500 citizens. `turnout`: 'real' (big groups are lazier), 'equal' (60 % everywhere, hardest for small ones). */
 export function makeGroups(rand, n, { turnout = 'real', late = 6, sizes = [5, 500], smallOutside = false } = {}) {
