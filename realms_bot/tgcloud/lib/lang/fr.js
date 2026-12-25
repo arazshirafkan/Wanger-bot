@@ -137,6 +137,7 @@ export default {
   top_note: "Le score de la saison est la moyenne des terres sur les 7 derniers jours.",
   card: "{color} {country}\n🗺 Cases : {cells} · rang {rank}",
   reported: "🚩 Merci. Le propriétaire va regarder.",
+  frozen: "🧊 Ce monde est en pause. Les terres, les pièces et les pactes sont conservés.",
   final: "🏁 <b>La saison est finie !</b>\n{country} : rang {rank} sur {all}, score {score}\n👑 Vainqueur : {winner}",
   final_next: "Votre pays attend le prochain monde et garde ses trophées. D'ici là, amenez de nouveaux citoyens !",
   title_champion: "👑 Champion",

@@ -137,6 +137,7 @@ export default {
   top_note: "Mavsum ochkosi — oxirgi 7 kundagi oʻrtacha yer.",
   card: "{color} {country}\n🗺 Kataklar: {cells} · oʻrin {rank}",
   reported: "🚩 Rahmat. Egasi koʻrib chiqadi.",
+  frozen: "🧊 Bu dunyo vaqtincha toʻxtatilgan. Yerlar, tangalar va bitimlar joyida qoladi.",
   final: "🏁 <b>Mavsum tugadi!</b>\n{country}: oʻrin {rank} / {all}, ochko {score}\n👑 Gʻolib: {winner}",
   final_next: "Davlatingiz keyingi dunyoni kutmoqda, kuboklari qoladi. Ungacha yangi fuqarolar olib keling!",
   title_champion: "👑 Chempion",

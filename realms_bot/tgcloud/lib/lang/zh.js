@@ -137,6 +137,7 @@ export default {
   top_note: "赛季得分是最后 7 天的平均领土。",
   card: "{color} {country}\n🗺 格子：{cells} · 第 {rank} 名",
   reported: "🚩 谢谢，主人会查看。",
+  frozen: "🧊 这个世界暂时停止。土地、金币和条约都会保留。",
   final: "🏁 <b>赛季结束！</b>\n{country}：第 {rank} 名，共 {all}，得分 {score}\n👑 冠军：{winner}",
   final_next: "你们的国家在等下一个世界，奖杯会保留。在那之前，多招些新公民吧！",
   title_champion: "👑 冠军",

@@ -23,6 +23,7 @@ const core = createBot({
   commands: { ...each(game.words, game.inPrivate), ...owner.commands },
   callbacks: { ...each(game.menu, game.inPrivate), ...owner.actions },
   channelPost: clock.onChannelPost,
+  message: owner.onMessage,
   group: game.onGroupMessage,
   otherCallback: game.onGroupButton,
 });
