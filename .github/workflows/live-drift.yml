@@ -40,6 +40,9 @@ jobs:
           - { folder: traveler_bot, secret: TRAVELER_BOT_TGCLOUD_TOKEN }
           - { folder: traveler_bot, secret: TRAVELER_BOT_2_TGCLOUD_TOKEN }
           - { folder: traveler_bot, secret: TRAVELER_BOT_3_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_2_TGCLOUD_TOKEN }
+          - { folder: realms_bot, secret: REALMS_BOT_3_TGCLOUD_TOKEN }
     defaults:
       run:
         working-directory: ${{ matrix.folder }}

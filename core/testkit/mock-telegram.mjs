@@ -90,16 +90,12 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     return stack.length ? `unclosed <${stack.pop()}>` : null;
   }
 
-  /** JSON, or the multipart form of an upload: a file field becomes { name, text }. */
-  function readParams(type, body) {
-    const m = /boundary=(.+)$/.exec(type || '');
-    if (!m) return JSON.parse(body || '{}');
+  /** A request with a file: its fields as text, a file as { name, text }. */
+  function formFields(body) {
     const out = {};
-    for (const part of body.split(`--${m[1]}`).slice(1, -1)) {
-      const at = part.indexOf('\r\n\r\n');
-      const value = part.slice(at + 4, -2);
-      const file = /filename="([^"]*)"/.exec(part.slice(0, at));
-      out[/ name="([^"]*)"/.exec(part.slice(0, at))[1]] = file ? { name: file[1], text: value } : value;
+    for (const part of body.split(body.slice(0, body.indexOf('\r\n')))) {
+      const m = part.match(/^\r\nContent-Disposition: form-data; name="([^"]+)"(?:; filename="([^"]*)")?[^\r]*\r\n(?:[^\r]+\r\n)*\r\n([\s\S]*)\r\n$/);
+      if (m) out[m[1]] = m[2] === undefined ? m[3] : { name: m[2], text: m[3] };
     }
     return out;
   }
@@ -109,7 +105,8 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const m = req.url.match(/^\/bot([^/]+)\/(\w+)/);
-      const params = readParams(req.headers['content-type'], Buffer.concat(chunks).toString('utf8'));
+      const body = Buffer.concat(chunks).toString('utf8');
+      const params = /^multipart/.test(req.headers['content-type'] || '') ? formFields(body) : JSON.parse(body || '{}');
       const method = m && m[2];
       let result;
       const forced = state.failOnce.get(method);
@@ -131,10 +128,12 @@ export function createMockTelegram({ botId = 7000000001, botUsername = 'core_tes
   return {
     state,
     botId,
-    handlers, // method -> (params) => reply: a bot's test adds the methods only that bot uses, or replaces one
+    handlers, // the methods themselves, for a test that wraps one; on() adds or replaces
+    addChat,
+    /** Adds (or replaces) a Bot API method: fn(params) gives ok(result) or err(code, description, parameters). */
+    on: (method, fn) => { handlers[method] = fn; },
     ok,
     err,
-    addChat,
     setMember: (username, userId, member) => state.members.set(`@${username.toLowerCase()}:${userId}`, member),
     join: (username, userId) => state.members.set(`@${username.toLowerCase()}:${userId}`, { status: 'member' }),
     leave: (username, userId) => state.members.set(`@${username.toLowerCase()}:${userId}`, { status: 'left' }),

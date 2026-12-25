@@ -17,6 +17,7 @@
 | [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
 | [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
 | [`traveler_bot/`](traveler_bot/) | Wanger Traveler | Telegram Serverless (هسته‌ی Wanger) |
+| [`realms_bot/`](realms_bot/) | Wanger Realms | Telegram Serverless (هسته‌ی Wanger) |
 
 ## کار با هر ربات
 
