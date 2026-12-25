@@ -1,7 +1,8 @@
 {
-  // To host a Mini App, uncomment and set "source" to its build output folder:
-  // "static": {
-  //   "source": "dist"
-  // },
-  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+  // The Mini App in webapp/ (plain HTML/JS, no build step), served at https://app<app id>.tgcloud.ai/ (the app id
+  // is the bot's id, so every copy has its own address).
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": {
+    "source": "webapp"
+  }
 }

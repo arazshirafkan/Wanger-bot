@@ -19,6 +19,7 @@ import { cellCounts } from './night.js';
 import { COLORS, dayOf, EMBLEMS, GAME, MIN_CITIZENS, NAME_MAX, SWITCH_WAIT_DAYS } from './rules.js';
 import { resolveWorld } from './clock.js';
 import { movedToday } from './moves.js';
+import { appBtn } from './mail.js';
 import { pactLines } from './politics.js';
 import * as V from './views.js';
 import { countriesOf, loadWorld, queueLength } from './worlds.js';
@@ -63,6 +64,7 @@ export async function adminOnly(c) {
 export async function start(c, arg = '') {
   await setCountry(c);
   if (arg === 'mv') return menu.mv(c, []);
+  if (arg === 'map') return map(c);
   const kb = [];
   if (c.country) kb.push([c.btn(c.t('btn_move'), 'mv')], [c.btn(c.t('btn_realm'), 'rl'), c.btn(c.t('btn_map'), 'mp')]);
   kb.push([urlBtn(c.t('btn_add'), await botLink(c, 'startgroup=go'))]);
@@ -196,7 +198,7 @@ async function map(c) {
   if (!w) return null;
   const countries = await countriesOf(w.id);
   const near = V.neighbours(w, c.country.slot).slice(0, 8).map((s) => V.title(countries[s]));
-  return c.show('map', `${V.mapRows(w, countries, c.country.slot)}\n\n${c.t('map_key', { color: V.color(c.country), near: near.length ? near.join(' · ') : '—' })}`, navigation(c));
+  return c.show('map', `${V.mapRows(w, countries, c.country.slot)}\n\n${c.t('map_key', { color: V.color(c.country), near: near.length ? near.join(' · ') : '—' })}`, [[await appBtn(c)].filter(Boolean), ...navigation(c)].filter((r) => r.length));
 }
 
 // ---------- settings ----------
