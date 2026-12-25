@@ -16,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Android app's fonts are its source files: no package manager provides them.
       - name: Block binary blobs (>100 KB)
         run: |
           bad=$(find . -not -path './.git/*' -type f -size +100k \
@@ -24,6 +25,7 @@ jobs:
             ! -name '*.yaml' ! -name '*.css' ! -name '*.html' ! -name '*.svg' \
             ! -name '*.py' ! -name '*.sh' ! -name '*.sql' ! -name '*.toml' \
             ! -name '*.cfg' ! -name '*.ini' ! -name '*.lock' \
+            ! -path './wanger-stickers/android/app/src/main/res/font/*.ttf' \
             2>/dev/null || true)
           if [ -n "$bad" ]; then
             echo "::error::Binary or large non-source files found — remove them and use the package manager in CI instead:"

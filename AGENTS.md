@@ -40,7 +40,10 @@ has moved past. (In Dec 2026 the meme bot's Phase 8 went live from a branch 37 c
 would have removed the other's work.)
 
 1. **Start from the latest `main`.** Before any work, `git fetch origin` and branch from `origin/main`. When
-   you continue an older branch or session, first `git merge origin/main` into it and run the tests.
+   you continue an older branch or session, and again before you call its pull request ready, run
+   `node scripts/sync-main.mjs`: it merges `origin/main`, keeps the rows parallel bots added to the same tables,
+   updates the core copies and checks the rules. Then run the tests. (Any other conflict undoes the merge; resolve
+   it by hand.)
 2. **Deploy only code that contains the latest `origin/main`, is committed and is pushed.**
    `scripts/deploy-guard.mjs` checks all three: every bot's `npm run deploy`, and `push` / `deploy` through
    its `scripts/tg.mjs`, run it first. A bare `npx tgcloud push` skips it, so don't deploy that way. Only in
@@ -109,6 +112,8 @@ code; moving one of them onto the core is a separate task, done only when the ow
 - `CLAUDE.md`: loads this file for Claude Code sessions and repeats the branch and deploy rules.
 - `scripts/deploy-guard.mjs`: the deploy guard above (tests: `node --test scripts/deploy-guard.test.mjs`, CI job
   `deploy_guard`).
+- `scripts/sync-main.mjs`: brings a branch up to date with `main` (rule 1; tests: `node --test scripts/sync-main.test.mjs`,
+  in the same CI job).
 - `scripts/live-drift.mjs` and `.github/workflows/live-drift.yml`: the daily read-only check that every live bot's
   code is in `main` (rule 7; tests: `node --test scripts/live-drift.test.mjs`, in the same CI job).
 - `.github/workflows/repo-hygiene.yml`: CI check that blocks PRs if they add binary files (>100 KB),
@@ -118,7 +123,8 @@ code; moving one of them onto the core is a separate task, done only when the ow
 ## Repository hygiene rules
 
 1. **No binary blobs.** Never commit compiled wheels, archives, executables or any file >100 KB that
-   isn't source code. Install dependencies in CI with the package manager instead.
+   isn't source code. Install dependencies in CI with the package manager instead. The one exception is the
+   Android app's fonts (`wanger-stickers/android/app/src/main/res/font/`).
 2. **No duplicate bots across repos.** `wanger-news` was migrated to `public-bot-wanger`; never re-add it
    here. If a bot moves, delete it from the source repo and update the tables above.
 3. **Owner / channel IDs belong in `.env`.** New bots on the core already read `OWNERS` from `config.js`;

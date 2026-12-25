@@ -17,6 +17,7 @@ jobs:
           node-version: 22
       - run: node --test scripts/deploy-guard.test.mjs
       - run: node --test scripts/live-drift.test.mjs
+      - run: node --test scripts/sync-main.test.mjs
 
   # The shared core (core/) and every bot built on it (a top-level folder with a bot.json): the "New bots"
   # rules in the root AGENTS.md. The bots' tests need no npm packages (node:sqlite and a mock Bot API).
