@@ -5,8 +5,9 @@
 The rules above apply to every session in this repository. The ones that keep the live bots and `main`
 the same, in short:
 
-- **Start from the latest `origin/main`.** Continuing an older branch or session? Merge `origin/main` into it
-  first and run the tests.
+- **Start from the latest `origin/main`.** Continuing an older branch or session, or about to call a pull request
+  ready? Run `node scripts/sync-main.mjs` (merges `origin/main`, fixes the usual conflicts, updates the core
+  copies), then the tests. Never leave a red check unexplained.
 - **Deploy only code that contains `origin/main`, is committed and is pushed.** `scripts/deploy-guard.mjs`
   enforces it in every bot's `npm run deploy` and `scripts/tg.mjs push` / `deploy`; never deploy with a bare
   `npx tgcloud push`. Prefer the bot's GitHub workflow from `main` (`CHECK_ONLY`, then `DEPLOY_<BOT>`).

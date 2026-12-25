@@ -1,0 +1,7 @@
+{
+  // The Mini App (the living tree) is plain files in webapp/: no build step.
+  "static": {
+    "source": "webapp"
+  },
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json"
+}

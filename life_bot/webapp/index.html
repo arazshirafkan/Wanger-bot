@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Wanger Life</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="sky" aria-label="tree"></canvas>
+<p id="note" role="status"></p>
+<section id="card" hidden>
+  <button id="close" aria-label="×">×</button>
+  <pre id="body" dir="ltr"></pre>
+  <h2 id="species" dir="auto"></h2>
+  <p id="facts" dir="auto"></p>
+  <button id="more" dir="auto"></button>
+</section>
+<footer id="bar" dir="ltr" hidden>
+  <button id="play" aria-label="play">▶</button>
+  <input id="time" type="range" min="0" max="1000" value="1000" aria-label="time">
+  <span id="when"></span>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

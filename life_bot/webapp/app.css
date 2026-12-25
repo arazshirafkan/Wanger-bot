@@ -1,0 +1,18 @@
+:root { --ground: #0d1412; --ink: #dfe8e2; --quiet: #7f8f87; --panel: #17211d; --leaf: #8fd6a4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ground); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#note { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 16px; right: 16px; margin: 0; text-align: center; color: var(--quiet); pointer-events: none; transition: opacity .6s; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); }
+#bar[hidden], #card[hidden] { display: none; }
+#time { flex: 1; min-width: 0; height: 44px; accent-color: var(--leaf); }
+#when { min-width: 6.2em; text-align: end; color: var(--quiet); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; min-width: 44px; min-height: 44px; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+#card { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: 420px; max-height: 60vh; overflow: auto; margin: 0 auto; padding: 16px; background: var(--panel); border-radius: 14px; }
+#card pre { margin: 0 0 10px; font: 15px/1.15 ui-monospace, Menlo, Consolas, monospace; }
+#card h2 { margin: 0; font-size: 17px; }
+#card p { margin: 4px 0 8px; white-space: pre-line; }
+#close { position: absolute; top: 4px; right: 4px; font-size: 22px; }
+#more { color: var(--leaf); padding: 0; }
+#more[hidden] { display: none; }
