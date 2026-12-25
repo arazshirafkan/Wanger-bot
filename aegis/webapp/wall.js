@@ -2,6 +2,8 @@
  * The gift wall as a picture, drawn on this device with a canvas (the browser shapes every script, Persian and
  * Arabic included, with the device's own fonts). The media endpoint gives the texts ({ action: 'wall' }) and sends
  * the finished picture to the member's own private chat ({ action: 'wall_send' }), where it can be forwarded or saved.
+ * Opened as wall?m=yr (the owner's year with gifts) or wall?m=me (the member's own year), &b=1 for the year before,
+ * it draws the year's recap the same way ({ action: 'recap' }).
  */
 (function () {
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -10,6 +12,9 @@
   var H = 1350;
   var data = null;
   var busy = false;
+  var q = new URLSearchParams(location.search);
+  var mode = q.get('m') === 'yr' || q.get('m') === 'me' ? q.get('m') : '';
+  var back = q.get('b') === '1' ? 1 : 0;
 
   function fail(err) {
     $('loading').hidden = true;
@@ -43,9 +48,10 @@
     var c = $('canvas');
     var g = c.getContext('2d');
     var sky = g.createLinearGradient(0, 0, W, H);
-    sky.addColorStop(0, '#2b1747');
-    sky.addColorStop(0.55, '#6b2a6e');
-    sky.addColorStop(1, '#c2456b');
+    var tones = d.theme === 'year' ? ['#0f2a3f', '#1f6f5c', '#e0a43a'] : ['#2b1747', '#6b2a6e', '#c2456b'];
+    sky.addColorStop(0, tones[0]);
+    sky.addColorStop(0.55, tones[1]);
+    sky.addColorStop(1, tones[2]);
     g.fillStyle = sky;
     g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(255,255,255,0.06)';
@@ -64,7 +70,7 @@
     wrap(g, d.title, W - 140, 2).forEach(function (l) { g.fillText(l, W / 2, y); y += 80; });
     y += 20;
     g.font = font(150, true);
-    g.fillText('💝', W / 2, y + 60);
+    g.fillText(d.emoji || '💝', W / 2, y + 60);
     y += 170;
     g.font = font(44, true);
     g.fillText(d.total, W / 2, y);
@@ -120,7 +126,7 @@
     if (!tg || !tg.Serverless) return fail({ message: 'Open this page from Telegram.' });
     tg.ready();
     tg.expand();
-    tg.Serverless.call('media', { action: 'wall' }, function (err, d) {
+    tg.Serverless.call('media', mode ? { action: 'recap', who: mode, back: back } : { action: 'wall' }, function (err, d) {
       if (err) return fail(err);
       data = d;
       document.documentElement.lang = d.lang;
@@ -137,7 +143,7 @@
       busy = true;
       $('b-send').disabled = true;
       $('status').textContent = data.text.pic_sending;
-      tg.Serverless.call('media', { action: 'wall_send', image: $('pic').src }, function (err, res) {
+      tg.Serverless.call('media', { action: 'wall_send', image: $('pic').src, m: mode }, function (err, res) {
         if (err) return fail(err);
         busy = false;
         $('b-send').disabled = false;

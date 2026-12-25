@@ -30,7 +30,9 @@ import { nowSec, parseJson } from '../core/util.js';
 import * as chats from './chats.js';
 import * as users from './users.js';
 
-export const AUDIENCES = ['users', 'groups', 'channels'];
+export const AUDIENCES = ['users', 'groups', 'channels', 'givers'];
+/* audiences of people (private chats), not of chats */
+const PEOPLE = new Set(['users', 'givers']);
 export const MODES = ['copy', 'forward'];
 const START_CURSOR = -9007199254740991;
 const SOURCE_GONE = /messages? to (copy|forward) not found|MESSAGE_ID_INVALID|MESSAGE_IDS_EMPTY|messages? not found|no messages to (copy|forward)/i;
@@ -96,6 +98,7 @@ export async function latestFinished() {
 
 export async function countAudience(audience) {
   if (audience === 'users') return users.countReachable(OWNER_ID);
+  if (audience === 'givers') return users.countGivers(OWNER_ID);
   return chats.countAudience(audience);
 }
 
@@ -177,6 +180,7 @@ export async function cancel(id, actorId) {
 async function recipients(row, limit) {
   const cursor = Number(row.cursor);
   if (row.audience === 'users') return users.reachableAfter(cursor, limit, OWNER_ID);
+  if (row.audience === 'givers') return users.giversAfter(cursor, limit, OWNER_ID);
   return chats.audienceAfter(row.audience, cursor, limit);
 }
 
@@ -232,7 +236,7 @@ export async function runBatch(ctx, id, { limit, budgetMs }) {
         break;
       }
       const migrated = isApiError(err) && err.parameters && err.parameters.migrate_to_chat_id;
-      if (migrated && row.audience !== 'users') {
+      if (migrated && !PEOPLE.has(row.audience)) {
         await chats.migrate(target, Number(migrated));
         try {
           await deliver(ctx, row, Number(migrated), markupRows);
@@ -244,7 +248,7 @@ export async function runBatch(ctx, id, { limit, budgetMs }) {
         break;
       } else if (isApiError(err) && err.code === 403) {
         col = 'blocked';
-        if (row.audience !== 'users') await chats.setInactive(target, 'kicked');
+        if (!PEOPLE.has(row.audience)) await chats.setInactive(target, 'kicked');
       } else {
         col = 'failed';
         console.warn(`broadcast ${id} → ${target}: ${describeError(err)}`);

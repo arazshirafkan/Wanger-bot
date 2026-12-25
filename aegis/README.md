@@ -227,6 +227,19 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
       endpoint gives (`{action:'wall'}`: never an anonymous giver's name); «📨 Send it to my chat» sends it back through the same
       endpoint (`wall_send`: JPEG/PNG only, ≤ 3 MB, 5 an hour) to the person's own chat, to forward or save. No server draws
       anything and nothing is hosted. The team's media switch doesn't turn it off; a shutdown does.
+    - **🔒 Time capsules** (Dec 25; on by default, «🔒 Capsules» on the owner's screen): a symbolic gift can be sealed until
+      the next **Nowruz** (1 Farvardin) or the owner's **birthday**, 00:00 by the owner's clock. Until then the owner sees only
+      «sealed for Nowruz: n gifts from m people — opens in d days», never who or what; the inbox doesn't show them. The clock
+      opens them on the day: each giver is told once, the owner gets one message per opening with «🔓 Open the capsule» (the
+      gifts one by one, with their notes). A sealed gift counts at once for the giver's level, days in a row and daily limit.
+    - **🎆 The year with gifts**: the Persian year, Nowruz to Nowruz, in the owner's time zone. The owner's «🎆 The year»
+      (this year so far and the one before): gifts and givers, first-time givers, notes, the gifts given most, Telegram gifts
+      and Stars, group cards, kindness passed on, gifts from capsules; at Nowruz last year's recap comes by itself (unless
+      «🎆 Nowruz recap» is off; the first look only remembers the year). Every giver has «🎆 My year» in `/gift`: their own
+      share (and what still waits sealed). Both can be drawn as a picture on the device (`wall.html?m=yr` / `?m=me`).
+    - **🙏 Thank every giver**: one message from the owner to all givers through the broadcast engine (new audience
+      «💝 Givers»: people who gave a symbolic or Telegram gift, started Aegis and haven't blocked it or been blocked from
+      giving). A bot can't write to someone who never started it; the screen says so.
 - **🧰 Tools** (Dec 24, third round; a new fun group «🧰 Tools», so each has the usual switch, who, cooldown and daily limit):
   - **⏰ Reminders** (`/remind 10m text`, `/remind 2h 30m …`, `/remind 18:30 …`, or the words «یادم بنداز 1 ساعت …» /
     «remind me 1 hour …»; on by default): from a minute to a year ahead; as a reply the text may be left out — the

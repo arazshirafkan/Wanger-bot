@@ -451,7 +451,8 @@ await scenario('broadcast to users, copy mode: audience → mode → photo → e
   assert.match(mock.get(OWNER_ID, bcPanel).plain, /الان چیزی در حال ارسال نیست/);
   await press(U.owner, 'ob:n', bcPanel);
   const aud = mock.get(OWNER_ID, bcPanel);
-  assert.deepEqual(kb(aud).map((b) => b.text), [`${RLM}👤 کاربران ربات (۴۳)`, `${RLM}👥 همه\u200Cی گروه\u200Cها (۲)`, `${RLM}📢 همه\u200Cی کانال\u200Cها (۱)`, `${RLM}⬅\uFE0F بازگشت`]);
+  assert.deepEqual(kb(aud).map((b) => b.text), [`${RLM}👤 کاربران ربات (۴۳)`, `${RLM}👥 همه\u200Cی گروه\u200Cها (۲)`, `${RLM}📢 همه\u200Cی کانال\u200Cها (۱)`,
+    `${RLM}💝 هدیه\u200Cدهنده\u200Cها (۰)`, `${RLM}⬅\uFE0F بازگشت`]);
   await press(U.owner, 'ob:a:u', bcPanel);
   assert.match(mock.get(OWNER_ID, bcPanel).plain, /کپی — به\u200Cعنوان پیام خود Aegis/);
   await press(U.owner, 'ob:m:u:c', bcPanel);
@@ -8930,6 +8931,183 @@ await scenario('🎁 a Telegram gift for the creator, paid by the giver in Stars
   rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_seen')").run();
   for (const tb of ['aegis_presents', 'aegis_givers', 'aegis_goals', 'aegis_payments']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
   Object.assign(mock.state, { availableGifts: null, giftRefused: null, giftsSent: [], starBalance: 0 });
+});
+
+await scenario('🔒 time capsules for the creator (sealed until Nowruz or the birthday, opened by the clock), 🎆 the year with gifts (the owner\'s and each giver\'s, as text and as a picture, by itself at Nowruz), 🙏 one thank-you to every giver as a broadcast', async () => {
+  const noRlm = (x) => x.replace(/‏/g, '');
+  const { gifts } = await import('../tgcloud/lib/engines/system.js');
+  const G1 = person(800000700, 'Lena', 'en');
+  const G2 = person(800000701, 'Milo', 'en');
+  const G3 = person(800000702, 'Nora', 'en');
+  for (const u of [G1, G2, G3]) await onboard(u, 'en');
+  const kvVal = (k) => (row('SELECT value FROM aegis_kv WHERE key = ?', k) || {}).value;
+  const latest = (u) => row('SELECT * FROM aegis_presents WHERE user_id = ? ORDER BY id DESC LIMIT 1', u.id);
+  const sweep = async (u = G3) => {
+    rawDatabase().prepare("UPDATE aegis_kv SET value = '0' WHERE key = 'sec_sweep_at'").run();
+    return dm(u, 'hi');
+  };
+  const tz = tzOf('auto', 'fa', nowS());
+  const dayStart = (k) => (Math.floor((nowS() + tz * 60) / 86400) + k) * 86400 - tz * 60;
+  /* the owner's birthday is tomorrow (his own calendar day) */
+  const tm = new Date((dayStart(1) + tz * 60) * 1000);
+  const bday = `g:${String(tm.getUTCMonth() + 1).padStart(2, '0')}-${String(tm.getUTCDate()).padStart(2, '0')}`;
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('gv_cfg', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify({ bday }));
+  const nowruz = gifts.capsuleAt({ capsule: true }, 'nowruz', nowS(), tz);
+  assert.ok(nowruz > nowS() && nowruz - nowS() <= 366 * 86400);
+  const ng = dateOf(nowruz, tz);
+  const jd = toJalali(ng.y, ng.m, ng.d);
+  assert.deepEqual([jd[1], jd[2]], [1, 1], 'Nowruz is 1 Farvardin');
+  /* a draft: no capsule → Nowruz → the birthday → none */
+  const m = midOf(sent(await dm(G1, '/gift')).find((x) => x.params.chat_id === G1.id));
+  await press(G1, 'gf:p:rose', m);
+  const d1 = latest(G1);
+  assert.match(screenOf(G1, m).plain, /🔒 Time capsule: no — the creator of Aegis sees it right away\./);
+  assert.ok(dataOf(screenOf(G1, m)).includes(`gf:c:${d1.id}`));
+  await press(G1, `gf:c:${d1.id}`, m);
+  assert.equal(latest(G1).opens, 'nowruz');
+  assert.match(screenOf(G1, m).plain, new RegExp(`🔒 Sealed until Nowruz \\(in ${Math.ceil((nowruz - nowS()) / 86400)} days\\): the creator of Aegis sees it only then\\.`));
+  assert.ok(labelsOf(G1, m).includes('🔒 Seal and give'));
+  await press(G1, `gf:c:${d1.id}`, m);
+  assert.equal(latest(G1).opens, 'bday');
+  assert.match(screenOf(G1, m).plain, /Sealed until the creator of Aegis's birthday \(in 1 days\)/);
+  await press(G1, `gf:c:${d1.id}`, m);
+  assert.equal(latest(G1).opens, '', 'round again');
+  await press(G1, `gf:c:${d1.id}`, m);
+  /* sealed: the owner isn't told and his inbox doesn't show it; only counts on his screen */
+  const give = await press(G1, `gf:s:${d1.id}`, m);
+  assert.equal(give.toast, '🔒 Sealed!');
+  assert.ok(!give.calls.some((c) => c.method === 'sendMessage' && c.params.chat_id === OWNER_ID), 'the owner is not told');
+  assert.deepEqual([latest(G1).status, latest(G1).next_at], ['sealed', nowruz]);
+  assert.match(screenOf(G1, m).plain, /🔒 Sealed in the time capsule![^]*opens for the creator of Aegis at Nowruz/);
+  assert.equal(row("SELECT gifts FROM aegis_givers WHERE user_id = ?", G1.id).gifts, 1, 'it counts for the giver at once');
+  /* G2: a letter sealed for the birthday, with a note */
+  const m2 = midOf(sent(await dm(G2, '/gift')).find((x) => x.params.chat_id === G2.id));
+  await press(G2, 'gf:p:letter', m2);
+  const d2 = latest(G2);
+  await press(G2, `gf:n:${d2.id}`, m2);
+  await dm(G2, 'Open me on your day!');
+  await press(G2, `gf:c:${d2.id}`, m2);
+  await press(G2, `gf:c:${d2.id}`, m2);
+  assert.equal(latest(G2).opens, 'bday');
+  assert.equal((await press(G2, `gf:s:${d2.id}`, m2)).toast, '🔒 Sealed!');
+  assert.deepEqual([latest(G2).status, latest(G2).next_at], ['sealed', dayStart(1)]);
+  /* G3: an ordinary gift goes straight to the owner */
+  const m3 = midOf(sent(await dm(G3, '/gift')).find((x) => x.params.chat_id === G3.id));
+  await press(G3, 'gf:p:tea', m3);
+  const plain = await press(G3, `gf:s:${latest(G3).id}`, m3);
+  assert.ok(plain.calls.some((c) => c.method === 'sendMessage' && c.params.chat_id === OWNER_ID), 'an ordinary gift: the owner\'s card');
+  const oh = sent(await dm(U.owner, '/gift')).find((x) => x.params.chat_id === OWNER_ID);
+  const om = midOf(oh);
+  const ot = noRlm(oh.params.text);
+  assert.match(ot, /🔒 کپسول زمان: روشن/);
+  assert.match(ot, /🔒 مهروموم برای تولد شما: ۱ هدیه از ۱ نفر — ۱ روز دیگر باز می‌شود/);
+  assert.match(ot, new RegExp(`🔒 مهروموم برای نوروز: ۱ هدیه از ۱ نفر — ${num('fa', Math.ceil((nowruz - nowS()) / 86400))} روز دیگر باز می‌شود`));
+  assert.ok(['og:cp', 'og:yr', 'ob:a:v'].every((c) => dataOf(screenOf(U.owner, om)).includes(c)));
+  await press(U.owner, 'og:i:0', om);
+  assert.ok(!/Lena|Milo/.test(screenOf(U.owner, om).plain), 'no sealed gift in the inbox');
+  assert.match(screenOf(U.owner, om).plain, /Nora/);
+  /* the giver's own year, with what waits sealed */
+  await press(G1, 'gf', m);
+  assert.ok(dataOf(screenOf(G1, m)).includes('gf:yr'));
+  await press(G1, 'gf:yr', m);
+  let my = screenOf(G1, m).plain;
+  assert.match(my, /🎆 Your year with the creator of Aegis — Nowruz \d{4} – Nowruz \d{4}/);
+  assert.match(my, /No gifts from you to the creator of Aegis this year yet\.[^]*🔒 1 of your gifts wait sealed in a time capsule/);
+  /* the birthday comes: the clock opens G2's capsule; G2 hears; the owner hears once, with a button to it */
+  tick(dayStart(1) - nowS() + 30);
+  const op = await sweep();
+  assert.match(toChat(op, G2.id).map((c) => c.params.text).join('\n'), /🔓 <b>Your time capsule opened today<\/b>: 💌 [^]*has reached the creator of Aegis/);
+  const own = toChat(op, OWNER_ID).find((c) => /کپسول زمانتان باز شد/.test(c.params.text));
+  assert.ok(own, 'the owner hears');
+  assert.match(noRlm(own.params.text), /تولدتان مبارک![^]*۱ هدیه از ۱ نفر/);
+  assert.deepEqual(dataOf({ markup: own.params.reply_markup }), [`og:co:${dayStart(0)}`, 'og']);
+  assert.equal(latest(G2).status, 'sent');
+  assert.equal(latest(G1).status, 'sealed', 'Nowruz is still to come');
+  assert.equal(toChat(await sweep(), OWNER_ID).length, 0, 'told once');
+  await press(U.owner, `og:co:${dayStart(0)}`, om);
+  const co = noRlm(screenOf(U.owner, om).plain);
+  assert.match(co, /🔓 کپسول زمان تولد — [^]*\n۱ هدیه از ۱ نفر/);
+  assert.match(co, /Milo/);
+  assert.ok(dataOf(screenOf(U.owner, om)).includes(`og:c:${latest(G2).id}`));
+  await press(U.owner, `og:c:${latest(G2).id}`, om);
+  assert.match(screenOf(U.owner, om).plain, /Open me on your day!/);
+  /* Nowruz (made to come now): G1's capsule opens with the Nowruz greeting */
+  const nAt = nowS();
+  rawDatabase().prepare('UPDATE aegis_presents SET next_at = ? WHERE id = ?').run(nAt, latest(G1).id);
+  const op2 = await sweep();
+  assert.ok(toChat(op2, OWNER_ID).some((c) => /نوروزتان مبارک! کپسول زمانتان باز شد/.test(noRlm(c.params.text))));
+  assert.ok(toChat(op2, G1.id).some((c) => /Your time capsule opened today/.test(c.params.text)));
+  assert.equal(Number(kvVal('gv_cap')), nAt);
+  /* switched off: no capsule button any more */
+  await press(U.owner, 'og:cp', om);
+  assert.equal(JSON.parse(kvVal('gv_cfg')).capsule, false);
+  await press(G3, 'gf:p:rose', m3);
+  assert.ok(!dataOf(screenOf(G3, m3)).some((d) => /^gf:c:/.test(d)));
+  await press(U.owner, 'og:cp', om);
+  /* the year: the owner's screen, his picture; a giver's picture is his own share; the owner's year is his alone */
+  await press(U.owner, 'og:yr', om);
+  const yr = noRlm(screenOf(U.owner, om).plain);
+  const yNow = gifts.yearOf(nowS(), tz);
+  assert.match(yr, new RegExp(`🎆 سالِ هدیه‌ها — سال ${num('fa', yNow.jy)}`));
+  assert.match(yr, /💝 [۰-۹]+ هدیه‌ی نمادین از [۰-۹]+ نفر/);
+  assert.match(yr, /🔒 هدیه‌هایی که از کپسول زمان آمدند: [۰-۹]+/);
+  assert.match(yr, /سال تا امروز؛ نوروز بسته می‌شود/);
+  assert.ok(kb(screenOf(U.owner, om)).some((b) => b.web_app && /wall\?m=yr&b=0$/.test(b.web_app.url)));
+  const ownerPic = await mediaEndpoint({ action: 'recap', who: 'yr', back: 0 }, { initData: { user: U.owner, auth_date: 1 } });
+  assert.equal(ownerPic.emoji, '🎆');
+  assert.match(ownerPic.title, new RegExp(`یک سال هدیه · سال ${num('fa', yNow.jy)}`));
+  let refused = '';
+  try {
+    await mediaEndpoint({ action: 'recap', who: 'yr' }, { initData: { user: G1, auth_date: 1 } });
+  } catch (e) {
+    refused = e.parameters && e.parameters.code;
+  }
+  assert.equal(refused, 'OFF', 'only the owner sees his whole year');
+  const mine = await mediaEndpoint({ action: 'recap', who: 'me', back: 0 }, { initData: { user: G1, auth_date: 1 } });
+  assert.match(mine.title, /^My year with the creator of Aegis · Nowruz \d{4} – Nowruz \d{4}$/);
+  assert.equal(mine.total, 'I gave 1 gifts');
+  assert.deepEqual(mine.kinds, [['🌹', '1']]);
+  const pic = await mediaEndpoint({ action: 'wall_send', m: 'me', image: `data:image/png;base64,${Buffer.from(fixture('base420.jpg')).toString('base64')}` },
+    { initData: { user: G1, auth_date: 1 } }).catch((e) => e);
+  assert.ok(pic && (pic.ok || (pic.parameters && pic.parameters.code === 'BAD')), JSON.stringify(pic));
+  await press(G1, 'gf:yr', m);
+  my = screenOf(G1, m).plain;
+  assert.match(my, /💝 You gave the creator of Aegis 1 symbolic gifts\.\nYour favourites: 🌹 1/);
+  assert.match(my, /Thank you for a year of kindness 💝/);
+  assert.ok(kb(screenOf(G1, m)).some((b) => b.web_app && /wall\?m=me&b=0$/.test(b.web_app.url)));
+  /* at Nowruz, last year's recap comes to the owner by itself, once; the first look only remembers the year */
+  const yPrev = gifts.yearOf(nowS(), tz, 1);
+  assert.equal(yPrev.jy, yNow.jy - 1);
+  assert.equal(yPrev.end, yNow.start);
+  rawDatabase().prepare("UPDATE aegis_presents SET at = ? WHERE user_id = ? AND status = 'sent'").run(yPrev.start + 86400, G3.id);
+  rawDatabase().prepare("INSERT INTO aegis_kv (key, value) VALUES ('gv_year', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(`y${yPrev.jy}`);
+  const nwc = await sweep();
+  const nw = toChat(nwc, OWNER_ID).find((c) => /نوروزتان مبارک!<\/b> این هم سالتان/.test(noRlm(c.params.text)));
+  assert.ok(nw, 'the Nowruz recap');
+  assert.match(noRlm(nw.params.text), new RegExp(`سال ${num('fa', yPrev.jy)}[^]*💝 ۱ هدیه‌ی نمادین از ۱ نفر`));
+  assert.ok(kb({ markup: nw.params.reply_markup }).some((b) => b.web_app && /wall\?m=yr&b=1$/.test(b.web_app.url)));
+  assert.equal(kvVal('gv_year'), yNow.key);
+  assert.equal(toChat(await sweep(), OWNER_ID).length, 0, 'once a year');
+  /* 🙏 one thank-you to every giver: a broadcast to the givers who can be written to (not the blocked, not the owner) */
+  rawDatabase().prepare("UPDATE aegis_broadcasts SET status = 'cancelled' WHERE status IN ('draft', 'queued', 'running', 'paused')").run();
+  rawDatabase().prepare('UPDATE aegis_givers SET blocked = 1 WHERE user_id = ?').run(G3.id);
+  const reach = rows(`SELECT g.user_id FROM aegis_givers g JOIN aegis_users u ON u.user_id = g.user_id WHERE g.blocked = 0 AND (g.gifts > 0 OR g.stars > 0)
+    AND u.started = 1 AND u.blocked = 0 AND g.user_id != ?`, OWNER_ID).map((r) => Number(r.user_id));
+  assert.ok(reach.includes(G1.id) && reach.includes(G2.id) && !reach.includes(G3.id));
+  await press(U.owner, 'ob:a:v', om);
+  assert.match(screenOf(U.owner, om).plain, /هدیه‌دهنده‌های سازنده/);
+  await press(U.owner, 'ob:m:v:c', om);
+  const draft = await dm(U.owner, 'Thank you all for a wonderful year 💝');
+  const card = sent(draft).find((c) => /#/.test(c.params.text || ''));
+  assert.match(card.params.text, new RegExp(`هدیه‌دهنده‌های سازنده<\\/b> — ${num('fa', reach.length)} دریافت`));
+  const id = Number(/#([۰-۹]+)/.exec(card.params.text)[1].replace(/[۰-۹]/g, (x) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(x)));
+  const go = await press(U.owner, `bc:go:${id}`, midOf(card));
+  const to = sent(go.calls, 'copyMessage').map((c) => c.params.chat_id);
+  assert.deepEqual([...to].sort(), [...reach].sort(), 'every giver who can be written to, and no one else');
+  assert.equal(row('SELECT audience FROM aegis_broadcasts WHERE id = ?', id).audience, 'givers');
+  rawDatabase().prepare('UPDATE aegis_givers SET blocked = 0 WHERE user_id = ?').run(G3.id);
+  rawDatabase().prepare("DELETE FROM aegis_kv WHERE key IN ('gv_cfg', 'gv_cap', 'gv_year')").run();
+  for (const tb of ['aegis_presents', 'aegis_givers']) rawDatabase().prepare(`DELETE FROM ${tb}`).run();
 });
 
 await scenario('🎯 a group goal for the creator: Premium or a Telegram gift, paid together in shares; delivered when reached and every giver told; refused → tried again, then the owner decides; canceled → every share refunded', async () => {

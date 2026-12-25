@@ -418,6 +418,10 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | The jar | Months follow the owner's calendar (Persian for fa, else Gregorian) and clock; the first sweep only remembers the month, and so does a change of calendar (the owner's language), so a jar never comes twice. |
 | The wall picture | 1080×1350 (a portrait that fits a story); JPEG at 0.88; 5 sent an hour per person, at most 3 MB; only the texts the wall already shows (no anonymous names). |
 
+| Time capsules | Symbolic gifts only (a Telegram gift is delivered by Telegram at once). Opens at 00:00 of 1 Farvardin or of the owner's birthday, by the owner's clock (his language's time zone); the day is the next one after today (on Nowruz itself, a capsule is for the next Nowruz), and a day more than 400 days away isn't offered, so a birthday on 29 Feb or 30 Esfand can be a capsule only when that day comes within 400 days. The opening keeps the gift's own date, so it isn't «new» in the inbox: the owner's opening message stands for it. The owner is told once per opening (kv `gv_cap`); 20 gifts opened a minute. |
+| The year with gifts | The Persian year in the owner's time zone, whatever his language (Nowruz is the year's turn in every language; the name is «Nowruz 2026 – Nowruz 2027» outside Persian). The recap at Nowruz goes to the owner only (kv `gv_year`, the first look only remembers the year). A giver's own year counts only their own gifts; their Telegram gifts and goal shares as paid. |
+| Thanking every giver | A broadcast to the «givers» audience: in `aegis_givers` with gifts or Stars, started Aegis, not blocked either way and not the owner. The usual broadcast rules (copy or forward, preview, 429 pauses, 403 marks blocked). |
+
 ## After the release — tools (Dec 24, third round)
 
 | Topic | Assumption |

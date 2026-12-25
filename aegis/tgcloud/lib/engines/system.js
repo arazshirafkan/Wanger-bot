@@ -1141,7 +1141,7 @@ export const gifts = (() => {
   const LIMITS = [1, 3, 5, 10];
   const NOTIFY = ['a', 'n', '0']; /* every gift · only gifts with a note · none (the inbox keeps them) */
   const DEFAULTS = { on: true, limit: 3, notes: true, wall: true, notify: 'a', name: '', bday: '', tg: false, wish: [], direct: false, user: '', digest: true,
-    custom: [] };
+    custom: [], capsule: true, recap: true };
   const NOTE_MAX = 300;
   const WORDS_MAX = 90; /* a Telegram gift's text is 128 characters at most, the giver's name included */
   const NAME_MAX = 32;
@@ -1169,7 +1169,7 @@ export const gifts = (() => {
       notify: NOTIFY.includes(c.notify) ? c.notify : 'a', name: String(c.name || '').slice(0, 64), bday: /^[jg]:\d{2}-\d{2}$/.test(String(c.bday)) ? c.bday : '',
       tg: c.tg === true, wish: Array.isArray(c.wish) ? c.wish.filter((x) => ID_RE.test(String(x))).map(String).slice(0, WISH_MAX) : [],
       direct: c.direct === true, user: /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(String(c.user)) ? c.user : '',
-      digest: c.digest !== false, custom,
+      digest: c.digest !== false, custom, capsule: c.capsule !== false, recap: c.recap !== false,
       seen: toInt(s.gv_seen) || 0,
     };
   }
@@ -1306,21 +1306,22 @@ export const gifts = (() => {
   }
 
   async function givenToday(userId, now) {
-    const r = await db.get(sql`SELECT count(*) AS n FROM aegis_presents WHERE user_id = ${userId} AND at >= ${now - 86400} AND kind = 's' AND status = 'sent'`);
+    const r = await db.get(sql`SELECT count(*) AS n FROM aegis_presents WHERE user_id = ${userId} AND at >= ${now - 86400} AND kind = 's' AND status IN ('sent', 'sealed')`);
     return Number(r.n);
   }
 
   /* Gives a symbolic draft: null when given, else why not: closed · blocked · limit · note (a letter needs words) · gone.
    * Counts the giver's days in a row by their own calendar day (tz: minutes). */
-  async function give(ctx, row, now, tz = 0) {
+  async function give(ctx, row, now, tz = 0, openAt = 0) {
     const cfg = await config(ctx);
     if (!cfg.on) return 'closed';
+    if (row.opens && !openAt) return 'capsule';
     const g = await giver(Number(row.user_id));
     if (g && Number(g.blocked)) return 'blocked';
     if ((await givenToday(Number(row.user_id), now)) >= cfg.limit) return 'limit';
     if (row.item === 'letter' && !String(row.note || '').trim()) return 'note';
-    const r = await db.run(sql`UPDATE aegis_presents SET status = 'sent', at = ${now}, note = ${cfg.notes ? String(row.note || '') : ''}
-      WHERE id = ${row.id} AND status = 'draft' AND kind = 's'`);
+    const r = await db.run(sql`UPDATE aegis_presents SET status = ${openAt ? 'sealed' : 'sent'}, at = ${now}, next_at = ${openAt ? Number(openAt) : 0},
+      note = ${cfg.notes ? String(row.note || '') : ''} WHERE id = ${row.id} AND status = 'draft' AND kind = 's'`);
     if (!r.rowsAffected) return 'gone';
     await bump(Number(row.user_id), { n: 1 }, now);
     const day = Math.floor((now + tz * 60) / 86400);
@@ -1334,10 +1335,10 @@ export const gifts = (() => {
     return g && Number(g.day) >= day - 1 ? Number(g.streak) : 0;
   };
 
-  /* The owner's inbox: everything given, newest first (drafts never). */
-  const inbox = (limit, offset = 0) => db.all(sql`SELECT * FROM aegis_presents WHERE status != 'draft' ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
+  /* The owner's inbox: everything given, newest first (drafts never; a sealed capsule only once it opens). */
+  const inbox = (limit, offset = 0) => db.all(sql`SELECT * FROM aegis_presents WHERE status NOT IN ('draft', 'sealed') ORDER BY id DESC LIMIT ${limit} OFFSET ${offset}`);
   async function unseen(seen) {
-    const r = await db.get(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_presents WHERE id > ${seen} AND status != 'draft' LIMIT 1000)`);
+    const r = await db.get(sql`SELECT count(*) AS n FROM (SELECT 1 FROM aegis_presents WHERE id > ${seen} AND status NOT IN ('draft', 'sealed') LIMIT 1000)`);
     return Number(r.n);
   }
   const latestId = async () => Number(((await db.get(sql`SELECT max(id) AS id FROM aegis_presents`)) || {}).id) || 0;
@@ -1561,6 +1562,100 @@ export const gifts = (() => {
     };
   }
 
+  /* ----- 🔒 the time capsule: a symbolic gift sealed until the owner's birthday or Nowruz -----
+   * A draft's opens ('nowruz' | 'bday') says it is to be sealed; given, it is status 'sealed' with next_at = the start of
+   * that day in the owner's time zone, and only counts (never its giver, gift or note) show before then. The minute's
+   * sweep opens it (status 'sent', next_at kept: which opening it belonged to). */
+  const CAPSULES = ['nowruz', 'bday'];
+  /* the start (time zone tz, minutes) of the first day after today that passes test(gregorian {y, m, d}, jalali [y, m, d]) */
+  function nextDay(now, tz, test) {
+    const off = Number(tz) * 60;
+    const today = Math.floor((now + off) / 86400);
+    for (let k = 1; k <= 400; k += 1) {
+      const g = dateOf((today + k) * 86400, 0);
+      if (test(g, toJalali(g.y, g.m, g.d))) return (today + k) * 86400 - off;
+    }
+    return 0;
+  }
+  /* when a capsule for this occasion would open now (0: it can't be sealed — capsules off, or no birthday set) */
+  function capsuleAt(cfg, opens, now, tz) {
+    if (!cfg.capsule || !CAPSULES.includes(opens)) return 0;
+    if (opens === 'nowruz') return nextDay(now, tz, (g, j) => j[1] === 1 && j[2] === 1);
+    const m = /^([jg]):(\d{2})-(\d{2})$/.exec(String(cfg.bday || ''));
+    if (!m) return 0;
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    return nextDay(now, tz, (g, j) => (m[1] === 'j' ? j[1] === mo && j[2] === d : g.m === mo && g.d === d));
+  }
+  const setOpens = (id, opens) => db.run(sql`UPDATE aegis_presents SET opens = ${CAPSULES.includes(opens) ? opens : ''} WHERE id = ${id} AND status = 'draft' AND kind = 's'`);
+  /* waiting capsules by opening: [{ at, opens, n, people }] */
+  const sealedList = () => db.all(sql`SELECT next_at AS at, opens, COUNT(*) AS n, COUNT(DISTINCT user_id) AS people FROM aegis_presents
+    WHERE status = 'sealed' GROUP BY next_at, opens ORDER BY next_at LIMIT 6`);
+  const mySealed = (userId, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE user_id = ${userId} AND status = 'sealed' ORDER BY next_at LIMIT ${limit}`);
+  const dueCapsules = (now, limit) => db.all(sql`SELECT * FROM aegis_presents WHERE status = 'sealed' AND next_at <= ${now} ORDER BY next_at LIMIT ${limit}`);
+  async function openCapsule(row) {
+    const r = await db.run(sql`UPDATE aegis_presents SET status = 'sent' WHERE id = ${row.id} AND status = 'sealed'`);
+    return r.rowsAffected > 0;
+  }
+  /* the gifts of the capsule that opened at `at`, in the order they were given */
+  const capsule = (at, limit, offset = 0) => db.all(sql`SELECT * FROM aegis_presents WHERE status = 'sent' AND next_at = ${at} AND kind = 's'
+    ORDER BY id LIMIT ${limit} OFFSET ${offset}`);
+  async function capsuleCount(at) {
+    const r = await db.get(sql`SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS people FROM aegis_presents WHERE status = 'sent' AND next_at = ${at} AND kind = 's'`);
+    return { n: Number(r.n), people: Number(r.people) };
+  }
+  /* the latest openings: [{ at, n }] */
+  const openings = (limit) => db.all(sql`SELECT next_at AS at, COUNT(*) AS n FROM aegis_presents WHERE status = 'sent' AND next_at > 0 AND kind = 's'
+    GROUP BY next_at ORDER BY next_at DESC LIMIT ${limit}`);
+
+  /* ----- 🎆 the year with gifts: from Nowruz to Nowruz (the Persian year), in the owner's time zone ----- */
+  function yearOf(now, tz, back = 0) {
+    const off = Number(tz) * 60;
+    const jOf = (day) => {
+      const g = dateOf(day * 86400, 0);
+      return toJalali(g.y, g.m, g.d);
+    };
+    let day = Math.floor((now + off) / 86400);
+    let start = day;
+    let jy = 0;
+    for (let k = 0; k <= back; k += 1) {
+      const [y, m, d] = jOf(day);
+      start = day - ((m <= 6 ? (m - 1) * 31 : 186 + (m - 7) * 30) + d - 1);
+      jy = y;
+      day = start - 1;
+    }
+    const after = jOf(start + 365);
+    const len = after[1] === 1 && after[2] === 1 ? 365 : 366;
+    return { key: `y${jy}`, jy, gy: jy + 621, start: start * 86400 - off, end: (start + len) * 86400 - off };
+  }
+  /* the year's numbers, for the owner (userId 0) or one giver's own share */
+  async function recap(start, end, userId = 0) {
+    const sym = userId ? sql`user_id = ${userId} AND at >= ${start} AND at < ${end} AND kind = 's' AND status = 'sent'`
+      : sql`at >= ${start} AND at < ${end} AND kind = 's' AND status = 'sent'`;
+    const tgw = userId ? sql`user_id = ${userId} AND at >= ${start} AND at < ${end} AND ((kind = 't' AND status = 'sent') OR (kind = 'g' AND status = 'paid'))`
+      : sql`at >= ${start} AND at < ${end} AND kind = 't' AND status = 'sent'`;
+    const out = {
+      n: await count(sql`SELECT COUNT(*) AS n FROM aegis_presents WHERE ${sym}`),
+      notes: await count(sql`SELECT COUNT(*) AS n FROM aegis_presents WHERE ${sym} AND note != ''`),
+      top: await db.all(sql`SELECT item, COUNT(*) AS n FROM aegis_presents WHERE ${sym} GROUP BY item ORDER BY n DESC LIMIT 3`),
+      tg: await count(sql`SELECT COUNT(*) AS n FROM aegis_presents WHERE ${tgw}`),
+      stars: await count(sql`SELECT coalesce(sum(stars + up * up_stars), 0) AS n FROM aegis_presents WHERE ${tgw}`),
+    };
+    if (userId) {
+      out.passed = await count(sql`SELECT COUNT(*) AS n FROM aegis_chain WHERE from_id = ${userId} AND at >= ${start} AND at < ${end} AND opened_at > 0`);
+      out.sealed = await count(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM aegis_presents WHERE user_id = ${userId} AND status = 'sealed' LIMIT 1000)`);
+      return out;
+    }
+    out.people = await count(sql`SELECT COUNT(*) AS n FROM (SELECT DISTINCT user_id FROM aegis_presents WHERE ${sym} LIMIT 100000)`);
+    out.newPeople = await count(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM aegis_givers WHERE first_at >= ${start} AND first_at < ${end} AND (gifts > 0 OR stars > 0) LIMIT 100000)`);
+    out.cards = await count(sql`SELECT COUNT(*) AS n FROM aegis_presents WHERE at >= ${start} AND at < ${end} AND kind = 'c' AND status = 'sent'`);
+    const ch = await db.get(sql`SELECT COUNT(*) AS n, coalesce(max(depth), 0) AS d FROM aegis_chain WHERE opened_at > 0 AND opened_at >= ${start} AND opened_at < ${end}`);
+    out.passed = Number(ch.n);
+    out.longest = Number(ch.d);
+    out.capsules = await count(sql`SELECT COUNT(*) AS n FROM aegis_presents WHERE status = 'sent' AND next_at >= ${start} AND next_at < ${end} AND kind = 's'`);
+    return out;
+  }
+
   /* ----- 🔗 the kindness chain ----- */
   const CHAIN_DAY = 5; /* links a person may make a day */
   const CHAIN_TTL = 30 * 86400; /* an unopened link lapses */
@@ -1692,6 +1787,7 @@ export const gifts = (() => {
     weekly, levelOf, customOf, giftable, parseCustom, addCustom, offCustom, streakNow, monthOf, jar, newLink, openLink, link, linkById, chainTotals, myLinks,
     card, openCard, newCard, setCardMsg, sign, signers, sendCard, closeCard, adminGive, adminCount, PICS_HOUR, picsLately,
     emojiOf, known, config, setConfig, nextLimit, nextNotify, markSeen,
+    CAPSULES, capsuleAt, setOpens, sealedList, mySealed, dueCapsules, openCapsule, capsule, capsuleCount, openings, yearOf, recap,
     parseBirthday, isBirthday, occasions, cleanNote, cleanName, get, mine, draft, setNote, setAnon, setUp, setThanked, setPinned, total, giver, bump,
     setShown, setBlocked, blockedList, blockedCount, everNamed, givenToday, give, inbox, unseen, latestId, payments, mineRecent, totals, byItem, friends, pinned,
     badged, catalog, findGift, sendTg, markPaid, delivered, failed, dueRetries, refund, onRefunded, goal, current, lastDone, newGoal, addShare, sendGoal,

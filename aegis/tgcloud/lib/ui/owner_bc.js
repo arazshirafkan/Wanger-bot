@@ -1,12 +1,12 @@
 /*
- * The owner's broadcast screens. Flow: audience (bot users / all groups / all channels) → mode
+ * The owner's broadcast screens. Flow: audience (bot users / all groups / all channels / 💝 the creator's givers) → mode
  * (copy / forward) → the owner sends the message → preview (an exact copy) and a confirm card with
  * optional URL buttons (copy mode only: forwardMessage can't carry new buttons) → send.
  * Sending: the first batch goes out at once; then the "next batch" button, the Mini App's live page
  * and the bot's other traffic move it forward (engines/broadcast.js). The progress card is edited
  * as it goes; the final report (sent / failed / blocked) arrives as a new message.
  *
- * callback_data: ob (home) · ob:n (new: audience) · ob:a:<u|g|c> (mode) · ob:m:<u|g|c>:<c|f>
+ * callback_data: ob (home) · ob:n (new: audience) · ob:a:<u|g|c|v> (mode; v = the givers, also from the gift screens' «🙏 Thank every giver») · ob:m:<u|g|c|v>:<c|f>
  * (ask for the message) · bc:pv:<id> (preview again) · bc:bt:<id> (set buttons) · bc:rb:<id>
  * (remove buttons) · bc:no:<id> (discard draft) · bc:go:<id> (send) · bc:v:<id> / bc:rf:<id>
  * (progress) · bc:nx:<id> (next batch) · bc:ps:<id> / bc:rs:<id> (pause / resume) · bc:x:<id>
@@ -24,7 +24,7 @@ import { countButtons, parseButtons } from '../core/content.js';
 import * as users from '../engines/users.js';
 import { dur, t } from '../i18n/index.js';
 
-const AUD = { u: 'users', g: 'groups', c: 'channels' };
+const AUD = { u: 'users', g: 'groups', c: 'channels', v: 'givers' };
 const MODE = { c: 'copy', f: 'forward' };
 const back = (lang, data) => [btn(t(lang, 'common.back'), data)];
 
@@ -67,11 +67,13 @@ export async function home(ctx, lang, place = null) {
 }
 
 async function audienceScreen(ctx, lang, place) {
-  const n = { users: await bc.countAudience('users'), groups: await bc.countAudience('groups'), channels: await bc.countAudience('channels') };
+  const n = { users: await bc.countAudience('users'), groups: await bc.countAudience('groups'), channels: await bc.countAudience('channels'),
+    givers: await bc.countAudience('givers') };
   const rows = [
     [btn(t(lang, 'bc.aud_btn_users', { n: n.users }), 'ob:a:u')],
     [btn(t(lang, 'bc.aud_btn_groups', { n: n.groups }), 'ob:a:g')],
     [btn(t(lang, 'bc.aud_btn_channels', { n: n.channels }), 'ob:a:c')],
+    [btn(t(lang, 'bc.aud_btn_givers', { n: n.givers }), 'ob:a:v')],
     back(lang, 'ob'),
   ];
   return screen(ctx, OWNER_ID, place, t(lang, 'bc.pick_audience'), rows, 'bc-audience');

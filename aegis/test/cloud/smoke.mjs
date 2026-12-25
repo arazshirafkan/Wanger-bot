@@ -98,6 +98,9 @@ try {
   for (const t of ['aegis_afk', 'aegis_usage', 'aegis_timers']) check(`tools table ${t}`, tables.includes(t));
   const toolIdx = ['afk_key', 'afk_at', 'usage_key'].map((x) => `idx_aegis_${x}`);
   check('tools indexes exist', toolIdx.every((x) => idx.has(x)), toolIdx.filter((x) => !idx.has(x)).join(', ') || 'all 3');
+  const gb = dev('gb');
+  check('time capsules and the year with gifts on the real platform: the opens column, the Persian year, the capsule and recap queries (read only)',
+    gb.column === true && gb.year.join() === 'true,true,true' && gb.lists.every(Boolean) && gb.counts.join() === 'number,number,number,true,number,number', JSON.stringify(gb));
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
   check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',

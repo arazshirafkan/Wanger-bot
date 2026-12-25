@@ -290,6 +290,11 @@ an existing feature:
 | **💌 Group card** signatures as handwriting or a picture | **Not built (by design)** | Members sign with a button: the card carries their names (the first 30 shown, up to 500 counted). | — |
 | Telling the owner **on the birthday** by itself | **Not built** | Birthday gifts appear in givers' menus around the day; Aegis doesn't send the owner a message for it (nothing to say until a gift arrives, and the owner sees each gift as it comes). | — |
 
+| **🎆 A giver's year** sent to every giver at Nowruz | **Partial (Telegram)** | A bot can't write to someone who never started it, and a message to every giver each Nowruz would be a broadcast the owner didn't choose. Each giver sees «🎆 My year» in `/gift` (and the menu says so during Nowruz); the owner can thank them all with one message («🙏 Thank every giver»). | — (Bot API limit; by design). |
+| **🔒 A time capsule** for a Telegram gift | **Not possible** | Telegram delivers a gift the moment it is sent (or a goal when reached); there is no «send later». Only symbolic gifts can be sealed. | — (Bot API limit). |
+| **🔒 A capsule** to an exact hour or for any date | **Not built (by design)** | Nowruz and the owner's birthday only, at 00:00 his time, so a capsule is an occasion and not a timer. | — |
+| **🙏 Thanking givers** who gave from outside the bot | **Not possible** | Gifts sent straight on the owner's profile reach Aegis as nothing (no update), so they aren't givers here. | — (Bot API limit). |
+
 ### After the release — tools (Dec 24, third round)
 
 | Feature | State | Why | What it would need |

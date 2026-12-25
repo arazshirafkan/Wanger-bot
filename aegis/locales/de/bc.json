@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Rundsendung #{id} fertig</b>\n\n✅ Gesendet: <b>{sent}</b>\n❌ Fehlgeschlagen: <b>{failed}</b>\n⛔️ Bot blockiert / entfernt: <b>{blocked}</b> (als inaktiv markiert)\n👥 Empfänger: {total}\n⏱ Dauer: {time}",
   "report_cancelled": "⛔️ <b>Rundsendung #{id} abgebrochen</b>\n\n✅ Gesendet: <b>{sent}</b>\n❌ Fehlgeschlagen: <b>{failed}</b>\n⛔️ Bot blockiert / entfernt: <b>{blocked}</b> (als inaktiv markiert)\n👥 Empfänger: {total}\n⏱ Lief {time}",
   "ct_album": "Album ({n} Elemente)",
-  "album_note": "🖼 Ein Album geht als eine Gruppe, genau so, wie du es gesendet hast. Telegram erlaubt keine Tasten an Alben."
+  "album_note": "🖼 Ein Album geht als eine Gruppe, genau so, wie du es gesendet hast. Telegram erlaubt keine Tasten an Alben.",
+  "aud_btn_givers": "💝 Schenkende ({n})",
+  "aud_givers": "die Schenkenden des Erstellers"
 }

@@ -449,6 +449,26 @@ export default async function (input) {
         (socialCommand('امتیاز من') || {}).cmd, (qaUi.parseCommand('سوال ناشناس') || {}).cmd, socialCommand('my points are low')],
     };
   }
+  if (action === 'gb') {
+    /* the time capsules and the year with gifts: the new column and the read-only queries on the real database (nothing written) */
+    const g = system.gifts;
+    let column = false;
+    try {
+      await db.all(sql`SELECT opens, next_at FROM aegis_presents WHERE id = 0 LIMIT 1`);
+      column = true;
+    } catch (e) {
+      column = String(e && e.message);
+    }
+    const y = g.yearOf(Math.floor(Date.now() / 1000), 210);
+    const r = await g.recap(y.start, y.end);
+    const mine = await g.recap(y.start, y.end, LO);
+    return {
+      column,
+      year: [/^y14\d\d$/.test(y.key), y.end > y.start, y.gy === y.jy + 621],
+      lists: [Array.isArray(await g.sealedList()), Array.isArray(await g.dueCapsules(0, 1)), Array.isArray(await g.openings(1)), Array.isArray(await g.mySealed(LO, 3))],
+      counts: [typeof (await g.capsuleCount(1)).n, typeof r.n, typeof r.people, Array.isArray(r.top), typeof mine.sealed, typeof mine.passed],
+    };
+  }
   if (action === 'cleanup') {
     for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily']) await db.run(sql`DELETE FROM ${sql.raw(t)} WHERE chat_id = ${FAKE_CHAT}`);
     await db.run(sql`DELETE FROM aegis_media_jobs WHERE user_id BETWEEN ${LO} AND ${HI}`);

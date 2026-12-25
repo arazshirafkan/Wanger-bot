@@ -263,12 +263,15 @@ export async function joinCallback(ctx, lang, parts, place) {
  * (named ↔ anonymous) · gf:s:<id> (give) · gf:t (Telegram gifts) · gf:tp:<gift id> · gf:tu:<id> (the upgrade too) ·
  * gf:tb:<id> (the invoice) · gf:g (the goal) · gf:ga:<stars> (a share's invoice) · gf:w (the wall) · gf:v (show my
  * name on the wall and the 💝 badge, or not) · gf:h (payment help, /paysupport) · gf:ps (write to it) · gf:tr (/terms) ·
- * gf:lv (levels) · gf:pf (🔗 pass a gift on: pick one) · gf:pl:<code> (its link; /start pf<code> opens it: chainOpen).
+ * gf:lv (levels) · gf:pf (🔗 pass a gift on: pick one) · gf:pl:<code> (its link; /start pf<code> opens it: chainOpen) ·
+ * gf:c:<id> (🔒 the draft as a time capsule: none → Nowruz → the owner's birthday) · gf:yr[:1] (🎆 my year with gifts, or the one before).
  * The owner (router.js checks OWNER_ID): og (home) · og:i:<offset> (inbox) · og:c:<id> (a gift's card) · og:th / og:rp /
  * og:pn / og:bl :<id> (thank · answer · on the wall · block the giver) · og:o og:l og:n og:w og:f og:tg og:d (settings) ·
  * og:nm / og:nmx, og:bd / og:bdx (name, birthday) · og:ws, og:wt:<gift id> (wishes) · og:g, og:gn:<months>, og:gp,
  * og:gg:<gift id>, og:gx, og:gxy, og:gr (the goal) · og:b, og:u:<user id> (blocked) · og:sr:<user id> (answer payment help) ·
- * og:j[:1] (🫙 the jar: this month, the one before) · og:jd (the monthly jar on/off) · og:cu, og:ca, og:cx:<code> (🎨 the owner's own gifts).
+ * og:j[:1] (🫙 the jar: this month, the one before) · og:jd (the monthly jar on/off) · og:cu, og:ca, og:cx:<code> (🎨 the owner's own gifts) ·
+ * og:cp (🔒 time capsules on/off) · og:co:<opened at>[:<offset>] (an opened capsule's gifts) · og:yr[:1] (🎆 the year with gifts) ·
+ * og:yd (the Nowruz recap on/off). «🙏 Thank every giver» is a broadcast to the givers: ob:a:v (ui/owner_bc.js).
  * Groups (giftInGroup, giftGroupCallback): gc… the 💌 thank-you card, ga… 💐 a gift for an admin.
  * Pending inputs: gf_note {id}, gf_support (givers); gf_reply {id}, gf_sreply {uid}, gf_name, gf_bday, gf_custom (the owner).
  */
@@ -306,6 +309,14 @@ function meaningOf(lang, code) {
 const plainOf = (s) => String(s).replace(/<[^>]+>/g, '').replace(/[\u200F\u2068\u2069]/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const levelLabel = (lang, i) => (i ? `${gifts.LEVELS[i - 1][1]} ${t(lang, `gift.lv_${i}`)}` : '');
 const giverTz = (lang, now) => tzOf('auto', lang, now);
+/* the owner's time zone (their language's): capsules open and the gift year turns on the owner's own day */
+async function ownerZone(now) {
+  const o = await users.get(OWNER_ID);
+  return tzOf('auto', (o && o.lang) || 'en', now);
+}
+const daysTo = (at, now = nowSec()) => Math.max(1, Math.ceil((Number(at) - now) / 86400));
+/* «1404» in Persian, «Nowruz 2025 – Nowruz 2026» elsewhere */
+const yearName = (lang, y) => t(lang, lang === 'fa' ? 'gift.yr_name_j' : 'gift.yr_name', { jy: y.jy, gy: y.gy, gy2: y.gy + 1 });
 /* the 🌿 level and 🔥 days in a row of a giver, for the menu and the owner's card ('' before the first gift) */
 function standing(lang, g, now, key = 'gift.standing') {
   if (!g || !Number(g.gifts)) return '';
@@ -374,6 +385,11 @@ export async function giftMenu(ctx, user, place = null, notice = '') {
   if (cfg.tg) rows.push([btn(t(lang, 'gift.btn_tg'), 'gf:t')]);
   if (goal) rows.push([btn(t(lang, 'gift.btn_goal', { p: pct(goal) }), 'gf:g')]);
   if (st.on) rows.push([btn(t(lang, 'gift.btn_stars'), 'dn')]);
+  const me1 = await gifts.giver(user.user_id);
+  if (me1 && (Number(me1.gifts) || Number(me1.stars))) {
+    if (occ.some((o) => o.code === 'nowruz')) lines.push('', t(lang, 'gift.yr_menu', { owner }));
+    rows.push([btn(t(lang, 'gift.btn_my_year'), 'gf:yr')]);
+  }
   if (cfg.direct && cfg.user) rows.push([urlBtn(t(lang, 'gift.btn_direct'), `https://t.me/${cfg.user}`)]);
   rows.push(cfg.wall ? [btn(t(lang, 'gift.btn_wall'), 'gf:w'), btn(t(lang, 'gift.btn_help'), 'gf:h')] : [btn(t(lang, 'gift.btn_help'), 'gf:h')]);
   rows.push([btn(t(lang, 'common.back'), 'mm')]);
@@ -391,12 +407,16 @@ async function giftDraft(ctx, user, row, place, notice = '') {
   lines.push(t(lang, 'gift.draft_to', { owner: gName(cfg, lang) }));
   if (cfg.notes) lines.push(row.note ? t(lang, 'gift.draft_note', { note: esc(row.note) }) : t(lang, 'gift.draft_no_note'));
   lines.push(t(lang, Number(row.anon) ? 'gift.draft_anon' : 'gift.draft_named', { name: iso(user.first_name || '', 32) }));
+  const now = nowSec();
+  const openAt = cfg.capsule && row.opens ? gifts.capsuleAt(cfg, row.opens, now, await ownerZone(now)) : 0;
+  if (cfg.capsule) lines.push(openAt ? t(lang, `gift.cap_on_${row.opens}`, { owner: gName(cfg, lang), n: daysTo(openAt, now) }) : t(lang, 'gift.cap_off', { owner: gName(cfg, lang) }));
   if (row.item === 'letter' && !row.note) lines.push('', t(lang, 'gift.letter_needs'));
   const kb = [];
   if (cfg.notes) kb.push(row.note ? [btn(t(lang, 'gift.btn_note_edit'), `gf:n:${row.id}`), btn(t(lang, 'gift.btn_note_del'), `gf:nx:${row.id}`)]
     : [btn(t(lang, 'gift.btn_note'), `gf:n:${row.id}`)]);
   kb.push([btn(t(lang, Number(row.anon) ? 'gift.btn_named' : 'gift.btn_anon'), `gf:a:${row.id}`)]);
-  kb.push([btn(t(lang, 'gift.btn_give', { e: gifts.emojiOf(row.item) }), `gf:s:${row.id}`)]);
+  if (cfg.capsule) kb.push([btn(t(lang, openAt ? 'gift.btn_cap_next' : 'gift.btn_cap'), `gf:c:${row.id}`)]);
+  kb.push([btn(t(lang, openAt ? 'gift.btn_give_sealed' : 'gift.btn_give', { e: gifts.emojiOf(row.item) }), `gf:s:${row.id}`)]);
   kb.push([btn(t(lang, 'common.back'), 'gf')]);
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-draft');
 }
@@ -492,18 +512,22 @@ async function giveDraft(ctx, user, row, place) {
   }
   const now = nowSec();
   const before = await gifts.giver(user.user_id);
-  const why = await gifts.give(ctx, row, now, giverTz(lang, now));
+  const cfg0 = await gifts.config(ctx);
+  const openAt = row.opens ? gifts.capsuleAt(cfg0, row.opens, now, await ownerZone(now)) : 0;
+  const why = await gifts.give(ctx, row, now, giverTz(lang, now), openAt);
   if (why) {
-    const cfg = await gifts.config(ctx);
-    await answer(ctx, t(lang, `gift.err_${why}`, { n: cfg.limit }), true);
-    return why === 'note' ? giftDraft(ctx, user, row, place) : giftMenu(ctx, user, place);
+    await answer(ctx, t(lang, `gift.err_${why}`, { n: cfg0.limit }), true);
+    if (why === 'capsule') await gifts.setOpens(row.id, '');
+    return why === 'note' || why === 'capsule' ? giftDraft(ctx, user, await gifts.get(row.id), place) : giftMenu(ctx, user, place);
   }
-  await answer(ctx, t(lang, 'gift.sent_toast'));
   const sent = await gifts.get(row.id);
-  await tellOwner(ctx, sent);
+  const sealed = sent.status === 'sealed';
+  await answer(ctx, t(lang, sealed ? 'gift.sealed_toast' : 'gift.sent_toast'));
+  if (!sealed) await tellOwner(ctx, sent);
   const cfg = await gifts.config(ctx);
   const g = await gifts.giver(user.user_id);
-  const lines = [t(lang, 'gift.sent', { gift: giftLabel(lang, sent), owner: gName(cfg, lang) })];
+  const lines = [sealed ? t(lang, `gift.sent_sealed_${sent.opens}`, { gift: giftLabel(lang, sent), owner: gName(cfg, lang), n: daysTo(sent.next_at, now) })
+    : t(lang, 'gift.sent', { gift: giftLabel(lang, sent), owner: gName(cfg, lang) })];
   const was = gifts.levelOf(before ? Number(before.gifts) : 0);
   const lv = gifts.levelOf(g ? Number(g.gifts) : 0);
   if (lv.i > was.i) lines.push('', t(lang, 'gift.level_up', { level: levelLabel(lang, lv.i) }));
@@ -695,6 +719,7 @@ export async function giftCallback(ctx, user, parts, place) {
   }
   const cfg = await gifts.config(ctx);
   if (a === 'lv') return levelsScreen(ctx, user, place);
+  if (a === 'yr') return myYear(ctx, user, toInt(parts[2]) === 1 ? 1 : 0, place);
   if (a === 'pf') return chainPick(ctx, user, place);
   if (a === 'pl') {
     const code = parts[2] || '';
@@ -766,6 +791,15 @@ export async function giftCallback(ctx, user, parts, place) {
     return giftDraft(ctx, user, await gifts.get(row.id), place);
   }
   if (a === 's' && row.kind === 's') return giveDraft(ctx, user, row, place);
+  if (a === 'c' && row.kind === 's') {
+    const z = await ownerZone(now);
+    const order = ['', ...gifts.CAPSULES];
+    let next = order[(order.indexOf(row.opens || '') + 1) % order.length];
+    while (next && !gifts.capsuleAt(cfg, next, now, z)) next = order[(order.indexOf(next) + 1) % order.length];
+    await gifts.setOpens(row.id, next);
+    await answer(ctx);
+    return giftDraft(ctx, user, await gifts.get(row.id), place);
+  }
   if (a === 'tu' && row.kind === 't') {
     await gifts.setUp(row.id, !Number(row.up));
     return tgDraft(ctx, user, await gifts.get(row.id), place);
@@ -781,6 +815,34 @@ export async function giftCallback(ctx, user, parts, place) {
     return true;
   }
   return giftDraft(ctx, user, row, place);
+}
+
+/* ----- 🎆 my year with gifts (the Persian year, Nowruz to Nowruz, on the owner's clock) ----- */
+
+async function myYear(ctx, user, back, place) {
+  const lang = user.lang;
+  const cfg = await gifts.config(ctx);
+  const now = nowSec();
+  const y = gifts.yearOf(now, await ownerZone(now), back);
+  const r = await gifts.recap(y.start, y.end, user.user_id);
+  const g = await gifts.giver(user.user_id);
+  const owner = gName(cfg, lang);
+  const lines = [t(lang, 'gift.my_title', { year: yearName(lang, y), owner }), ''];
+  const any = r.n || r.tg || r.passed;
+  if (!any) lines.push(t(lang, back ? 'gift.my_none_last' : 'gift.my_none', { owner }));
+  if (r.n) lines.push(t(lang, 'gift.my_n', { n: r.n, owner }));
+  if (r.notes) lines.push(t(lang, 'gift.my_notes', { n: r.notes }));
+  if (r.top.length) lines.push(t(lang, 'gift.my_top', { list: r.top.map((x) => `${gifts.emojiOf(x.item)} ${num(lang, Number(x.n))}`).join('  ') }));
+  if (r.tg) lines.push(t(lang, 'gift.my_tg', { n: r.tg, s: r.stars }));
+  if (r.passed) lines.push(t(lang, 'gift.my_passed', { n: r.passed }));
+  if (g && Number(g.gifts)) lines.push(t(lang, 'gift.my_level', { level: levelLabel(lang, gifts.levelOf(Number(g.gifts)).i), best: Number(g.best) }));
+  if (r.sealed) lines.push(t(lang, 'gift.my_sealed', { n: r.sealed, owner }));
+  if (any) lines.push('', t(lang, 'gift.my_end', { owner }));
+  const kb = [];
+  if (any) kb.push([appBtn(t(lang, 'gift.btn_year_pic'), `${await appUrl(ctx)}wall?m=me&b=${back}`)]);
+  kb.push([btn(t(lang, back ? 'gift.btn_year_now' : 'gift.btn_year_last'), back ? 'gf:yr' : 'gf:yr:1')]);
+  kb.push([btn(t(lang, 'gift.btn_menu'), 'gf')]);
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'gift-my-year');
 }
 
 /* ----- 🌱 levels ----- */
@@ -1073,6 +1135,8 @@ export async function giftPaid(ctx, user, message) {
 export async function giftSweep(ctx) {
   const now = nowSec();
   await jarSweep(ctx, now);
+  await capsuleSweep(ctx, now);
+  await recapSweep(ctx, now);
   for (const row of await gifts.dueRetries(now, 3)) await deliverTg(ctx, row, false);
   const due = await gifts.dueGoal(now);
   if (due) await deliverGoal(ctx, due);
@@ -1134,6 +1198,11 @@ export async function giftOwnerHome(ctx, lang, place = null, notice = '') {
   if (ch.people || tot.cards) lines.push(t(lang, 'gift.oh_more', { chain: ch.people, d: ch.longest, cards: tot.cards }));
   lines.push(t(lang, cfg.digest ? 'gift.oh_jar_on' : 'gift.oh_jar_off'));
   lines.push(t(lang, 'gift.oh_custom', { n: cfg.custom.filter((x) => !x.off).length, max: gifts.CUSTOM_ON }));
+  lines.push(t(lang, cfg.capsule ? 'gift.oh_cap_on' : 'gift.oh_cap_off'));
+  for (const c of await gifts.sealedList()) {
+    if (gifts.CAPSULES.includes(c.opens)) lines.push(t(lang, `gift.oh_sealed_${c.opens}`, { n: Number(c.n), people: Number(c.people), d: daysTo(c.at, now) }));
+  }
+  const opened = (await gifts.openings(1))[0];
   lines.push('', t(lang, 'gift.oh_share', { link: `<code>https://t.me/${esc((await me(ctx)).username)}?start=gift</code>` }));
   const oo = (on) => t(lang, on ? 'common.on' : 'common.off');
   const kb = [
@@ -1145,7 +1214,9 @@ export async function giftOwnerHome(ctx, lang, place = null, notice = '') {
     [btn(t(lang, 'gift.btn_tg_set', { s: oo(cfg.tg) }), 'og:tg'), btn(t(lang, 'gift.btn_wish', { n: cfg.wish.length }), 'og:ws')],
     [btn(t(lang, 'gift.btn_goal_owner'), 'og:g'), btn(t(lang, 'gift.btn_direct_set', { s: oo(cfg.direct && !!cfg.user) }), 'og:d')],
     [btn(t(lang, 'gift.btn_jar'), 'og:j'), btn(t(lang, 'gift.btn_jar_set', { s: oo(cfg.digest) }), 'og:jd')],
-    [btn(t(lang, 'gift.btn_custom'), 'og:cu')],
+    [btn(t(lang, 'gift.btn_custom'), 'og:cu'), btn(t(lang, 'gift.btn_cap_set', { s: oo(cfg.capsule) }), 'og:cp')],
+    ...(opened ? [[btn(t(lang, 'gift.btn_capsule_last', { n: Number(opened.n) }), `og:co:${opened.at}`)]] : []),
+    [btn(t(lang, 'gift.btn_year'), 'og:yr'), btn(t(lang, 'gift.btn_thank_all'), 'ob:a:v')],
     [btn(t(lang, 'gift.btn_blocked', { n: blocked }), 'og:b'), btn(t(lang, 'gift.btn_preview'), 'gf')],
     [btn(t(lang, 'common.back'), 'mm')],
   ];
@@ -1272,6 +1343,111 @@ async function jarSweep(ctx, now) {
   await send(ctx, OWNER_ID, await jarText(ctx, ol, prev, j), [[btn(t(ol, 'gift.btn_inbox'), 'og:i:0'), btn(t(ol, 'gift.btn_owner_home'), 'og')]], 'gift-jar-monthly');
 }
 
+/* ----- 🔒 time capsules (the owner's side) ----- */
+
+/* The gifts of one opened capsule, eight at a time, each opening its card. */
+async function capsuleScreen(ctx, lang, at, offset, place) {
+  const c = await gifts.capsuleCount(at);
+  const list = await gifts.capsule(at, INBOX_PAGE + 1, offset);
+  const shown = list.slice(0, INBOX_PAGE);
+  const opens = shown[0] && gifts.CAPSULES.includes(shown[0].opens) ? shown[0].opens : 'nowruz';
+  const lines = [t(lang, `gift.co_title_${opens}`, { n: c.n, people: c.people, when: gAgo(lang, at) }), ''];
+  if (!shown.length) lines.push(t(lang, 'gift.inbox_none'));
+  for (let k = 0; k < shown.length; k += 1) {
+    const r = shown[k];
+    const who = Number(r.anon) ? t(lang, 'gift.anon_friend') : iso(await users.displayName(Number(r.user_id)), 24);
+    const flags = `${r.note ? ' ✍️' : ''}${Number(r.thanked) ? ' ❤️' : ''}${Number(r.pinned) ? ' 📌' : ''}`;
+    lines.push(t(lang, 'gift.inbox_item', { i: offset + k + 1, gift: giftLabel(lang, r), who, when: t(lang, 'gift.co_sealed_ago', { d: dur(lang, Math.max(60, Number(at) - Number(r.at))) }), flags }));
+  }
+  const kb = [];
+  for (let k = 0; k < shown.length; k += 4) kb.push(shown.slice(k, k + 4).map((r, j) => btn(num(lang, offset + k + j + 1), `og:c:${r.id}`)));
+  const nav = [];
+  if (offset > 0) nav.push(btn(t(lang, 'sa.btn_newest'), `og:co:${at}`));
+  if (list.length > INBOX_PAGE) nav.push(btn(t(lang, 'sa.btn_older'), `og:co:${at}:${offset + INBOX_PAGE}`));
+  if (nav.length) kb.push(nav);
+  kb.push([btn(t(lang, 'common.back'), 'og')]);
+  return screen(ctx, OWNER_ID, place, lines.join('\n'), kb, 'gift-capsule');
+}
+
+const CAP_BATCH = 20;
+/* The minute's sweep: capsules whose day came are opened; each giver hears once; the owner hears once all of an opening are open. */
+async function capsuleSweep(ctx, now) {
+  const due = await gifts.dueCapsules(now, CAP_BATCH);
+  const told = new Set();
+  for (const row of due) {
+    if (!(await gifts.openCapsule(row))) continue;
+    const uid = Number(row.user_id);
+    if (told.has(uid)) continue;
+    told.add(uid);
+    await tellGiver(ctx, uid, 'gift.cap_opened_giver', (l) => ({ gift: itemLabel(l, row.item) }));
+  }
+  if (due.length >= CAP_BATCH) return; /* more next minute */
+  const last = toInt((await kv.all(ctx)).gv_cap) || 0;
+  const fresh = (await gifts.openings(3)).filter((o) => Number(o.at) > last && Number(o.at) <= now).reverse();
+  if (!fresh.length) return;
+  await kv.set(ctx, 'gv_cap', String(fresh[fresh.length - 1].at));
+  const o = await users.get(OWNER_ID);
+  const ol = (o && o.lang) || 'en';
+  for (const x of fresh) {
+    const c = await gifts.capsuleCount(Number(x.at));
+    const first = (await gifts.capsule(Number(x.at), 1))[0];
+    const opens = first && gifts.CAPSULES.includes(first.opens) ? first.opens : 'nowruz';
+    await send(ctx, OWNER_ID, t(ol, `gift.cap_opened_owner_${opens}`, { n: c.n, people: c.people }),
+      [[btn(t(ol, 'gift.btn_capsule_open'), `og:co:${x.at}`)], [btn(t(ol, 'gift.btn_owner_home'), 'og')]], 'gift-capsule-opened');
+  }
+}
+
+/* ----- 🎆 the year with gifts (the owner's side) ----- */
+
+function yearText(lang, y, r, cfg) {
+  const lines = [t(lang, 'gift.yr_title', { year: yearName(lang, y), owner: gName(cfg, lang) }), ''];
+  if (!r.n && !r.tg && !r.cards && !r.passed) {
+    lines.push(t(lang, 'gift.yr_none'));
+    return lines.join('\n');
+  }
+  lines.push(t(lang, 'gift.yr_n', { n: r.n, people: r.people }));
+  if (r.newPeople) lines.push(t(lang, 'gift.yr_new', { n: r.newPeople }));
+  if (r.notes) lines.push(t(lang, 'gift.yr_notes', { n: r.notes }));
+  if (r.top.length) lines.push(t(lang, 'gift.yr_top', { list: r.top.map((x) => `${gifts.emojiOf(x.item)} ${num(lang, Number(x.n))}`).join('  ') }));
+  if (r.tg) lines.push(t(lang, 'gift.yr_tg', { n: r.tg, s: r.stars }));
+  if (r.cards) lines.push(t(lang, 'gift.yr_cards', { n: r.cards }));
+  if (r.passed) lines.push(t(lang, 'gift.yr_chain', { n: r.passed, d: r.longest }));
+  if (r.capsules) lines.push(t(lang, 'gift.yr_capsules', { n: r.capsules }));
+  return lines.join('\n');
+}
+async function yearScreen(ctx, lang, back, place) {
+  const cfg = await gifts.config(ctx);
+  const now = nowSec();
+  const y = gifts.yearOf(now, await ownerZone(now), back);
+  const r = await gifts.recap(y.start, y.end);
+  const lines = [yearText(lang, y, r, cfg)];
+  if (!back) lines.push('', t(lang, 'gift.yr_so_far'));
+  lines.push('', t(lang, cfg.recap ? 'gift.yr_auto_on' : 'gift.yr_auto_off'), t(lang, 'gift.yr_thank_hint', { n: await bc.countAudience('givers') }));
+  const kb = [];
+  if (r.n || r.tg || r.cards) kb.push([appBtn(t(lang, 'gift.btn_year_pic'), `${await appUrl(ctx)}wall?m=yr&b=${back}`)]);
+  kb.push([btn(t(lang, back ? 'gift.btn_year_now' : 'gift.btn_year_last'), back ? 'og:yr' : 'og:yr:1'), btn(t(lang, 'gift.btn_thank_all'), 'ob:a:v')]);
+  kb.push([btn(t(lang, 'gift.btn_recap_set', { s: t(lang, cfg.recap ? 'common.on' : 'common.off') }), 'og:yd')]);
+  kb.push([btn(t(lang, 'common.back'), 'og')]);
+  return screen(ctx, OWNER_ID, place, lines.join('\n'), kb, 'gift-year');
+}
+/* At Nowruz (the owner's own clock), last year's recap goes to the owner — unless it was empty or the owner turned it off. */
+async function recapSweep(ctx, now) {
+  const o = await users.get(OWNER_ID);
+  const ol = (o && o.lang) || 'en';
+  const tz = ownerTz(ol, now);
+  const cur = gifts.yearOf(now, tz);
+  const was = (await kv.all(ctx)).gv_year; /* read before set(): set() updates the same cached object */
+  if (was === cur.key) return;
+  await kv.set(ctx, 'gv_year', cur.key);
+  const cfg = await gifts.config(ctx);
+  if (!was || !cfg.recap) return; /* the first look only remembers the year */
+  const prev = gifts.yearOf(now, tz, 1);
+  const r = await gifts.recap(prev.start, prev.end);
+  if (!r.n && !r.tg && !r.cards) return;
+  await send(ctx, OWNER_ID, `${t(ol, 'gift.yr_nowruz', { owner: gName(cfg, ol) })}\n\n${yearText(ol, prev, r, cfg)}`,
+    [[appBtn(t(ol, 'gift.btn_year_pic'), `${await appUrl(ctx)}wall?m=yr&b=1`)], [btn(t(ol, 'gift.btn_thank_all'), 'ob:a:v'), btn(t(ol, 'gift.btn_owner_home'), 'og')]], 'gift-year-nowruz');
+}
+
 /* 🎨 The owner's own gifts: what givers can choose besides the everyday ones. */
 async function customScreen(ctx, lang, place, notice = '') {
   const cfg = await gifts.config(ctx);
@@ -1392,6 +1568,13 @@ export async function giftOwnerCallback(ctx, user, parts, place) {
   }
   if (a === 'j') return jarScreen(ctx, lang, toInt(parts[2]) === 1 ? 1 : 0, place);
   if (a === 'jd') return set({ digest: !cfg.digest }, 'jar');
+  if (a === 'cp') return set({ capsule: !cfg.capsule }, 'capsule');
+  if (a === 'co') return capsuleScreen(ctx, lang, toInt(parts[2]) || 0, Math.max(0, toInt(parts[3]) || 0), place);
+  if (a === 'yr') return yearScreen(ctx, lang, toInt(parts[2]) === 1 ? 1 : 0, place);
+  if (a === 'yd') {
+    await gifts.setConfig(ctx, OWNER_ID, { recap: !cfg.recap }, 'recap');
+    return yearScreen(ctx, lang, 0, place);
+  }
   if (a === 'cu') return customScreen(ctx, lang, place);
   if (a === 'ca') {
     await state.set(OWNER_ID, 'gf_custom', {});

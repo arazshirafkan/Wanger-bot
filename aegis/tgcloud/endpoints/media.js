@@ -7,6 +7,8 @@
  * Also the 🖼 gift wall as a picture (webapp/wall.html, drawn on the member's device): { action: 'wall' } gives
  * what the wall shows (the same as ui/owner.js wallScreen), { action: 'wall_send', image } sends the picture
  * (a JPEG or PNG, base64) to the member's own private chat, a few an hour.
+ * And 🎆 the year with gifts, drawn the same way: { action: 'recap', who: 'yr' (the owner's year, the owner only) | 'me' (the
+ * caller's own share), back: 0 | 1 } gives the texts; wall_send with m: 'yr' | 'me' sends it with the year's caption.
  */
 import { EndpointError, InputFile } from 'sdk';
 import { OWNER_ID } from '../lib/config.js';
@@ -16,6 +18,7 @@ import * as kv from '../lib/core/kv.js';
 import { base64, unbase64 } from '../lib/core/files.js';
 import { sniff } from '../lib/core/image.js';
 import { call, createCtx, me, send } from '../lib/core/tg.js';
+import { tzOf } from '../lib/core/clock.js';
 import { esc, nowSec, short, toInt } from '../lib/core/util.js';
 import * as fun from '../lib/engines/fun.js';
 import { gifts } from '../lib/engines/system.js';
@@ -34,7 +37,8 @@ async function wall(input, user, lang) {
   const ctx = createCtx({ kind: 'endpoint' });
   try {
     const cfg = await gifts.config(ctx);
-    if (!cfg.wall && user.id !== OWNER_ID) throw new EndpointError(bare(t(lang, 'gift.wall_closed')), { code: 'OFF' });
+    const year = input.action === 'recap' || (input.action === 'wall_send' && (input.m === 'yr' || input.m === 'me'));
+    if (!cfg.wall && user.id !== OWNER_ID && !year) throw new EndpointError(bare(t(lang, 'gift.wall_closed')), { code: 'OFF' });
     const now = nowSec();
     const owner = cfg.name || bare(t(lang, 'gift.owner_default')).replace(/<[^>]+>/g, '');
     if (input.action === 'wall_send') {
@@ -43,10 +47,11 @@ async function wall(input, user, lang) {
       if (!bytes || bytes.length > PIC_MAX || (kind !== 'jpeg' && kind !== 'png')) throw new EndpointError(bare(t(lang, 'gift.pic_bad')), { code: 'BAD' });
       if ((await gifts.picsLately(user.id, now)) >= gifts.PICS_HOUR) throw new EndpointError(bare(t(lang, 'gift.pic_limit', { n: gifts.PICS_HOUR })), { code: 'LIMIT' });
       await call(ctx, 'sendPhoto', { chat_id: user.id, photo: new InputFile(bytes, kind === 'png' ? 'gift-wall.png' : 'gift-wall.jpg', { type: `image/${kind}` }),
-        caption: t(lang, 'gift.pic_caption', { owner: esc(owner), bot: esc((await me(ctx)).username) }), parse_mode: 'HTML' }, 'gift-wall-pic');
+        caption: t(lang, year ? 'gift.pic_year_caption' : 'gift.pic_caption', { owner: esc(owner), bot: esc((await me(ctx)).username) }), parse_mode: 'HTML' }, 'gift-wall-pic');
       await audit.log(user.id, 'system.gifts_wall_pic', { details: { bytes: bytes.length } });
       return { ok: true, text: bare(t(lang, 'gift.pic_sent')) };
     }
+    if (input.action === 'recap') return recap(ctx, input, user, lang, cfg, owner, now);
     const tot = await gifts.totals(now);
     const kinds = (await gifts.byItem(8)).map((k) => [gifts.emojiOf(k.item), bare(num(lang, Number(k.n)))]);
     const friends = [];
@@ -77,6 +82,29 @@ async function wall(input, user, lang) {
   }
 }
 
+/* 🎆 The year with gifts for the picture: the owner's whole year, or the caller's own share (counts only, no names). */
+async function recap(ctx, input, user, lang, cfg, owner, now) {
+  const mine = input.who !== 'yr';
+  if (!mine && user.id !== OWNER_ID) throw new EndpointError(bare(t(lang, 'gift.wall_closed')), { code: 'OFF' });
+  const o = await users.get(OWNER_ID);
+  const y = gifts.yearOf(now, tzOf('auto', (o && o.lang) || 'en', now), toInt(input.back) === 1 ? 1 : 0);
+  const r = await gifts.recap(y.start, y.end, mine ? user.id : 0);
+  const year = bare(t(lang, lang === 'fa' ? 'gift.yr_name_j' : 'gift.yr_name', { jy: y.jy, gy: y.gy, gy2: y.gy + 1 }));
+  const kinds = r.top.map((k) => [gifts.emojiOf(k.item), bare(num(lang, Number(k.n)))]);
+  const extra = mine
+    ? [r.tg ? bare(t(lang, 'gift.my_tg', { n: r.tg, s: r.stars })) : '', r.passed ? bare(t(lang, 'gift.my_passed', { n: r.passed })) : '']
+    : [r.newPeople ? bare(t(lang, 'gift.yr_new', { n: r.newPeople })) : '', r.tg ? bare(t(lang, 'gift.yr_tg', { n: r.tg, s: r.stars })) : '',
+      r.cards ? bare(t(lang, 'gift.yr_cards', { n: r.cards })) : '', r.passed ? bare(t(lang, 'gift.yr_chain', { n: r.passed, d: r.longest })) : ''];
+  const words = ['pic_title', 'pic_send', 'pic_sending', 'pic_hint', 'pic_friends'];
+  return {
+    lang, rtl: isRtl(lang), owner, bot: (await me(ctx)).username, emoji: '🎆', theme: 'year',
+    title: bare(t(lang, mine ? 'gift.pic_my_head' : 'gift.pic_year_head', { owner, year })),
+    total: bare(t(lang, mine ? 'gift.pic_my_total' : 'gift.pic_total', { n: r.n, people: r.people || 0 })),
+    extra: extra.filter(Boolean), kinds, friends: [], notes: [],
+    text: { ...Object.fromEntries(words.map((w) => [w, bare(t(lang, `gift.${w}`))])), pic_title: bare(t(lang, 'gift.pic_year_title')) },
+  };
+}
+
 export default async function (input, pctx) {
   const init = (pctx && pctx.initData) || {};
   const user = init.user;
@@ -84,7 +112,7 @@ export default async function (input, pctx) {
   const u = await users.get(user.id);
   const lang = u && Number(u.lang_set) ? u.lang : pickLang(user.language_code);
   /* the gift wall's picture is not a media tool: the team's media switch leaves it alone; a shutdown does not */
-  if (input && (input.action === 'wall' || input.action === 'wall_send')) {
+  if (input && (input.action === 'wall' || input.action === 'wall_send' || input.action === 'recap')) {
     if ((await kv.get('shutdown')) === '1') throw new EndpointError(bare(t(lang, 'gift.closed_toast')), { code: 'OFF' });
     return wall(input, user, lang);
   }

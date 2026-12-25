@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Toplu gönderim #{id} bitti</b>\n\n✅ Gönderilen: <b>{sent}</b>\n❌ Başarısız: <b>{failed}</b>\n⛔️ Botu engelleyen / kaldıran: <b>{blocked}</b> (pasif olarak işaretlendi)\n👥 Alıcılar: {total}\n⏱ Süre: {time}",
   "report_cancelled": "⛔️ <b>Toplu gönderim #{id} iptal edildi</b>\n\n✅ Gönderilen: <b>{sent}</b>\n❌ Başarısız: <b>{failed}</b>\n⛔️ Botu engelleyen / kaldıran: <b>{blocked}</b> (pasif olarak işaretlendi)\n👥 Alıcılar: {total}\n⏱ Çalışma süresi: {time}",
   "ct_album": "albüm ({n} öğe)",
-  "album_note": "🖼 Bir albüm, gönderdiğin gibi tek grup olarak gider. Telegram albümlerde düğmeye izin vermez."
+  "album_note": "🖼 Bir albüm, gönderdiğin gibi tek grup olarak gider. Telegram albümlerde düğmeye izin vermez.",
+  "aud_btn_givers": "💝 Hediye verenler ({n})",
+  "aud_givers": "yapımcıya hediye verenler"
 }

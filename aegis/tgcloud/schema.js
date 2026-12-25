@@ -269,7 +269,7 @@ export const payments = table('aegis_payments', {
  * group goal (aegis_goals), c = a group's thank-you card (aegis_cards; stars = its signatures, note = the group's title).
  * item: s → the gift's code (c<n>: one the owner added), t → Telegram's gift id, g → the goal's id, c → the card's id. status: draft (being
  * chosen; a giver's next draft replaces it) · sent (s given / t delivered) · paid (t: Stars in, not sent yet; g: counted)
- * · retry (t: Telegram refused, tried again later) · refunded. up_stars = the Telegram gift's upgrade price, up = the
+ * · retry (t: Telegram refused, tried again later) · refunded · sealed (s: a time capsule, opened at next_at). up_stars = the Telegram gift's upgrade price, up = the
  * giver pays it too. pinned = the owner put the note on the gift wall; thanked: 1 ❤️ thanks, 2 a written answer.
  */
 export const presents = table('aegis_presents', {
@@ -291,6 +291,7 @@ export const presents = table('aegis_presents', {
   error: text('error'),
   pinned: integer('pinned').notNull().default(0),
   thanked: integer('thanked').notNull().default(0),
+  opens: text('opens').notNull().default(''), /* 🔒 a time capsule: '' · nowruz · bday (status 'sealed' until next_at) */
 }, (t) => ({
   byAt: index('idx_aegis_presents_at').on(t.at),
   byUser: index('idx_aegis_presents_user').on(t.userId, t.at),
@@ -490,7 +491,7 @@ export const errors = table('aegis_errors', {
  */
 export const broadcasts = table('aegis_broadcasts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  audience: text('audience').notNull().default('users'), /* users, groups, channels */
+  audience: text('audience').notNull().default('users'), /* users, groups, channels, givers (everyone who gave the creator a gift) */
   mode: text('mode').notNull().default('copy'), /* copy, forward */
   fromChat: integer('from_chat').notNull(),
   messageId: integer('message_id').notNull(),
