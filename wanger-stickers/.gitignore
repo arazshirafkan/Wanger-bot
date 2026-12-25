@@ -31,3 +31,6 @@ docs/probe-results.json.tmp
 docs/spike-results/*.png
 tgcloud/endpoints/zz_probe.js
 public/assets/models/
+
+# Written by scripts/studio-local.mjs; too big for the repository (repo-hygiene.yml)
+docs/spike-results/*.webm

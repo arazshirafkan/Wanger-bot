@@ -17,6 +17,7 @@
 | [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
 | [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
 | [`search_bot/`](search_bot/) | Wanger Search | Telegram Serverless (هسته‌ی Wanger) |
+| [`life_bot/`](life_bot/) | Wanger Life، موجودهایی که بدنشان یک پیام تلگرام است، با مینی‌اپ درخت زنده | Telegram Serverless (هسته‌ی Wanger) |
 | [`realms_bot/`](realms_bot/) | Wanger Realms | Telegram Serverless (هسته‌ی Wanger) |
 
 ## کار با هر ربات

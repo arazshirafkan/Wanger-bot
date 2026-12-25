@@ -1,0 +1,19 @@
+{
+  "key": "life_bot",
+  "title": "Wanger Life",
+  "hub": -1005942693401,
+  "instances": [
+    {
+      "secret": "LIFE_BOT_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "LIFE_BOT_2_TGCLOUD_TOKEN",
+      "username": ""
+    },
+    {
+      "secret": "LIFE_BOT_3_TGCLOUD_TOKEN",
+      "username": ""
+    }
+  ]
+}
