@@ -13,10 +13,11 @@
 | [`relay_bot/`](relay_bot/) | پیام‌رسان «تماس با مدیر» | Telegram Serverless |
 | [`wanger-media/`](wanger-media/) | Wanger Media، دریافت رسانه از لینک | Telegram Serverless (+ سرویس جانبی اختیاری) |
 | [`wanger-music/`](wanger-music/) | Wanger Music، جستجو و انتشار موزیک | Telegram Serverless + تیک در GitHub Actions |
-| [`wanger-news/`](wanger-news/) | Wanger News، جمع‌آوری و انتشار خبر | پایتون روی GitHub Actions |
 | [`wanger-stickers/`](wanger-stickers/) | Wanger Stickers، استودیوی استیکر و گیف با مینی‌اپ و اپ اندروید (@Wanger_Motionbot) | Telegram Serverless |
 | [`whisper_bot/`](whisper_bot/) | نجوا و پیام ناشناس | Telegram Serverless |
 | [`x_downloader_bot/`](x_downloader_bot/) | دانلود رسانه از X (توییتر) | Telegram Serverless |
+| [`life_bot/`](life_bot/) | Wanger Life، موجودهایی که بدنشان یک پیام تلگرام است، با مینی‌اپ درخت زنده | Telegram Serverless (هسته‌ی Wanger) |
+| [`realms_bot/`](realms_bot/) | Wanger Realms | Telegram Serverless (هسته‌ی Wanger) |
 
 ## کار با هر ربات
 
