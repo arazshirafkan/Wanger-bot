@@ -21,7 +21,7 @@ const cookieName = 'wanger_session';
 const mime = { '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2' };
 
 class HttpError extends Error { constructor(status, code, message=code) { super(message); this.status=status; this.code=code; } }
-const json = (res, status, body, headers={}) => { res.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}); res.end(JSON.stringify(body)); };
+const securityHeaders = {'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'strict-origin-when-cross-origin','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':\"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'\"};\nconst json = (res, status, body, headers={}) => { res.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store',...securityHeaders,...headers}); res.end(JSON.stringify(body)); };
 function cookies(req) { return Object.fromEntries(String(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf('=');return [x.slice(0,i),decodeURIComponent(x.slice(i+1))]})); }
 function sessionCookie(token, secure) { return `${cookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}${secure?'; Secure':''}`; }
 function clearCookie(secure) { return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`; }
@@ -37,6 +37,14 @@ async function sendVerification(email, name, token) {
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Verify your Wanger Game account',html:`<p>Hello ${name.replace(/[<>]/g,'')}</p><p><a href="${url}">Verify your email address</a>. This link expires in one hour.</p>`})});
   if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send verification email.');
 }
+function rateLimit(req, bucket, limit, windowSec=60) {
+  const ip=String(req.socket.remoteAddress||'unknown').slice(0,80);
+  const key=sha(ip+':'+bucket); const t=now();
+  const row=database.prepare('SELECT window_start,hits FROM rate_limits WHERE key=?').get(key);
+  if(!row||row.window_start+windowSec<=t) database.prepare('INSERT INTO rate_limits(key,window_start,hits) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET window_start=excluded.window_start,hits=1').run(key,t);
+  else if(row.hits>=limit) throw new HttpError(429,'RATE_LIMITED','Too many requests. Please wait and try again.');
+  else database.prepare('UPDATE rate_limits SET hits=hits+1 WHERE key=?').run(key);
+}
 function checkOrigin(req) {
   const origin=req.headers.origin;
   if(origin && APP_ORIGIN && origin!==APP_ORIGIN) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
@@ -49,7 +57,7 @@ async function route(req,res) {
     checkOrigin(req);
     if(req.method==='GET'&&path==='/api/health') return json(res,200,{ok:true,service:'wanger-game-api',time:now()});
     const input=['POST','PUT','PATCH'].includes(req.method)?await body(req):{};
-    if(path==='/api/auth/register'&&req.method==='POST') {
+    if(path==='/api/auth/register'&&req.method==='POST') {\n      rateLimit(req,'register',5,3600);
       const email=String(input.email||'').trim().toLowerCase(), name=String(input.name||'').trim().slice(0,32), password=String(input.password||'');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!name||password.length<12||password.length>200) throw new HttpError(400,'INVALID_REGISTRATION','Use a valid email, a display name and a password of at least 12 characters.');
       if(database.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw new HttpError(409,'EMAIL_IN_USE');
@@ -58,13 +66,13 @@ async function route(req,res) {
       try { await sendVerification(email,name,token); } catch(e) { database.prepare('DELETE FROM users WHERE id=?').run(id); throw e; }
       return json(res,202,{ok:true,message:'Check your email to verify your account.'});
     }
-    if(path==='/api/auth/verify'&&req.method==='POST') {
+    if(path==='/api/auth/verify'&&req.method==='POST') {\n      rateLimit(req,'verify',12,3600);
       const token=String(input.token||''); const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
       if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
       database.prepare('UPDATE users SET email_verified_at=? WHERE id=?').run(now(),row.user_id); database.prepare('UPDATE email_verifications SET used_at=? WHERE token_hash=?').run(now(),sha(token));
       const session=newSession(row.user_id); return json(res,200,{ok:true},{'set-cookie':sessionCookie(session,secure)});
     }
-    if(path==='/api/auth/login'&&req.method==='POST') {
+    if(path==='/api/auth/login'&&req.method==='POST') {\n      rateLimit(req,'login',10,900);
       const email=String(input.email||'').trim().toLowerCase(), password=String(input.password||'');
       const user=database.prepare('SELECT * FROM users WHERE email=?').get(email);
       if(!user||!verifyPassword(password,user.password_hash)) throw new HttpError(401,'INVALID_CREDENTIALS');
@@ -76,7 +84,7 @@ async function route(req,res) {
       return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
     }
     if(path==='/api/auth/me'&&req.method==='GET') return json(res,200,{user:publicUser(currentUser(req))});
-    const user=currentUser(req);
+    const user=currentUser(req);\n    rateLimit(req,'user:'+user.id,300,60);
     if(req.method!=='POST') throw new HttpError(405,'METHOD_NOT_ALLOWED');
     if(path==='/api/boot') return json(res,200,{me:publicUser(user),join:{ok:true}});
     if(path==='/api/profile') {
@@ -131,7 +139,7 @@ async function route(req,res) {
   if(req.method!=='GET'&&req.method!=='HEAD') throw new HttpError(405,'METHOD_NOT_ALLOWED');
   let file=path==='/'?resolve(DIST,'index.html'):resolve(DIST,'.'+normalize(path));
   if(!file.startsWith(DIST+sep)&&file!==resolve(DIST,'index.html')) throw new HttpError(403,'FORBIDDEN');
-  try { const data=await readFile(file); res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}); return res.end(req.method==='HEAD'?undefined:data); }
+  try { const data=await readFile(file); res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream',...securityHeaders}); return res.end(req.method==='HEAD'?undefined:data); }
   catch { if(path.startsWith('/api/')) throw new HttpError(404,'NOT_FOUND'); const data=await readFile(resolve(DIST,'index.html')); res.writeHead(200,{'content-type':mime['.html'],'x-content-type-options':'nosniff'}); return res.end(data); }
 }
 const server=http.createServer((req,res)=>{route(req,res).catch(e=>{const status=e.status|| (e instanceof RoomError?400:500);const code=e.code||'INTERNAL_ERROR';if(status>=500)console.error('request failed',code,e);json(res,status,{error:{code,message:status>=500?'The server could not complete the request.':e.message||code}})});});
