@@ -24,6 +24,7 @@
  *   dg_members dg_as_channel dg_imp dg_first; direct messages dm_on dm_links dm_scam dm_fakes
  *   dm_flood dm_suggest dm_minstars (a suggested post offering fewer Stars is declined), the admins' vote on publishing them dm_vote dm_vote_mode (f forward · c copy); extras ch_footer ch_buttons ch_post_ttl ch_protect ch_silent; backup ch_mirror.
  * Phase 8 — stats_on (count activity), weekly_on (a weekly report to the admins in private), points pts_on pts_msg pts_gap pts_thanks pts_announce,
+ *   agift_on (members may give the admins a 💐 symbolic gift),
  *   questions qa_on anon_on, appeals_on, review_all (decisions of non-Full admins go to review).
  */
 import { db } from 'sdk';
@@ -132,6 +133,7 @@ export const DEFAULTS = {
   ch_footer: '', ch_buttons: '', ch_post_ttl: '0', ch_protect: '0', ch_silent: '0', ch_mirror: '0',
   /* Phase 8 */
   stats_on: '1', weekly_on: '1', pts_on: '0', pts_msg: '1', pts_gap: '60', pts_thanks: '1', pts_announce: '1', qa_on: '1', anon_on: '0', appeals_on: '1', review_all: '0',
+  agift_on: '1', /* members may give the admins a symbolic gift (a reply with /gift; ui/owner.js) */
   /* Phase 9: fun (the features: fx_<code>; who may use each group: fcat_<group>; see engines/fun.js) and media tools */
   fun_on: '1', fun_rate: '10', fun_clean: '0', fun_reward: '1', fun_free: '1', bday_cal: 'auto',
   media_on: '1', media_who: 'a', media_daily: '10',
@@ -161,7 +163,7 @@ const FLAGS = new Set(['audit', 'notify', 'warn_reset', 'betray_on', 'log_on', '
   'ch_jr_captcha', 'ch_jr_names', 'ch_imp', 'ch_al_admins', 'ch_al_info', 'ch_al_edits', 'ch_al_bot', 'ch_title_lock', 'ch_archive',
   'ch_approval', 'ch_edit_lock', 'dg_members', 'dg_as_channel', 'dg_imp', 'dg_first', 'dm_on', 'dm_links', 'dm_scam', 'dm_fakes', 'dm_suggest', 'dm_vote',
   'ch_protect', 'ch_silent', 'stats_on', 'weekly_on', 'pts_on', 'pts_thanks', 'pts_announce', 'qa_on', 'anon_on', 'appeals_on', 'review_all',
-  'fun_on', 'fun_reward', 'fun_free', 'media_on']);
+  'fun_on', 'fun_reward', 'fun_free', 'media_on', 'agift_on']);
 export const isFlag = (key) => FLAGS.has(key);
 
 function valid(key, value) {

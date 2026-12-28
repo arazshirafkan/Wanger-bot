@@ -316,5 +316,15 @@
   "cp_done": "✅ {n} valeurs copiées depuis {from}. La copie est inscrite dans le journal des modifications.",
   "tg_head": "📣 {by} appelle les {n} membres qui ont écrit cette semaine :",
   "tg_wait": "⏳ Les membres peuvent être mentionnés une fois toutes les {time} dans un groupe.",
-  "tg_none": "Personne d’autre n’a écrit ici ces 7 derniers jours. (Aegis ne peut mentionner que les membres qu’il a vus écrire — Telegram ne donne pas aux bots la liste de tous les membres.)"
+  "tg_none": "Personne d’autre n’a écrit ici ces 7 derniers jours. (Aegis ne peut mentionner que les membres qu’il a vus écrire — Telegram ne donne pas aux bots la liste de tous les membres.)",
+  "pg_bot_rights": "🧹 J'ai besoin du droit d'administrateur « Supprimer des messages » pour cela.",
+  "pg_usage": "🧹 Répondez /purge au premier message à supprimer, ou envoyez /purge &lt;n&gt; pour supprimer les n derniers messages (jusqu'à {n}).",
+  "pg_too_many": "🧹 Au plus {n} messages à la fois.",
+  "pg_forum": "⚠️ Ce groupe a des sujets. L'API Bot ne sait pas dans quel sujet se trouve un ancien message : les messages des autres sujets dans cet intervalle partiront aussi.\nSupprimer {n} messages ?",
+  "pg_btn_yes": "🧹 Les supprimer",
+  "pg_denied": "Seul le propriétaire ou un administrateur autorisé à supprimer des messages peut le faire.",
+  "pg_expired": "Cette demande a expiré. Renvoyez /purge.",
+  "pg_started": "🧹 Suppression…",
+  "pg_done": "🧹 Terminé : jusqu'à {n} messages supprimés. Les messages de plus de 48 heures restent — Telegram ne permet pas aux bots de les supprimer.",
+  "pg_log": "🧹 {user} a supprimé jusqu'à {n} messages avec /purge."
 }

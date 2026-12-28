@@ -1,11 +1,12 @@
 /*
  * Channel data that isn't a setting: join requests Aegis received (aegis_join_requests), subscribers
  * per day (aegis_channel_stats), a channel's discussion group and direct messages chat.
- * Sections: crisis, invites (the invite links Aegis made, free and paid).
+ * Sections: crisis, invites (the invite links Aegis made, free and paid), feeds (📰 RSS / Atom feeds a channel follows).
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
-import { INVITE_LINKS_MAX, JR_KEEP_SEC, JR_PAGE } from '../config.js';
+import { FEEDS_MAX, INVITE_LINKS_MAX, JR_KEEP_SEC, JR_PAGE } from '../config.js';
+import { outFetch } from '../core/dedupe.js';
 import { nowSec, parseJson } from '../core/util.js';
 
 export const today = (now = nowSec()) => Math.floor(now / 86400);
@@ -269,4 +270,175 @@ export const invites = (() => {
   }
 
   return { add, get, list, countLive, isExpired, update, markRevoked, count, label, migrate };
+})();
+
+/*
+ * ---------- 📰 RSS / Atom feeds (aegis_feeds) ----------
+ * read(url): fetches a feed (or a web page that names its feed: <link rel="alternate" type="application/rss+xml">) and gives
+ * { url, title, items: [{ id, title, link, text }] } newest first, or { error: url | fetch | big | parse }. Only public http(s)
+ * addresses; no cookies or keys are ever sent. content(item): the post Aegis writes, { t, e }: the title in bold (a link to
+ * the item) and the start of its text.
+ */
+export const feeds = (() => {
+  const SEEN_MAX = 80;
+  const ITEMS_MAX = 30;
+  const BYTES_MAX = 2 * 1024 * 1024;
+  const UA = 'Mozilla/5.0 (compatible; AegisBot/1.0)';
+  const list = (chatId) => db.all(sql`SELECT * FROM aegis_feeds WHERE chat_id = ${chatId} ORDER BY id LIMIT ${FEEDS_MAX}`);
+  const get = (id) => db.get(sql`SELECT * FROM aegis_feeds WHERE id = ${id}`);
+  const count = async (chatId) => Number((await db.get(sql`SELECT count(*) AS n FROM aegis_feeds WHERE chat_id = ${chatId}`)).n);
+  async function add(chatId, url, title, seen, byId, every, now = nowSec()) {
+    const r = await db.run(sql`INSERT INTO aegis_feeds (chat_id, url, title, every, seen, next_at, last_at, created_by, created_at)
+      VALUES (${chatId}, ${url}, ${title}, ${every}, ${JSON.stringify(seen.slice(0, SEEN_MAX))}, ${now + every}, ${now}, ${byId}, ${now})
+      ON CONFLICT(chat_id, url) DO NOTHING RETURNING id`);
+    return r.rows && r.rows[0] ? Number(r.rows[0].id) : 0;
+  }
+  const due = (now, limit) => db.all(sql`SELECT * FROM aegis_feeds WHERE active = 1 AND next_at <= ${now} ORDER BY next_at LIMIT ${limit}`);
+  /* takes a due feed for this check (true once): its next check is set first */
+  async function claim(f, now) {
+    const r = await db.run(sql`UPDATE aegis_feeds SET next_at = ${now + Number(f.every)} WHERE id = ${f.id} AND next_at = ${Number(f.next_at)}`);
+    return r.rowsAffected > 0;
+  }
+  const checked = (id, seen, n, title, now) => db.run(sql`UPDATE aegis_feeds SET seen = ${JSON.stringify(seen.slice(0, SEEN_MAX))}, posted = posted + ${n},
+    fails = 0, last_at = ${now}, title = CASE WHEN ${title} = '' THEN title ELSE ${title} END WHERE id = ${id}`);
+  async function failed(id, pauseAt) {
+    await db.run(sql`UPDATE aegis_feeds SET fails = fails + 1 WHERE id = ${id}`);
+    const f = await get(id);
+    if (f && Number(f.fails) >= pauseAt) await db.run(sql`UPDATE aegis_feeds SET active = 0 WHERE id = ${id}`);
+    return f ? Number(f.fails) : 0;
+  }
+  const setEvery = (id, every, now = nowSec()) => db.run(sql`UPDATE aegis_feeds SET every = ${every}, next_at = ${now + every} WHERE id = ${id}`);
+  const setAsk = (id, v) => db.run(sql`UPDATE aegis_feeds SET ask = ${v ? 1 : 0} WHERE id = ${id}`);
+  const setActive = (id, v, now = nowSec()) => db.run(sql`UPDATE aegis_feeds SET active = ${v ? 1 : 0}, fails = 0, next_at = ${now} WHERE id = ${id}`);
+  const remove = (id) => db.run(sql`DELETE FROM aegis_feeds WHERE id = ${id}`);
+  const seenOf = (f) => (parseJson(f.seen, []) || []).map(String);
+
+  /* a public http(s) address, or '' (no local, private or numeric-internal hosts) */
+  function cleanUrl(raw) {
+    let u = String(raw || '').trim().replace(/^<|>$/g, '');
+    if (!/^https?:\/\//i.test(u)) u = /^[\w-]+(\.[\w-]+)+(\/|$)/.test(u) ? `https://${u}` : '';
+    const m = /^(https?):\/\/([^/?#\s:@]+)(:\d{1,5})?([/?#][^\s]*)?$/i.exec(u);
+    if (!m || u.length > 400) return '';
+    const host = m[2].toLowerCase();
+    if (!host.includes('.') || /(^|\.)(localhost|local|internal|lan|home|onion)$/.test(host)) return '';
+    if (/^(\d+\.){3}\d+$/.test(host) && /^(0|10|127|169\.254|172\.(1[6-9]|2\d|3[01])|192\.168|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(host)) return '';
+    return `${m[1].toLowerCase()}://${host}${m[3] || ''}${m[4] || ''}`;
+  }
+
+  const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+  const unent = (s) => String(s || '').replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos|nbsp);/gi, (all, e) => {
+    const k = e.toLowerCase();
+    if (k[0] !== '#') return ENT[k];
+    const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
+    return n > 0 && n < 0x110000 && !(n >= 0xD800 && n < 0xE000) ? String.fromCodePoint(n) : '';
+  });
+  const uncdata = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  /* the text of an element: CDATA and entities undone, HTML inside it reduced to plain text */
+  function plain(raw) {
+    const s = unent(uncdata(raw)).replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^>]+>/g, ' ');
+    return unent(s).replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/[ \t]+/g, ' ')
+      .replace(/\s*\n\s*/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  }
+  function tag(block, name) {
+    const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, 'i').exec(block);
+    return m ? m[1] : '';
+  }
+  function atomLink(block) {
+    for (const m of block.matchAll(/<link\b([^>]*)>/gi)) {
+      const a = m[1];
+      const rel = /\brel\s*=\s*["']([^"']+)["']/i.exec(a);
+      const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(a);
+      if (href && (!rel || rel[1].toLowerCase() === 'alternate')) return unent(href[1]).trim();
+    }
+    return '';
+  }
+  /* a short id for an item */
+  function hash(s) {
+    let h = 0x811C9DC5;
+    for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    return h.toString(36) + s.length.toString(36);
+  }
+  function parse(xml) {
+    const body = String(xml || '');
+    const blocks = [...body.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1>/gi)].slice(0, ITEMS_MAX).map((m) => m[2]);
+    const head = body.slice(0, Math.max(0, body.search(/<(item|entry)\b/i)) || 4000);
+    const items = [];
+    for (const b of blocks) {
+      let link = plain(tag(b, 'link'));
+      if (!/^https?:\/\//i.test(link)) link = atomLink(b);
+      if (!/^https?:\/\//i.test(link)) link = '';
+      const title = plain(tag(b, 'title'));
+      const text = plain(tag(b, 'description') || tag(b, 'summary') || tag(b, 'content:encoded') || tag(b, 'content'));
+      const key = plain(tag(b, 'guid') || tag(b, 'id')) || link || title;
+      if (!key || (!title && !link)) continue;
+      items.push({ id: hash(key), title, link, text });
+    }
+    return { title: plain(tag(head, 'title')).slice(0, 80), items };
+  }
+  /* where a web page says its feed is (absolute, protocol-relative, root-relative or relative to the page) */
+  function feedLinkIn(html, base) {
+    for (const m of String(html).matchAll(/<link\b([^>]*)>/gi)) {
+      const a = m[1];
+      if (!/\btype\s*=\s*["']application\/(rss|atom)\+xml["']/i.test(a)) continue;
+      const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(a);
+      if (!href) continue;
+      const h = unent(href[1]).trim();
+      if (/^https?:\/\//i.test(h)) return h;
+      const origin = /^(https?:\/\/[^/?#]+)/i.exec(base);
+      if (!origin) return '';
+      if (h.startsWith('//')) return `${base.split(':')[0]}:${h}`;
+      if (h.startsWith('/')) return origin[1] + h;
+      return base.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + h;
+    }
+    return '';
+  }
+  async function fetchText(url) {
+    let res;
+    try {
+      res = await outFetch(url, { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8' }, redirect: 'follow' },
+        { source: 'feed', slowMs: 8000, breakSec: 300 });
+    } catch {
+      return { error: 'fetch' };
+    }
+    if (!res.ok) return { error: 'fetch', status: res.status };
+    if (Number(res.headers.get('content-length') || 0) > BYTES_MAX) return { error: 'big' };
+    const text = await res.text().catch(() => null);
+    if (text === null) return { error: 'fetch' };
+    return { text: text.slice(0, BYTES_MAX) };
+  }
+  async function read(raw) {
+    const url = cleanUrl(raw);
+    if (!url) return { error: 'url' };
+    const got = await fetchText(url);
+    if (got.error) return got;
+    let parsed = parse(got.text);
+    let at = url;
+    if (!parsed.items.length) {
+      const other = cleanUrl(feedLinkIn(got.text.slice(0, 200000), url));
+      if (!other || other === url) return { error: 'parse' };
+      const again = await fetchText(other);
+      if (again.error) return again;
+      parsed = parse(again.text);
+      at = other;
+      if (!parsed.items.length) return { error: 'parse' };
+    }
+    return { url: at, title: parsed.title, items: parsed.items };
+  }
+  /* cut at a word near n characters (code points), with «…» */
+  function clip(s, n) {
+    const cp = [...String(s || '')];
+    if (cp.length <= n) return cp.join('');
+    const cut = cp.slice(0, n).join('');
+    const sp = cut.lastIndexOf(' ');
+    return `${(sp > n * 0.6 ? cut.slice(0, sp) : cut).replace(/[\s,.;:!?-]+$/, '')}…`;
+  }
+  function content(item) {
+    const title = clip(item.title || item.link, 200);
+    let body = clip(item.text, 400);
+    if (body && (body === title || title.startsWith(body.replace(/…$/, '')))) body = '';
+    const e = [{ type: 'bold', offset: 0, length: title.length }];
+    if (item.link) e.push({ type: 'text_link', offset: 0, length: title.length, url: item.link });
+    return { t: body ? `${title}\n\n${body}` : title, e };
+  }
+  return { list, get, count, add, due, claim, checked, failed, setEvery, setAsk, setActive, remove, seenOf, cleanUrl, parse, read, content, SEEN_MAX };
 })();

@@ -118,5 +118,9 @@
   "currency": "wechselkurse|wechselkurs|devisenkurse|goldpreis",
   "weather": "wetter|wetter in|wettervorhersage",
   "yalda": "yalda orakel|yalda-orakel",
-  "kuzeh": "krug-orakel|krug orakel"
+  "kuzeh": "krug-orakel|krug orakel",
+  "remind": "erinnere mich",
+  "reminders": "meine erinnerungen",
+  "afk": "afk|bin weg",
+  "tr": "übersetze|übersetzen"
 }

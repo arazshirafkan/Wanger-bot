@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Seiten",
   "fail_kind_slow": "🐢 Langsam",
-  "fail_kind_webhook": "📦 Erneut zugestellt"
+  "fail_kind_webhook": "📦 Erneut zugestellt",
+  "btn_usage": "📈 Nutzung",
+  "us_title": "📈 <b>Nutzung — die letzten {n} Tage</b>",
+  "us_total": "{n}-mal genutzt, {k} Befehle und Funktionen.",
+  "us_empty": "Noch nichts gezählt.",
+  "us_note": "<i>Gezählt: Slash-Befehle, die Aegis kennt, Moderationswörter und Spaßfunktionen (auch als Wörter). Knöpfe und Panels zählen nicht. {n} Tage aufbewahrt.</i>",
+  "us_days": "{n} Tage"
 }

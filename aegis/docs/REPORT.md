@@ -60,3 +60,74 @@ Not recommended:
   merged.
 - CPU ≈ 3 s per update: image work is capped by size, video isn't decoded.
 - `tgcloud run` is rate-limited when called many times in a row; the smoke test waits instead of failing.
+
+## 5. Dec 24 — gifts to the creator
+
+Built: free symbolic gifts (20 everyday ones plus Yalda, new-year, Nowruz and birthday gifts, a note, named or anonymous,
+a daily limit), the owner's inbox and cards (thank, answer, pin to the wall, block), the gift wall and the opt-in 💝
+badge, Telegram gifts paid in Stars (wish list, words, the upgrade, retries, automatic refunds), a group goal (Premium
+or a gift, paid in shares), «from my own Telegram», /paysupport and /terms. Details in the README; limits in NOT_BUILT.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | After a deploy with new command menus, the first private message set all 16 of them in one update. | On the platform that ran past the ~3 s of wall time (the cloud smoke test's `/start` was cut off), before the new revision was saved — so it would have been tried again every hour, cutting one person's update short each time. The descriptions (28 calls) had the same shape. | Four calls per private message, menus first, the progress in kv; a refusal waits an hour and goes on from there. Tests in the emulation and on the platform. |
+| 2 | Lines Aegis builds itself (a progress bar, gift counts, the blocked list) had no right-to-left mark. | In Persian they could start on the wrong side. | The mark added, and Persian's own percent sign (٪). |
+| 3 | A giver's name with `<` or `>` lost those characters on a Telegram gift. | The gift's text (plain, not HTML) showed a different name. | The name goes as typed. |
+| 4 | An empty answer from the owner was refused as «too long». | A confusing message. | «That's empty. Write a few words.» |
+
+## 6. Dec 24 — gifts to the creator, second round
+
+Built (all free): the gift of the week; Mehregan, Sadeh, Sepandarmazgan and Teacher's Day gifts by the Persian calendar;
+giver levels and days in a row; the owner's own gifts; «🔗 pass kindness on» by a link that opens once; a group's 💌
+thank-you card (signed with a button, the owner's thanks and answer posted back in the group); 💐 a thank-you for a
+group's admin; the 🫙 monthly gratitude jar (in the owner's calendar); the gift wall as a picture, drawn on the person's
+own device in a Mini App and sent to their own chat. Four tables, three columns, no new module (still 95/95). Details in
+the README; limits (stories, writing first to someone) in NOT_BUILT.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | The monthly jar read «the month it saw last» from the kv object that `kv.set` had just updated. | The first sweep after a deploy would have sent the owner last month's jar at once, instead of only remembering the month. | The old value is read before the set; a test for the first sweep and for a change of calendar. |
+| 2 | The wall picture went through the `media` endpoint after the team's «media tools off» check. | Turning media tools off would also have broken the gift wall's picture. | The wall is handled before that check (a shutdown still stops it). |
+| 3 | The jar's «from N people» counted everyone who paid for anything that month. | «3 symbolic gifts from 4 people» could appear (the card's sender or a Telegram gift's payer counted). | Counted from symbolic gifts only, like the number before it. |
+| 4 | On the drawn picture, `@username` and Latin names in a Persian line were reordered by the right-to-left layout. | `aegis_bot@`, and a level emoji next to the wrong name. | The username drawn left to right; each name isolated. Checked in Chromium in Persian and English. |
+| 5 | Two messages put an item name with its article after «your» («Your 🌹 a rose…») and said «reached 1 people». | Clumsy in English, French, Spanish, Portuguese, German, Russian, Ukrainian, Arabic. | Reworded in all 13 languages. |
+
+## 7. Dec 24–25 — tools, more gifts, pictures, the cup, feeds and tips
+
+Built (all free, no new module — still 95/95):
+
+- **Tools**: /remind (in the group, snoozed, privately when the group can't have them), /purge in bulk by the clock, away
+  (AFK) and welcome back, /tr through the owner's free Gemini key, and 📈 Usage in /staff (counts only, never who or where).
+- **Gifts, third round**: time capsules sealed until Nowruz or the owner's birthday, 🎆 the year with gifts (as text and as
+  a picture, by itself at Nowruz), 🙏 one thank-you to every giver as a broadcast.
+- **Pictures drawn on the device**: a meme from a member's own photo, the /me card and a group's statistics, drawn in a
+  Mini App and sent to the person's own chat; **📚 the feature catalog** Mini App.
+- **☕ A coffee cup read from its photo** by Gemini (the owner's free key), **📰 RSS feeds for channels** (3 per channel,
+  checked by the clock, with the channel's footer and approval), and **💡 tips** at the end of the admins' panels.
+
+Details in the README; limits in NOT_BUILT; choices in ASSUMPTIONS.
+
+Found and fixed on the way:
+
+| # | Problem | What it did | Fix |
+|---|---|---|---|
+| 1 | A feed that kept failing was written to the failure log twice: once per failed request (by the shared outside-request code) and again when it was paused. | The failure log and its CSV would have counted each paused feed one time too many. | The pause only alerts the owner; the failed requests are already logged. |
+| 2 | /coffee's note said Aegis can't look at a photo of the cup. | Wrong once the owner has connected Gemini. | The note now says the reading is symbolic, with a hint to reply to a photo once a key is set. |
+
+## 8. What to try on a real device
+
+The emulation and the cloud smoke test cover the server side; these need a person and a phone:
+
+- **The Mini App pictures** (meme, /me card, statistics, gift wall, the year): open each on Android and iOS, in Persian and
+  in English; check the letters join, the lines run right to left, and «📨 Send it to my chat» delivers the picture.
+- **The cup**: with Gemini connected, send a photo of a real cup in private and press «☕ Read my coffee cup»; then reply
+  /coffee to a photo of something else in a group (it should say it isn't a cup).
+- **A feed**: in a test channel, 📝 Posts → 📰 RSS feeds → add a news site's address; «📤 Post the latest», then wait for
+  the next check.
+- **Stars at zero cost**: open a test group goal for a Telegram gift, pay a ⭐10 share from a second account, then cancel
+  the goal: every share is refunded by Telegram (`refundStarPayment`), so the Stars come back and the whole payment path
+  (Telegram's check before paying, the receipt, the refund message) has been seen once for real.

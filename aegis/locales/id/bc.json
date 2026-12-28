@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Siaran #{id} selesai</b>\n\n✅ Terkirim: <b>{sent}</b>\n❌ Gagal: <b>{failed}</b>\n⛔️ Memblokir / mengeluarkan bot: <b>{blocked}</b> (ditandai tidak aktif)\n👥 Penerima: {total}\n⏱ Butuh {time}",
   "report_cancelled": "⛔️ <b>Siaran #{id} dibatalkan</b>\n\n✅ Terkirim: <b>{sent}</b>\n❌ Gagal: <b>{failed}</b>\n⛔️ Memblokir / mengeluarkan bot: <b>{blocked}</b> (ditandai tidak aktif)\n👥 Penerima: {total}\n⏱ Berjalan selama {time}",
   "ct_album": "album ({n} item)",
-  "album_note": "🖼 Album dikirim sebagai satu grup, persis seperti yang Anda kirim. Telegram tidak mengizinkan tombol pada album."
+  "album_note": "🖼 Album dikirim sebagai satu grup, persis seperti yang Anda kirim. Telegram tidak mengizinkan tombol pada album.",
+  "aud_btn_givers": "💝 Pemberi hadiah ({n})",
+  "aud_givers": "para pemberi hadiah untuk pembuat"
 }

@@ -8,7 +8,7 @@ Telegram; no VPS, no paid service). **Release 1.0.0** — all 10 phases are buil
   and its admins open the chat's panel with «پیکربندی» / `/config` (or from Aegis's private chat).
 - Each chat has its own settings: lists, punishments with undo, warnings, 43 locks, security (anti-link,
   anti-flood, anti-raid, captcha, …), advanced settings, topics, channel tools, statistics, points,
-  contests, polls, questions, appeals, 100 fun features (fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages, every screen and list
+  contests, polls, questions, appeals, 111 fun features (reminders, away notices and translation, fortune telling, symbolic hours, fonts, films, books and poems, personality tests, dreams and puzzles included) and media tools — in 13 languages, every screen and list
   (fa, en, ru, zh, fr, ar, uz, es, uk, id, de, pt, tr — see «13 languages»; Persian and Arabic right-to-left),
   with commands also as typed words in each language.
 - The owner (`AEGIS_OWNER_ID`) has the Super Admin panel: statistics, forced join, broadcasts, the
@@ -162,6 +162,153 @@ Stars — is [docs/REPORT.md](docs/REPORT.md).
     When it ends each winner gets the gift once (`sendGift`; the receiver can't turn it into Stars); the group sees
     how many were sent and the owner what was spent and what Telegram refused (`aegis_gifts`).
   - The mother bot's `daily` report and `status` command also carry the Stars sums (never who paid).
+- **💝 Gifts to the creator** (Dec 24; the gift section of `ui/owner.js`, `engines/system.js` `gifts`; tables `aegis_presents`,
+  `aegis_givers`, `aegis_goals`). The heart of it is free and symbolic; Telegram gifts and a group goal are the Stars part.
+  - **Symbolic gifts** (free; open by default): everyone's main menu gets «💝 Gift to the creator» (also `/gift`,
+    `t.me/<bot>?start=gift`, or typed «هدیه» / «gift» in each language). 20 gifts, each with what it means — a rose, a tulip,
+    a bouquet, a sunflower, a cup of tea, chocolate, cake, sweets, a heart, a hug, applause, thanks, a prayer, luck, a dove,
+    a sapling, a letter, a trophy, a crown, a diamond — and season gifts around Yalda (Dec 18–23), the new year
+    (Dec 24 – Jan 2), Nowruz (Mar 17 – Apr 3) and the owner's birthday, if set (a day either side, by the giver's own
+    calendar day). A note of up to 300 characters (no links or @usernames, as notes can reach the wall; a letter needs
+    one); named or anonymous (an anonymous giver's name is never shown, not even to the owner — Aegis keeps the id only so
+    abuse can be blocked; an anonymous *paid* gift still shows its payer in the bot's Stars records, as its screen says). 3 a day per person by default (1 / 3 / 5 / 10).
+  - **The owner's side** (main menu → «💝 Gifts to you», or `/gift`): counts (today, 7 days, ever, people, by kind), new since
+    the last look, the inbox (newest first) and each gift's card — ❤️ thank (the giver gets a message), 💌 answer in your own
+    words (an anonymous giver stays anonymous), 📌 put the note on the wall, 🚫 block the giver (an anonymous-only giver is
+    listed without a name). Settings: open / closed, the daily limit, notes, the wall, be told of every gift / only gifts with
+    a note / none, the name givers see (default «the creator of Aegis»), the birthday (Persian or Gregorian dates), the link
+    to share. Every change is in the audit log.
+  - **🖼 The gift wall** (`/gifts`, `?start=gifts`): totals, gifts by kind, the last goal reached, the friends who chose to be
+    named, and the notes the owner pinned (credited to «a friend» unless the giver is named). Being named is opt-in
+    («👤 Show my name on the wall») and gives a **💝 badge** next to the name in groups' /me and /top for 30 days after a gift.
+  - **🎁 Telegram gifts** (off by default): the giver picks a gift (`getAvailableGifts`; the owner's wish list of up to 6 first,
+    premium-only and sold-out ones left out), adds words (90 characters: the gift's text is 128 with the name) and can pay its
+    upgrade too; an invoice in Stars, checked again in `pre_checkout_query` (price, stock, still open, still that draft),
+    then `sendGift` to the owner's profile. One Telegram refuses is tried again after 5 min, 15 min, 1 h, 3 h and 6 h, then
+    refunded by itself (`refundStarPayment`); the giver hears each step. **Only partly possible, and the screens say so**: the
+    gift comes from the bot (the giver's name is in its text, or none), and a gift sent by a bot can't be turned into Stars.
+  - **🎯 A group goal**: the owner opens Telegram Premium for 3 / 6 / 12 months (Telegram's fixed ⭐ 1000 / 1500 / 2500) or a
+    Telegram gift of up to ⭐ 10,000; givers pay shares (⭐ 10, 50, 100, 250, 500 or the rest), shown with a progress bar
+    in the menu and on the wall. Reached → sent (`giftPremiumSubscription` / `sendGift`) and every giver told once; refused →
+    tried again the same way, then the owner retries or cancels; canceled → every share refunded and everyone told.
+  - **«🎁 From my own Telegram»** (off by default; needs the owner's public username): opens the owner's profile, where anyone
+    can send a gift in their own name. Aegis doesn't see those.
+  - **/paysupport** and **/terms** (Telegram asks bots that take Stars for both): the person's latest payments, a message to
+    the owner answered from the bot, and the terms.
+  - The minute's sweep (`lib/jobs.js`) does the retries, deliveries and refunds. The mother bot's `daily` report gets
+    `gifts_30d`, `gifts_total`, `gift_givers_30d`, `tg_gifts_30d` and `goal` — counts only, never who gave.
+  - **More, second round** (Dec 24; tables `aegis_chain`, `aegis_cards`, `aegis_card_signs`, `aegis_admin_gifts`; columns
+    `streak`, `best`, `day` on `aegis_givers`). All free, nothing new to pay for:
+    - **✨ Gift of the week**: one of 12 gifts (a kite, a lantern, a compass, a key, …) for a week, Monday to Sunday (UTC), on
+      the menu with its meaning.
+    - **More seasons, by the Persian calendar**: Mehregan (14–17 Mehr), Sadeh / the Little Chelleh (9–11 Bahman),
+      Sepandarmazgan (27–30 Bahman) and Teacher's Day (11–13 Ordibehesht), two gifts each, by the giver's own day.
+    - **🌱 Levels and 🔥 days in a row**: 🌱 Acquaintance (1 gift), 🌿 Friend (5), 🌳 Companion (15), 🌟 Constant companion (40),
+      👑 Legend (100); a new level and the days in a row are shown after a gift, on the menu, on «🌱 Levels», on the owner's
+      card (named gifts only) and as an emoji before each name on the wall. A symbol only: they unlock nothing.
+    - **🎨 The owner's own gifts** (`/gift` → «🎨 Your own gifts»): typed as `🪔 Lamp — a light on the way`; up to 8 at a time,
+      emoji not already a gift, no links; givers see them on the menu with their names; removed ones leave the menu but
+      gifts already given keep their name.
+    - **🔗 Pass kindness on**: a giver picks a gift and gets a link `t.me/<bot>?start=pf<code>` (and a share button). The first
+      person to open it receives the gift and can pass one on; a link made within 7 days of opening one continues the same
+      chain. Opens once, within 30 days; 5 links a day. The one who made it hears it arrived (if they have started Aegis).
+    - **💌 A group's thank-you card**: `/gift` in a group shows «💌 A thank-you card from this group» (an admin opens it);
+      members sign with a button (up to 500), whoever opened it or any admin sends it. The owner gets it in the inbox; ❤️ thank
+      and 💌 answer are posted back in the group as a reply to the card. One open card per group, one sent per day; an
+      unsent card lapses after 7 days.
+    - **💐 A thank-you for an admin**: `/gift` as a reply to an admin's message: the member picks one of 8 gifts, the group
+      sees it, the admin is told in private (if they have started Aegis) and their `/me` counts them. 3 a day per member per
+      group; the group turns it off in its points panel («Members may give admins gifts»).
+    - **🫙 The gratitude jar**: «🫙 The jar» on the owner's screen shows this month (and the month before); at the start of each
+      month the jar of the month before comes by itself — counts, the gifts given most, three notes, cards, kindness passed
+      on — unless empty or turned off («🫙 Monthly»). Months follow the owner's calendar: Persian for fa, else Gregorian.
+    - **🖼 The wall as a picture**: «🖼 As a picture» on the wall opens a Mini App (`webapp/wall.html`) that draws a 1080×1350
+      picture **on the person's own device** (canvas, the device's fonts, right-to-left aware) from plain texts the `media`
+      endpoint gives (`{action:'wall'}`: never an anonymous giver's name); «📨 Send it to my chat» sends it back through the same
+      endpoint (`wall_send`: JPEG/PNG only, ≤ 3 MB, 5 an hour) to the person's own chat, to forward or save. No server draws
+      anything and nothing is hosted. The team's media switch doesn't turn it off; a shutdown does.
+    - **🔒 Time capsules** (Dec 25; on by default, «🔒 Capsules» on the owner's screen): a symbolic gift can be sealed until
+      the next **Nowruz** (1 Farvardin) or the owner's **birthday**, 00:00 by the owner's clock. Until then the owner sees only
+      «sealed for Nowruz: n gifts from m people — opens in d days», never who or what; the inbox doesn't show them. The clock
+      opens them on the day: each giver is told once, the owner gets one message per opening with «🔓 Open the capsule» (the
+      gifts one by one, with their notes). A sealed gift counts at once for the giver's level, days in a row and daily limit.
+    - **🎆 The year with gifts**: the Persian year, Nowruz to Nowruz, in the owner's time zone. The owner's «🎆 The year»
+      (this year so far and the one before): gifts and givers, first-time givers, notes, the gifts given most, Telegram gifts
+      and Stars, group cards, kindness passed on, gifts from capsules; at Nowruz last year's recap comes by itself (unless
+      «🎆 Nowruz recap» is off; the first look only remembers the year). Every giver has «🎆 My year» in `/gift`: their own
+      share (and what still waits sealed). Both can be drawn as a picture on the device (`wall.html?m=yr` / `?m=me`).
+    - **🙏 Thank every giver**: one message from the owner to all givers through the broadcast engine (new audience
+      «💝 Givers»: people who gave a symbolic or Telegram gift, started Aegis and haven't blocked it or been blocked from
+      giving). A bot can't write to someone who never started it; the screen says so.
+- **🧰 Tools** (Dec 24, third round; a new fun group «🧰 Tools», so each has the usual switch, who, cooldown and daily limit):
+  - **⏰ Reminders** (`/remind 10m text`, `/remind 2h 30m …`, `/remind 18:30 …`, or the words «یادم بنداز 1 ساعت …» /
+    «remind me 1 hour …»; on by default): from a minute to a year ahead; as a reply the text may be left out — the
+    reminder then answers that message. The clock delivers it where it was set: in the group with a mention (snooze
+    10 min / 1 h / 1 day, or ✅ done — only for the one who set it), or in private. If the group can't have it any more
+    (the feature or fun off there, Aegis removed, the chat suspended) it comes privately with a line saying from where.
+    `/reminders` lists them (in a group, that group's) with ❌ buttons. At most 20 waiting per person. Stored in
+    `aegis_timers` (kinds `remind`, and `rdone` for a day so the snooze buttons still work). Delivered within about a
+    minute of the time while the clock ticks.
+  - **💤 Away (AFK)** (`/afk reason`, «brb», «afk», «فعلاً نیستم»; groups only, on by default): someone who replies to,
+    @mentions or name-links an away member gets one short notice (at most once every 2 minutes per member, 3 per
+    message); the member's next message says «Welcome back» with how long. `aegis_afk`, one keyed query per group
+    message while the feature is on; rows older than 30 days are cleared.
+  - **🌐 Translate** (`/tr [lang]` as a reply, `/tr de text`, or «ترجمه» / «translate» as a reply): through the owner's
+    Gemini key (the same daily cap as «Ask the bot», no web search, only the text goes out); into the code given,
+    else the member's own language, else the group's. Off by default in groups (Gemini's free quota is shared); always
+    on in private.
+- **🧹 /purge** (Dec 24; `ui/advanced.js`): as a reply, deletes from that message to the command; `/purge 50` the last 50
+  ids. Only the group's creator or an admin who may delete messages in Telegram and has at least View access in Aegis;
+  Aegis needs «Delete messages». Up to 1000 at a time, 300 now and the rest by the clock (`aegis_timers` kind `purge`,
+  with a wake). In a group with topics Aegis asks first (`pg:<first>:<last>:<at>`, 10 minutes): the Bot API can't tell
+  which topic a message is in, so ids from other topics in the range go too. Telegram doesn't let a bot delete messages
+  older than 48 hours: those stay. Logged (`chat.purge` in the audit log, the log channel's Locks topic); the «Done»
+  notice deletes itself after 15 s.
+- **📈 Usage** (Dec 24; `/staff` → 📈 Usage, the viewer level; `aegis_usage`, `engines/system.js` `usage`): how often each
+  slash command Aegis knows, each moderation word and each fun feature (by command or word) was used in the last
+  7 / 30 / 90 days — the top 25 and the total. Counts only, per day and key; never who or where. Buttons and panels
+  aren't counted. Kept 90 days.
+- **🖼 Pictures drawn on the device** (Dec 25): no server draws anything; a Mini App draws on a canvas with the device's own
+  fonts (every script, right to left too) and «📨 Send it to my chat» sends the finished JPEG through an endpoint to the
+  person's **own** private chat, to forward or save (`ui/media.js` `sendPicture`: JPEG or PNG, ≤ 3 MB, 10 an hour per
+  person, all kinds together; each one in the audit log as `media.pic`).
+  - **😂 Meme maker**: a photo sent to Aegis in private has «😂 Make a meme» (`webapp/meme.html`): a top and a bottom line,
+    white letters with a black edge, a size slider; the photo comes from the member's own media job (`media` endpoint,
+    `meme` / `meme_send`).
+  - **🪪 The /me card as a picture**: `/me` in a group has «🖼 As a picture» → `/start mc_<group>` in private: the
+    member's own card there, then `webapp/card.html` draws it (level ring, points, rank, messages, thanks, days in a row,
+    badges). Only the caller's own card, only where the group keeps statistics or points (`media` endpoint, `card` /
+    `card_send`).
+  - **📊 A group's statistics as a picture**: «🖼 Send as a picture» on the dashboard (`webapp/dash.html`) draws the
+    headline numbers, the 30 days and the busy hours; the `dash` endpoint checks the admin live again before sending.
+- **📚 The feature catalog** (Dec 25; ❓ Help → «📚 All features», `webapp/catalog.html`): the groups-and-channels areas
+  (from `site-strings.js`, like the landing page, now also 🧰 Tools and 💝 Gifts) and all 111 fun features by their group
+  in the member's language (`media` endpoint, `catalog`), each with its commands and whether it also works in private;
+  a search box filters on the device; «Add to a group / channel» use the same rights as the main menu.
+- **☕ A coffee cup read from its photo** (Dec 25; `ui/fun.js` `cupReading`, `engines/fun.js` `ai.ask` with an image): the
+  photo (the largest size up to 1280 px, ≤ 4 MB, JPEG or PNG) goes once to Google's Gemini with the owner's free key, without
+  Google Search; Gemini answers in the member's language, or `NOCUP` when the photo isn't the inside of a cup (Aegis then
+  says how to take one). No frightening, medical or money predictions; the reading says it is for fun and that the photo
+  went to Google and isn't kept by Aegis. It counts against the coffee feature's cooldown and daily limit and the bot's
+  shared Gemini cap of 300 a day. Without a key, /coffee stays the symbolic reading (with a hint once a key is set).
+- **📰 RSS feeds for a channel** (Dec 25; 📝 Posts → «📰 RSS feeds», `g:c:<ch>:r…`, `aegis_feeds`, `channels.feeds`,
+  `ui/channel.js` `feedStep`): up to 3 RSS or Atom feeds per channel — a feed's address, or a site's address when its page
+  names its feed (`<link rel="alternate">`). Items already in the feed when it is added are not posted. The clock checks
+  each feed every 15 min / 30 min / 1 h / 3 h / 6 h (two feeds per tick) and posts up to 3 new items each time as text:
+  the title in bold, linked to the article, the start of the text (400 characters) and the channel's footer, buttons,
+  silent and protected settings, as any post through Aegis. «Always ask» (or the channel's own approval switch) sends
+  each item to the approvers instead (origin «feed» in the queue). «🔄 Check now», «📤 Post the latest» (to try a feed),
+  ⏸ pause, 🗑 remove (asks first). A feed whose last 6 checks failed is paused and the owner told (the 🚨 alerts).
+  Only public http(s) addresses (no localhost or private networks), 2 MB at most, with a generic user agent;
+  changes need Settings access and are in the change log (`feed.*`).
+- **💡 Did you know?** (Dec 25; `ui/panel.js` `tipOf`, `g:c:tp:<n>`, `tp:on`): a group's or channel's panel ends with one
+  of 16 group tips or 8 channel tips (a different one each day and per admin) and «💡 Another tip» / «🙈 Hide tips». Hidden
+  per person (`aegis_users.tips`); ❓ Help offers «💡 Show admin tips again».
+- **Command menus and descriptions, a few calls at a time** (Dec 24, found by the cloud smoke test): after a deploy with new
+  menus, the first private message set all 16 of them in one update and ran past the platform's ~3 s of wall time; the update
+  was cut off before it was saved, so it would have been tried again every hour. Menus and descriptions (28 calls) now go four
+  calls per private message, menus first, the progress kept in kv (`cmd_prog`, `desc_prog`); a refusal waits an hour and goes
+  on from that call.
 - `engines/invites.js` is now the `invites` namespace of `engines/channels.js` (the module limit), which made room
   for the `pre_checkout_query` handler.
 - **🔒⚙️ Forced-join channels that were never set up** (Dec 6): a channel Aegis checks memberships in (it is an admin
@@ -292,8 +439,10 @@ the other languages) — words only as the whole message, or with valid argument
   - **🧮 /abjad** (/numerology) — the number of a name: abjad values for Persian/Arabic letters,
     the Pythagorean table for Latin, a Cyrillic table for Russian; reduced to 1–9 (11 and 22 kept as
     master numbers) with its meaning. With no name: the member's own.
-  - **☕ /coffee** — a symbolic coffee-cup reading: three of 30 symbols and their meanings (Aegis
-    can't look at a photo of the cup, and says so). **🥠 /fortune** — the fortune cookie.
+  - **☕ /coffee** — a symbolic coffee-cup reading: three of 30 symbols and their meanings, drawn at
+    random (it says so). Once the bot's owner has connected Gemini, `/coffee` **as a reply to a photo of
+    the cup**, or «☕ Read my coffee cup» under a photo sent in private, has Gemini read that photo
+    (Dec 25; see below). **🥠 /fortune** — the fortune cookie.
   - **🍷 /khayyam** and **🏔 /babataher** — a quatrain of Khayyam (all 178) or a dobeyti of Baba
     Taher (all 366), from Ganjoor (public domain), with an **interpretation written for every poem**
     (in Persian), a link to Ganjoor and «another». `/khayyam 30` or `/babataher 249` opens a chosen one.

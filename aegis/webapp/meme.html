@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aegis</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <!-- 😂 A meme from a photo sent to Aegis (meme?j=<job>): drawn here, on this device; the media endpoint gives the photo
+       and the texts and sends the finished picture to the member's own chat. -->
+  <main id="app" hidden>
+    <h1 id="title"></h1>
+    <canvas id="canvas" class="photo"></canvas>
+    <label class="muted small" id="l-top" for="top"></label>
+    <input id="top" class="select" type="text" maxlength="120" autocomplete="off">
+    <label class="muted small" id="l-bottom" for="bottom"></label>
+    <input id="bottom" class="select" type="text" maxlength="120" autocomplete="off">
+    <label class="muted small" id="l-size" for="size"></label>
+    <input id="size" type="range" min="5" max="14" value="9" style="width:100%">
+    <div class="actions">
+      <button id="b-send" type="button"></button>
+    </div>
+    <p id="status" class="muted"></p>
+    <p id="hint" class="muted small"></p>
+  </main>
+  <p id="loading" class="center">⏳</p>
+  <script src="meme.js"></script>
+</body>
+</html>

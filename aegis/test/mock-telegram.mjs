@@ -19,7 +19,8 @@
 // combined), copyMessages (skips missing ids), guard-bot join request queries, banChatSenderChat / unbanChatSenderChat,
 // declineSuggestedPost, getFileContent (files registered with addFile); Stars: subscription links, sendPaidMedia,
 // invoices and invoice links (XTR only), answerPreCheckoutQuery, refunds, getMyStarBalance (state.starBalance), editUserStarSubscription,
-// getAvailableGifts / sendGift (state.availableGifts; paid from state.starBalance).
+// getAvailableGifts / sendGift (state.availableGifts; paid from state.starBalance, the upgrade too with pay_for_upgrade),
+// giftPremiumSubscription (Telegram's fixed prices); getChat of a private user named in state.usernames.
 import { Buffer } from 'node:buffer';
 import http from 'node:http';
 
@@ -476,10 +477,24 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
       if (!g) return err(400, 'Bad Request: STARGIFT_INVALID');
       if (p.text && [...p.text].length > 128) return err(400, 'Bad Request: gift text is too long');
       if (state.giftRefused && state.giftRefused.has(uid)) return err(400, 'Bad Request: USER_ID_INVALID');
-      if ((state.starBalance || 0) < g.star_count) return err(400, 'Bad Request: BALANCE_TOO_LOW');
-      state.starBalance -= g.star_count;
+      const price = g.star_count + (p.pay_for_upgrade ? Number(g.upgrade_star_count) || 0 : 0);
+      if (p.pay_for_upgrade && !g.upgrade_star_count) return err(400, 'Bad Request: STARGIFT_UPGRADE_UNAVAILABLE');
+      if ((state.starBalance || 0) < price) return err(400, 'Bad Request: BALANCE_TOO_LOW');
+      state.starBalance -= price;
       state.giftsSent = state.giftsSent || [];
       state.giftsSent.push(p);
+      return ok(true);
+    },
+    giftPremiumSubscription: (p) => {
+      const price = { 3: 1000, 6: 1500, 12: 2500 }[Number(p.month_count)];
+      if (!price) return err(400, 'Bad Request: month_count must be 3, 6 or 12');
+      if (Number(p.star_count) !== price) return err(400, 'Bad Request: STARS_AMOUNT_INVALID');
+      if (p.text && [...p.text].length > 128) return err(400, 'Bad Request: text is too long');
+      if (state.giftRefused && state.giftRefused.has(Number(p.user_id))) return err(400, 'Bad Request: USER_ID_INVALID');
+      if ((state.starBalance || 0) < price) return err(400, 'Bad Request: BALANCE_TOO_LOW');
+      state.starBalance -= price;
+      state.premiumGifts = state.premiumGifts || [];
+      state.premiumGifts.push(p);
       return ok(true);
     },
     editUserStarSubscription: (p) => {
@@ -928,6 +943,8 @@ export function createMockTelegram({ botId, botUsername = 'aegis_test_bot' }) {
     unhideGeneralForumTopic: (p) => topicCall(p, (c) => general(c, 'hidden', false)),
     getWebhookInfo: () => ok({ url: 'https://cloud.telegram.org/app1/webhook', has_custom_certificate: false, pending_update_count: state.pendingUpdates || 0 }),
     getChat: (p) => {
+      const named = state.usernames && state.usernames.get(Number(p.chat_id));
+      if (named) return ok({ id: Number(p.chat_id), type: 'private', first_name: 'User', username: named });
       const c = chat(p.chat_id);
       if (!c) return err(400, 'Bad Request: chat not found');
       const perms = c.type === 'channel' ? {} : { permissions: c.permissions || { can_send_messages: true, can_send_photos: true, can_send_videos: true, can_invite_users: true } };

@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aegis</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="about.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="site-strings.js"></script>
+</head>
+<body class="site">
+  <!-- 📚 Everything Aegis can do, searchable (opened from ❓ Help: catalog#bot=…&lang=…&g=…&c=…, the landing page's fragment).
+       The groups-and-channels part comes from site-strings.js; every fun feature, in the member's language, from the media
+       endpoint ({ action: 'catalog' }). -->
+  <header class="hero">
+    <div class="logo">🛡</div>
+    <h1 data-s="cat_title"></h1>
+    <div id="cta" class="cta">
+      <a id="a-group" class="button" data-s="btn_group"></a>
+      <a id="a-channel" class="button" data-s="btn_channel"></a>
+    </div>
+  </header>
+  <input id="q" class="select" type="search" autocomplete="off">
+  <h2 class="cat-head" data-s="cat_core"></h2>
+  <main id="core" class="features"></main>
+  <h2 class="cat-head" data-s="cat_fun"></h2>
+  <p class="muted small" data-s="cat_hint"></p>
+  <div id="fun"></div>
+  <p id="none" class="muted center-text" data-s="cat_none" hidden></p>
+  <p id="loading" class="center">⏳</p>
+  <script src="catalog.js"></script>
+</body>
+</html>

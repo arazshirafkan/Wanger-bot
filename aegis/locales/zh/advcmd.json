@@ -2,5 +2,6 @@
   "rules": "群规",
   "report": "举报",
   "admins": "管理员列表",
-  "mywarns": "我的警告"
+  "mywarns": "我的警告",
+  "purge": "批量删除"
 }

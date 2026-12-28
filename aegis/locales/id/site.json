@@ -27,5 +27,16 @@
   "how_2": "Kirim /config di grup, atau buka Aegis di obrolan pribadi lalu pilih grupnya.",
   "how_3": "Pilih preset di wizard penyiapan — selesai. Anda bisa mengubah apa saja nanti.",
   "honest": "Aegis hanya melakukan apa yang diizinkan Telegram untuk bot: ia harus menjadi admin, dan beberapa fitur memerlukan hak admin tertentu. Aegis tidak punya akses ke obrolan pribadi anggota.",
-  "footer": "Aegis berjalan di platform serverless Telegram."
+  "footer": "Aegis berjalan di platform serverless Telegram.",
+  "cat_title": "📚 Semua yang bisa dilakukan Aegis",
+  "cat_search": "Cari fitur atau perintah…",
+  "cat_none": "Tidak ada yang ditemukan.",
+  "cat_priv": "juga di chat pribadi",
+  "cat_core": "🛡 Grup dan kanal",
+  "cat_fun": "🎮 Hiburan, game dan alat",
+  "cat_hint": "Di grup, admin menyalakan atau mematikan masing-masing di panel (🎮 Hiburan); sebagian besar perintah juga bisa dengan kata biasa.",
+  "f_tools_t": "🧰 Alat",
+  "f_tools": "Pengingat, «sedang pergi» (AFK), terjemahan, /purge untuk menghapus banyak pesan sekaligus, dan fitur paling sering dipakai untuk tim bot.",
+  "f_gift_t": "💝 Hadiah untuk pembuat",
+  "f_gift": "Anggota bisa berterima kasih kepada pembuat bot dengan hadiah simbolis (gratis) atau hadiah Telegram; dinding hadiah, kapsul waktu, dan setahun penuh hadiah."
 }

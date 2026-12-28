@@ -118,5 +118,9 @@
   "currency": "taux de change|cours des devises|devises|cours de l'or",
   "weather": "météo|meteo|prévisions météo",
   "yalda": "fal de yalda|divination de yalda",
-  "kuzeh": "divination de la cruche"
+  "kuzeh": "divination de la cruche",
+  "remind": "rappelle-moi",
+  "reminders": "mes rappels",
+  "afk": "afk|absent",
+  "tr": "traduis|traduire"
 }

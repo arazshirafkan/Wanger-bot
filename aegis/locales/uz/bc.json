@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Ommaviy xabar #{id} tugadi</b>\n\n✅ Yuborildi: <b>{sent}</b>\n❌ Boʻlmadi: <b>{failed}</b>\n⛔️ Botni bloklagan / oʻchirgan: <b>{blocked}</b> (nofaol deb belgilandi)\n👥 Oluvchilar: {total}\n⏱ Davomiyligi: {time}",
   "report_cancelled": "⛔️ <b>Ommaviy xabar #{id} bekor qilindi</b>\n\n✅ Yuborildi: <b>{sent}</b>\n❌ Boʻlmadi: <b>{failed}</b>\n⛔️ Botni bloklagan / oʻchirgan: <b>{blocked}</b> (nofaol deb belgilandi)\n👥 Oluvchilar: {total}\n⏱ Ishlagan vaqti: {time}",
   "ct_album": "albom ({n} ta element)",
-  "album_note": "🖼 Albom siz yuborgandek bitta guruh boʻlib ketadi. Telegram albomlarda tugmalarga ruxsat bermaydi."
+  "album_note": "🖼 Albom siz yuborgandek bitta guruh boʻlib ketadi. Telegram albomlarda tugmalarga ruxsat bermaydi.",
+  "aud_btn_givers": "💝 Sovgʻa beruvchilar ({n})",
+  "aud_givers": "yaratuvchining sovgʻa beruvchilari"
 }

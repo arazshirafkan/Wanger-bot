@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Sites",
   "fail_kind_slow": "🐢 Lentas",
-  "fail_kind_webhook": "📦 Reentregues"
+  "fail_kind_webhook": "📦 Reentregues",
+  "btn_usage": "📈 Uso",
+  "us_title": "📈 <b>Uso — os últimos {n} dias</b>",
+  "us_total": "{n} usos de {k} comandos e recursos.",
+  "us_empty": "Nada contado ainda.",
+  "us_note": "<i>Contados: os comandos com barra que o Aegis conhece, palavras de moderação e recursos de diversão (também por palavras). Botões e painéis não contam. Guardado por {n} dias.</i>",
+  "us_days": "{n} dias"
 }

@@ -127,5 +127,16 @@
   "chat_copy": "نسخ إعدادات دردشة أخرى ({key})",
   "stats_weekly": "أرسل التقرير الأسبوعي إلى المشرفين",
   "chat_tagall": "أشار إلى الأعضاء الذين كتبوا هذا الأسبوع",
-  "contest_gifts": "أرسل هدايا المسابقة"
+  "contest_gifts": "أرسل هدايا المسابقة",
+  "system_gifts_card_open": "فتح بطاقة شكر للصانع",
+  "system_gifts_card_sent": "أرسل بطاقة شكر المجموعة إلى الصانع",
+  "system_gifts_admin": "أهدى {target} هدية شكر",
+  "chat_purge": "حذف حتى {key} رسالة باستخدام /purge",
+  "feed_add": "أضاف خلاصة RSS",
+  "feed_remove": "حذف خلاصة RSS",
+  "feed_every": "غيّر عدد مرات فحص خلاصة RSS",
+  "feed_ask": "غيّر طلب الموافقة لخلاصة RSS",
+  "feed_pause": "أوقف خلاصة RSS مؤقتًا",
+  "feed_resume": "استأنف خلاصة RSS",
+  "feed_latest": "نشر أحدث عنصر من خلاصة RSS"
 }

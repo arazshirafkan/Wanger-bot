@@ -388,3 +388,76 @@ existing feature were not built twice (see NOT_BUILT.md for the full list and re
 | Decoding speed | Unpacking decodes UTF-8 in blocks of 8192 characters (core/util.js utf8Text), about 10 ms for the largest language instead of 35. |
 | Who-game words | Arabic: «مين» (spoken) and «مَن» with its vowel; a bare «من» also means «from» (and Persian «I»), so it does not start the game — said in the help text. Spanish «¿Quién …?»: the «¿» is dropped from the answer. |
 | Fun command words | At most four words (the parser reads only the first four), so long phrases were shortened in every language; a test now enforces it. |
+
+## After the release — gifts to the creator (Dec 24)
+
+| Topic | Assumption |
+|---|---|
+| What a gift is | The owner asked for gifts from users to the owner through the bot, «not material — symbolic». So the core is free symbolic gifts (an emoji with a meaning and an optional note), kept in Aegis; Telegram gifts in Stars and a group goal are an optional, paid extra, off until the owner opens them. |
+| Defaults | Symbolic gifts open; 3 a day per person; notes on; the wall on; the owner told of every gift; Telegram gifts, the goal and «from my own Telegram» off. The name givers see: «the creator of Aegis» until the owner sets one (up to 32 characters, no links). |
+| Which gifts | 20 everyday ones (flowers, tea, sweets, a heart, a hug, applause, thanks, a prayer, luck, a dove, a sapling, a letter, a trophy, a crown, a diamond, …) and season ones: Yalda (Dec 18–23), the new year (Dec 24 – Jan 2), Nowruz (Mar 17 – Apr 3) and the owner's birthday (a day either side). Seasons go by the giver's own calendar day (their language's default time zone). |
+| Notes | Up to 300 characters; no links or @usernames (they could reach the wall); control and direction-override characters removed; a letter needs one. A Telegram gift's words: 90 characters, so the name fits in Telegram's 128. |
+| Anonymous | The owner never sees an anonymous giver's name (card, inbox, blocked list); Aegis keeps the id so a giver can be blocked. A paid gift's payer is still in the bot's Stars records, and the screen says so before paying. |
+| The wall and the badge | Opt-in: a giver is named on the wall, and gets the 💝 badge in groups' /me and /top for 30 days after a gift, only after pressing «👤 Show my name on the wall». Notes reach the wall only when the owner pins them. |
+| The birthday | Typed as a full date (a year below 1700 is the Persian calendar: «۱۳۷۵/۰۶/۱۵»; else Gregorian: «1996-09-05») or as month/day in the owner's own calendar (Persian for fa). |
+| Retries and refunds | A Telegram gift or a goal Telegram refuses is tried again after 5 min, 15 min, 1 h, 3 h, 6 h. Then a gift is refunded by itself; a goal waits for the owner (retry or cancel), since the Stars of many givers are in it. A canceled goal refunds 5 shares per minute's sweep. |
+| A goal's gift | Up to ⭐ 10,000, so a goal can be reached. Premium at Telegram's fixed prices (3 / 6 / 12 months: ⭐ 1000 / 1500 / 2500). One goal at a time. |
+| The mother bot | Counts only: symbolic gifts (30 days, ever), givers in 30 days, Telegram gifts in 30 days, the goal's status and sums; never who gave. |
+
+### Gifts to the creator — second round (Dec 24)
+
+| Topic | Assumption |
+|---|---|
+| «شب چله‌ی کوچک» | Taken as Sadeh (10 Bahman), where the great Chelleh ends and the little one begins; the gifts are open 9–11 Bahman. Mehregan 14–17 Mehr (16 Mehr), Sepandarmazgan 27–30 Bahman (29 Bahman), Teacher's Day 11–13 Ordibehesht (12 Ordibehesht). |
+| The gift of the week | Weeks run Monday to Sunday by UTC (the same for everyone, so a «gift of the week» is one gift); 12 gifts in turn. |
+| Levels | 1 / 5 / 15 / 40 / 100 symbolic gifts; counted from gifts given (not from Telegram gifts, which cost Stars, so paying can't buy a level). Days in a row by the giver's own calendar day (their language's time zone); a missed day starts again at 1. |
+| The owner's own gifts | Up to 8 open at a time; a name up to 24 characters, a meaning up to 100; one emoji that isn't already an everyday gift; 24 kept in all, so removed ones keep their name in the inbox. |
+| Kindness passed on | 5 links a day per person; a link opens once, within 30 days, and not by the one who made it; a link made within 7 days of opening one continues that chain (else it starts a new one). The codes are 10 random characters (about 2⁵⁸ choices), so guessing one is not practical. |
+| Group cards | Only an admin opens one (so a group isn't flooded); whoever opened it or any admin sends or closes it; one open card per group, one sent per day; an unsent card lapses after 7 days; the owner can't sign his own card. |
+| Admin thank-yous | On by default (a group setting, `agift_on`); 3 a day per member per group; only the member who asked can pick; gifts go only to admins on Aegis's admin list, never to a bot or oneself. |
+| The jar | Months follow the owner's calendar (Persian for fa, else Gregorian) and clock; the first sweep only remembers the month, and so does a change of calendar (the owner's language), so a jar never comes twice. |
+| The wall picture | 1080×1350 (a portrait that fits a story); JPEG at 0.88; 5 sent an hour per person, at most 3 MB; only the texts the wall already shows (no anonymous names). |
+
+| Time capsules | Symbolic gifts only (a Telegram gift is delivered by Telegram at once). Opens at 00:00 of 1 Farvardin or of the owner's birthday, by the owner's clock (his language's time zone); the day is the next one after today (on Nowruz itself, a capsule is for the next Nowruz), and a day more than 400 days away isn't offered, so a birthday on 29 Feb or 30 Esfand can be a capsule only when that day comes within 400 days. The opening keeps the gift's own date, so it isn't «new» in the inbox: the owner's opening message stands for it. The owner is told once per opening (kv `gv_cap`); 20 gifts opened a minute. |
+| The year with gifts | The Persian year in the owner's time zone, whatever his language (Nowruz is the year's turn in every language; the name is «Nowruz 2026 – Nowruz 2027» outside Persian). The recap at Nowruz goes to the owner only (kv `gv_year`, the first look only remembers the year). A giver's own year counts only their own gifts; their Telegram gifts and goal shares as paid. |
+| Thanking every giver | A broadcast to the «givers» audience: in `aegis_givers` with gifts or Stars, started Aegis, not blocked either way and not the owner. The usual broadcast rules (copy or forward, preview, 429 pauses, 403 marks blocked). |
+
+## After the release — tools (Dec 24, third round)
+
+| Topic | Assumption |
+|---|---|
+| Where they live | Reminders, away and translation are fun features in a new «🧰 Tools» group (switch, who, cooldown, daily limit, like the rest), so when fun is off in a group they are off there too. Reminders and away are on by default; translation is off in groups (Gemini's free quota is shared by everyone) and always on in private. |
+| Reminders | A minute to a year ahead; HH:MM in the chat's time zone (in private, the language's), the next one if it already passed today; durations add up («2h 30m»). 20 waiting per person (all chats together); a text up to 500 characters. In a group the list shows that group's only. Snooze 10 min / 1 h / 1 day; the buttons work for a day. |
+| Reminders when the group changed | Delivered in the group only while it is active, set up, not suspended, with fun and reminders on; otherwise privately (if the person started Aegis), saying from which group. |
+| Away (AFK) | Groups only; one notice per away member every 2 minutes, 3 per message; a member's own next message ends it (the /afk command itself doesn't). An @username counts only when it is someone away in that group. Kept 30 days. |
+| Translation | The target: a code after /tr (en, fa, de, … 13 languages and a few more), else the member's own language in Aegis, else the group's. No web search; up to 3000 characters. |
+| /purge | Who: the group's creator, or an admin with Telegram's «Delete messages» and at least View access in Aegis (Aegis's level alone isn't enough: Telegram's right is checked live). Up to 1000 ids; 3 calls of 100 now, the rest by the clock. Topics → a confirm button, 10 minutes. |
+| Usage | Slash commands Aegis knows, moderation words and fun features (typed or by command); a key is `c.<command>` or `f.<feature>`. Buttons and panels aren't counted. 90 days kept; one upsert per counted message. |
+
+## After the release — pictures on the device and the catalog (Dec 25)
+
+| Topic | Assumption |
+|---|---|
+| Who draws | The person's own device, in a Mini App canvas; the server only checks and forwards the finished picture. Fonts are the device's, so a picture can look slightly different from phone to phone. |
+| Where a picture goes | Only to the person's own private chat (never to a group or to someone else), so a picture can't be used to post in a group behind the admins' back. |
+| How many | 10 an hour per person for memes, cards and statistics together (the gift wall and the year keep their own 5 an hour); JPEG or PNG, at most 3 MB. |
+| The meme | Only from a photo the member sent Aegis in private (their own media job); up to 120 characters a line, 4 lines each; the photo at most 1280 px on its longer side. |
+| The card | The caller's own card only, in a group that keeps statistics or points and where they have written; a group's /me rule for members («member commands») doesn't apply in private, since nothing is posted in the group. |
+| The statistics picture | The same live admin check as the dashboard (View access at least); the last 30 days and the hours as the dashboard shows them. |
+| The catalog | The fun features from the code's own list (so it never shows a feature that doesn't exist); in a group each can still be off. The groups-and-channels part is the landing page's summary, not every setting. |
+
+## After the release — the cup, feeds and tips (Dec 25)
+
+| Topic | Assumption |
+|---|---|
+| The cup's photo | The photo the reply points to (or the private photo's media job), its largest size up to 1280 px, sent once to Gemini without Google Search; only JPEG and PNG, at most 4 MB. Nothing is stored; the reading says the photo went to Google. |
+| Not a cup | Gemini is asked to answer `NOCUP` when the photo isn't the inside of a coffee cup; Aegis then explains how to take one. |
+| The cup's limits | The coffee feature's own cooldown and daily limit (60 s, 5 a day by default), in private too, plus the bot's Gemini cap (300 a day). |
+| The cup's tone | Light and warm; no death, illness, money or other frightening predictions; in the member's language; ≈ 150 words. |
+| Who adds feeds | Admins with Settings access in the channel's panel; View access only sees them. Every change is in the change log. |
+| A feed's first check | Everything in the feed when it is added counts as already seen (so a channel isn't flooded with old items); «📤 Post the latest» posts the newest one to try it. |
+| What a feed posts | Up to 3 new items per check, oldest first; text only: the title (bold, linked), up to 400 characters of the item's text without HTML, then the channel's footer and buttons. |
+| Approval | With the channel's «Approval before publishing» on, or the feed's own «always ask», every item goes to the approvers as a pending post from the feed. |
+| A failing feed | 6 failed checks in a row pause it and alert the owner; «▶️ Resume» clears the count. Each failed request is also in the failure log (source `feed`). |
+| What is remembered | The ids of the last 80 items per feed (a hash of the guid or link), to post each item once. |
+| Tips | 16 for groups, 8 for channels, chosen by the day and the admin's id; «Hide tips» is per person and for every chat; ❓ Help shows them again. |

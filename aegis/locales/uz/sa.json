@@ -385,5 +385,11 @@
   "fail_kind_api": "📮 Telegram",
   "fail_kind_net": "🌍 Saytlar",
   "fail_kind_slow": "🐢 Sekin",
-  "fail_kind_webhook": "📦 Qayta yetkazilgan"
+  "fail_kind_webhook": "📦 Qayta yetkazilgan",
+  "btn_usage": "📈 Foydalanish",
+  "us_title": "📈 <b>Foydalanish — oxirgi {n} kun</b>",
+  "us_total": "{k} ta buyruq va imkoniyatdan {n} marta foydalanildi.",
+  "us_empty": "Hali hech narsa sanalmadi.",
+  "us_note": "<i>Sanaladi: Aegis biladigan slash buyruqlar, moderatsiya soʻzlari va oʻyin-kulgi imkoniyatlari (soʻz bilan ham). Tugmalar va panellar sanalmaydi. {n} kun saqlanadi.</i>",
+  "us_days": "{n} kun"
 }

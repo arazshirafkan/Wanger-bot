@@ -53,7 +53,7 @@
   "abjad_note": "<i>La numerología es una tradición, no una ciencia: es por diversión.</i>",
   "coffee_title": "☕ {user}, en tu taza veo:",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>Una lectura simbólica: Aegis no puede mirar una foto de tu taza, así que los signos salen al azar. Solo por diversión.</i>",
+  "coffee_note": "<i>Una lectura simbólica: las señales se eligen al azar. Solo por diversión.</i>",
   "font_uni_none": "🔤 Las fuentes Unicode existen solo para letras latinas y dígitos; para texto persa, mira los estilos de esta página y las combinaciones.",
   "font_long": "Envía como máximo {n} caracteres, p. ej. /font Hola",
   "t_bold": "Negrita",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 El cántaro",
   "btn_yl_kuzeh_again": "🏺 Sacar otra vez",
   "btn_yl_hafez": "📜 Hafez de Yalda",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 ¿Quieres que lea tu propia taza? Responde /coffee a una foto del interior de tu taza. La foto se envía a Gemini de Google para leerla y Aegis no la guarda.",
+  "cup_title": "☕ {user}, esto es lo que veo en tu taza:",
+  "cup_note": "<i>Leído por Gemini a partir de tu foto, solo por diversión. La foto se envió a Google para leerla y Aegis no la guarda.</i>",
+  "cup_none": "☕ Eso no parece el interior de una taza de café. Pon la taza boca abajo sobre el plato, deja que se enfríe y envía una foto nítida del interior.",
+  "cup_bad": "☕ No pude leer esa foto. Envíala como una foto normal (JPEG o PNG, hasta 4 MB)."
 }

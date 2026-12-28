@@ -89,5 +89,7 @@
   "report_done": "📣 <b>群发 #{id} 已完成</b>\n\n✅ 已发送：<b>{sent}</b>\n❌ 失败：<b>{failed}</b>\n⛔️ 屏蔽或移除了机器人：<b>{blocked}</b>（已标记为不活跃）\n👥 接收者：{total}\n⏱ 用时 {time}",
   "report_cancelled": "⛔️ <b>群发 #{id} 已取消</b>\n\n✅ 已发送：<b>{sent}</b>\n❌ 失败：<b>{failed}</b>\n⛔️ 屏蔽或移除了机器人：<b>{blocked}</b>（已标记为不活跃）\n👥 接收者：{total}\n⏱ 运行了 {time}",
   "ct_album": "相册（{n} 项）",
-  "album_note": "🖼 相册会按你发送的样子整组发出。Telegram 不允许在相册上加按钮。"
+  "album_note": "🖼 相册会按你发送的样子整组发出。Telegram 不允许在相册上加按钮。",
+  "aud_btn_givers": "💝 送礼者（{n}）",
+  "aud_givers": "创作者的送礼者"
 }

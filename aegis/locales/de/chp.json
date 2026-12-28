@@ -200,5 +200,6 @@
   "v_dm_vote_mode_f": "Weiterleitung (zeigt den Absender)",
   "v_dm_vote_mode_c": "Kopie (als Kanal gepostet)",
   "h_vote": "📮 <b>Abstimmung der Admins über die Veröffentlichung:</b> Jede Direktnachricht wird den Admins des Kanals privat mit ✅ / ❌ geschickt. Nach 24 Stunden wird sie im Kanal gepostet, wenn mehr ✅ als ❌ gestimmt haben; ohne Stimmen, bei Gleichstand oder mehr ❌ passiert nichts.\nAdmins, die abstimmen können (sie haben Aegis privat gestartet): {n} von {total} · offene Abstimmungen: {open}\n<i>Bots haben keinen Timer: Das Ergebnis wird bei der ersten Aktivität von Aegis nach den 24 Stunden umgesetzt.</i>",
-  "k_weekly_on": "Wochenbericht an Admins"
+  "k_weekly_on": "Wochenbericht an Admins",
+  "k_agift_on": "Mitglieder dürfen Admins beschenken"
 }

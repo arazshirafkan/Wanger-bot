@@ -316,5 +316,15 @@
   "cp_done": "✅ {n} valores copiados de {from}. A cópia fica no registro de alterações.",
   "tg_head": "📣 {by} chama os {n} membros que escreveram esta semana:",
   "tg_wait": "⏳ Os membros podem ser marcados uma vez a cada {time} em um grupo.",
-  "tg_none": "Ninguém mais escreveu aqui nos últimos 7 dias. (O Aegis só pode marcar membros que viu escrevendo — o Telegram não deixa bots listarem todo mundo.)"
+  "tg_none": "Ninguém mais escreveu aqui nos últimos 7 dias. (O Aegis só pode marcar membros que viu escrevendo — o Telegram não deixa bots listarem todo mundo.)",
+  "pg_bot_rights": "🧹 Para isso preciso da permissão de admin «Apagar mensagens».",
+  "pg_usage": "🧹 Responda com /purge à primeira mensagem a apagar, ou envie /purge &lt;n&gt; para apagar as últimas n mensagens (até {n}).",
+  "pg_too_many": "🧹 No máximo {n} mensagens por vez.",
+  "pg_forum": "⚠️ Este grupo tem tópicos. A Bot API não sabe em que tópico está uma mensagem antiga, então mensagens de outros tópicos nesse intervalo também serão apagadas.\nApagar {n} mensagens?",
+  "pg_btn_yes": "🧹 Apagar",
+  "pg_denied": "Só o dono ou um admin que pode apagar mensagens pode fazer isso.",
+  "pg_expired": "Este pedido expirou. Envie /purge de novo.",
+  "pg_started": "🧹 Apagando…",
+  "pg_done": "🧹 Pronto: até {n} mensagens apagadas. Mensagens com mais de 48 horas ficam — o Telegram não deixa bots apagá-las.",
+  "pg_log": "🧹 {user} apagou até {n} mensagens com /purge."
 }

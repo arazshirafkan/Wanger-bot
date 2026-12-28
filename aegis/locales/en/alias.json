@@ -9,5 +9,9 @@
   "shutdown": "shutdown",
   "activate": "activate",
   "appeal": "appeal|appeals",
-  "staff": "staff|team"
+  "staff": "staff|team",
+  "gift": "gift",
+  "gifts": "gifts|gift wall",
+  "paysupport": "paysupport|payment help",
+  "terms": "terms"
 }

@@ -118,5 +118,9 @@
   "currency": "tipo de cambio|divisas|precio del oro|precio del dólar",
   "weather": "clima|el tiempo|tiempo en|pronóstico del tiempo",
   "yalda": "fal de yalda|adivinación de yalda",
-  "kuzeh": "adivinación del cántaro"
+  "kuzeh": "adivinación del cántaro",
+  "remind": "recuérdame",
+  "reminders": "mis recordatorios",
+  "afk": "afk|ausente",
+  "tr": "traduce|traducir"
 }

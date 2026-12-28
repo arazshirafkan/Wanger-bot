@@ -133,6 +133,7 @@ const DYNAMIC = {
   'cf.tag': ['love', 'uni', 'family', 'work', 'friend', 'heart', 'fun', 'ask'],
   'rc.tag': ['music', 'film', 'game', 'sport', 'book', 'tech', 'travel', 'food', 'art', 'study', 'love', 'fun'],
   'rc.filtered_': ['offensive', 'link', 'phone'],
+  'sp.l_': ['default', 'own', 'off'],
 };
 const used = new Set();
 for (const [prefix, names] of Object.entries(DYNAMIC)) for (const n of names) used.add(prefix.endsWith('_') ? `${prefix}${n}` : `${prefix}.${n}`);

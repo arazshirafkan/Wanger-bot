@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Diffusion n°{id} terminée</b>\n\n✅ Envoyés : <b>{sent}</b>\n❌ Échecs : <b>{failed}</b>\n⛔️ Ont bloqué / retiré le bot : <b>{blocked}</b> (marqués inactifs)\n👥 Destinataires : {total}\n⏱ Durée : {time}",
   "report_cancelled": "⛔️ <b>Diffusion n°{id} annulée</b>\n\n✅ Envoyés : <b>{sent}</b>\n❌ Échecs : <b>{failed}</b>\n⛔️ Ont bloqué / retiré le bot : <b>{blocked}</b> (marqués inactifs)\n👥 Destinataires : {total}\n⏱ A duré {time}",
   "ct_album": "album ({n} éléments)",
-  "album_note": "🖼 Un album part en un seul groupe, tel que vous l’avez envoyé. Telegram n’autorise pas de boutons sur les albums."
+  "album_note": "🖼 Un album part en un seul groupe, tel que vous l’avez envoyé. Telegram n’autorise pas de boutons sur les albums.",
+  "aud_btn_givers": "💝 Donateurs ({n})",
+  "aud_givers": "les donateurs du créateur"
 }

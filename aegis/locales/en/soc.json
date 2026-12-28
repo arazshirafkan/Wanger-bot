@@ -191,5 +191,21 @@
   "dbd_k_kick": "Kicks",
   "dbd_k_ban": "Bans",
   "dbd_k_blacklist": "Blacklisted",
-  "dbd_k_demote": "Admin removals"
+  "dbd_k_demote": "Admin removals",
+  "btn_card_pic": "🖼 As a picture",
+  "card_pic_none": "There's no card for you in that group: write there first, or the group has statistics and points turned off.",
+  "card_pic_hint": "🖼 «As a picture» draws this card on your device; it comes to this chat, ready to share.",
+  "card_pic_title": "🪪 My card",
+  "card_caption": "🪪 {user} in {title} · @{bot}",
+  "card_l_level": "Level",
+  "card_l_points": "Points",
+  "card_l_rank": "Rank",
+  "card_l_messages": "Messages",
+  "card_l_thanks": "Thanks",
+  "card_l_streak": "Days in a row",
+  "card_l_badges": "Badges",
+  "card_l_next": "{n} points to the next level",
+  "dbd_pic": "🖼 Send as a picture",
+  "dbd_pic_head": "the last 30 days",
+  "dbd_pic_caption": "📊 {title} — the last 30 days · @{bot}"
 }

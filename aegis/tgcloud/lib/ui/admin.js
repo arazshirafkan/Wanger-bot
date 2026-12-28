@@ -17,7 +17,7 @@
  *   sa:s team · sa:s:a add · sa:s:i:<user> member · sa:s:v:<user>:<level> · sa:s:r:<user> remove? · sa:s:ry:<user> remove!
  *   sa:l:<a|p|s>:<before id> audit log (all · people · system) · sa:l:x CSV · sa:k seals · sa:k:v:<from> verify · sa:k:n seal now
  *   sa:g settings · sa:g:t:<key> toggle · sa:g:lc set the global log channel · sa:g:lx clear it
- *   sa:v version · sa:h health · sa:e:<before id> errors · sa:e:i:<id> one error
+ *   sa:v version · sa:h health · sa:e:<before id> errors · sa:e:i:<id> one error · sa:u:<7|30|90> usage (the most used commands and fun features)
  *   sa:b backups · sa:b:g the global file · sa:b:c:<offset> a part of the chats · sa:b:r restore · sa:b:y apply · sa:b:n:<offset> next chats
  *   sa:q queues · sa:q:p pause / resume timed work · sa:q:s run the sweeps now · sa:q:u release stuck locks
  *   sy:st status · sy:off shut down? · sy:offy shut down! · sy:on activate     (owner only — lib/router.js)
@@ -43,7 +43,7 @@ import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
 import * as fun from '../engines/fun.js';
 import * as system from '../engines/system.js';
-import { allChats, globalBackup, globals, mother, seals, staff, stars } from '../engines/system.js';
+import { allChats, globalBackup, globals, mother, seals, staff, stars, usage } from '../engines/system.js';
 import * as users from '../engines/users.js';
 import { dur, isRtl, num, t } from '../i18n/index.js';
 
@@ -55,7 +55,7 @@ const NEED = {
   '': 'viewer', x: 'viewer', c: 'viewer', 'c:f': 'viewer', 'c:q': 'viewer', 'c:i': 'viewer', 'c:r': 'support',
   'c:s': 'manager', 'c:sy': 'manager', 'c:u': 'manager', 'c:l': 'manager', 'c:ly': 'manager', 'c:b': 'manager', 'c:m': 'manager',
   s: 'owner', l: 'support', 'l:x': 'manager', k: 'support', 'k:v': 'support', 'k:n': 'manager', g: 'owner',
-  v: 'viewer', h: 'viewer', e: 'viewer', 'e:i': 'support', f: 'viewer', 'f:x': 'manager', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
+  v: 'viewer', h: 'viewer', u: 'viewer', e: 'viewer', 'e:i': 'support', f: 'viewer', 'f:x': 'manager', b: 'owner', q: 'viewer', 'q:p': 'manager', 'q:s': 'manager', 'q:u': 'manager',
 };
 const needOf = (parts) => NEED[`${parts[1] || ''}:${parts[2] || ''}`] || NEED[parts[1] || ''] || 'owner';
 const INPUT_NEED = { sa_find: 'viewer', sa_say: 'manager', sa_staff: 'owner', sa_restore: 'owner', sa_logchat: 'owner', sa_gemini: 'owner', sa_wakechat: 'owner', sa_mother_url: 'owner', sa_mother_secret: 'owner' };
@@ -86,6 +86,7 @@ export async function homeScreen(ctx, user, level, place = null, notice = '') {
     [btn(t(lang, 'sa.btn_chats'), 'sa:c:f:a:0'), btn(t(lang, 'sa.btn_health'), 'sa:h')],
     [btn(t(lang, 'sa.btn_errors'), 'sa:e'), btn(t(lang, 'sa.btn_queues'), 'sa:q')],
   ];
+  rows.push([btn(t(lang, 'sa.btn_usage'), 'sa:u:7')]);
   const r3 = [btn(t(lang, 'sa.btn_version'), 'sa:v')];
   if (staff.can(level, 'support')) r3.push(btn(t(lang, 'sa.btn_log'), 'sa:l:a:0'));
   rows.push(r3);
@@ -459,6 +460,33 @@ async function logChatInput(ctx, user, message) {
 
 /* ---------- version, health, errors ---------- */
 
+/* ---------- usage ---------- */
+
+const USAGE_DAYS = [7, 30, 90];
+const USAGE_TOP = 25;
+function usageLabel(lang, key) {
+  const [kind, name] = [key.slice(0, 1), key.slice(2)];
+  if (kind === 'f') {
+    const f = fun.byCode(name);
+    return f ? `${f.emoji} ${t(lang, `fun.n_${name}`).replace(RLM, '')}` : esc(name);
+  }
+  return `/${esc(name)}`;
+}
+
+async function usageScreen(ctx, user, days, place) {
+  const lang = user.lang;
+  const d = USAGE_DAYS.includes(days) ? days : 7;
+  const rows = await usage.top(d, USAGE_TOP);
+  const sum = await usage.totals(d);
+  const lines = [t(lang, 'sa.us_title', { n: num(lang, d) }), ''];
+  if (!rows.length) lines.push(t(lang, 'sa.us_empty'));
+  else lines.push(t(lang, 'sa.us_total', { n: num(lang, sum.n), k: num(lang, sum.keys) }), '');
+  rows.forEach((r, i) => lines.push(`${mark(lang)}${num(lang, i + 1)}. ${usageLabel(lang, String(r.key))} — <b>${num(lang, Number(r.n))}</b>`));
+  lines.push('', t(lang, 'sa.us_note', { n: num(lang, usage.KEEP_DAYS) }));
+  const kb = [USAGE_DAYS.map((x) => btn(`${x === d ? '• ' : ''}${t(lang, 'sa.us_days', { n: num(lang, x) })}`, `sa:u:${x}`)), home(lang)];
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'sa-usage');
+}
+
 async function versionScreen(ctx, user, place) {
   const lang = user.lang;
   const s = await kv.all(ctx);
@@ -821,6 +849,7 @@ export async function callback(ctx, user, parts, place) {
   if (section === 'k') return sealsCallback(ctx, user, level, parts, place);
   if (section === 'g') return settingsCallback(ctx, user, parts, place);
   if (section === 'v') return versionScreen(ctx, user, place);
+  if (section === 'u') return usageScreen(ctx, user, toInt(parts[2]) || 7, place);
   if (section === 'h') return healthScreen(ctx, user, place);
   if (section === 'e') {
     if (parts[2] === 'i') return errorScreen(ctx, user, toInt(parts[3]) || 0, place);

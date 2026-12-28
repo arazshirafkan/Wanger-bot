@@ -200,5 +200,6 @@
   "v_dm_vote_mode_f": "uzatish (yuboruvchi koʻrinadi)",
   "v_dm_vote_mode_c": "nusxa (kanal nomidan)",
   "h_vote": "📮 <b>Adminlarning eʼlon qilish uchun ovozi:</b> har bir shaxsiy xabar kanal adminlariga shaxsiy chatda ✅ / ❌ bilan yuboriladi. 24 soatdan keyin ✅ ovozlari ❌ dan koʻp boʻlsa, u kanalda eʼlon qilinadi; ovoz boʻlmasa, teng boʻlsa yoki ❌ koʻp boʻlsa, hech narsa boʻlmaydi.\nOvoz bera oladigan adminlar (Aegis’ni shaxsiy chatda ishga tushirganlar): {n} / {total} · ochiq ovozlar: {open}\n<i>Botlarda taymer yoʻq: natija 24 soatdan keyingi Aegis’ning birinchi faolligida qoʻllanadi.</i>",
-  "k_weekly_on": "Adminlarga haftalik hisobot"
+  "k_weekly_on": "Adminlarga haftalik hisobot",
+  "k_agift_on": "Aʼzolar adminlarga sovgʻa bera oladi"
 }

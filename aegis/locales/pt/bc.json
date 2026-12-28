@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Transmissão #{id} concluída</b>\n\n✅ Enviadas: <b>{sent}</b>\n❌ Falharam: <b>{failed}</b>\n⛔️ Bloquearam / removeram o bot: <b>{blocked}</b> (marcados como inativos)\n👥 Destinatários: {total}\n⏱ Levou {time}",
   "report_cancelled": "⛔️ <b>Transmissão #{id} cancelada</b>\n\n✅ Enviadas: <b>{sent}</b>\n❌ Falharam: <b>{failed}</b>\n⛔️ Bloquearam / removeram o bot: <b>{blocked}</b> (marcados como inativos)\n👥 Destinatários: {total}\n⏱ Ficou ativa por {time}",
   "ct_album": "álbum ({n} itens)",
-  "album_note": "🖼 Um álbum vai como um grupo, exatamente como você enviou. O Telegram não permite botões em álbuns."
+  "album_note": "🖼 Um álbum vai como um grupo, exatamente como você enviou. O Telegram não permite botões em álbuns.",
+  "aud_btn_givers": "💝 Quem deu presentes ({n})",
+  "aud_givers": "quem deu presentes ao criador"
 }

@@ -53,7 +53,7 @@
   "abjad_note": "<i>数字命理是一种传统，不是科学——仅供娱乐。</i>",
   "coffee_title": "☕ {user}，我在你的杯中看到：",
   "coffee_line": "{emoji} <b>{name}</b>——{meaning}",
-  "coffee_note": "<i>象征性的占卜：Aegis 无法查看你杯子的照片，符号是随机抽取的。仅供娱乐。</i>",
+  "coffee_note": "<i>象征性占卜：符号是随机抽取的。仅供娱乐。</i>",
   "font_uni_none": "🔤 Unicode 字体只适用于拉丁字母和数字；波斯文请看本页的样式和组合。",
   "font_long": "最多 {n} 个字符，例如 /font Hello",
   "t_bold": "粗体",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 陶罐占卜",
   "btn_yl_kuzeh_again": "🏺 再取一次",
   "btn_yl_hafez": "📜 雅尔达哈菲兹",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 想让我看看你自己的杯子吗？用 /coffee 回复一张杯子内部的照片。照片会发送给 Google 的 Gemini 解读，Aegis 不会保存。",
+  "cup_title": "☕ {user}，我在你的杯子里看到：",
+  "cup_note": "<i>由 Gemini 根据你的照片解读，仅供娱乐。照片已发送给 Google 解读，Aegis 不会保存。</i>",
+  "cup_none": "☕ 这看起来不像咖啡杯的内部。把杯子倒扣在碟子上，等它凉了，再发一张清晰的杯内照片。",
+  "cup_bad": "☕ 我读不了这张照片。请以普通照片发送（JPEG 或 PNG，最大 4 MB）。"
 }

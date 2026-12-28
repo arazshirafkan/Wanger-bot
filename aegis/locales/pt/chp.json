@@ -200,5 +200,6 @@
   "v_dm_vote_mode_f": "encaminhamento (mostra o remetente)",
   "v_dm_vote_mode_c": "cópia (publicada como o canal)",
   "h_vote": "📮 <b>Votação dos admins para publicar:</b> cada mensagem direta é enviada no privado aos admins do canal com ✅ / ❌. Depois de 24 horas ela é publicada no canal se houver mais votos ✅ do que ❌; sem votos, com empate ou com mais ❌, nada acontece.\nAdmins que podem votar (iniciaram o Aegis no privado): {n} de {total} · votações abertas: {open}\n<i>Bots não têm cronômetro: o resultado é aplicado na primeira atividade do Aegis depois das 24 horas.</i>",
-  "k_weekly_on": "Relatório semanal aos admins"
+  "k_weekly_on": "Relatório semanal aos admins",
+  "k_agift_on": "Membros podem presentear os admins"
 }

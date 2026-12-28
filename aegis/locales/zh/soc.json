@@ -191,5 +191,21 @@
   "dbd_k_kick": "移出",
   "dbd_k_ban": "封禁",
   "dbd_k_blacklist": "黑名单",
-  "dbd_k_demote": "撤销管理员"
+  "dbd_k_demote": "撤销管理员",
+  "btn_card_pic": "🖼 生成图片",
+  "card_pic_none": "你在那个群里还没有名片：先在那里发言，或者该群关闭了统计和积分。",
+  "card_pic_hint": "🖼「生成图片」会在你的设备上绘制这张名片；图片会发到这个聊天，方便分享。",
+  "card_pic_title": "🪪 我的名片",
+  "card_caption": "🪪 {user} 在 {title} · @{bot}",
+  "card_l_level": "等级",
+  "card_l_points": "积分",
+  "card_l_rank": "排名",
+  "card_l_messages": "消息",
+  "card_l_thanks": "感谢",
+  "card_l_streak": "连续天数",
+  "card_l_badges": "徽章",
+  "card_l_next": "距下一级还差 {n} 积分",
+  "dbd_pic": "🖼 以图片发送",
+  "dbd_pic_head": "最近 30 天",
+  "dbd_pic_caption": "📊 {title} —— 最近 30 天 · @{bot}"
 }

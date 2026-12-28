@@ -81,8 +81,35 @@ try {
   /* every table schema.js declares, less the ones marked .deprecated() (dropped) */
   const declared = fs.readFileSync(path.join(ROOT, 'tgcloud/schema.js'), 'utf8').split(/\n(?=export const )/).filter((b) => /table\('aegis_/.test(b) && !/\.deprecated\(/.test(b)).length;
   check(`${declared} aegis_ tables exist`, tables.length === declared, tables.join(', '));
-  check('indexes exist', before.indexes.length >= 111, `${before.indexes.length} idx_aegis_*`);
+  check('indexes exist', before.indexes.length >= 160, `${before.indexes.length} idx_aegis_*`);
   for (const t of ['aegis_staff', 'aegis_audit_seals']) check(`Phase 10 table ${t}`, tables.includes(t));
+  /* the gifts to the creator: their tables, and every index their queries lean on */
+  const idx = new Set(before.indexes.map((i) => i.name));
+  for (const t of ['aegis_presents', 'aegis_givers', 'aegis_goals']) check(`gift table ${t}`, tables.includes(t));
+  const giftIdx = ['presents_at', 'presents_user', 'presents_status', 'presents_kind', 'presents_pinned', 'presents_charge', 'givers_last', 'givers_shown', 'givers_blocked', 'goals_status']
+    .map((x) => `idx_aegis_${x}`);
+  check('gift indexes exist', giftIdx.every((x) => idx.has(x)), giftIdx.filter((x) => !idx.has(x)).join(', ') || 'all 10');
+  /* the kindness chain, the groups' thank-you cards, the admins' thank-you gifts */
+  for (const t of ['aegis_chain', 'aegis_cards', 'aegis_card_signs', 'aegis_admin_gifts']) check(`gift table ${t}`, tables.includes(t));
+  const moreIdx = ['chain_code', 'chain_from', 'chain_to', 'chain_opened', 'chain_root', 'cards_chat', 'cards_status', 'card_signs_once', 'card_signs_card', 'admin_gifts_to', 'admin_gifts_from']
+    .map((x) => `idx_aegis_${x}`);
+  check('chain, card and admin-gift indexes exist', moreIdx.every((x) => idx.has(x)), moreIdx.filter((x) => !idx.has(x)).join(', ') || 'all 11');
+  /* the tools: away (AFK) and the usage counts; reminders and /purge share aegis_timers */
+  for (const t of ['aegis_afk', 'aegis_usage', 'aegis_timers']) check(`tools table ${t}`, tables.includes(t));
+  const toolIdx = ['afk_key', 'afk_at', 'usage_key'].map((x) => `idx_aegis_${x}`);
+  check('tools indexes exist', toolIdx.every((x) => idx.has(x)), toolIdx.filter((x) => !idx.has(x)).join(', ') || 'all 3');
+  const gb = dev('gb');
+  check('time capsules and the year with gifts on the real platform: the opens column, the Persian year, the capsule and recap queries; the pictures\' hourly count (read only)',
+    gb.column === true && gb.year.join() === 'true,true,true' && gb.lists.every(Boolean) && gb.counts.join() === 'number,number,number,true,number,number'
+    && gb.pics === 'number', JSON.stringify(gb));
+  /* RSS feeds for channels and the admins' tips switch */
+  check('RSS feeds table aegis_feeds', tables.includes('aegis_feeds'));
+  check('feed indexes exist', ['feeds_due', 'feeds_chat'].every((x) => idx.has(`idx_aegis_${x}`)));
+  const fd = dev('fd');
+  check('RSS feeds on the real platform: the tips column, the feed queries, RSS and Atom parsed in the isolate, private addresses refused (read only)',
+    fd.tips === true && fd.queries.join() === 'true,true,number,true'
+    && fd.parse.join('|') === 'T & Co|1|One|https://a.example/1|https://a.example/e|One\n\nHi|bold+text_link'
+    && fd.urls.join() === 'https://example.org/feed,,,', JSON.stringify(fd));
   for (const t of ['aegis_fun_use', 'aegis_fun_games', 'aegis_birthdays', 'aegis_fun_daily', 'aegis_media_jobs', 'aegis_sticker_packs']) check(`Phase 9 table ${t}`, tables.includes(t));
   const p9 = dev('p9');
   check('media codecs in the isolate within the CPU budget: a 1280×960 photo decoded and made a sticker (PNG and WEBP), a QR code made and read, a PDF checked, zlib, GIF',
@@ -155,7 +182,19 @@ try {
   const r1 = tg(['handlers/message', JSON5.stringify(message(user(A, 'fa'), '/start'))]);
   check('/start runs on the platform without errors', !r1.error, r1.error || '');
   check('first contact shows the language picker', r1.trace.some((e) => e.view === 'language'));
-  const kv = Object.fromEntries(dev('read').kv.map((r) => [r.key, r.value]));
+  let kv = Object.fromEntries(dev('read').kv.map((r) => [r.key, r.value]));
+  /* after a deploy with new menus or descriptions they go four calls per private message: send a few more */
+  {
+    const crev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
+    const drev0 = /DESC_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];
+    let more = 0;
+    for (; more < 14 && (kv.cmd_rev !== crev || kv.desc_rev !== drev0); more += 1) {
+      const r = tg(['handlers/message', JSON5.stringify(message(user(A, 'fa'), '/start'))]);
+      if (r.error) break;
+      kv = Object.fromEntries(dev('read').kv.map((x) => [x.key, x.value]));
+    }
+    check('menus and descriptions set a few calls per message, none cut short', kv.cmd_rev === crev && kv.desc_rev === drev0, `${more} more messages; cmd_prog=${kv.cmd_prog || ''} desc_prog=${kv.desc_prog || ''}`);
+  }
   const latest = [...fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/migrations.js'), 'utf8').matchAll(/^\s+v: (\d+),$/gm)].map((m) => m[1]).pop();
   check('data migrations applied', kv.data_version === latest, `data_version=${kv.data_version}, expected ${latest}`);
   const rev = /COMMANDS_REV = '(\d+)'/.exec(fs.readFileSync(path.join(ROOT, 'tgcloud/lib/core/commands.js'), 'utf8'))[1];

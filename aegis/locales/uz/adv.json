@@ -316,5 +316,15 @@
   "cp_done": "✅ {from} dan {n} ta qiymat nusxalandi. Nusxalash oʻzgarishlar jurnaliga yozildi.",
   "tg_head": "📣 {by} shu hafta yozgan {n} ta aʼzoni chaqirmoqda:",
   "tg_wait": "⏳ Bir guruhdagi aʼzolarni {time} da bir marta belgilash mumkin.",
-  "tg_none": "Oxirgi 7 kunda bu yerda boshqa hech kim yozmadi. (Aegis faqat yozayotganini koʻrgan aʼzolarni belgilay oladi — Telegram botlarga hammaning roʻyxatini olishga ruxsat bermaydi.)"
+  "tg_none": "Oxirgi 7 kunda bu yerda boshqa hech kim yozmadi. (Aegis faqat yozayotganini koʻrgan aʼzolarni belgilay oladi — Telegram botlarga hammaning roʻyxatini olishga ruxsat bermaydi.)",
+  "pg_bot_rights": "🧹 Buning uchun menga «Xabarlarni oʻchirish» admin huquqi kerak.",
+  "pg_usage": "🧹 Oʻchiriladigan birinchi xabarga /purge deb javob bering yoki oxirgi n ta xabarni oʻchirish uchun /purge &lt;n&gt; yuboring ({n} tagacha).",
+  "pg_too_many": "🧹 Bir martada koʻpi bilan {n} ta xabar.",
+  "pg_forum": "⚠️ Bu guruhda mavzular bor. Bot API eski xabar qaysi mavzuda ekanini bilmaydi, shuning uchun oradagi boshqa mavzular xabarlari ham oʻchadi.\n{n} ta xabar oʻchirilsinmi?",
+  "pg_btn_yes": "🧹 Oʻchirish",
+  "pg_denied": "Buni faqat egasi yoki xabar oʻchirish huquqi bor admin qila oladi.",
+  "pg_expired": "Bu soʻrov eskirdi. /purge ni qayta yuboring.",
+  "pg_started": "🧹 Oʻchirilmoqda…",
+  "pg_done": "🧹 Tayyor: {n} tagacha xabar oʻchirildi. 48 soatdan eski xabarlar qoladi — Telegram botlarga ularni oʻchirishga ruxsat bermaydi.",
+  "pg_log": "🧹 {user} /purge bilan {n} tagacha xabarni oʻchirdi."
 }

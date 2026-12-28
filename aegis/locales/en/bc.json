@@ -89,5 +89,7 @@
   "report_done": "📣 <b>Broadcast #{id} finished</b>\n\n✅ Sent: <b>{sent}</b>\n❌ Failed: <b>{failed}</b>\n⛔️ Blocked / removed the bot: <b>{blocked}</b> (marked inactive)\n👥 Recipients: {total}\n⏱ Took {time}",
   "report_cancelled": "⛔️ <b>Broadcast #{id} cancelled</b>\n\n✅ Sent: <b>{sent}</b>\n❌ Failed: <b>{failed}</b>\n⛔️ Blocked / removed the bot: <b>{blocked}</b> (marked inactive)\n👥 Recipients: {total}\n⏱ Ran for {time}",
   "ct_album": "album ({n} items)",
-  "album_note": "🖼 An album goes as one group, exactly as you sent it. Telegram allows no buttons on albums."
+  "album_note": "🖼 An album goes as one group, exactly as you sent it. Telegram allows no buttons on albums.",
+  "aud_btn_givers": "💝 Gift givers ({n})",
+  "aud_givers": "the creator's gift givers"
 }

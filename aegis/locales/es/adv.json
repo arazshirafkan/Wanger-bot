@@ -316,5 +316,15 @@
   "cp_done": "✅ Copiados {n} valores de {from}. La copia queda en el registro de cambios.",
   "tg_head": "📣 {by} llama a los {n} miembros que escribieron esta semana:",
   "tg_wait": "⏳ Se puede etiquetar a los miembros una vez cada {time} en un grupo.",
-  "tg_none": "Nadie más escribió aquí en los últimos 7 días. (Aegis solo puede etiquetar a los miembros que ha visto escribir: Telegram no deja a los bots listar a todos)."
+  "tg_none": "Nadie más escribió aquí en los últimos 7 días. (Aegis solo puede etiquetar a los miembros que ha visto escribir: Telegram no deja a los bots listar a todos).",
+  "pg_bot_rights": "🧹 Para eso necesito el permiso de administrador «Eliminar mensajes».",
+  "pg_usage": "🧹 Responde con /purge al primer mensaje que quieras borrar, o envía /purge &lt;n&gt; para borrar los últimos n mensajes (hasta {n}).",
+  "pg_too_many": "🧹 Como máximo {n} mensajes a la vez.",
+  "pg_forum": "⚠️ Este grupo tiene temas. La Bot API no sabe en qué tema está un mensaje antiguo, así que también se borrarán los mensajes de otros temas en ese intervalo.\n¿Borrar {n} mensajes?",
+  "pg_btn_yes": "🧹 Borrarlos",
+  "pg_denied": "Solo el propietario o un administrador que pueda eliminar mensajes puede hacerlo.",
+  "pg_expired": "Esta solicitud caducó. Envía /purge de nuevo.",
+  "pg_started": "🧹 Borrando…",
+  "pg_done": "🧹 Listo: se borraron hasta {n} mensajes. Los mensajes de más de 48 horas se quedan: Telegram no deja que los bots los borren.",
+  "pg_log": "🧹 {user} borró hasta {n} mensajes con /purge."
 }

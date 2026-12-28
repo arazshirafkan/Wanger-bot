@@ -53,7 +53,7 @@
   "abjad_note": "<i>Numerologi adalah tradisi, bukan ilmu — untuk hiburan.</i>",
   "coffee_title": "☕ {user}, di cangkir Anda saya melihat:",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>Bacaan simbolis: Aegis tidak bisa melihat foto cangkir Anda, jadi tandanya dipilih acak. Hanya untuk hiburan.</i>",
+  "coffee_note": "<i>Ramalan simbolis: tanda-tandanya dipilih acak. Hanya untuk hiburan.</i>",
   "font_uni_none": "🔤 Font Unicode hanya ada untuk huruf Latin dan angka; untuk teks Persia, lihat gaya di halaman ini dan kombinasinya.",
   "font_long": "Kirim paling banyak {n} karakter, mis. /font Halo",
   "t_bold": "Tebal",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 Ramalan kendi",
   "btn_yl_kuzeh_again": "🏺 Ambil lagi",
   "btn_yl_hafez": "📜 Hafez Yalda",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 Mau cangkirmu sendiri yang dibaca? Balas /coffee ke foto bagian dalam cangkirmu. Foto dikirim ke Gemini milik Google untuk dibaca dan tidak disimpan oleh Aegis.",
+  "cup_title": "☕ {user}, ini yang kulihat di cangkirmu:",
+  "cup_note": "<i>Dibaca oleh Gemini dari fotomu, hanya untuk hiburan. Foto dikirim ke Google untuk dibaca dan tidak disimpan oleh Aegis.</i>",
+  "cup_none": "☕ Itu tidak terlihat seperti bagian dalam cangkir kopi. Telungkupkan cangkir di tatakannya, biarkan dingin, lalu kirim foto bagian dalamnya yang jelas.",
+  "cup_bad": "☕ Aku tidak bisa membaca foto itu. Kirim sebagai foto biasa (JPEG atau PNG, maksimal 4 MB)."
 }

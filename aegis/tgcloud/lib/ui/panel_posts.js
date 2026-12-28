@@ -17,10 +17,13 @@
  *   g:c:Y[:x|:r|:ry|:m|:md|:j|:jy|:js|:jp|:jr|:a]   backups: export, restore (file input) → apply,
  *                         backup chat (input) / remove, copy older posts → start, step, pause, resume,
  *                         the archive as CSV
- * Pending inputs: post_input { chat, step: content | time, id? }; bk_input { chat, step: file | mirror, file? }.
+ *   g:c:C:r               📰 RSS / Atom feeds       g:c:C:r:n           add one (input: its address)
+ *   g:c:C:r:<id>[:e|a|o|k|l|x|xy]   a feed: how often, always ask, pause / resume, check now, post the latest,
+ *                         remove → confirm (changes: Settings)
+ * Pending inputs: post_input { chat, step: content | time | feed, id? }; bk_input { chat, step: file | mirror, file? }.
  */
 import { InputFile } from 'sdk';
-import { BACKUP_FILE_MAX, POSTS_PAGE, QUEUE_MAX, QUEUE_PAGE } from '../config.js';
+import { BACKUP_FILE_MAX, FEED_EVERY, FEED_FAILS_MAX, FEED_POST_MAX, FEEDS_MAX, POSTS_PAGE, QUEUE_MAX, QUEUE_PAGE } from '../config.js';
 import * as audit from '../core/audit.js';
 import { answer, btn, call, describeError, me, screen, send, tryCall } from '../core/tg.js';
 import { asciiDigits, nextTime, parseTimes, tzOf, zoneLabel } from '../core/clock.js';
@@ -30,6 +33,7 @@ import * as state from '../core/state.js';
 import * as admins from '../engines/admins.js';
 import * as backup from '../engines/backup.js';
 import * as chats from '../engines/chats.js';
+import * as channels from '../engines/channels.js';
 import { crisis, invites } from '../engines/channels.js';
 import * as guards from '../engines/guards.js';
 import * as posts from '../engines/posts.js';
@@ -37,7 +41,7 @@ import { grantable, rightsOf } from '../engines/rights.js';
 import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';
 import { dur, num, t } from '../i18n/index.js';
-import { alert, backupStep, decideItem, fmtWhen, notifyApprovers, postLink, publishItem, signatureOf } from './channel.js';
+import { alert, backupStep, decideItem, feedStep, fmtWhen, notifyApprovers, postLink, publishItem, signatureOf } from './channel.js';
 import { back, guard, needLevel, pairs, removeKeyboard } from './guard.js';
 import { linkedGroup, settingBtn, toggle } from './panel_channel.js';
 import { lockChat, unlockChat } from './security.js';
@@ -92,8 +96,131 @@ async function postsScreen(ctx, user, g, place, notice = '') {
   const kb = [[settingBtn(lang, c, s, 'ch_archive', 'C'), settingBtn(lang, c, s, 'ch_approval', 'C')],
     [settingBtn(lang, c, s, 'ch_edit_lock', 'C'), settingBtn(lang, c, s, 'ch_edit_grace', 'C')],
     [btn(t(lang, 'post.btn_new'), `g:${c}:C:n`)],
-    [btn(t(lang, 'post.btn_queue'), `g:${c}:C:q`), btn(t(lang, 'post.btn_archive'), `g:${c}:C:a`)], back(lang, `g:${c}`)];
+    [btn(t(lang, 'post.btn_queue'), `g:${c}:C:q`), btn(t(lang, 'post.btn_archive'), `g:${c}:C:a`)],
+    [btn(t(lang, 'feed.btn'), `g:${c}:C:r`)], back(lang, `g:${c}`)];
   return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-posts');
+}
+
+/* ---------- 📰 feeds ---------- */
+
+const { feeds } = channels;
+const everyLabel = (lang, sec) => dur(lang, sec);
+const lastCheck = (lang, f) => (Number(f.last_at) ? t(lang, 'feed.ago', { time: ago(lang, f.last_at) }) : t(lang, 'feed.never'));
+function feedLine(lang, f) {
+  const icon = Number(f.active) ? '✅' : '⏸';
+  const last = lastCheck(lang, f);
+  return t(lang, 'feed.line', { state: icon, title: esc(iso(f.title || f.url, 40)), every: everyLabel(lang, Number(f.every)), last, n: num(lang, Number(f.posted)) });
+}
+
+async function feedsScreen(ctx, user, g, place, notice = '') {
+  const lang = user.lang;
+  const c = g.chat.chat_id;
+  const list = await feeds.list(c);
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'feed.title', { title: title(g) }), t(lang, 'feed.intro', { max: num(lang, FEED_POST_MAX) }), '');
+  if (!list.length) lines.push(t(lang, 'feed.none'));
+  for (const f of list) lines.push(feedLine(lang, f));
+  const s = await settings.all(ctx, c);
+  if (flag(s, 'ch_approval')) lines.push('', t(lang, 'feed.approval_on'));
+  const kb = list.map((f) => [btn(`${Number(f.active) ? '📰' : '⏸'} ${short(f.title || f.url, 30)}`, `g:${c}:C:r:${f.id}`)]);
+  if (list.length < FEEDS_MAX) kb.push([btn(t(lang, 'feed.btn_add'), `g:${c}:C:r:n`)]);
+  kb.push(back(lang, `g:${c}:C`));
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-feeds');
+}
+
+async function feedScreen(ctx, user, g, f, place, notice = '') {
+  const lang = user.lang;
+  const c = g.chat.chat_id;
+  const s = await settings.all(ctx, c);
+  const lines = [];
+  if (notice) lines.push(notice, '');
+  lines.push(t(lang, 'feed.one_title', { title: esc(iso(f.title || '—', 60)) }), t(lang, 'feed.one_url', { url: esc(f.url) }), '',
+    t(lang, Number(f.active) ? 'feed.st_on' : 'feed.st_off'),
+    t(lang, 'feed.one_every', { every: everyLabel(lang, Number(f.every)) }),
+    t(lang, Number(f.ask) || flag(s, 'ch_approval') ? 'feed.mode_ask' : 'feed.mode_post'),
+    t(lang, 'feed.one_last', { last: lastCheck(lang, f), n: num(lang, Number(f.posted)) }));
+  if (Number(f.fails)) lines.push(t(lang, 'feed.one_fails', { n: num(lang, Number(f.fails)), max: num(lang, FEED_FAILS_MAX) }));
+  const p = `g:${c}:C:r:${f.id}`;
+  const onOff = (v) => t(lang, v ? 'common.on' : 'common.off');
+  const kb = [[btn(t(lang, 'feed.btn_every', { every: everyLabel(lang, Number(f.every)) }), `${p}:e`), btn(t(lang, 'feed.btn_ask', { v: onOff(Number(f.ask)) }), `${p}:a`)],
+    [btn(t(lang, Number(f.active) ? 'feed.btn_pause' : 'feed.btn_resume'), `${p}:o`), btn(t(lang, 'feed.btn_check'), `${p}:k`)],
+    [btn(t(lang, 'feed.btn_latest'), `${p}:l`), btn(t(lang, 'feed.btn_remove'), `${p}:x`)], back(lang, `g:${c}:C:r`)];
+  return screen(ctx, user.user_id, place, lines.join('\n'), kb, 'channel-feed');
+}
+
+/* what happened on «check now» / «post the latest» */
+function feedResult(lang, r) {
+  if (r.error) return t(lang, `feed.err_${['url', 'fetch', 'big', 'parse', 'chat'].includes(r.error) ? r.error : 'fetch'}`);
+  if (!r.n) return t(lang, 'feed.checked_none');
+  return t(lang, r.ask ? 'feed.checked_ask' : 'feed.checked_posted', { n: num(lang, r.n) });
+}
+
+async function feedAction(ctx, user, g, parts, place) {
+  const lang = user.lang;
+  const c = g.chat.chat_id;
+  const a = parts[4];
+  if (!a) return feedsScreen(ctx, user, g, place);
+  if (!(await needLevel(ctx, user, g, L.settings))) return null;
+  if (a === 'n') {
+    if (await feeds.count(c) >= FEEDS_MAX) return feedsScreen(ctx, user, g, place, t(lang, 'feed.err_full', { max: num(lang, FEEDS_MAX) }));
+    await state.set(user.user_id, 'post_input', { chat: c, step: 'feed' });
+    await answer(ctx);
+    return send(ctx, user.user_id, t(lang, 'feed.prompt', { title: title(g) }), null, 'feed-prompt');
+  }
+  const f = await feeds.get(toInt(a));
+  if (!f || Number(f.chat_id) !== c) return feedsScreen(ctx, user, g, place, t(lang, 'feed.gone'));
+  const act = parts[5];
+  if (act === 'e') {
+    const next = FEED_EVERY[(FEED_EVERY.indexOf(Number(f.every)) + 1) % FEED_EVERY.length];
+    await feeds.setEvery(f.id, next);
+    await audit.log(user.user_id, 'feed.every', { chatId: c, details: { id: Number(f.id), every: next } });
+    return feedScreen(ctx, user, g, await feeds.get(f.id), place);
+  }
+  if (act === 'a') {
+    await feeds.setAsk(f.id, !Number(f.ask));
+    await audit.log(user.user_id, 'feed.ask', { chatId: c, details: { id: Number(f.id), ask: !Number(f.ask) } });
+    return feedScreen(ctx, user, g, await feeds.get(f.id), place);
+  }
+  if (act === 'o') {
+    await feeds.setActive(f.id, !Number(f.active));
+    await audit.log(user.user_id, Number(f.active) ? 'feed.pause' : 'feed.resume', { chatId: c, details: { id: Number(f.id) } });
+    return feedScreen(ctx, user, g, await feeds.get(f.id), place);
+  }
+  if (act === 'k' || act === 'l') {
+    await answer(ctx, t(lang, 'feed.checking'));
+    const r = await feedStep(ctx, f, { latest: act === 'l' });
+    if (act === 'l' && !r.error) await audit.log(user.user_id, 'feed.latest', { chatId: c, details: { id: Number(f.id), n: r.n } });
+    return feedScreen(ctx, user, g, await feeds.get(f.id), place, feedResult(lang, r));
+  }
+  if (act === 'x') {
+    return screen(ctx, user.user_id, place, t(lang, 'feed.remove_ask', { title: esc(iso(f.title || f.url, 60)) }),
+      [[btn(t(lang, 'feed.btn_remove_yes'), `g:${c}:C:r:${f.id}:xy`), btn(t(lang, 'common.back'), `g:${c}:C:r:${f.id}`)]], 'channel-feed-remove');
+  }
+  if (act === 'xy') {
+    await feeds.remove(f.id);
+    await audit.log(user.user_id, 'feed.remove', { chatId: c, details: { id: Number(f.id), url: short(f.url, 200) } });
+    return feedsScreen(ctx, user, g, place, t(lang, 'feed.removed'));
+  }
+  return feedScreen(ctx, user, g, f, place);
+}
+
+/* The address an admin sent: read the feed once; its items now are only marked as seen (new ones are posted from now on). */
+async function feedInput(ctx, user, g, text) {
+  const lang = user.lang;
+  const c = g.chat.chat_id;
+  if (await feeds.count(c) >= FEEDS_MAX) {
+    await state.clear(user.user_id);
+    return feedsScreen(ctx, user, g, null, t(lang, 'feed.err_full', { max: num(lang, FEEDS_MAX) }));
+  }
+  if (!feeds.cleanUrl(text)) return send(ctx, user.user_id, t(lang, 'feed.err_url'), null, 'feed-bad');
+  const got = await feeds.read(text);
+  if (got.error) return send(ctx, user.user_id, t(lang, `feed.err_${got.error}`), null, 'feed-bad');
+  const id = await feeds.add(c, got.url, short(got.title || '', 80), got.items.map((i) => i.id), user.user_id, 3600);
+  await state.clear(user.user_id);
+  if (!id) return feedsScreen(ctx, user, g, null, t(lang, 'feed.err_dup'));
+  await audit.log(user.user_id, 'feed.add', { chatId: c, details: { id, url: short(got.url, 200) } });
+  return feedScreen(ctx, user, g, await feeds.get(id), null, t(lang, 'feed.added', { n: num(lang, got.items.length) }));
 }
 
 async function draftScreen(ctx, user, g, item, place, notice = '') {
@@ -145,7 +272,7 @@ async function queueScreen(ctx, user, g, page, place, notice = '') {
   lines.push(t(lang, 'post.queue_title', { title: title(g), n: num(lang, total) }), '');
   if (!rows.length) lines.push(t(lang, 'post.queue_none'));
   for (const r of rows) {
-    const who = r.origin === 'channel' ? t(lang, 'post.from_channel') : iso(await users.displayName(Number(r.author_id)), 24);
+    const who = r.origin === 'channel' ? t(lang, 'post.from_channel') : (r.origin === 'feed' ? t(lang, 'feed.from') : iso(await users.displayName(Number(r.author_id)), 24));
     const when = r.status === 'scheduled' || Number(r.publish_at) ? fmtWhen(Number(r.publish_at)) : t(lang, 'post.st_pending');
     lines.push(t(lang, 'post.queue_line', { id: String(r.id), icon: ICON[r.kind] || ICON.other, text: snippet(posts.unpack(r), 40), who, when }));
   }
@@ -163,7 +290,7 @@ async function itemScreen(ctx, user, g, item, place, notice = '') {
   const c = g.chat.chat_id;
   const lines = [];
   if (notice) lines.push(notice, '');
-  const who = item.origin === 'channel' ? t(lang, 'post.from_channel') : iso(await users.displayName(Number(item.author_id)), 32);
+  const who = item.origin === 'channel' ? t(lang, 'post.from_channel') : (item.origin === 'feed' ? t(lang, 'feed.from') : iso(await users.displayName(Number(item.author_id)), 32));
   lines.push(t(lang, 'post.item_title', { id: String(item.id) }), t(lang, 'post.item_from', { who, ago: ago(lang, item.at) }),
     t(lang, `post.st_${item.status}`));
   if (Number(item.publish_at)) lines.push(t(lang, 'post.draft_when', { time: fmtWhen(Number(item.publish_at)) }));
@@ -226,6 +353,7 @@ async function postsAction(ctx, user, g, parts, place) {
   }
   if (a === 'q') return queueScreen(ctx, user, g, toInt(parts[4]) || 0, place);
   if (a === 'a') return archiveScreen(ctx, user, g, toInt(parts[4]) || 0, place);
+  if (a === 'r') return feedAction(ctx, user, g, parts, place);
   if (a === 'n') {
     if (!(await needWriter(ctx, user, g))) return null;
     await state.set(user.user_id, 'post_input', { chat: c, step: 'content' });
@@ -625,6 +753,13 @@ export async function input(ctx, user, message, pending) {
     /* an admin's post is signed with their name unless they turn it off; the owner's isn't */
     const id = await posts.enqueue(c, kind, content, { authorId: user.user_id, status: 'draft', options: !isCreator(g) && hasCaption(kind) ? { sign: true } : {} });
     return draftScreen(ctx, user, g, await posts.item(id), null);
+  }
+  if (pending.kind === 'post_input' && d.step === 'feed') {
+    if (g.acc.level < L.settings) {
+      await state.clear(user.user_id);
+      return null;
+    }
+    return feedInput(ctx, user, g, text);
   }
   if (pending.kind === 'post_input' && d.step === 'time') {
     const item = await posts.item(Number(d.id));

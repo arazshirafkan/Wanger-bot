@@ -12,7 +12,8 @@
  *   admins, name changes are announced, and message ids are kept for scheduled cleanup and
  *   self-destructing media.
  * command(): /rules /report /admins /mywarns (or their words), and anonymous admins' moderation
- *   commands, confirmed by a real admin pressing a button.
+ *   commands, confirmed by a real admin pressing a button; /purge («پاکسازی») deletes messages in bulk (see purge).
+ * callback_data: pg:<first id>:<last id>:<asked at, unix s> confirm a /purge in a group with topics · pg:x cancel it.
  * service(): bots added by members are removed (bot_kick) or reported (bot_alert).
  * onJoin()/onLeave(): welcome, goodbye, event channel.
  * sweep() (at most once a minute, any update): self-destructing messages, the night lock and
@@ -24,12 +25,13 @@ import { sql } from 'sdk/db';
 import { ADMIN_CALL_GAP_SEC, FJ_CACHE_SEC, REPORT_ADMINS_MAX, REPORT_GAP_SEC } from '../config.js';
 import * as audit from '../core/audit.js';
 import { canPublish, contentOf, parseButtons, publish } from '../core/content.js';
-import { answer, btn, me, send, tryCall, urlBtn } from '../core/tg.js';
-import { inWindow, localMinutes, nextLocal, tzOf } from '../core/clock.js';
+import { answer, btn, edit, me, send, tryCall, urlBtn, wakeSoon } from '../core/tg.js';
+import { asciiDigits, inWindow, localMinutes, nextLocal, tzOf } from '../core/clock.js';
 import { parseModCommand } from '../core/commands.js';
 import { esc, fullName, iso, normalizeWord, nowSec, parseJson, short, toInt } from '../core/util.js';
 import * as admins from '../engines/admins.js';
 import * as chats from '../engines/chats.js';
+import { timers } from '../engines/fun.js';
 import * as gd from '../engines/groupdata.js';
 import * as guards from '../engines/guards.js';
 import * as lists from '../engines/lists.js';
@@ -46,7 +48,7 @@ import { deleteMessage, isAdmin, postNotice } from './enforce.js';
 import * as security from './security.js';
 import { goodbye, render, welcome } from './welcome.js';
 
-export const HEADS = new Set(['fj', 'rp', 'an']);
+export const HEADS = new Set(['fj', 'rp', 'an', 'pg']);
 export { welcome };
 const SERVICE_KEYS = {
   new_chat_members: 'del_join', left_chat_member: 'del_leave', pinned_message: 'del_pin', new_chat_title: 'del_chatinfo', new_chat_photo: 'del_chatinfo',
@@ -258,7 +260,7 @@ export function parseCommand(text) {
   if (m) return MEMBER_CMDS.includes(m[1].toLowerCase()) ? { cmd: m[1].toLowerCase(), args: tokens.slice(1), mention: m[2] ? m[2].toLowerCase() : null } : null;
   for (let n = Math.min(3, tokens.length); n >= 1; n -= 1) {
     const cmd = wordCommand('advcmd', tokens.slice(0, n).join(' '));
-    if (cmd) return { cmd, args: tokens.slice(n), mention: null };
+    if (cmd && cmd !== 'purge') return { cmd, args: tokens.slice(n), mention: null }; /* «پاکسازی» is parsePurge's */
   }
   return null;
 }
@@ -273,9 +275,141 @@ async function answerMember(ctx, chat, message, user, key, vars, rows = null) {
   await send(ctx, chat.chat_id, t(chat.lang, key, vars), rows, `member-${key}`, { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } });
 }
 
+/* ---------- /purge ---------- */
+
+/*
+ * /purge («پاکسازی»): deletes messages in bulk — as a reply, from the replied message up to the command; or /purge <n>, the
+ * n messages before it; at most PURGE_MAX. Who: the creator, or an admin with Telegram's «delete messages» right and at
+ * least view access in Aegis (checked live, again on the confirm button); Aegis needs that right too. Anyone else: nothing.
+ * deleteMessages takes 100 ids a call and skips what it can't delete (older than 48 hours, ids not in this chat); PURGE_CALLS
+ * calls now, the rest by the clock (aegis_timers kind purge; Aegis wakes itself). With topics a range also covers the other
+ * topics' messages between the two (the Bot API can't tell which topic an old message is in): a button confirms it first.
+ * In a basic group message ids are shared with Aegis's other chats, so «the last n» covers fewer messages; a reply is exact.
+ */
+const PURGE_MAX = 1000;
+const PURGE_CALLS = 3;
+const PURGE_CONFIRM_SEC = 600;
+
+function parsePurge(text) {
+  const tokens = String(text || '').trim().split(/\s+/);
+  const m = /^\/purge(?:@([A-Za-z0-9_]+))?$/i.exec(tokens[0] || '');
+  if (m) return { slash: true, mention: m[1] ? m[1].toLowerCase() : null, args: tokens.slice(1) };
+  if (wordCommand('advcmd', tokens[0] || '') === 'purge' && tokens.length <= 2) return { slash: false, mention: null, args: tokens.slice(1) };
+  return null;
+}
+
+async function mayPurge(ctx, chatId, userId) {
+  const acc = await admins.liveAccess(ctx, chatId, userId);
+  const m = acc.member;
+  return !!m && (m.status === 'creator' || (m.status === 'administrator' && m.can_delete_messages === true && acc.level >= admins.L.view));
+}
+
+/* Deletes [a, b], newest first, at most `calls` × 100 ids. Gives the first id not done yet (a - 1 = all done) and the ids sent. */
+async function purgeStep(ctx, chatId, a, b, calls) {
+  let top = b;
+  let sent = 0;
+  for (let i = 0; i < calls && top >= a; i += 1) {
+    const low = Math.max(a, top - 99);
+    const ids = [];
+    for (let id = low; id <= top; id += 1) ids.push(id);
+    if (await tryCall(ctx, 'deleteMessages', { chat_id: chatId, message_ids: ids }, 'purge')) sent += ids.length;
+    top = low - 1;
+  }
+  return { top, sent };
+}
+
+async function purgeDone(ctx, chat, n, actorId) {
+  const m = await send(ctx, chat.chat_id, t(chat.lang, 'adv.pg_done', { n: num(chat.lang, n) }), null, 'purge-done');
+  if (m) await msglog.add(chat.chat_id, m.message_id, 0, 'aegis', nowSec() + 15);
+  await logs.post(ctx, chat, 'locks', t(chat.lang, 'adv.pg_log', { user: iso(await users.displayName(actorId)), n: num(chat.lang, n) }));
+}
+
+async function purgeRun(ctx, chat, a, b, actorId) {
+  const c = chat.chat_id;
+  await audit.log(actorId, 'chat.purge', { chatId: c, target: String(b - a + 1), details: { from: a, to: b } });
+  const r = await purgeStep(ctx, c, a, b, PURGE_CALLS);
+  if (r.top < a) return purgeDone(ctx, chat, r.sent, actorId);
+  await timers.arm(`pg:${c}:${b}`, 'purge', { chatId: c, userId: actorId, dueAt: nowSec(), data: { a, top: r.top, n: r.sent } });
+  await wakeSoon(ctx, 'purge');
+  return true;
+}
+
+/* The clock: the rest of a long /purge. */
+async function purgeSweep(ctx, now) {
+  for (const tm of await timers.due(now, 2, 'purge')) {
+    if (!(await timers.take(tm))) continue;
+    const chat = await chats.get(Number(tm.chat_id));
+    const d = parseJson(tm.data, {}) || {};
+    if (!chat || !Number(chat.active) || !Number.isSafeInteger(d.a) || !Number.isSafeInteger(d.top)) continue;
+    const r = await purgeStep(ctx, chat.chat_id, d.a, d.top, PURGE_CALLS);
+    const n = (Number(d.n) || 0) + r.sent;
+    if (r.top < d.a) await purgeDone(ctx, chat, n, Number(tm.user_id));
+    else {
+      await timers.arm(tm.key, 'purge', { chatId: chat.chat_id, userId: Number(tm.user_id), dueAt: now, data: { a: d.a, top: r.top, n } });
+      await wakeSoon(ctx, 'purge');
+    }
+  }
+}
+
+async function purge(ctx, chat, message, p) {
+  const c = chat.chat_id;
+  const lang = chat.lang;
+  const from = message.from;
+  if (p.mention && p.mention !== String((await me(ctx)).username).toLowerCase()) return true;
+  if (!(await mayPurge(ctx, c, from.id))) return p.slash;
+  const say = (key, vars = {}) => send(ctx, c, t(lang, key, vars), null, `purge-${key.replace(/^adv\./, '')}`, { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } });
+  if ((parseJson(chat.bot_rights, {}) || {}).can_delete_messages !== true) {
+    await say('adv.pg_bot_rights');
+    return true;
+  }
+  const r = message.reply_to_message;
+  const topicRoot = r && (r.forum_topic_created || (message.is_topic_message && r.message_id === message.message_thread_id));
+  const n = p.args.length === 1 ? toInt(asciiDigits(p.args[0])) : null;
+  let a;
+  if (r && !topicRoot && !p.args.length) a = Number(r.message_id);
+  else if (n !== null && n >= 1 && n <= PURGE_MAX) a = Math.max(1, message.message_id - n);
+  else if (n !== null && n > PURGE_MAX) {
+    await say('adv.pg_too_many', { n: num(lang, PURGE_MAX) });
+    return true;
+  } else {
+    if (p.slash) await say('adv.pg_usage', { n: num(lang, PURGE_MAX) });
+    return p.slash;
+  }
+  const b = Number(message.message_id);
+  if (b - a > PURGE_MAX) {
+    await say('adv.pg_too_many', { n: num(lang, PURGE_MAX) });
+    return true;
+  }
+  if (message.chat.is_forum || Number(chat.is_forum)) {
+    await send(ctx, c, t(lang, 'adv.pg_forum', { n: num(lang, b - a + 1) }), [[btn(t(lang, 'adv.pg_btn_yes'), `pg:${a}:${b}:${nowSec()}`), btn(t(lang, 'common.cancel'), 'pg:x')]],
+      'purge-confirm', { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } });
+    return true;
+  }
+  await purgeRun(ctx, chat, a, b, from.id);
+  return true;
+}
+
+async function purgeButton(ctx, cq, parts) {
+  const msg = cq.message;
+  const lang = await langOf(cq.from);
+  const chat = msg ? await chats.get(msg.chat.id) : null;
+  if (!chat) return answer(ctx);
+  if (!(await mayPurge(ctx, chat.chat_id, cq.from.id))) return answer(ctx, t(lang, 'adv.pg_denied'), true);
+  await tryCall(ctx, 'deleteMessage', { chat_id: chat.chat_id, message_id: msg.message_id }, 'purge-confirm');
+  if (parts[1] === 'x') return answer(ctx, t(lang, 'common.cancelled'));
+  const a = toInt(parts[1]);
+  const b = toInt(parts[2]);
+  const at = toInt(parts[3]);
+  if (a === null || b === null || at === null || a < 1 || b < a || b - a > PURGE_MAX || nowSec() - at > PURGE_CONFIRM_SEC) return answer(ctx, t(lang, 'adv.pg_expired'), true);
+  await answer(ctx, t(lang, 'adv.pg_started'));
+  return purgeRun(ctx, chat, a, b, cq.from.id);
+}
+
 export async function command(ctx, message) {
   const chat = await chats.get(message.chat.id);
   if (!chat || !Number(chat.registered)) return false;
+  const pg = message.from && !message.sender_chat ? parsePurge(message.text) : null;
+  if (pg) return purge(ctx, chat, message, pg);
   const s = await settings.all(ctx, chat.chat_id);
   if (message.sender_chat && message.sender_chat.id === chat.chat_id && flag(s, 'anon_cmds') && (parseModCommand(message.text) || security.parseCommand(message.text))) {
     const id = await gd.addAnon(chat.chat_id, { text: message.text, entities: message.entities || [], reply_to_message: message.reply_to_message || null,
@@ -389,6 +523,7 @@ async function dropButtons(ctx, msg) {
 }
 
 export async function callback(ctx, cq, parts, handlers) {
+  if (parts[0] === 'pg') return purgeButton(ctx, cq, parts);
   const from = cq.from;
   const lang = await langOf(from);
   if (parts[0] === 'fj') {
@@ -499,6 +634,7 @@ export async function cleanup(ctx, chat, sinceSec) {
 /* Self-destructing messages and due jobs of every chat (lib/jobs.js, at most once a minute). */
 export async function sweep(ctx) {
   const now = nowSec();
+  await purgeSweep(ctx, now);
   const d = await msglog.due(now, 100);
   for (const [chatId, ids] of d.byChat) await tryCall(ctx, 'deleteMessages', { chat_id: chatId, message_ids: ids }, 'ttl-delete');
   await msglog.forget(d.ids);

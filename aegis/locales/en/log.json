@@ -127,5 +127,16 @@
   "chat_copy": "copied the settings of another chat ({key})",
   "stats_weekly": "sent the weekly report to the admins",
   "chat_tagall": "tagged the members who wrote this week",
-  "contest_gifts": "sent contest gifts"
+  "contest_gifts": "sent contest gifts",
+  "system_gifts_card_open": "opened a thank-you card for the creator",
+  "system_gifts_card_sent": "sent the group's thank-you card to the creator",
+  "system_gifts_admin": "gave {target} a thank-you gift",
+  "chat_purge": "removed up to {key} messages with /purge",
+  "feed_add": "added an RSS feed",
+  "feed_remove": "removed an RSS feed",
+  "feed_every": "changed how often an RSS feed is checked",
+  "feed_ask": "changed whether an RSS feed asks for approval",
+  "feed_pause": "paused an RSS feed",
+  "feed_resume": "resumed an RSS feed",
+  "feed_latest": "posted the latest item of an RSS feed"
 }

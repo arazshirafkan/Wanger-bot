@@ -9,5 +9,9 @@
   "shutdown": "desligar",
   "activate": "ativar|ligar",
   "appeal": "recorrer|recurso",
-  "staff": "equipe"
+  "staff": "equipe",
+  "gift": "presente|presentear",
+  "gifts": "presentes|mural de presentes",
+  "paysupport": "ajuda com pagamentos|ajuda pagamento",
+  "terms": "termos"
 }

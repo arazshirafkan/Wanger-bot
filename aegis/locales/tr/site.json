@@ -27,5 +27,16 @@
   "how_2": "Grupta /config gönder ya da Aegis’i özel sohbette açıp grubu seç.",
   "how_3": "Kurulum sihirbazında bir hazır ayar seç — bitti. Her şeyi sonradan değiştirebilirsin.",
   "honest": "Aegis yalnızca Telegram’ın botlara izin verdiği şeyleri yapar: yönetici olmalıdır ve bazı özellikler belirli yönetici yetkileri ister. Üyelerin özel sohbetlerine erişimi yoktur.",
-  "footer": "Aegis, Telegram’ın sunucusuz (serverless) platformunda çalışır."
+  "footer": "Aegis, Telegram’ın sunucusuz (serverless) platformunda çalışır.",
+  "cat_title": "📚 Aegis'in yapabildiği her şey",
+  "cat_search": "Bir özellik ya da komut ara…",
+  "cat_none": "Hiçbir şey bulunamadı.",
+  "cat_priv": "özelde de",
+  "cat_core": "🛡 Gruplar ve kanallar",
+  "cat_fun": "🎮 Eğlence, oyunlar ve araçlar",
+  "cat_hint": "Grupta adminler her birini panelden (🎮 Eğlence) açar ya da kapatır; çoğu komut düz kelimeyle de çalışır.",
+  "f_tools_t": "🧰 Araçlar",
+  "f_tools": "Hatırlatmalar, «şu an yokum» (AFK), çeviri, çok sayıda mesajı bir kerede silmek için /purge ve bot ekibi için en çok kullanılan özellikler.",
+  "f_gift_t": "💝 Yapımcıya hediyeler",
+  "f_gift": "Üyeler botun yapımcısına sembolik bir hediyeyle (ücretsiz) ya da bir Telegram hediyesiyle teşekkür edebilir; hediye duvarı, zaman kapsülleri ve hediyelerle bir yıl."
 }

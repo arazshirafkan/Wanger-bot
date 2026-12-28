@@ -11,5 +11,8 @@
   "appeal": "Recorrer de uma punição",
   "staff": "Painel da equipe (equipe do bot)",
   "about": "O Aegis mantém seus grupos e canais do Telegram seguros e animados — de graça.\n\n🛡 Antispam, antirraid, captcha, proteção contra flood e links, 42 bloqueios\n⚙️ Assistente de configuração, notas, filtros, boas-vindas, advertências e registros\n📢 Canais: posts agendados, pedidos de entrada, votação dos admins nas mensagens diretas\n📊 Estatísticas, pontos, concursos e enquetes\n🎲 100 recursos divertidos: jogos, adivinhação, fontes\n\nAdicione o Aegis ao seu grupo como admin e envie /config.",
-  "about_short": "Gestor de grupos e canais: antispam, captcha, bloqueios, notas, estatísticas, jogos — grátis, em 13 idiomas."
+  "about_short": "Gestor de grupos e canais: antispam, captcha, bloqueios, notas, estatísticas, jogos — grátis, em 13 idiomas.",
+  "gift": "Dar um presente ao criador",
+  "paysupport": "Ajuda com pagamentos",
+  "terms": "Termos de presentes e pagamentos"
 }

@@ -4,19 +4,22 @@
  *   · image tools (gray, sepia, invert, blur, pixelate, circle, rotate, mirror, flip, square, smaller,
  *   as a file) · GIF maker (photos → an animated GIF; a video → a GIF, Telegram's kind: MP4 without
  *   sound) · QR codes (make; read in the image here, or in the Mini App) · text in images (OCR, in the
- *   Mini App with Tesseract.js on the member's device) · PDF check.
+ *   Mini App with Tesseract.js on the member's device) · a meme from a photo (top and bottom text, drawn on the
+ *   member's device in webapp/meme.html; endpoints/media.js sends it to their own chat) · PDF check.
  * Private chat: send a photo, sticker, video, GIF or PDF and pick a tool. Groups: reply with a
  * command (/sticker /tophoto /gif /qr /readqr /ocr /pdf /tools), when media_on; media_who and a daily
  * limit per member (media_daily) apply. Security (ui/security.js) uses qrText() and pdfReport()
  * for the suspicious-content checks.
  *
+ * A photo sent in private also has «☕ Read my cup» (op cf): the coffee reading of ui/fun.js with Gemini.
  * callback_data: md:<job>:<op>   (only the member who asked)  · Panel: g:c:md[:s:<key>]
  * /start payload: md_<job> (a group's tools, opened in private)
  */
 import { InputFile } from 'sdk';
+import * as audit from '../core/audit.js';
 import { APP_URL } from '../config.js';
 import { tzOf } from '../core/clock.js';
-import { checkPdf } from '../core/files.js';
+import { checkPdf, unbase64 } from '../core/files.js';
 import * as img from '../core/image.js';
 import { answer, appBtn, btn, call, me, screen, send, tryCall, urlBtn } from '../core/tg.js';
 import { esc, iso, nowSec, toInt } from '../core/util.js';
@@ -26,6 +29,7 @@ import * as settings from '../engines/settings.js';
 import * as users from '../engines/users.js';
 import { num, pickLang, t, wordCommand } from '../i18n/index.js';
 import { isAdmin } from './enforce.js';
+import { cupFromJob } from './fun.js';
 import { back } from './guard.js';
 import { settingBtn, toggle } from './panel_channel.js';
 
@@ -177,6 +181,23 @@ function pdfText(lang, r) {
   return lines.join('\n');
 }
 
+/*
+ * 🖼 A picture a Mini App drew on the person's device (endpoints/media.js: a meme, the /me card; endpoints/dash.js: a
+ * group's statistics), sent to their own private chat: JPEG or PNG only, ≤ 3 MB, fun.PICS_HOUR an hour (all kinds
+ * together). '' when sent, else the reason to show: 'bad' | 'limit'.
+ */
+const PIC_MAX = 3 * 1024 * 1024;
+export async function sendPicture(ctx, userId, image, caption, kind) {
+  const bytes = unbase64(String(image || '').replace(/^data:image\/[a-z]+;base64,/, ''));
+  const type = bytes ? img.sniff(bytes) : null;
+  if (!bytes || bytes.length > PIC_MAX || (type !== 'jpeg' && type !== 'png')) return 'bad';
+  if ((await fun.picsLately(userId, nowSec())) >= fun.PICS_HOUR) return 'limit';
+  await call(ctx, 'sendPhoto', { chat_id: userId, photo: new InputFile(bytes, `aegis-${kind}.${type === 'png' ? 'png' : 'jpg'}`, { type: `image/${type}` }),
+    caption, parse_mode: 'HTML' }, `pic-${kind}`);
+  await audit.log(userId, 'media.pic', { details: { kind, bytes: bytes.length } });
+  return '';
+}
+
 /* ---------- keyboards ---------- */
 
 function toolRows(lang, j, priv) {
@@ -188,6 +209,8 @@ function toolRows(lang, j, priv) {
     const last = [btn(t(lang, 'media.btn_readqr'), `${p}:rq`)];
     if (priv) last.push(appBtn(t(lang, 'media.btn_ocr'), `${APP_URL}media?j=${j.id}`));
     rows.push(last);
+    /* 😂 a meme from this photo: drawn on the member's device (webapp/meme.html), sent back to their own chat */
+    if (priv) rows.push([appBtn(t(lang, 'media.btn_meme'), `${APP_URL}meme?j=${j.id}`)], [btn(t(lang, 'media.btn_cup'), `${p}:cf`)]);
     return rows;
   }
   if (j.kind === 'sticker') {
@@ -358,6 +381,12 @@ export async function callback(ctx, cq, parts) {
   const op = parts[2];
   const msg = cq.message;
   const chatId = msg ? msg.chat.id : from.id;
+  /* ☕ «Read my cup» (private, a photo): the coffee reading's own limits and Gemini's daily one (ui/fun.js) */
+  if (op === 'cf') {
+    if (chatId < 0 || j.kind !== 'photo') return answer(ctx, t(lang, 'media.gone'), true);
+    await answer(ctx, t(lang, 'media.working'));
+    return cupFromJob(ctx, { user_id: from.id, first_name: from.first_name || '', last_name: from.last_name || '', lang }, j.file_id);
+  }
   if (chatId < 0) {
     const s = await settings.all(ctx, chatId);
     const left = await allowed(ctx, chatId, s, from.id);

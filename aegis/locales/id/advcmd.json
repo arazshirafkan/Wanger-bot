@@ -2,5 +2,6 @@
   "rules": "aturan|peraturan grup",
   "report": "laporkan|lapor",
   "admins": "daftar admin",
-  "mywarns": "peringatanku|peringatan saya"
+  "mywarns": "peringatanku|peringatan saya",
+  "purge": "bersihkan"
 }

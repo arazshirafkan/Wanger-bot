@@ -191,5 +191,21 @@
   "dbd_k_kick": "Tendang",
   "dbd_k_ban": "Blokir",
   "dbd_k_blacklist": "Daftar hitam",
-  "dbd_k_demote": "Penurunan jabatan"
+  "dbd_k_demote": "Penurunan jabatan",
+  "btn_card_pic": "🖼 Sebagai gambar",
+  "card_pic_none": "Belum ada kartu untukmu di grup itu: tulis sesuatu di sana dulu, atau grup itu mematikan statistik dan poin.",
+  "card_pic_hint": "🖼 «Sebagai gambar» menggambar kartu ini di perangkatmu; gambarnya datang ke chat ini, siap dibagikan.",
+  "card_pic_title": "🪪 Kartuku",
+  "card_caption": "🪪 {user} di {title} · @{bot}",
+  "card_l_level": "Level",
+  "card_l_points": "Poin",
+  "card_l_rank": "Peringkat",
+  "card_l_messages": "Pesan",
+  "card_l_thanks": "Terima kasih",
+  "card_l_streak": "Hari berturut-turut",
+  "card_l_badges": "Lencana",
+  "card_l_next": "{n} poin lagi ke level berikutnya",
+  "dbd_pic": "🖼 Kirim sebagai gambar",
+  "dbd_pic_head": "30 hari terakhir",
+  "dbd_pic_caption": "📊 {title} — 30 hari terakhir · @{bot}"
 }

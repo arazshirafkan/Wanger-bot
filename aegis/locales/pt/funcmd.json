@@ -118,5 +118,9 @@
   "currency": "câmbio|cotação|cotações|preço do ouro",
   "weather": "previsão do tempo|tempo em|clima em",
   "yalda": "fal de yalda|leitura de yalda",
-  "kuzeh": "leitura do cântaro"
+  "kuzeh": "leitura do cântaro",
+  "remind": "me lembre|lembre-me",
+  "reminders": "meus lembretes",
+  "afk": "afk|ausente",
+  "tr": "traduza|traduzir"
 }

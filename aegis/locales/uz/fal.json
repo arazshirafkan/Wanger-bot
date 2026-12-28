@@ -53,7 +53,7 @@
   "abjad_note": "<i>Numerologiya fan emas, anʼana — ermak uchun.</i>",
   "coffee_title": "☕ {user}, fincholingizda koʻryapman:",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>Ramziy fol: Aegis fincholingiz rasmiga qaray olmaydi, belgilar tasodifiy tanlanadi. Faqat ermak uchun.</i>",
+  "coffee_note": "<i>Ramziy fol: belgilar tasodifiy tanlanadi. Faqat koʻngilochar uchun.</i>",
   "font_uni_none": "🔤 Unicode shriftlari faqat lotin harflari va raqamlar uchun bor; forscha matn uchun shu sahifadagi uslublar va birikmalarni koʻring.",
   "font_long": "Koʻpi bilan {n} ta belgi yuboring, masalan /font Hello",
   "t_bold": "Qalin",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 Koʻza foli",
   "btn_yl_kuzeh_again": "🏺 Yana chiqarish",
   "btn_yl_hafez": "📜 Yaldo Hofizi",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 Oʻz finjoningizni oʻqishimni xohlaysizmi? Finjoningiz ichining rasmiga /coffee deb javob bering. Rasm oʻqish uchun Google’ning Gemini xizmatiga yuboriladi va Aegis uni saqlamaydi.",
+  "cup_title": "☕ {user}, finjoningizda mana bularni koʻryapman:",
+  "cup_note": "<i>Gemini rasmingizdan oʻqidi, faqat koʻngilochar uchun. Rasm oʻqish uchun Google’ga yuborildi va Aegis uni saqlamaydi.</i>",
+  "cup_none": "☕ Bu qahva finjonining ichiga oʻxshamaydi. Finjonni likopchaga agʻdaring, sovushini kuting, keyin ichining aniq rasmini yuboring.",
+  "cup_bad": "☕ Bu rasmni oʻqiy olmadim. Uni oddiy rasm sifatida yuboring (JPEG yoki PNG, 4 MB gacha)."
 }

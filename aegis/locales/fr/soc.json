@@ -191,5 +191,21 @@
   "dbd_k_kick": "Expulsions",
   "dbd_k_ban": "Bannissements",
   "dbd_k_blacklist": "Liste noire",
-  "dbd_k_demote": "Retraits d’admin"
+  "dbd_k_demote": "Retraits d’admin",
+  "btn_card_pic": "🖼 En image",
+  "card_pic_none": "Pas de carte pour vous dans ce groupe : écrivez-y d'abord, ou le groupe a coupé les statistiques et les points.",
+  "card_pic_hint": "🖼 « En image » dessine cette carte sur votre appareil ; elle arrive dans ce chat, prête à partager.",
+  "card_pic_title": "🪪 Ma carte",
+  "card_caption": "🪪 {user} dans {title} · @{bot}",
+  "card_l_level": "Niveau",
+  "card_l_points": "Points",
+  "card_l_rank": "Rang",
+  "card_l_messages": "Messages",
+  "card_l_thanks": "Mercis",
+  "card_l_streak": "Jours d'affilée",
+  "card_l_badges": "Badges",
+  "card_l_next": "{n} points jusqu'au niveau suivant",
+  "dbd_pic": "🖼 Envoyer en image",
+  "dbd_pic_head": "les 30 derniers jours",
+  "dbd_pic_caption": "📊 {title} — les 30 derniers jours · @{bot}"
 }

@@ -316,5 +316,15 @@
   "cp_done": "✅ {from} kaynağından {n} değer kopyalandı. Kopyalama değişiklik kaydına yazıldı.",
   "tg_head": "📣 {by}, bu hafta yazan {n} üyeyi çağırıyor:",
   "tg_wait": "⏳ Bir grupta üyeler {time} içinde bir kez etiketlenebilir.",
-  "tg_none": "Son 7 günde burada başka kimse yazmadı. (Aegis yalnızca yazarken gördüğü üyeleri etiketleyebilir — Telegram botların herkesi listelemesine izin vermez.)"
+  "tg_none": "Son 7 günde burada başka kimse yazmadı. (Aegis yalnızca yazarken gördüğü üyeleri etiketleyebilir — Telegram botların herkesi listelemesine izin vermez.)",
+  "pg_bot_rights": "🧹 Bunun için «Mesajları silme» yönetici iznine ihtiyacım var.",
+  "pg_usage": "🧹 Silinecek ilk mesaja /purge ile yanıt ver ya da son n mesajı silmek için /purge &lt;n&gt; gönder (en fazla {n}).",
+  "pg_too_many": "🧹 Bir seferde en fazla {n} mesaj.",
+  "pg_forum": "⚠️ Bu grupta konular var. Bot API eski bir mesajın hangi konuda olduğunu bilemez; bu aralıktaki diğer konuların mesajları da silinir.\n{n} mesaj silinsin mi?",
+  "pg_btn_yes": "🧹 Sil",
+  "pg_denied": "Bunu yalnızca sahip ya da mesaj silebilen bir yönetici yapabilir.",
+  "pg_expired": "Bu isteğin süresi doldu. /purge komutunu tekrar gönder.",
+  "pg_started": "🧹 Siliniyor…",
+  "pg_done": "🧹 Tamam: en fazla {n} mesaj silindi. 48 saatten eski mesajlar kalır — Telegram botların onları silmesine izin vermez.",
+  "pg_log": "🧹 {user}, /purge ile en fazla {n} mesaj sildi."
 }

@@ -191,5 +191,21 @@
   "dbd_k_kick": "الطرد",
   "dbd_k_ban": "الحظر",
   "dbd_k_blacklist": "القائمة السوداء",
-  "dbd_k_demote": "سحب الإشراف"
+  "dbd_k_demote": "سحب الإشراف",
+  "btn_card_pic": "🖼 كصورة",
+  "card_pic_none": "لا توجد بطاقة لك في تلك المجموعة: اكتب فيها أولًا، أو أن الإحصاءات والنقاط معطّلة فيها.",
+  "card_pic_hint": "🖼 «كصورة» يرسم هذه البطاقة على جهازك؛ تصل إلى هذه المحادثة جاهزة للمشاركة.",
+  "card_pic_title": "🪪 بطاقتي",
+  "card_caption": "🪪 {user} في {title} · @{bot}",
+  "card_l_level": "المستوى",
+  "card_l_points": "النقاط",
+  "card_l_rank": "الترتيب",
+  "card_l_messages": "الرسائل",
+  "card_l_thanks": "الشكر",
+  "card_l_streak": "أيام متتالية",
+  "card_l_badges": "الشارات",
+  "card_l_next": "{n} نقطة حتى المستوى التالي",
+  "dbd_pic": "🖼 أرسل كصورة",
+  "dbd_pic_head": "آخر 30 يومًا",
+  "dbd_pic_caption": "📊 {title} — آخر 30 يومًا · @{bot}"
 }

@@ -2,5 +2,6 @@
   "rules": "kurallar",
   "report": "bildir|şikayet et",
   "admins": "yöneticiler|adminler",
-  "mywarns": "uyarılarım"
+  "mywarns": "uyarılarım",
+  "purge": "temizle"
 }

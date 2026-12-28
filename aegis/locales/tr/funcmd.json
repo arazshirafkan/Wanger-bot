@@ -118,5 +118,9 @@
   "currency": "döviz|döviz kuru|döviz kurları|altın fiyatı",
   "weather": "hava durumu|hava tahmini",
   "yalda": "yalda falı|yelda falı",
-  "kuzeh": "testi falı"
+  "kuzeh": "testi falı",
+  "remind": "bana hatırlat|hatırlat bana",
+  "reminders": "hatırlatıcılarım",
+  "afk": "afk|uzaktayım",
+  "tr": "çevir"
 }

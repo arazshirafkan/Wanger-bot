@@ -53,7 +53,7 @@
   "abjad_note": "<i>La numérologie est une tradition, pas une science — pour s'amuser.</i>",
   "coffee_title": "☕ {user}, dans votre tasse je vois :",
   "coffee_line": "{emoji} <b>{name}</b> — {meaning}",
-  "coffee_note": "<i>Une lecture symbolique : Aegis ne peut pas regarder la photo de votre tasse, les signes sont tirés au hasard. Pour s'amuser.</i>",
+  "coffee_note": "<i>Une lecture symbolique : les signes sont tirés au hasard. Pour le plaisir seulement.</i>",
   "font_uni_none": "🔤 Les polices Unicode n’existent que pour les lettres latines et les chiffres ; pour un texte persan, voyez les styles de cette page et les combinaisons.",
   "font_long": "Au plus {n} caractères, par ex. /font Bonjour",
   "t_bold": "Gras",
@@ -366,5 +366,10 @@
   "btn_yl_kuzeh": "🏺 La cruche",
   "btn_yl_kuzeh_again": "🏺 Tirer encore",
   "btn_yl_hafez": "📜 Hafez de Yalda",
-  "yl_intro": "<i>{text}</i>"
+  "yl_intro": "<i>{text}</i>",
+  "cup_hint": "📸 Vous voulez que je lise votre propre tasse ? Répondez /coffee à une photo de l’intérieur de votre tasse. La photo est envoyée à Gemini de Google pour être lue et n’est pas conservée par Aegis.",
+  "cup_title": "☕ {user}, voici ce que je vois dans votre tasse :",
+  "cup_note": "<i>Lu par Gemini à partir de votre photo, pour le plaisir seulement. La photo a été envoyée à Google pour être lue et n’est pas conservée par Aegis.</i>",
+  "cup_none": "☕ Cela ne ressemble pas à l’intérieur d’une tasse de café. Retournez la tasse sur sa soucoupe, laissez-la refroidir, puis envoyez une photo nette de l’intérieur.",
+  "cup_bad": "☕ Je n’ai pas pu lire cette photo. Envoyez-la comme une photo ordinaire (JPEG ou PNG, 4 Mo au plus)."
 }

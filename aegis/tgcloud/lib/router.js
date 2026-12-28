@@ -28,6 +28,7 @@
  *   rk:<id>:y|n   risk alert feedback          ld:<id>:end   end an emergency lock, read-only or raid mode
  *   fj:<chat>     forced join re-check         rp:<id>:d|m|b|x   a member's report: delete/mute/ban/dismiss
  *   an:<id>       a real admin confirms an anonymous admin's command — ui/advanced.js
+ *   pg:<first>:<last>:<at> | pg:x   confirm or cancel a /purge in a group with topics — ui/advanced.js
  *   pq:<id>:a|r   publish / reject a post waiting for approval — ui/channel.js
  *   ct:<id>:j     join a raffle — ui/social.js
  *   qa:<id>:…  apl:<id>:y|n  apc:<id>  rv:<id>:u|o   questions, appeals, reviews — ui/social.js (qa)
@@ -35,7 +36,9 @@
  *   lg            language picker            lg:<fa|en|ru|zh|fr>   set language
  *   jc            "✅ I joined" (re-check, no cache)
  *   mm            main menu                  hp                    help
- *   cl… g:…       my chats and a chat's panel (any admin with access) — ui/panel.js
+ *   tp:on         💡 show the panels' «did you know» tips again (from ❓ Help) — ui/start.js
+ *   cl… g:…       my chats and a chat's panel (any admin with access) — ui/panel.js; g:c:tp:<i>|h the next tip /
+ *                 hide tips; g:c:C:r… a channel's 📰 RSS feeds — ui/panel_posts.js
  *   db… xp…       the channels dashboard and posting to several channels — ui/dashboard.js
  *   op os oj… ob… bc:… ox sy:…   owner panel and global switch (OWNER_ID only; anyone else gets a
  *                 silent answer) — ui/owner.js, ui/owner_bc.js, ui/admin.js
@@ -51,10 +54,14 @@
  * requester's private chat (ui/security.js).
  * pre_checkout_query, and successful_payment / refunded_payment in private: ⭐ «support Aegis» (ui/admin.js), even
  * while shut down (the payment is kept; a new one is refused); dn… its buttons; /start support opens it.
+ * 💝 Gifts to the creator (ui/owner.js): gf… for anyone (after the forced join), og… the owner's; /gift /gifts
+ * /paysupport /terms in private, /start gift|gifts; /gift and /gifts in a group answer with a button to the private
+ * chat. Invoices with a gft:/gol: payload (a Telegram gift, a goal's share) are checked and handled there.
  * poll / poll_answer / message_reaction_count: poll results and votes, reactions on channel posts
  * (ui/social.js). Group messages that passed every check count for stats, points and contests;
  * /me /top /give /take (ui/social.js) and /ask /anon (qa in ui/social.js) come before the moderation commands.
- * Private: /appeal (or «اعتراض»), /start q_<chat> a_<chat> ap_<punishment> (qa in ui/social.js).
+ * Private: /appeal (or «اعتراض»), /start q_<chat> a_<chat> ap_<punishment> (qa in ui/social.js); /start mc_<chat>: my /me card
+ *   in that group, with «🖼 As a picture» (webapp/card.html; ui/social.js cardOpen).
  * Phase 9: fun commands and games (ui/fun.js) and media tools (ui/media.js) come after /ask /anon in
  * groups (their answers after the stats); in private, after the other commands: a fun command, a media
  * command, a private game's answer, a photo / sticker / video / GIF / PDF (its tools); /start md_<job>.
@@ -72,7 +79,7 @@
  */
 import { OWNER_ID } from './config.js';
 import { answer, createCtx, isOurWake, isTickPost, me, send, tryCall } from './core/tg.js';
-import { mentionOf, parseCommand, startPayload, syncCommands, syncDescriptions, syncOwnerCommands } from './core/commands.js';
+import { MOD_COMMANDS, SLASH_NAMES, mentionOf, parseCommand, parseModCommand, startPayload, syncCommands, syncDescriptions, syncOwnerCommands } from './core/commands.js';
 import * as dedupe from './core/dedupe.js';
 import * as errors from './core/errors.js';
 import * as kv from './core/kv.js';
@@ -113,13 +120,25 @@ import { qa } from './ui/social.js';
 import * as social from './ui/social.js';
 import * as start from './ui/start.js';
 
-const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy']);
+const OWNER_HEADS = new Set(['op', 'os', 'oj', 'ob', 'bc', 'ox', 'sy', 'og']);
 const PANEL_HEADS = new Set(['cl', 'ca', 'g']);
-const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons']);
-export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp']);
+const OWNER_INPUTS = new Set(['join_add', 'bc_content', 'bc_buttons', ...owner.GIFT_OWNER_INPUTS]);
+export const GROUP_HEADS = new Set(['pu', 'bt', 'cp', 'rk', 'ld', 'fj', 'rp', 'an', 'pg', 'pq', 'ct', 'qa', 'apl', 'apc', 'rv', 'fn', 'md', 'nop', 'dv', 'qp', 'gc', 'ga']);
 const DASH_HEADS = new Set(['db', 'xp']);
 const PANELS = [panelMod, panelLocks, panelFed, panelAdv, panelTopics, panelChannel, panelPosts, dashboard, panelSocial, panelQa, qa];
-const isUserInput = (kind) => kind === 'adm_pick' || PANELS.some((p) => p.INPUTS.has(kind));
+/*
+ * Usage (engines/system.js usage): a handled group command counts as c.<name> when it is a slash command Aegis knows or a
+ * moderation word; fun features count themselves (f.<code>, ui/fun.js); a private command as c.<its command>.
+ */
+const COUNTED = new Set([...SLASH_NAMES, ...MOD_COMMANDS, 'save', 'get', 'notes', 'clear', 'filter', 'stop', 'filters', 'tagall', 'sticker', 'tophoto', 'gif', 'qr',
+  'readqr', 'ocr', 'pdf', 'tools', 'purge']);
+function usageKey(text) {
+  const m = /^\/([A-Za-z_]{2,20})(?:@|\s|$)/.exec(String(text || '').trim());
+  if (m) return COUNTED.has(m[1].toLowerCase()) ? `c.${m[1].toLowerCase()}` : null;
+  const p = parseModCommand(text);
+  return p ? `c.${p.cmd}` : null;
+}
+const isUserInput = (kind) => kind === 'adm_pick' || owner.GIFT_INPUTS.has(kind) || PANELS.some((p) => p.INPUTS.has(kind));
 const hasKeyboard = (kind) => kind === 'adm_pick' || PANELS.some((p) => p.KEYBOARD_INPUTS.has(kind));
 
 function result(ctx) {
@@ -145,6 +164,7 @@ async function run(kind, pctx, fn, extra = {}) {
     ctx.funOn = globals.on(s, 'g_fun');
     ctx.mediaOn = globals.on(s, 'g_media');
     await fn(ctx);
+    if (ctx.used) await system.usage.hit(ctx.used);
   } catch (err) {
     await errors.record(ctx, err, { source: kind, updateId: ctx.updateId || 0, chatId: ctx.chatId || 0, userId: ctx.userId || 0 });
   }
@@ -170,8 +190,14 @@ async function openPayload(ctx, user, from, payload, place = null) {
   if (q) return qa.startQuestion(ctx, user, toInt(q[2]), q[1] === 'a');
   const ap = /^ap_(\d{1,12})$/.exec(String(payload || ''));
   if (ap) return qa.startAppeal(ctx, user, toInt(ap[1]));
+  const mc = /^mc_(-\d{5,16})$/.exec(String(payload || ''));
+  if (mc) return social.cardOpen(ctx, user, toInt(mc[1]), place);
   if (payload === 'help') return start.help(ctx, user);
   if (payload === 'support' && (await admin.supportScreen(ctx, user))) return null;
+  if (payload === 'gift') return user.user_id === OWNER_ID ? owner.giftOwnerHome(ctx, user.lang, place) : owner.giftMenu(ctx, user, place);
+  if (payload === 'gifts') return owner.giftCallback(ctx, user, ['gf', 'w'], place);
+  const pf = /^pf([A-Za-z0-9]{10})$/.exec(String(payload || ''));
+  if (pf) return owner.chainOpen(ctx, user, pf[1], place);
   const md = /^md_(\d{1,12})$/.exec(String(payload || ''));
   if (md && ctx.mediaOn) return media.openJob(ctx, user, toInt(md[1]));
   return start.welcome(ctx, user, from, place);
@@ -203,6 +229,7 @@ export function onMessage(message, pctx) {
 async function input(ctx, user, message, pending) {
   const lang = user.lang;
   if (pending.kind === 'adm_pick') return panel.pickInput(ctx, user, message, pending.data);
+  if (owner.GIFT_INPUTS.has(pending.kind) || owner.GIFT_OWNER_INPUTS.has(pending.kind)) return owner.giftInput(ctx, user, message, pending);
   if (panelMod.INPUTS.has(pending.kind)) return panelMod.input(ctx, user, message, pending);
   if (panelLocks.INPUTS.has(pending.kind)) return panelLocks.input(ctx, user, message, pending);
   if (panelFed.INPUTS.has(pending.kind)) return panelFed.input(ctx, user, message, pending);
@@ -240,7 +267,9 @@ async function handleMessage(ctx, message) {
   ctx.userId = from.id;
   /* Stars were paid or refunded: always kept, even while shut down (Telegram has moved them already) */
   if (message.successful_payment || message.refunded_payment) {
-    await admin.paid(ctx, await users.touch(from, { started: true }), message);
+    const payer = await users.touch(from, { started: true });
+    if (message.successful_payment && owner.isGiftPayload(message.successful_payment.invoice_payload)) await owner.giftPaid(ctx, payer, message);
+    else await admin.paid(ctx, payer, message);
     return;
   }
   const isOwner = from.id === OWNER_ID;
@@ -251,6 +280,7 @@ async function handleMessage(ctx, message) {
   const pending = await state.get(from.id);
   const isInput = !!pending && (isUserInput(pending.kind) || (isOwner && OWNER_INPUTS.has(pending.kind)) || admin.INPUTS.has(pending.kind));
   const cmd = parseCommand(message.text, { aliases: !isInput });
+  if (cmd && cmd !== 'unknown') ctx.used = `c.${cmd}`;
   if (cmd === 'cancel') {
     await state.clear(from.id);
     if (pending && hasKeyboard(pending.kind)) await send(ctx, from.id, t(user.lang, 'common.cancelled'), null, 'cancelled', { reply_markup: { remove_keyboard: true } });
@@ -279,6 +309,10 @@ async function handleMessage(ctx, message) {
   else if (cmd === 'help') await start.help(ctx, user);
   else if (cmd === 'config') await panel.chatsList(ctx, user);
   else if (cmd === 'appeal') await qa.startAppeal(ctx, user);
+  else if (cmd === 'gift') await (isOwner ? owner.giftOwnerHome(ctx, user.lang) : owner.giftMenu(ctx, user));
+  else if (cmd === 'gifts') await owner.giftCallback(ctx, user, ['gf', 'w'], null);
+  else if (cmd === 'paysupport') await owner.payHelp(ctx, user);
+  else if (cmd === 'terms') await owner.terms(ctx, user);
   else if (isOwner && cmd === 'panel') await owner.panel(ctx, user.lang);
   else if (isOwner && cmd === 'status') await admin.status(ctx, user.lang);
   else if (isOwner && cmd === 'shutdown') await admin.askShutdown(ctx, user.lang);
@@ -309,13 +343,22 @@ async function handleGroupMessage(ctx, message) {
   if (cmd === 'config' || cmd === 'panel' || cmd === 'help' || (cmd === 'start' && slash)) {
     const mention = mentionOf(message.text);
     if (mention && mention !== String((await me(ctx)).username).toLowerCase()) return;
+    ctx.used = `c.${cmd}`;
     if (cmd === 'help' || cmd === 'start') await group.helpInGroup(ctx, message);
     else await group.configInGroup(ctx, message);
+    return;
+  }
+  if (slash && (cmd === 'gift' || cmd === 'gifts')) {
+    const mention = mentionOf(message.text);
+    if (mention && mention !== String((await me(ctx)).username).toLowerCase()) return;
+    ctx.used = `c.${cmd}`;
+    if (await owner.giftInGroup(ctx, message, cmd)) await deleteCommand(ctx, known, message);
     return;
   }
   if ((await advanced.command(ctx, message)) || (await advanced.notesCommand(ctx, message)) || (await social.command(ctx, message)) || (await qa.command(ctx, message))
     || (ctx.funOn && (await fun.command(ctx, message))) || (ctx.mediaOn && (await media.command(ctx, message)))
     || (await security.command(ctx, message)) || (await moderation.handle(ctx, message))) {
+    if (!ctx.used) ctx.used = usageKey(message.text);
     await deleteCommand(ctx, known, message);
     return;
   }
@@ -381,7 +424,8 @@ export function onPreCheckout(q, pctx) {
   return run('pre_checkout_query', pctx, async (ctx) => {
     if (!q || !q.from || !q.id) return;
     ctx.userId = q.from.id;
-    await admin.preCheckout(ctx, q);
+    if (owner.isGiftPayload(q.invoice_payload)) await owner.giftPreCheckout(ctx, q);
+    else await admin.preCheckout(ctx, q);
   });
 }
 
@@ -467,6 +511,7 @@ async function ownerCallback(ctx, user, parts, place) {
   if (head === 'os') return owner.stats(ctx, lang, place);
   if (head === 'oj') return owner.joinCallback(ctx, lang, parts, place);
   if (head === 'sy') return admin.sysCallback(ctx, lang, parts, place);
+  if (head === 'og') return owner.giftOwnerCallback(ctx, user, parts, place);
   return ownerBc.callback(ctx, lang, parts, place);
 }
 
@@ -534,6 +579,7 @@ async function handleCallback(ctx, cq) {
     if (head0 === 'fn') return fun.callback(ctx, cq, parts);
     if (head0 === 'md') return media.callback(ctx, cq, parts);
     if (head0 === 'nop') return answer(ctx);
+    if (head0 === 'gc' || head0 === 'ga') return owner.giftGroupCallback(ctx, cq, parts);
     if (qa.HEADS.has(head0)) return qa.callback(ctx, cq, parts);
     return security.HEADS.has(head0) ? security.callback(ctx, cq, parts) : moderation.callback(ctx, cq, parts);
   }
@@ -594,7 +640,9 @@ async function privateCallback(ctx, cq, from, place) {
   if (PANEL_HEADS.has(head)) return panel.callback(ctx, user, parts, place);
   if (DASH_HEADS.has(head)) return dashboard.callback(ctx, user, parts, place);
   if (head === 'hp') return start.help(ctx, user, place);
+  if (head === 'tp') return start.tipsOn(ctx, user, place);
   if (head === 'dn') return (await admin.supportCallback(ctx, user, parts, place)) || start.welcome(ctx, user, from, place);
+  if (head === 'gf') return owner.giftCallback(ctx, user, parts, place);
   return start.welcome(ctx, user, from, place);
 }
 

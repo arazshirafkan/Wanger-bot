@@ -191,5 +191,21 @@
   "dbd_k_kick": "Atmalar",
   "dbd_k_ban": "Yasaklamalar",
   "dbd_k_blacklist": "Kara liste",
-  "dbd_k_demote": "Yetki düşürmeler"
+  "dbd_k_demote": "Yetki düşürmeler",
+  "btn_card_pic": "🖼 Resim olarak",
+  "card_pic_none": "O grupta senin için bir kart yok: önce orada bir şey yaz, ya da grupta istatistik ve puanlar kapalı.",
+  "card_pic_hint": "🖼 «Resim olarak» bu kartı cihazında çizer; paylaşmaya hazır olarak bu sohbete gelir.",
+  "card_pic_title": "🪪 Kartım",
+  "card_caption": "🪪 {user} · {title} · @{bot}",
+  "card_l_level": "Seviye",
+  "card_l_points": "Puan",
+  "card_l_rank": "Sıra",
+  "card_l_messages": "Mesaj",
+  "card_l_thanks": "Teşekkür",
+  "card_l_streak": "Art arda gün",
+  "card_l_badges": "Rozetler",
+  "card_l_next": "Sonraki seviyeye {n} puan",
+  "dbd_pic": "🖼 Resim olarak gönder",
+  "dbd_pic_head": "son 30 gün",
+  "dbd_pic_caption": "📊 {title} — son 30 gün · @{bot}"
 }

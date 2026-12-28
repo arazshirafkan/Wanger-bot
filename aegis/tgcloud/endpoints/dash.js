@@ -3,21 +3,25 @@
  * panel): { chat } gives the page its texts and 30 days of numbers. Only for someone Telegram's init
  * data names (verified by the platform) who is an admin of that group with at least View access —
  * checked live, like every panel screen. Groups only (a channel has its own analytics).
+ * { chat, action: 'send', image }: the page drew the numbers as a picture on the device (🖼); it goes to the admin's own
+ * private chat (ui/media.js sendPicture: JPEG or PNG, ≤ 3 MB, a few an hour), with the same live check first.
  */
 import { EndpointError } from 'sdk';
 import * as errors from '../lib/core/errors.js';
-import { createCtx } from '../lib/core/tg.js';
-import { isoMinute, nowSec, toInt } from '../lib/core/util.js';
+import { createCtx, me } from '../lib/core/tg.js';
+import { esc, isoMinute, nowSec, short, toInt } from '../lib/core/util.js';
 import * as admins from '../lib/engines/admins.js';
 import * as chats from '../lib/engines/chats.js';
 import * as punish from '../lib/engines/punish.js';
 import { stats } from '../lib/engines/social.js';
 import * as users from '../lib/engines/users.js';
 import { isRtl, pickLang, t } from '../lib/i18n/index.js';
+import { PICS_HOUR } from '../lib/engines/fun.js';
+import { sendPicture } from '../lib/ui/media.js';
 
 const plain = (s) => String(s).replace(/[\u200F\u2068\u2069]/g, '').replace(/<[^>]+>/g, '');
 const WORDS = ['title', 'messages', 'active', 'members', 'hours', 'top', 'punish', 'today', 'd7', 'd30', 'count', 'joins', 'leaves', 'none', 'note', 'close',
-  'k_warn', 'k_mute', 'k_restrict', 'k_quarantine', 'k_kick', 'k_ban', 'k_blacklist', 'k_demote'];
+  'pic', 'pic_head', 'k_warn', 'k_mute', 'k_restrict', 'k_quarantine', 'k_kick', 'k_ban', 'k_blacklist', 'k_demote'];
 
 export default async function (input, pctx) {
   const init = (pctx && pctx.initData) || {};
@@ -32,6 +36,12 @@ export default async function (input, pctx) {
   try {
     const acc = await admins.liveAccess(ctx, c, user.id);
     if (!acc.member || acc.level < admins.L.view) throw new EndpointError(plain(t(lang, 'soc.dbd_no_access')), { code: 'NO_ACCESS' });
+    if (input.action === 'send') {
+      const caption = t(lang, 'soc.dbd_pic_caption', { title: esc(short(plain(chat.title || ''), 40)), bot: esc((await me(ctx)).username) });
+      const why = await sendPicture(ctx, user.id, input.image, caption, 'stats');
+      if (why) throw new EndpointError(plain(t(lang, why === 'limit' ? 'media.pic_limit' : 'media.pic_bad', { n: PICS_HOUR })), { code: why.toUpperCase() });
+      return { ok: true, text: plain(t(lang, 'media.pic_sent')) };
+    }
     const now = nowSec();
     const days = (await stats.days(c, 30, now)).map((d) => ({ day: isoMinute(Number(d.day) * 86400).slice(0, 10), messages: Number(d.messages), active: Number(d.active),
       joins: Number(d.joins), leaves: Number(d.leaves) })).reverse();
@@ -44,7 +54,8 @@ export default async function (input, pctx) {
       lang, rtl: isRtl(lang), title: plain(chat.title || ''), members: Number(chat.member_count) || 0,
       totals: { d1: await sum(1), d7: await sum(7), d30: await sum(30) },
       days, hours, top, punish: await punish.kindCounts(c, now - 30 * 86400),
-      text: Object.fromEntries(WORDS.map((w) => [w, plain(t(lang, `soc.dbd_${w}`))])),
+      bot: (await me(ctx)).username,
+      text: { ...Object.fromEntries(WORDS.map((w) => [w, plain(t(lang, `soc.dbd_${w}`))])), pic_sending: plain(t(lang, 'media.pic_sending')) },
     };
   } catch (err) {
     if (err instanceof EndpointError) throw err;

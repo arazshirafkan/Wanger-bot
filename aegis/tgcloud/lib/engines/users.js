@@ -65,6 +65,11 @@ export async function setCity(userId, place) {
   await db.run(sql`UPDATE aegis_users SET city = ${JSON.stringify(place)} WHERE user_id = ${userId}`);
 }
 
+/* 💡 the «did you know» tips in the panels: shown (1) or hidden (0) */
+export async function setTips(userId, on) {
+  await db.run(sql`UPDATE aegis_users SET tips = ${on ? 1 : 0} WHERE user_id = ${userId}`);
+}
+
 export async function markBlocked(userId) {
   await db.run(sql`UPDATE aegis_users SET blocked = 1, blocked_at = ${nowSec()} WHERE user_id = ${userId} AND blocked = 0`);
 }
@@ -83,6 +88,18 @@ export async function reachableAfter(cursor, limit, except = 0) {
   const rows = await db.all(sql`SELECT user_id FROM aegis_users WHERE started = 1 AND blocked = 0 AND user_id > ${cursor} AND user_id != ${except}
     ORDER BY user_id LIMIT ${limit}`);
   return rows.map((r) => Number(r.user_id));
+}
+
+/* 💝 The creator's givers who can be written to (started, not blocked, not blocked by the owner), for a thank-you broadcast. */
+export async function giversAfter(cursor, limit, except = 0) {
+  const rows = await db.all(sql`SELECT g.user_id AS user_id FROM aegis_givers g JOIN aegis_users u ON u.user_id = g.user_id
+    WHERE g.user_id > ${cursor} AND g.user_id != ${except} AND g.blocked = 0 AND (g.gifts > 0 OR g.stars > 0) AND u.started = 1 AND u.blocked = 0
+    ORDER BY g.user_id LIMIT ${limit}`);
+  return rows.map((r) => Number(r.user_id));
+}
+export async function countGivers(except = 0) {
+  return Number((await db.get(sql`SELECT COUNT(*) AS n FROM (SELECT 1 FROM aegis_givers g JOIN aegis_users u ON u.user_id = g.user_id
+    WHERE g.user_id != ${except} AND g.blocked = 0 AND (g.gifts > 0 OR g.stars > 0) AND u.started = 1 AND u.blocked = 0 LIMIT 1000000)`)).n);
 }
 
 export async function countReachable(except = 0) {

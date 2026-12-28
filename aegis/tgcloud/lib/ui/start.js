@@ -3,11 +3,13 @@
  * Every screen edits the pressed message when there is one, else sends a new message.
  */
 import { OWNER_ID } from '../config.js';
-import { appUrl, btn, me, screen, urlBtn } from '../core/tg.js';
+import { appBtn, appUrl, btn, me, screen, urlBtn } from '../core/tg.js';
 import { fullName, iso } from '../core/util.js';
 import { addToChannelUrl, addToGroupUrl, deepLinkRights } from '../engines/rights.js';
 import { staff, stars } from '../engines/system.js';
+import * as users from '../engines/users.js';
 import { langFlag, langName, langRows, LANGS, t } from '../i18n/index.js';
+import { giftOpen } from './owner.js';
 
 /* Picker text: the prompt in every language (the user may not have one yet). */
 export function pickerText(current) {
@@ -33,7 +35,11 @@ export async function mainRows(ctx, lang, userId) {
     [urlBtn(t(lang, 'start.btn_add_group'), addToGroupUrl(bot)), urlBtn(t(lang, 'start.btn_add_channel'), addToChannelUrl(bot))],
     [btn(t(lang, 'start.btn_language'), 'lg'), btn(t(lang, 'start.btn_help'), 'hp')],
   ];
-  if ((await stars.config(ctx)).on) rows.push([btn(t(lang, 'start.btn_support'), 'dn')]);
+  const extra = [];
+  if (userId === OWNER_ID) extra.push(btn(t(lang, 'gift.btn_owner_menu'), 'og'));
+  else if (await giftOpen(ctx)) extra.push(btn(t(lang, 'start.btn_gift'), 'gf'));
+  if ((await stars.config(ctx)).on) extra.push(btn(t(lang, 'start.btn_support'), 'dn'));
+  if (extra.length) rows.push(extra);
   if (userId === OWNER_ID) rows.push([btn(t(lang, 'start.btn_owner'), 'op')]);
   else if (userId && (await staff.get(userId))) rows.push([btn(t(lang, 'start.btn_staff'), 'sa')]);
   return rows;
@@ -52,11 +58,23 @@ export async function siteUrl(ctx, lang) {
   return `${await appUrl(ctx)}about#${q}`; /* the host serves about.html at /about (it redirects the .html form) */
 }
 
-export async function help(ctx, user, place = null) {
+export async function help(ctx, user, place = null, notice = '') {
   const lang = user.lang;
-  const parts = [t(lang, 'start.help')];
+  const parts = notice ? [notice, '', t(lang, 'start.help')] : [t(lang, 'start.help')];
   if (user.user_id === OWNER_ID) parts.push('', t(lang, 'start.help_owner'));
-  return screen(ctx, user.user_id, place, parts.join('\n'), [[urlBtn(t(lang, 'start.btn_site'), await siteUrl(ctx, lang))], [btn(t(lang, 'common.back'), 'mm')]], 'help');
+  const site = await siteUrl(ctx, lang);
+  /* 📚 every feature, searchable, with the add links (webapp/catalog.html: the same fragment as the landing page) */
+  const rows = [[appBtn(t(lang, 'start.btn_catalog'), site.replace('/about#', '/catalog#'))], [urlBtn(t(lang, 'start.btn_site'), site)]];
+  /* 💡 an admin who hid the panels' tips gets them back here (tp:on) */
+  if (Number(user.tips) === 0) rows.push([btn(t(lang, 'tip.btn_show'), 'tp:on')]);
+  rows.push([btn(t(lang, 'common.back'), 'mm')]);
+  return screen(ctx, user.user_id, place, parts.join('\n'), rows, 'help');
+}
+
+/* tp:on (❓ Help): the «did you know» tips in the panels again */
+export async function tipsOn(ctx, user, place) {
+  await users.setTips(user.user_id, true);
+  return help(ctx, { ...user, tips: 1 }, place, t(user.lang, 'tip.shown'));
 }
 
 /* "Join these channels first": one URL button per missing channel, then "✅ I joined". */
