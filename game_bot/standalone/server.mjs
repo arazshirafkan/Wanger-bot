@@ -38,6 +38,13 @@ async function sendVerification(email, name, token) {
   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Verify your Wanger Game account',html:`<p>Hello ${name.replace(/[<>]/g,'')}</p><p><a href="${url}">Verify your email address</a>. This link expires in one hour.</p>`})});
   if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send verification email.');
 }
+async function sendPasswordReset(email,name,token) {
+  if(!process.env.RESEND_API_KEY||!process.env.MAIL_FROM) throw new HttpError(503,'EMAIL_DELIVERY_NOT_CONFIGURED','Email delivery is not configured on this server.');
+  const url=new URL('/reset',APP_ORIGIN||'http://localhost:'+PORT); url.searchParams.set('token',token);
+  const safeName=String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Reset your Wanger Game password',html:`<p>Hello ${safeName}</p><p><a href="${url}">Reset your password</a>. This link expires in one hour.</p>`})});
+  if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send password reset email.');
+}
 function rateLimit(req, bucket, limit, windowSec=60) {
   const ip=String(req.socket.remoteAddress||'unknown').slice(0,80);
   const key=sha(ip+':'+bucket); const t=now();
@@ -66,6 +73,24 @@ async function route(req,res) {
       const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO email_verifications(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),id,now()+VERIFY_TTL);
       try { await sendVerification(email,name,token); } catch(e) { database.prepare('DELETE FROM users WHERE id=?').run(id); throw e; }
       return json(res,202,{ok:true,message:'Check your email to verify your account.'});
+    }
+    if(path==='/api/auth/forgot-password'&&req.method==='POST') {
+      rateLimit(req,'forgot-password',4,3600);
+      const email=String(input.email||'').trim().toLowerCase();
+      const user=database.prepare('SELECT id,email,name FROM users WHERE email=?').get(email);
+      if(user) { const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),user.id,now()+VERIFY_TTL); await sendPasswordReset(user.email,user.name,token); }
+      return json(res,202,{ok:true,message:'If the account exists, a reset link has been sent.'});
+    }
+    if(path==='/api/auth/reset-password'&&req.method==='POST') {
+      rateLimit(req,'reset-password',8,3600);
+      const token=String(input.token||''), password=String(input.password||'');
+      if(password.length<12||password.length>200) throw new HttpError(400,'INVALID_PASSWORD','Use a password of at least 12 characters.');
+      const row=database.prepare('SELECT user_id,expires_at,used_at FROM password_resets WHERE token_hash=?').get(sha(token));
+      if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+      database.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash(password),row.user_id);
+      database.prepare('UPDATE password_resets SET used_at=? WHERE token_hash=?').run(now(),sha(token));
+      database.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now(),row.user_id);
+      return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
     }
     if(path==='/api/auth/verify'&&req.method==='POST') {\n      rateLimit(req,'verify',12,3600);
       const token=String(input.token||''); const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
