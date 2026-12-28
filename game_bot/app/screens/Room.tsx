@@ -4,7 +4,7 @@ import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName, useApp } from '../ctx';
 import { n, rtl, t } from '../i18n';
-import { call, copyText, haptic, logEvent, openLink, shareMessage, switchInline } from '../tg';
+import { call, copyText, haptic, inTelegram, logEvent, openLink, shareMessage, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
 import { myTurn, type RoomView, useRoom } from '../useRoom';
 
@@ -80,6 +80,21 @@ function InviteSheet({ roomId, onClose }: { roomId: string; onClose: () => void 
 
   const send = async () => {
     haptic.medium();
+    if (!inTelegram && inv) {
+      try {
+        if (navigator.share) await navigator.share({ title: t('lobby_invite'), text: inv.text, url: inv.link });
+        else {
+          const copied = await copyText(inv.link);
+          if (!copied) throw new Error('share-unavailable');
+          toast(t('invite_copied'), 'good');
+        }
+        logEvent('invite', { step: 'web-share' });
+        onClose();
+      } catch (error) {
+        if ((error as Error).name !== 'AbortError') toast(t('error_generic'), 'bad');
+      }
+      return;
+    }
     if (inv?.id) {
       try {
         const r = await shareMessage(inv.id);
