@@ -95,7 +95,13 @@ export function App() {
           <div class="stack" style={{ alignItems: 'center' }}>
             <div style={{ fontSize: '44px' }}>🎮</div>
             <h2>{t('app_name')}</h2>
-            <p class="hint">{failed === 'outside' ? 'Open this app from Telegram.' : t('error_generic')}</p>
+            {failed === 'outside' ? (
+              <>
+                <h3>{t('web_standalone_title')}</h3>
+                <p class="hint">{t('web_standalone_text')}</p>
+                <small class="hint">{t('web_standalone_status')}</small>
+              </>
+            ) : <p class="hint">{t('error_generic')}</p>}
           </div>
         </div>
       </div>
