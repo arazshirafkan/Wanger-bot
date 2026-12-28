@@ -14,7 +14,7 @@ import { Ranks } from './screens/Ranks';
 import { Room } from './screens/Room';
 import { Settings } from './screens/Settings';
 import { Solo } from './screens/Solo';
-import { call, inTelegram, launchLang, logEvent, onNotJoined, setBack, setSwipes, startParam, webApp } from './tg';
+import { call, launchLang, logEvent, onNotJoined, setBack, setSwipes, startParam, webApp } from './tg';
 import { Icon, Spinner, Toasts } from './ui';
 
 type Boot = { me: Me; join: { ok: boolean; missing?: { title: string; url: string | null }[] } };
