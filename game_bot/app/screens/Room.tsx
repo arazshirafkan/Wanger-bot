@@ -3,7 +3,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName, useApp } from '../ctx';
-import { n, rtl, t } from '../i18n';
+import { has, n, rtl, t } from '../i18n';
 import { payloadFor } from '../../tgcloud/lib/payload.js';
 import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink, shareMessage, siteLink, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
@@ -12,7 +12,9 @@ import { ChatBar, ChatBubble, ChatPanel } from './Chat';
 
 export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean> };
 
-const BOARDS: Record<string, () => Promise<{ default: ComponentType<BoardProps> }>> = {
+type Load = () => Promise<{ default: ComponentType<BoardProps> }>;
+const from = (games: string[], load: Load): Record<string, Load> => Object.fromEntries(games.map((g) => [g, load]));
+const BOARDS: Record<string, Load> = {
   ttt: () => import('../games/TicTacToe'),
   bg: () => import('../games/Backgammon'),
   hokm: () => import('../games/Hokm'),
@@ -29,10 +31,16 @@ const BOARDS: Record<string, () => Promise<{ default: ComponentType<BoardProps> 
   mancala: () => import('../games/Mancala'),
   yacht: () => import('../games/Yacht'),
   mines: () => import('../games/Mines'),
+  ...from(['hearts', 'spades', 'shelem'], () => import('../games/Tricks')),
+  ...from(['big2', 'bluff', 'maid', 'fish'], () => import('../games/Shed')),
+  ...from(['gin', 'pasur', 'crib', 'truco'], () => import('../games/Collect')),
+  poker: () => import('../games/Poker'),
 };
 
-/* Games whose board shows the players itself (more than two seats). */
-const OWN_HEADER = ['hokm', 'ludo', 'haft', 'domino', 'yacht'];
+/* The duels whose players stand in the shared header; every other board shows its players itself. */
+const SHARED_HEADER = ['ttt', 'bg', 'chess', 'reversi', 'dots', 'rps', 'checkers', 'sea', 'four', 'mancala', 'mines'];
+/* Partners sit opposite: the lobby shows two teams. */
+const TEAMS = ['hokm', 'spades', 'shelem'];
 const MARKS: Record<string, string[]> = {
   ttt: ['❌', '⭕'], bg: ['⚪', '⚫'], chess: ['⚪', '⚫'], reversi: ['⚫', '⚪'], dots: ['🔵', '🔴'], checkers: ['⚪', '⚫'], four: ['🔴', '🟡'], mines: ['🔵', '🔴'],
 };
@@ -181,7 +189,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
         </p>
       </div>
 
-      {room.game === 'hokm' ? (
+      {TEAMS.includes(room.game) ? (
         <div class="teams">
           {[0, 1].map((team) => (
             <div key={team} class={`card team team-${team}`}>
@@ -245,7 +253,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
 
 /* The players across the top, with the turn highlighted and its timer. */
 function Players({ room }: { room: RoomView }) {
-  if (OWN_HEADER.includes(room.game)) return null;
+  if (!SHARED_HEADER.includes(room.game)) return null;
   const turn = room.status === 'playing' ? room.state.turn : -1;
   return (
     <div class="players">
@@ -259,6 +267,36 @@ function Players({ room }: { room: RoomView }) {
           {turn === i && <TimerRing key={`${room.ver}`} left={room.left} total={room.turnSec} size={30} />}
         </div>
       ))}
+    </div>
+  );
+}
+
+/* Everyone's points at the end, best first (fewest first where points are bad). */
+function Standings({ room, winners }: { room: RoomView; winners: number[] }) {
+  const pts = room.state.pts as number[];
+  const order = (room.state.active as number[]).slice().sort((a, b) => Number(winners.includes(b)) - Number(winners.includes(a)) || (room.game === 'hearts' ? pts[a] - pts[b] : pts[b] - pts[a]));
+  return (
+    <div class="standings">
+      {order.map((seat) => (
+        <div key={seat} class={seat === room.you ? 'me' : ''}>
+          <span>{winners.includes(seat) ? '🏆' : ''}</span>
+          <b class="ellipsis">{seat === room.you ? t('lobby_you') : seatName(room.seats[seat], t, n)}</b>
+          <em>{n(pts[seat])}</em>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* What the game is about, for whoever hasn't played it. */
+function Help({ game, onClose }: { game: string; onClose: () => void }) {
+  return (
+    <div class="overlay" onClick={onClose}>
+      <div class="sheet" onClick={(e) => e.stopPropagation()}>
+        <h2>{t(`game_${game}`)}</h2>
+        <p class="help-text">{t(`help_${game}`)}</p>
+        <Button block onClick={onClose}>{t('close')}</Button>
+      </div>
     </div>
   );
 }
@@ -294,6 +332,8 @@ function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Re
       {['checkers', 'four', 'sea'].includes(room.game) && room.state.round > 1 && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'rps' && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
+      {room.state.pts && <Standings room={room} winners={res.winners} />}
+      {['spades', 'shelem'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
       <div class="stack" style={{ marginTop: '18px' }}>
         {mine && (
           <Button block disabled={busy || room.rematch.mine} onClick={() => act({ action: 'rematch' })}>
@@ -311,6 +351,7 @@ function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Re
 export function Room({ game, roomId }: { game: string; roomId: string }) {
   const { room, fatal, busy, move, action, chat } = useRoom(game, roomId);
   const [chatting, setChatting] = useState(false);
+  const [help, setHelp] = useState(false);
   const openChat = (on: boolean) => { setChatting(on); chat.setOpen(on); };
   const Board = useBoard(game);
   const turnRef = useRef(false);
@@ -326,15 +367,21 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
     <>
       <ChatBubble chat={chat} open={chatting} />
       {chatting && <ChatPanel chat={chat} canWrite={room.you >= 0} onClose={() => openChat(false)} />}
+      {help && <Help game={game} onClose={() => setHelp(false)} />}
     </>
   );
-  const bar = (room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} onOpen={() => openChat(true)} />;
+  const bar = (
+    <div class="room-bar">
+      {has(`help_${game}`) && <button class="help-btn" aria-label={t('how_to_play')} onClick={() => { haptic.tap(); setHelp(true); }}>?</button>}
+      {(room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} onOpen={() => openChat(true)} />}
+    </div>
+  );
   if (room.status === 'waiting') return <><Lobby room={room} act={action} busy={busy} />{bar}{talk}</>;
   if (room.status === 'expired') return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('error_room')}</p></div></div>;
   return (
     <div class={`room room-${room.game} screen-in`}>
       <Players room={room} />
-      {room.status === 'playing' && !OWN_HEADER.includes(room.game) && room.state.turn >= 0 && (
+      {room.status === 'playing' && SHARED_HEADER.includes(room.game) && room.state.turn >= 0 && (
         <div class={`turn-banner${mine ? ' mine' : ''}`}>
           {turnText(room, mine)}
         </div>

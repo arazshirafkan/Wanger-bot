@@ -8,7 +8,7 @@ import { Avatar, TimerRing } from '../ui';
 import type { RoomView } from '../useRoom';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export const COLORS = ['#ef4444', '#22c55e', '#f59e0b', '#3b82f6'];
+export const COLORS = ['#ef4444', '#22c55e', '#f59e0b', '#3b82f6', '#a855f7', '#06b6d4', '#ec4899', '#84cc16'];
 
 /* Runs `handle` for the events of the game's log this player hasn't seen yet, each time it changes. */
 export function useEvents(room: RoomView, handle: (events: any[]) => void) {
@@ -24,6 +24,9 @@ export function useEvents(room: RoomView, handle: (events: any[]) => void) {
 
 export const nameOf = (room: RoomView, seat: number) => (seat === room.you ? t('lobby_you') : seatName(room.seats[seat], t, n));
 
+/* Whose turn it is, in words; nothing once the game is over. */
+export const turnLine = (room: RoomView) => (room.status !== 'playing' || room.state.turn < 0 ? '' : room.state.turn === room.you ? t('turn_you') : t('turn_other', { name: nameOf(room, room.state.turn) }));
+
 /* Short remarks shown on a player's own chip for a moment ("+2", "Pass"): say(seat, text). */
 export function useSays(): [Record<number, string>, (seat: number, text: string) => void] {
   const [says, setSays] = useState<Record<number, string>>({});
@@ -37,23 +40,25 @@ export function useSays(): [Record<number, string>, (seat: number, text: string)
   return [says, say];
 }
 
-export function TablePlayers({ room, note, says = {} }: { room: RoomView; note: (seat: number) => ComponentChildren; says?: Record<number, string> }) {
+/* `pick`: the players are buttons (choose one of them); `mark`: extra class per seat (out, chosen …). */
+export function TablePlayers({ room, note, says = {}, pick, mark }: { room: RoomView; note: (seat: number) => ComponentChildren; says?: Record<number, string>; pick?: (seat: number) => void; mark?: (seat: number) => string }) {
   const st = room.state;
   const me = Math.max(room.you, 0);
-  const order = (st.active as number[]).slice().sort((a, b) => ((a - me + 4) % 4) - ((b - me + 4) % 4));
+  const max = room.seats.length;
+  const order = (st.active as number[]).slice().sort((a, b) => ((a - me + max) % max) - ((b - me + max) % max));
   return (
-    <div class="ludo-players">
+    <div class={`ludo-players${order.length > 4 ? ' many' : ''}`}>
       {order.map((seat) => {
         const s = room.seats[seat];
-        const on = st.turn === seat && room.status === 'playing';
+        const on = room.status === 'playing' && (st.turn === seat || !!room.open?.includes(seat));
         return (
-          <div key={seat} class={`ludo-player${on ? ' on' : ''}`} style={{ '--c': COLORS[seat] } as Record<string, string>}>
+          <div key={seat} class={`ludo-player${on ? ' on' : ''} ${mark?.(seat) || ''}${pick ? ' can' : ''}`} data-seat={seat} onClick={pick && (() => pick(seat))} style={{ '--c': COLORS[seat] } as Record<string, string>}>
             <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
             <div class="player-name">
               <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
               {says[seat] ? <span class="says">{says[seat]}</span> : <span class="note">{note(seat)}</span>}
             </div>
-            {on && <TimerRing key={room.ver} left={room.left} total={room.turnSec} size={28} />}
+            {on && <TimerRing key={room.ver} left={room.left} total={room.turnSec} size={order.length > 4 ? 22 : 28} />}
           </div>
         );
       })}

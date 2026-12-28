@@ -12,6 +12,7 @@ export function setLang(lang: string) {
 
 export const lang = () => current;
 export const t = (key: string, vars?: Record<string, string | number>) => translate(current, key, vars);
+export const has = (key: string) => translate(current, key) !== key;
 export const n = (x: number | string) => num(current, x);
 export const rtl = () => isRtl(current);
 export { pickLang };

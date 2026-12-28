@@ -51,12 +51,13 @@ export const BROADCAST_BUDGET_MS = 6000; /* stop a batch early after this long *
 export const ROOM_GAMES = [
   'hokm', 'haft', 'bg', 'ludo', 'chess', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines',
   'reversi', 'dots', 'ttt', 'rps',
+  'pasur', 'shelem', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid',
 ];
 export const GAMES = ROOM_GAMES.concat(['codeword', 'fusion']);
 /* The home screen's filters (a game may be in several). */
 export const CATEGORIES = {
   new: ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines'],
-  card: ['hokm', 'haft'],
+  card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid'],
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots'],
   dice: ['bg', 'ludo', 'yacht'],
   quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots'],
@@ -66,9 +67,12 @@ export const CATEGORIES = {
 export const GAME_SEATS = {
   hokm: [4, 4], haft: [2, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], checkers: [2, 2], domino: [2, 4], sea: [2, 2],
   four: [2, 2], mancala: [2, 2], yacht: [2, 4], mines: [2, 2], reversi: [2, 2], dots: [2, 2], ttt: [2, 2], rps: [2, 2],
+  pasur: [2, 4], shelem: [4, 4], poker: [2, 6], hearts: [4, 4], spades: [4, 4], gin: [2, 2], bluff: [2, 6], big2: [2, 4],
+  crib: [2, 2], truco: [2, 2], fish: [2, 4], maid: [2, 6],
 };
-/* One letter per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
+/* One or two letters per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
 export const PAYLOAD_LETTER = {
   ttt: 't', bg: 'b', hokm: 'h', codeword: 'c', fusion: 'f', ludo: 'l', chess: 's', reversi: 'r', dots: 'd', rps: 'p',
   haft: 'e', checkers: 'k', domino: 'n', sea: 'w', four: 'o', mancala: 'm', yacht: 'y', mines: 'x',
+  pasur: 'pa', shelem: 'sh', poker: 'po', hearts: 'he', spades: 'sp', gin: 'gi', bluff: 'bl', big2: 'bt', crib: 'cr', truco: 'tr', fish: 'fi', maid: 'ma',
 };

@@ -8,6 +8,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/screens.css';
 import './styles/games.css';
+import './styles/kit.css';
 import { render } from 'preact';
 import { App } from './App';
 import { initTelegram, logEvent } from './tg';

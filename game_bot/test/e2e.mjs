@@ -41,7 +41,7 @@ const { HUB_CHAT } = await import('../tgcloud/lib/mother.js');
 /** A post in the mother bot's hub channel (lib/mother.js): not in a handler's trace, kept out of its calls. */
 const isHub = (c) => Number(c.params && c.params.chat_id) === HUB_CHAT;
 const E = {};
-for (const e of ['boot', 'setLanguage', 'checkJoin', 'createRoom', 'joinRoom', 'getState', 'move', 'roomAction', 'leaderboard', 'profile', 'codeword', 'fusion', 'broadcastTick', 'prepareInvite']) {
+for (const e of ['boot', 'setLanguage', 'checkJoin', 'createRoom', 'joinRoom', 'getState', 'move', 'roomAction', 'leaderboard', 'profile', 'codeword', 'fusion', 'broadcastTick', 'prepareInvite', 'chat']) {
   E[e] = (await import(`../tgcloud/endpoints/${e}.js`)).default;
 }
 

@@ -43,10 +43,17 @@ import * as rps from './games/rps.js';
 import * as sea from './games/sea.js';
 import * as ttt from './games/tictactoe.js';
 import * as yacht from './games/yacht.js';
+import { crib, gin, pasur, truco } from './games/collect.js';
+import { poker } from './games/poker.js';
+import { big2, bluff, fish, maid } from './games/shed.js';
+import { hearts, shelem, spades } from './games/tricks.js';
 import { GRACE_SEC, HOKM_BOTS_AFTER_SEC, MAX_TIMEOUTS, POINTS, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL } from './config.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
 
-export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines };
+export const MODS = {
+  ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines,
+  hearts, spades, shelem, big2, bluff, maid, fish, gin, pasur, crib, truco, poker,
+};
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export function newRoomId(rng = Math.random) {

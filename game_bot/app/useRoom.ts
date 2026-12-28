@@ -3,7 +3,7 @@
 // the game, slower still when nothing has happened for a while, and not at all while the Mini App
 // is hidden. The same call brings the room's new chat messages. Moves and lobby actions go to the server, which answers with the new state.
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { t } from './i18n';
+import { has, t } from './i18n';
 import { ApiError, call, haptic, onActiveChange } from './tg';
 import { toast } from './ui';
 
@@ -29,7 +29,8 @@ const ERRORS: Record<string, string> = {
 
 export function errorText(e: unknown) {
   const code = e instanceof ApiError ? e.code : '';
-  return t(ERRORS[code] || (code === 'NETWORK' ? 'error_network' : 'error_generic'));
+  const own = `err_${code.toLowerCase()}`; /* a rule's own explanation, where a game has one */
+  return t(ERRORS[code] || (code === 'NETWORK' ? 'error_network' : has(own) ? own : 'error_generic'));
 }
 
 export function myTurn(room: RoomView) {
