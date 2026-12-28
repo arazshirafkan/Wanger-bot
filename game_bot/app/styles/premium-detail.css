@@ -14,3 +14,30 @@
 :root[dir='rtl'] .featured-art{right:auto;left:5%}:root[dir='rtl'] .featured-index{right:auto;left:22px}:root[dir='rtl'] .game-card-play{left:auto;right:15px}:root[dir='rtl'] .game-card-number{right:auto;left:16px}:root[dir='rtl'] .profile-score{align-items:flex-start}:root[dir='rtl'] .profile-hero-glow{right:auto;left:12%}:root[dir='rtl'] .podium-player{direction:rtl}
 @media(max-width:720px){:root[dir='rtl'] .featured-art{left:-1%;right:auto}}
 @media(prefers-reduced-motion:reduce){.featured-card,.premium-game-card,.solo-premium-card,.art,.hand .pcard{transition:none!important}}
+
+
+/* Standalone account experience */
+.auth-shell{min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,5vw,64px);background:radial-gradient(ellipse at 18% 12%,rgba(107,83,255,.22),transparent 42%),radial-gradient(ellipse at 88% 84%,rgba(23,190,170,.13),transparent 38%),#080b14;color:#f5f6ff}
+.auth-card{width:min(100%,480px);padding:clamp(24px,5vw,44px);border:1px solid rgba(255,255,255,.11);border-radius:28px;background:linear-gradient(145deg,rgba(26,31,49,.96),rgba(12,16,29,.97));box-shadow:0 32px 100px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.08)}
+.auth-brand{display:flex;align-items:center;gap:12px;font-size:12px;letter-spacing:.2em;font-weight:900;margin-bottom:42px}
+.auth-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#a18aff,#5a48dd);font-size:23px;box-shadow:0 8px 26px rgba(113,88,255,.32)}
+.auth-eyebrow{font-size:10px;letter-spacing:.24em;color:#a89cff;font-weight:800}
+.auth-card h1{font-size:clamp(28px,6vw,38px);line-height:1.12;letter-spacing:-.04em;margin:12px 0}
+.auth-subtitle{color:#aab1c6;line-height:1.6;margin:0 0 26px}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:14px;background:rgba(255,255,255,.045);margin:24px 0}
+.auth-tabs button,.auth-switch{border:0;background:transparent;color:#aab1c6;padding:12px;border-radius:10px;font:inherit;cursor:pointer}
+.auth-tabs button.active{background:rgba(255,255,255,.1);color:white;box-shadow:0 3px 14px rgba(0,0,0,.2)}
+.auth-form{display:grid;gap:15px}
+.auth-form label{display:grid;gap:8px;color:#dfe3f2;font-size:13px;font-weight:700}
+.auth-form input{width:100%;min-height:48px;padding:0 14px;border:1px solid rgba(255,255,255,.13);border-radius:12px;background:rgba(3,7,17,.5);color:white;font:inherit;outline:none}
+.auth-form input:focus{border-color:#9c8bff;box-shadow:0 0 0 3px rgba(137,113,255,.15)}
+.auth-form small{color:#929bb3;font-size:11px}
+.auth-submit{min-height:50px;margin-top:8px;border:0;border-radius:13px;background:linear-gradient(110deg,#8972ff,#5c4ad7);color:white;font:inherit;font-weight:800;cursor:pointer;box-shadow:0 12px 30px rgba(99,77,229,.25)}
+.auth-submit:disabled{opacity:.6;cursor:wait}
+.auth-error,.auth-message{padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.5}
+.auth-error{color:#ffc1c8;background:rgba(240,75,97,.12);border:1px solid rgba(240,75,97,.2)}
+.auth-message{color:#a9f1d2;background:rgba(36,190,133,.1);border:1px solid rgba(36,190,133,.2)}
+.auth-switch{width:100%;margin-top:12px;font-size:12px}
+.auth-switch:hover{color:white}
+.auth-foot{text-align:center;color:#68718b;font-size:9px;letter-spacing:.16em;margin:30px 0 0}
+@media(max-width:480px){.auth-shell{padding:14px}.auth-card{border-radius:22px}.auth-brand{margin-bottom:32px}}
