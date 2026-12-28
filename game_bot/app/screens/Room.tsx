@@ -27,10 +27,21 @@ const MARKS: Record<string, string[]> = { ttt: ['❌', '⭕'], bg: ['⚪', '⚫'
 
 function useBoard(game: string) {
   const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    BOARDS[game]().then((m) => setBoard(() => m.default));
+    let alive = true;
+    setBoard(null);
+    setFailed(false);
+    const load = BOARDS[game];
+    if (!load) {
+      setFailed(true);
+      return () => { alive = false; };
+    }
+    load().then((module) => { if (alive) setBoard(() => module.default); })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
   }, [game]);
-  return Board;
+  return { Board, failed };
 }
 
 function Seat({ seat, i, room, onSit }: { seat: RoomView; i: number; room: RoomView; onSit: (i: number) => void }) {
@@ -272,7 +283,7 @@ function Result({ room, act, busy }: { room: RoomView; act: (i: Record<string, u
 
 export function Room({ game, roomId }: { game: string; roomId: string }) {
   const { room, fatal, busy, move, action } = useRoom(game, roomId);
-  const Board = useBoard(game);
+  const { Board, failed: boardFailed } = useBoard(game);
   const turnRef = useRef(false);
   const mine = myTurn(room);
   useEffect(() => {
@@ -281,6 +292,7 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
   }, [mine]);
 
   if (fatal) return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{fatal}</p></div></div>;
+  if (boardFailed) return <div class="center-screen room-error-state"><div class="stack"><div class="error-mark">!</div><h2>{t('error_generic')}</h2></div></div>;
   if (!room || !Board) return <div class="center-screen"><Spinner /></div>;
   if (room.status === 'waiting') return <Lobby room={room} act={action} busy={busy} />;
   if (room.status === 'expired') return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('error_room')}</p></div></div>;

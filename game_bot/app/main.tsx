@@ -9,6 +9,7 @@ import './styles/base.css';
 import './styles/screens.css';
 import './styles/games.css';
 import './styles/premium.css';
+import './styles/premium-detail.css';
 import { render } from 'preact';
 import { App } from './App';
 import { initTelegram, logEvent } from './tg';
