@@ -69,7 +69,7 @@ export const db = {
   all(query) { return statement(query).all(...query.params); },
   run(query) {
     const stmt = statement(query);
-    if (/\\bRETURNING\\b/i.test(query.text)) {
+    if (/\bRETURNING\b/i.test(query.text)) {
       const rows = stmt.all(...query.params);
       return { rows, rowsAffected: rows.length };
     }
