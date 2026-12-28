@@ -1,0 +1,8 @@
+node_modules
+dist
+.tgcloud
+data
+test/output
+*.log
+.env
+.env.*
