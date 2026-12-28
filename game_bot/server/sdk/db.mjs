@@ -1,6 +1,6 @@
-// Local stand-in for `sdk/db`: the `sql` tag, the schema DSL (enough to create the tables the way
-// `tgcloud migrate` would) and the raw db.run / db.all / db.get / db.values methods, on node:sqlite.
-// Stricter than needed on purpose: an `undefined` parameter or a foreign key throws.
+// `sdk/db` for the own server and the tests: the `sql` tag, the schema DSL (creating and extending the
+// tables the way `tgcloud migrate` does) and the raw db.run / db.all / db.get / db.values methods, on
+// node:sqlite. Stricter than needed on purpose: an `undefined` parameter or a foreign key throws.
 import { DatabaseSync } from 'node:sqlite';
 
 // ---------- sql`…` ----------
@@ -124,29 +124,44 @@ function literal(v) {
   return `'${String(v).replace(/'/g, "''")}'`;
 }
 
-/** CREATE statements for every table exported by a schema module. */
-export function ddl(schema) {
+function columnDdl(c) {
+  let s = `"${c.name}" ${c.type}`;
+  if (c.mods.pk) s += ' PRIMARY KEY' + (c.mods.autoIncrement ? ' AUTOINCREMENT' : '');
+  if (c.mods.notNull) s += ' NOT NULL';
+  if (c.mods.unique) s += ' UNIQUE';
+  if ('def' in c.mods) s += ` DEFAULT ${literal(c.mods.def)}`;
+  return s;
+}
+
+function indexDdl(t, ix) {
+  const on = ix.cols.map((c) => `"${c.name}"`).join(', ');
+  let where = '';
+  if (ix.cond) {
+    const r = ix.cond.render();
+    if (Object.keys(r.params).length) throw new Error(`Index ${ix.name}: parameters are not allowed in DDL`);
+    where = ` WHERE ${r.text}`;
+  }
+  return `CREATE ${ix.unique ? 'UNIQUE ' : ''}INDEX "${ix.name}" ON "${t.__name}" (${on})${where}`;
+}
+
+const tablesOf = (schema) => Object.values(schema).filter((x) => x && x.__table);
+
+/**
+ * The statements that bring `database` up to `schema`: missing tables, missing columns of existing
+ * tables and missing indexes. Nothing is ever dropped or changed.
+ */
+export function migration(schema, database) {
+  const names = (type) => new Set(database.prepare('SELECT name FROM sqlite_master WHERE type = ?').all(type).map((r) => r.name));
+  const tables = names('table');
+  const indexes = names('index');
   const out = [];
-  for (const t of Object.values(schema).filter((x) => x && x.__table)) {
-    const cols = t.__columns.map((c) => {
-      let s = `"${c.name}" ${c.type}`;
-      if (c.mods.pk) s += ' PRIMARY KEY' + (c.mods.autoIncrement ? ' AUTOINCREMENT' : '');
-      if (c.mods.notNull) s += ' NOT NULL';
-      if (c.mods.unique) s += ' UNIQUE';
-      if ('def' in c.mods) s += ` DEFAULT ${literal(c.mods.def)}`;
-      return s;
-    });
-    out.push(`CREATE TABLE "${t.__name}" (${cols.join(', ')})`);
-    for (const ix of t.__indexes) {
-      const on = ix.cols.map((c) => `"${c.name}"`).join(', ');
-      let where = '';
-      if (ix.cond) {
-        const r = ix.cond.render();
-        if (Object.keys(r.params).length) throw new Error(`Index ${ix.name}: parameters are not allowed in DDL`);
-        where = ` WHERE ${r.text}`;
-      }
-      out.push(`CREATE ${ix.unique ? 'UNIQUE ' : ''}INDEX "${ix.name}" ON "${t.__name}" (${on})${where}`);
+  for (const t of tablesOf(schema)) {
+    if (!tables.has(t.__name)) out.push(`CREATE TABLE "${t.__name}" (${t.__columns.map(columnDdl).join(', ')})`);
+    else {
+      const have = new Set(database.prepare(`PRAGMA table_info("${t.__name}")`).all().map((r) => r.name));
+      for (const c of t.__columns) if (!have.has(c.name)) out.push(`ALTER TABLE "${t.__name}" ADD COLUMN ${columnDdl(c)}`);
     }
+    for (const ix of t.__indexes) if (!indexes.has(ix.name)) out.push(indexDdl(t, ix));
   }
   return out;
 }
@@ -154,18 +169,35 @@ export function ddl(schema) {
 // ---------- db ----------
 
 let database = null;
+const prepared = new Map(); // query text → statement, the most recent PREPARED_MAX
+const PREPARED_MAX = 300;
 export const stats = { queries: 0 };
 
 /**
- * Opens the database and creates the tables of `schema` (what `tgcloud migrate` does).
- * In memory by default; with a file path the tables are created once and the data persists
- * between processes (used by test/cloud/local-cli.mjs).
+ * Opens the database and creates or extends the tables of the given schema module(s). In memory by
+ * default (tests); the own server passes a file, kept in WAL mode.
  */
 export function setupDatabase(schema, file = ':memory:') {
   database = new DatabaseSync(file);
-  const exists = database.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table'").get().n > 0;
-  if (!exists) for (const stmt of ddl(schema)) database.exec(stmt);
+  prepared.clear();
+  if (file !== ':memory:') database.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+  for (const s of Array.isArray(schema) ? schema : [schema]) {
+    for (const stmt of migration(s, database)) database.exec(stmt);
+  }
   return database;
+}
+
+/** Runs `fn` (synchronous) in one transaction: all of it or nothing. For the own server's code only. */
+export function transaction(fn) {
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn(database);
+    database.exec('COMMIT');
+    return r;
+  } catch (err) {
+    database.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export const rawDatabase = () => database;
@@ -183,7 +215,14 @@ function prepare(query, params) {
     clean[k] = v;
   }
   stats.queries += 1;
-  return { stmt: database.prepare(text), params: clean, text };
+  let stmt = prepared.get(text);
+  if (stmt) prepared.delete(text);
+  else {
+    stmt = database.prepare(text);
+    if (prepared.size >= PREPARED_MAX) prepared.delete(prepared.keys().next().value);
+  }
+  prepared.set(text, stmt);
+  return { stmt, params: clean, text };
 }
 
 // db.all / db.get / db.values are for reads only (the platform picks the mode by method).
@@ -215,8 +254,7 @@ export const db = {
   async values(query, params) {
     const { stmt, params: p, text } = prepare(query, params);
     reader(text);
-    stmt.setReturnArrays?.(true);
-    return stmt.all(p).map((r) => (Array.isArray(r) ? r : Object.values(r)));
+    return stmt.all(p).map((r) => Object.values(r));
   },
 };
 

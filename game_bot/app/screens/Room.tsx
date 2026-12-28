@@ -4,7 +4,8 @@ import type { ComponentType } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { seatName, useApp } from '../ctx';
 import { n, rtl, t } from '../i18n';
-import { call, copyText, haptic, logEvent, openLink, shareMessage, switchInline } from '../tg';
+import { payloadFor } from '../../tgcloud/lib/payload.js';
+import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink, shareMessage, siteLink, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
 import { myTurn, type RoomView, useRoom } from '../useRoom';
 
@@ -83,15 +84,24 @@ type Invite = { id: string | null; link: string; text: string };
  * with the bot's invitation card, then the inline-mode chat picker, then the plain share sheet —
  * and every step is reported (logEvent), so a client where one of them fails can be seen.
  */
-function InviteSheet({ roomId, onClose }: { roomId: string; onClose: () => void }) {
+function InviteSheet({ game, roomId, onClose }: { game: string; roomId: string; onClose: () => void }) {
   const [inv, setInv] = useState<Invite | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    call<Invite>('prepareInvite', { room: roomId }).then(setInv).catch(() => setFailed(true));
+    /* on the website the invitation is the website's own address: it opens for anyone, with or without Telegram */
+    if (onSite) setInv({ id: null, link: siteLink(payloadFor(game, roomId)), text: t('share_text', { game: t(`game_${game}`) }) });
+    else call<Invite>('prepareInvite', { room: roomId }).then(setInv).catch(() => setFailed(true));
   }, []);
 
   const send = async () => {
     haptic.medium();
+    if (onSite) {
+      if (inv && (await shareLink(inv.link, inv.text))) {
+        toast(t('lobby_invite_sent'), 'good');
+        onClose();
+      }
+      return;
+    }
     if (inv?.id) {
       try {
         const r = await shareMessage(inv.id);
@@ -132,8 +142,8 @@ function InviteSheet({ roomId, onClose }: { roomId: string; onClose: () => void 
         <h2>{t('lobby_invite')}</h2>
         <p class="hint">{t('invite_how')}</p>
         <div class="stack">
-          <Button block disabled={!inv && !failed} onClick={send}><Icon name="share" size={18} />{t('invite_send')}</Button>
-          <Button kind="secondary" block disabled={!inv} onClick={copy}><Icon name="link" size={18} />{t('invite_copy')}</Button>
+          {(!onSite || canShare()) && <Button block disabled={!inv && !failed} onClick={send}><Icon name="share" size={18} />{t(onSite ? 'share_link' : 'invite_send')}</Button>}
+          <Button kind={onSite && !canShare() ? 'primary' : 'secondary'} block disabled={!inv} onClick={copy}><Icon name="link" size={18} />{t('invite_copy')}</Button>
           {inv ? <div class="invite-link">{inv.link}</div> : !failed && <div class="invite-link"><Spinner /></div>}
           <Button kind="ghost" block onClick={onClose}>{t('close')}</Button>
         </div>
@@ -227,7 +237,7 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
           <Button kind="ghost" block onClick={async () => { if (await act({ action: 'leave' })) back(); }}>{t('lobby_leave')}</Button>
         )}
       </div>
-      {inviting && <InviteSheet roomId={room.id} onClose={() => setInviting(false)} />}
+      {inviting && <InviteSheet game={room.game} roomId={room.id} onClose={() => setInviting(false)} />}
     </div>
   );
 }

@@ -5,10 +5,23 @@
  * with /newapp under that short name: links then become https://t.me/<bot>/<APP_SHORT_NAME>?startapp=….
  * APP_URL is the address `npx tgcloud push`
  * prints (https://app<id>.tgcloud.ai/): it hosts the inline thumbnails and is the menu button's URL.
+ * The own server (server/) sets OWNER_ID and APP_URL from its environment with configure(), so use them
+ * inside functions, never while a module loads.
  */
-export const OWNER_ID = 5557901897;
+export let OWNER_ID = 5557901897;
 export const APP_SHORT_NAME = '';
-export const APP_URL = 'https://app8740157051.tgcloud.ai/';
+export let APP_URL = 'https://app8740157051.tgcloud.ai/';
+export function configure({ ownerId, appUrl }) {
+  if (ownerId) OWNER_ID = ownerId;
+  if (appUrl) APP_URL = appUrl;
+}
+
+/*
+ * Accounts made on the website with Google get ids from here up. A Telegram id has at most 52 significant
+ * bits (Bot API), so they never meet; bots' seats have negative ids.
+ */
+export const WEB_ID_MIN = 4503599627370496;
+export const isWebId = (id) => id >= WEB_ID_MIN;
 
 export const DEFAULT_CHANNELS = ['HIDE_i_SEEK', 'Nepenthw_ir', 'wangerBots'];
 export const MAX_CHANNELS = 10;

@@ -113,6 +113,10 @@ h2 {
   letter-spacing: 0;
 }
 
+a {
+  color: var(--link);
+}
+
 /* ---------- cards ---------- */
 
 .card {

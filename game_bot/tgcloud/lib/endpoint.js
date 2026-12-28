@@ -7,7 +7,7 @@
  * an unexpected failure (not a refusal) is reported. Endpoints are not gated (see lib/mothergate.js).
  */
 import { EndpointError } from 'sdk';
-import { OWNER_ID } from './config.js';
+import { isWebId, OWNER_ID } from './config.js';
 import { joinStatus } from './join.js';
 import * as mother from './mother.js';
 import { RoomError } from './rooms.js';
@@ -37,7 +37,7 @@ export function endpoint(fn, { join = true, owner = false, track = false } = {})
       if (!(err instanceof EndpointError)) await mother.reportError('endpoints', err);
       throw err;
     }
-    if (track) await mother.track(u.id, Number(user.first_seen) >= since);
+    if (track && !isWebId(u.id)) await mother.track(u.id, Number(user.first_seen) >= since);
     return out;
   };
 }

@@ -4,6 +4,8 @@ import { useContext } from 'preact/hooks';
 import { CATEGORIES as CONFIG_CATEGORIES, GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
 
 export type Me = { id: number; name: string; lang: string; owner: boolean };
+/* The Google account the player signed in with (only on the own server). */
+export type Account = { email: string; web: boolean; telegram: boolean };
 export type Tab = 'home' | 'ranks' | 'profile' | 'settings';
 export type Route =
   | { name: 'tabs'; tab: Tab }
@@ -14,6 +16,8 @@ export type Route =
 
 export type Ctx = {
   me: Me;
+  account: Account | null;
+  signOut: () => Promise<void>;
   go: (r: Route) => void;
   back: () => void;
   setTab: (t: Tab) => void;

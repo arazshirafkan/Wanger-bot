@@ -720,3 +720,100 @@
     opacity: 0.5;
   }
 }
+
+/* ---------- the website and signing in (own server) ---------- */
+
+.site-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 10px -6px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 12px;
+  color: var(--hint);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.site-back:hover {
+  color: var(--text);
+}
+
+:root[dir='rtl'] .site-back {
+  margin: 0 -6px 10px 0;
+  padding: 6px 6px 6px 10px;
+}
+
+:root[dir='rtl'] .site-back svg {
+  transform: scaleX(-1);
+}
+
+.login {
+  min-height: 86vh;
+  max-width: 400px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.login > p {
+  margin: 0;
+}
+
+.login .small {
+  font-size: 12.5px;
+}
+
+/* a fan of game covers */
+.login-art {
+  position: relative;
+  height: 178px;
+  margin-bottom: 6px;
+}
+
+.login-art span {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  width: 150px;
+  margin-left: -75px;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: var(--shadow-3);
+  border: 3px solid var(--surface);
+  transform-origin: 50% 130%;
+  transform: translateX(calc(var(--i) * 42px)) rotate(calc(var(--i) * 9deg));
+  z-index: calc(3 - max(var(--i), -1 * var(--i)));
+}
+
+.login-art .cover-art,
+.login-art svg {
+  display: block;
+  width: 100%;
+}
+
+.btn.google {
+  min-height: 52px;
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #dadce0;
+  box-shadow: var(--shadow-1);
+  text-decoration: none;
+}
+
+.login-wait {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+.login-langs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}

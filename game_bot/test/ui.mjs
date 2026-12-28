@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMockTelegram } from './mock-telegram.mjs';
-import { rawDatabase, setupDatabase } from './sdk/db.mjs';
+import { rawDatabase, setupDatabase } from '../server/sdk/db.mjs';
 import * as schema from '../tgcloud/schema.js';
 
 const require = createRequire(import.meta.url);

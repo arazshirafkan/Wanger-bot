@@ -1,4 +1,4 @@
-// Local stand-in for Telegram Serverless' `sdk` module (see docs/tgcloud-sdk.md).
+// Telegram Serverless' `sdk` module (docs/tgcloud-sdk.md) on Node: for the own server and the tests.
 export { db } from './db.mjs';
 export { api, BotApiError, InputFile } from './api.mjs';
 export { fetch } from './fetch.mjs';

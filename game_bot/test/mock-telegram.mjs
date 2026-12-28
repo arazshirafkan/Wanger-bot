@@ -81,6 +81,9 @@ export function createMockTelegram({ botId, botUsername = 'game_test_bot' }) {
     floodAfter: Infinity, // copyMessage calls allowed before a 429
     menuButtons: new Map(), // 'default' or chat id -> the menu button set with setChatMenuButton
     commands: new Map(), // 'default' or language code -> commands
+    updates: [], // waiting for getUpdates (the own server receives updates by long polling)
+    webhook: '', // what another host (Telegram Serverless) had set
+    tokens: new Set(), // the tokens in the requests' paths
   };
   const k = (chat, id) => `${Number(chat)}:${Number(id)}`;
   const ok = (result) => ({ ok: true, result });
@@ -114,7 +117,28 @@ export function createMockTelegram({ botId, botUsername = 'game_test_bot' }) {
     return id;
   }
 
+  let nextUpdate = 1000;
+  let wake = () => {};
+  /* Waits up to p.timeout s for updates from p.offset on, and forgets the ones before it. */
+  async function getUpdates(p) {
+    if (state.webhook) return err(409, "Conflict: can't use getUpdates method while webhook is active; use deleteWebhook to delete the webhook first");
+    state.updates = state.updates.filter((u) => u.update_id >= (p.offset || 0));
+    if (!state.updates.length && p.timeout) {
+      await new Promise((r) => {
+        wake = r;
+        setTimeout(r, Math.min(p.timeout, 2) * 1000);
+      });
+    }
+    return ok(state.updates.filter((u) => p.allowed_updates === undefined || p.allowed_updates.some((t) => u[t])));
+  }
+
   const handlers = {
+    getUpdates,
+    getWebhookInfo: () => ok({ url: state.webhook, has_custom_certificate: false, pending_update_count: 0 }),
+    deleteWebhook: () => {
+      state.webhook = '';
+      return ok(true);
+    },
     getMe: () => ok(bot),
     sendMessage: (p) => {
       const bad = reachable(p.chat_id) || checkText(p);
@@ -232,13 +256,14 @@ export function createMockTelegram({ botId, botUsername = 'game_test_bot' }) {
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
-    req.on('end', () => {
+    req.on('end', async () => {
       const m = req.url.match(/^\/bot([^/]+)\/(\w+)/);
+      if (m) state.tokens.add(m[1]);
       const params = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
       const method = m && m[2];
       const handler = handlers[method];
-      const result = handler ? handler(params) : err(404, `Not Found: method ${method} not mocked`);
-      state.calls.push({ method, params, result });
+      const result = handler ? await handler(params) : err(404, `Not Found: method ${method} not mocked`);
+      if (method !== 'getUpdates') state.calls.push({ method, params, result });
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(result));
     });
@@ -266,6 +291,11 @@ export function createMockTelegram({ botId, botUsername = 'game_test_bot' }) {
       const m = state.messages.get(k(chat, id));
       if (!m) return null;
       return { message_id: m.message_id, from: m.from, chat: { id: m.chat, type: 'private' }, date: 0, text: m.plain, ...(m.markup ? { reply_markup: m.markup } : {}) };
+    },
+    /* An update for getUpdates, e.g. push({ message: {…} }). */
+    push(update) {
+      state.updates.push({ update_id: nextUpdate++, ...update });
+      wake();
     },
     listen: () => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port))),
     close: () => new Promise((resolve) => server.close(resolve)),

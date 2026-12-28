@@ -1,6 +1,7 @@
 /*
  * Forced join: before using the bot, the Mini App or inline mode, a user must be a member of every
- * channel in the `channels` table (seeded with DEFAULT_CHANNELS the first time). The owner is exempt.
+ * channel in the `channels` table (seeded with DEFAULT_CHANNELS the first time). The owner is exempt, and so
+ * is a website account without Telegram (it can't be a member of anything).
  *
  * - A passed check is cached on the user's row for JOIN_CACHE_SEC (and only for the current channel
  *   list: join_rev changes whenever the owner edits the list).
@@ -8,7 +9,7 @@
  *   gone, a Telegram error) is skipped, so one broken channel can't lock everyone out; the owner is
  *   warned at most once per WARN_INTERVAL_SEC per channel.
  */
-import { DEFAULT_CHANNELS, JOIN_CACHE_SEC, OWNER_ID, WARN_INTERVAL_SEC } from './config.js';
+import { DEFAULT_CHANNELS, isWebId, JOIN_CACHE_SEC, OWNER_ID, WARN_INTERVAL_SEC } from './config.js';
 import { t } from './i18n/index.js';
 import * as store from './store.js';
 import { call, describeError, esc, isApiError, send } from './tg.js';
@@ -58,7 +59,7 @@ async function warnOwner(ctx, ch) {
  * joined" button).
  */
 export async function joinStatus(ctx, userId, { force = false } = {}) {
-  if (userId === OWNER_ID) return { ok: true };
+  if (userId === OWNER_ID || isWebId(userId)) return { ok: true };
   const settings = await store.getSettings();
   await seedChannels(settings);
   if (settings.join === '0') return { ok: true };

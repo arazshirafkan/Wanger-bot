@@ -1,10 +1,10 @@
 // End-to-end tests of the server side: the real handlers and endpoints (tgcloud/) run against a local
-// emulation of the platform's sdk (test/sdk/: SQLite via node:sqlite) and a strict mock Bot API
+// emulation of the platform's sdk (server/sdk/: SQLite via node:sqlite) and a strict mock Bot API
 // (test/mock-telegram.mjs). Endpoints are called the way the platform calls them: (input, { initData }).
 // Run: npm run test:e2e
 import assert from 'node:assert/strict';
 import { createMockTelegram } from './mock-telegram.mjs';
-import { rawDatabase, setupDatabase } from './sdk/db.mjs';
+import { rawDatabase, setupDatabase } from '../server/sdk/db.mjs';
 import * as schema from '../tgcloud/schema.js';
 import { APP_URL, GAMES } from '../tgcloud/lib/config.js';
 import * as bgRules from '../tgcloud/lib/games/backgammon.js';

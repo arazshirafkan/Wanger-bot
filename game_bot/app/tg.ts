@@ -1,17 +1,23 @@
-// The bridge to Telegram: the WebApp object, theme, haptics, BackButton, swipes, links, sharing,
-// and Serverless.call as a promise. Everything degrades gracefully on older clients.
+// The bridge to where the app runs. In Telegram: the WebApp object, theme, haptics, BackButton, swipes,
+// links, sharing, and Serverless.call as a promise; everything degrades gracefully on older clients. On
+// the website (the own server, opened in a browser): the same functions on the browser's own means.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const W: any = (window as any).Telegram?.WebApp;
 
 export const webApp = W;
 export const inTelegram = !!(W && W.initData);
+/* Outside Telegram this is the website, if the server it came from has sign-in (see findSite). */
+export const onSite = !inTelegram;
 
 const supports = (v: string) => !!(W && typeof W.isVersionAtLeast === 'function' && W.isVersionAtLeast(v));
 
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+
 function applyTheme() {
   const root = document.documentElement;
-  root.dataset.scheme = W?.colorScheme === 'dark' ? 'dark' : 'light';
+  root.dataset.scheme = (onSite ? systemDark.matches : W?.colorScheme === 'dark') ? 'dark' : 'light';
+  if (onSite) return;
   try {
     if (supports('6.1')) {
       W.setHeaderColor('secondary_bg_color');
@@ -24,7 +30,11 @@ function applyTheme() {
 }
 
 export function initTelegram() {
-  if (!W) return;
+  if (onSite) {
+    applyTheme();
+    systemDark.addEventListener('change', applyTheme);
+    return;
+  }
   W.ready();
   W.expand();
   applyTheme();
@@ -78,8 +88,45 @@ function onBack() {
 }
 if (W?.BackButton) W.BackButton.onClick(onBack);
 
-export function setBack(handler: (() => void) | null) {
+/*
+ * The website: the browser's back button. While there is something to go back to, one extra history entry
+ * exists, whose address opens the current screen (`path`: a room's address can be reloaded or shared).
+ */
+let pushed = false;
+let ignorePop = false;
+if (onSite) {
+  window.addEventListener('popstate', () => {
+    if (ignorePop) {
+      ignorePop = false;
+      return;
+    }
+    if (!pushed) return;
+    pushed = false;
+    onBack();
+  });
+}
+
+function siteBack(path: string) {
+  if (backHandler) {
+    if (pushed) window.history.replaceState(null, '', path);
+    else {
+      window.history.replaceState(null, '', '/');
+      window.history.pushState(null, '', path);
+      pushed = true;
+    }
+  } else if (pushed) {
+    pushed = false;
+    ignorePop = true;
+    window.history.back();
+  }
+}
+
+export function setBack(handler: (() => void) | null, path = '/') {
   backHandler = handler;
+  if (onSite) {
+    siteBack(path);
+    return;
+  }
   if (!W?.BackButton || !supports('6.1')) return;
   if (handler) W.BackButton.show();
   else W.BackButton.hide();
@@ -112,8 +159,8 @@ export function startParam(): string {
 export const launchLang = (): string => String(W?.initDataUnsafe?.user?.language_code || navigator.language || 'en');
 
 export function openLink(url: string) {
-  if (!W) {
-    window.open(url, '_blank');
+  if (onSite) {
+    window.open(url, '_blank', 'noopener');
     return;
   }
   if (/^https:\/\/t\.me\//.test(url)) W.openTelegramLink(url);
@@ -202,7 +249,52 @@ export function onActiveChange(cb: (active: boolean) => void) {
   };
 }
 
+/* The website's address of a game or room (a start payload), for sharing. */
+export const siteLink = (payload: string) => `${location.origin}/?sp=${payload}`;
+
+/* The browser's own share dialog, where it has one (phones do). False: not shared. */
+export const canShare = () => typeof navigator.share === 'function';
+export async function shareLink(url: string, text: string): Promise<boolean> {
+  try {
+    await navigator.share({ url, text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /* ---------- endpoints ---------- */
+
+/* On the website: is this server the own server (with sign-in), and is this browser signed in? */
+export async function findSite(): Promise<{ google: boolean; signedIn: boolean } | null> {
+  try {
+    const r = await fetch('/auth/me', { credentials: 'same-origin', headers: { accept: 'application/json' } });
+    const data = await r.json();
+    return data && data.google ? data : null;
+  } catch {
+    return null; /* Telegram Serverless only serves the app inside Telegram */
+  }
+}
+
+/* The website's way to the endpoints: the same address and answers as Telegram's script, with the session cookie. */
+async function siteCall(name: string, input: Record<string, unknown>) {
+  let res: Response;
+  try {
+    res = await fetch(`/api/${name}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+  } catch (e) {
+    throw { type: '', status: 0, message: String((e as Error)?.message || e) };
+  }
+  const data = await res.json().catch(() => null);
+  if (data?.ok) return data.result;
+  throw { type: String(data?.error_type || ''), status: res.status, message: data?.description || `HTTP ${res.status}`, parameters: data?.parameters };
+}
+
+/* Any endpoint of the server, wherever the app runs: cb(error, result). */
+function request(name: string, input: Record<string, unknown>, cb: (err: any, result?: any) => void) {
+  if (onSite) siteCall(name, input).then((r) => cb(null, r), (e) => cb(e));
+  else if (W.Serverless?.call) W.Serverless.call(name, input, cb);
+  else cb({ type: 'OLD_TELEGRAM', message: 'telegram-web-app.js has no Serverless.call' });
+}
 
 export class ApiError extends Error {
   code: string;
@@ -222,10 +314,10 @@ export class ApiError extends Error {
  */
 let logged = 0;
 export function logEvent(kind: string, data: Record<string, unknown> = {}) {
-  if (!W?.Serverless?.call || logged >= 25) return;
+  if (logged >= 25) return;
   logged += 1;
   try {
-    W.Serverless.call('clientLog', { kind, data: { ...data, p: W.platform, v: W.version } }, () => {});
+    request('clientLog', { kind, data: { ...data, p: onSite ? 'site' : W.platform, v: W?.version } }, () => {});
   } catch {
     /* nothing to do */
   }
@@ -237,19 +329,22 @@ export const onNotJoined = (cb: (channels: any[]) => void) => {
   notJoined = cb;
 };
 
+/* Called when the server wants a Google sign-in first (the own server: at the start, or a session that ended). */
+let signedOut: () => void = () => {};
+export const onSignedOut = (cb: () => void) => {
+  signedOut = cb;
+};
+
 export function call<T = any>(name: string, input: Record<string, unknown> = {}): Promise<T> {
   return new Promise((resolve, reject) => {
-    if (!W?.Serverless?.call) {
-      reject(new ApiError({ type: 'NO_TELEGRAM', message: 'Open this app from Telegram' }));
-      return;
-    }
-    W.Serverless.call(name, input, (err: any, result: T) => {
+    request(name, input, (err: any, result: T) => {
       if (!err) {
         resolve(result);
         return;
       }
       const e = new ApiError(err);
       if (e.code === 'NOT_JOINED') notJoined(e.params.channels || []);
+      if (e.code === 'LOGIN') signedOut();
       /* the platform's own failures (not a game's refusals): unreachable, unauthorized, crashed */
       if (err.type !== 'ENDPOINT_ERROR') logEvent('api-error', { name, type: String(err.type || ''), status: e.status, msg: String(err.message || '').slice(0, 120) });
       reject(e);
