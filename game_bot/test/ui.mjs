@@ -171,7 +171,7 @@ await scenario('home (light, English) and home (dark, Persian, RTL)', async () =
   const ali = await open(users.ali, { scheme: 'dark' });
   await ali.waitForSelector('.game-card');
   assert.equal(await ali.evaluate(() => document.documentElement.dir), 'rtl');
-  assert.match(await ali.locator('h1').first().textContent(), /رمزواژه/);
+  assert.match(await ali.locator('.featured-codeword h2').textContent(), /رمزواژه/);
   await wait(400);
   await shot(ali, '02-home-fa-dark');
   await sam.context().close();
