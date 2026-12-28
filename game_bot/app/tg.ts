@@ -239,7 +239,7 @@ export const onNotJoined = (cb: (channels: any[]) => void) => {
 
 export function call<T = any>(name: string, input: Record<string, unknown> = {}): Promise<T> {
   if (!W?.Serverless?.call) {
-    return fetch(`/api/${encodeURIComponent(name)}`, {
+    return fetch(`/api/${name.split('/').map(encodeURIComponent).join('/')}`, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
