@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { LANGS, t as tr } from '../../tgcloud/lib/i18n/index.js';
 import { useApp } from '../ctx';
 import { lang, t } from '../i18n';
-import { call, haptic, hapticsEnabled, setHaptics } from '../tg';
+import { call, haptic, hapticsEnabled, inTelegram, setHaptics } from '../tg';
 import { Icon, toast } from '../ui';
 import { errorText } from '../useRoom';
 
@@ -55,8 +55,8 @@ export function Settings() {
           <span class={`switch${vib ? ' on' : ''}`}><i /></span>
         </button>
       </div>
-      <div class="section-title">{t('tab_settings')}</div>
-      <button class="btn danger block" onClick={async () => { try { await call('auth/logout'); location.reload(); } catch { toast(t('error_generic'), 'bad'); } }}>↪ Sign out</button>
+      {!inTelegram && <div class="section-title">{t('tab_settings')}</div>}
+      {!inTelegram && <button class="btn danger block" onClick={async () => { try { await call('auth/logout'); location.reload(); } catch { toast(t('error_generic'), 'bad'); } }}>↪ Sign out</button>}
       <p class="hint center" style={{ marginTop: '22px' }}>{t('app_name')} · {t('st_about')}</p>
     </div>
   );
