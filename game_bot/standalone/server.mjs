@@ -7,6 +7,7 @@ import { database } from './lib/db.js';
 import { GAMES, ROOM_GAMES } from './lib/config.js';
 import { ensureRoom, mutate, newRoomId, joinChange, moveChange, tickChange, actionChange, view, RoomError, validRoomId } from './lib/rooms.js';
 import { userStats, leaderboard } from './lib/store.js';
+import { codeword, fusionGame } from './lib/solo.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const DIST = resolve(ROOT, '../dist');
@@ -111,6 +112,14 @@ async function route(req,res) {
     }
     if(path==='/api/roomAction') {
       const result=await mutate(input.room,actionChange(user.id,input,Math.random,now())); return json(res,200,view(result.room,user.id,now()));
+    }
+    if(path==='/api/codeword') {
+      const result=await codeword(input,{user:{user_id:user.id,lang:user.lang},now:now(),chat:null});
+      return json(res,200,result);
+    }
+    if(path==='/api/fusion') {
+      const result=await fusionGame(input,{user:{user_id:user.id,lang:user.lang},now:now(),chat:null});
+      return json(res,200,result);
     }
     if(path==='/api/prepareInvite') {
       const row=database.prepare('SELECT game FROM rooms WHERE id=?').get(input.room); if(!row) throw new HttpError(404,'NO_ROOM');
