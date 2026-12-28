@@ -135,6 +135,7 @@ export default {
   points_short: '{n} pts',
   section_friends: 'Jouer avec des amis',
   section_solo: 'Solo',
+  game_search_placeholder: 'Rechercher un jeu',
   invite: 'Inviter',
   play: 'Jouer',
   daily_badge: 'Du jour',

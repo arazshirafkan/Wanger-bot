@@ -135,6 +135,7 @@ export default {
   points_short: '{n} очк.',
   section_friends: 'Игры с друзьями',
   section_solo: 'Соло',
+  game_search_placeholder: 'Найти игру',
   invite: 'Позвать',
   play: 'Играть',
   daily_badge: 'Дня',

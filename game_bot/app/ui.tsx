@@ -22,12 +22,16 @@ const ICONS: Record<string, string> = {
   undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
   leave: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
+  search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM17 17l4 4',
+  'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+  'arrow-up-right': 'M7 17 17 7M7 7h10v10',
+  gamepad: 'M6 12h4M8 10v4M15 11h.01M18 13h.01M7 7h10a4 4 0 0 1 3.8 5.2l-1.1 3.6a2 2 0 0 1-3.4.8l-1.2-1.3h-6.2l-1.2 1.3a2 2 0 0 1-3.4-.8l-1.1-3.6A4 4 0 0 1 7 7z',
 };
 
 export function Icon({ name, size = 22, fill = false }: { name: string; size?: number; fill?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d={ICONS[name]} />
+      <path d={ICONS[name] || ''} />
     </svg>
   );
 }

@@ -135,6 +135,7 @@ export default {
   points_short: '{n} امتیاز',
   section_friends: 'بازی با دوستان',
   section_solo: 'تک‌نفره',
+  game_search_placeholder: 'جست‌وجوی بازی',
   invite: 'دعوت',
   play: 'بازی',
   daily_badge: 'روزانه',

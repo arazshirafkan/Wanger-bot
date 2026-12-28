@@ -1,81 +1,120 @@
-// Home: profile header, today's Codeword, the multiplayer games (a tap opens a new room's lobby:
-// invite friends there, or play against a bot), the solo games.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ROOM_GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
 import { errorText } from '../useRoom';
 import { Avatar, GameArt, Icon, toast } from '../ui';
 
+type GameStats = { score: number; played: number };
+
 export function Home() {
   const { me, go } = useApp();
-  const [games, setGames] = useState<Record<string, { score: number; played: number }>>({});
+  const [games, setGames] = useState<Record<string, GameStats>>({});
   const [busy, setBusy] = useState('');
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
-    call('profile').then((p) => setGames(p.games || {})).catch(() => {});
+    let alive = true;
+    call('profile').then((p) => { if (alive) setGames(p.games || {}); }).catch(() => {});
+    return () => { alive = false; };
   }, []);
 
-  const points = Object.entries(games).filter(([g]) => g !== 'fusion').reduce((s, [, v]) => s + v.score, 0);
+  const points = useMemo(() => Object.entries(games).filter(([g]) => g !== 'fusion').reduce((sum, [, v]) => sum + v.score, 0), [games]);
+  const played = useMemo(() => Object.values(games).reduce((sum, v) => sum + v.played, 0), [games]);
+  const matches = (game: string) => !query.trim() || t(`game_${game}`).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 
-  async function invite(game: string) {
+  async function openRoom(game: string) {
+    if (busy) return;
+    haptic.medium();
     setBusy(game);
     try {
-      const r = await call('createRoom', { game });
-      go({ name: 'room', game, room: r.id });
-    } catch (e) {
-      toast(errorText(e), 'bad');
+      const room = await call('createRoom', { game });
+      go({ name: 'room', game, room: room.id });
+    } catch (error) {
+      toast(errorText(error), 'bad');
     } finally {
       setBusy('');
     }
   }
 
   return (
-    <div class="screen-in">
-      <header class="home-head">
-        <Avatar name={me.name} seed={me.id} />
-        <div class="ellipsis">
-          <div class="hint">{t('app_name')}</div>
-          <h2 class="ellipsis">{t('hello', { name: me.name })}</h2>
+    <main class="screen-in home-premium">
+      <header class="home-topbar">
+        <div class="brand-lockup">
+          <div class="brand-mark"><span>W</span><i /></div>
+          <div class="brand-copy"><strong>WANGER</strong><small>{t('app_name')}</small></div>
         </div>
-        <div class="spacer" />
-        <span class="chip gold">⭐ {t('points_short', { n: points })}</span>
+        <div class="home-user">
+          <div class="home-user-copy"><span>{t('hello', { name: me.name })}</span><small>{t('app_name')}</small></div>
+          <Avatar name={me.name} seed={me.id} />
+        </div>
       </header>
 
-      <button class="hero" onClick={() => go({ name: 'codeword' })}>
-        <div class="hero-text">
-          <span class="chip hero-chip">{t('daily_badge')}</span>
-          <h1>{t('game_codeword')}</h1>
-          <p>{t('desc_codeword')}</p>
-          <span class="hero-cta">{t('play')} <Icon name="play" size={14} fill /></span>
+      <section class="welcome-strip">
+        <div class="welcome-copy">
+          <span class="eyebrow"><i /> {t('app_name')}</span>
+          <h1>{t('hello', { name: me.name })}</h1>
+          <p>{t('section_friends')} · {t('section_solo')}</p>
         </div>
-        <GameArt game="codeword" size={104} />
-      </button>
+        <div class="welcome-stats">
+          <div class="welcome-stat"><span class="stat-icon"><Icon name="trophy" size={17} /></span><strong>{n(points)}</strong><small>{t('points_short', { n: '' }).trim()}</small></div>
+          <div class="welcome-stat"><span class="stat-icon"><Icon name="gamepad" size={17} /></span><strong>{n(played)}</strong><small>{t('pr_played')}</small></div>
+        </div>
+      </section>
 
-      <div class="section-title">{t('section_friends')}</div>
-      <div class="game-grid">
-        {ROOM_GAMES.map((g) => (
-          <button key={g} class={`card game-card${busy === g ? ' busy' : ''}`} disabled={!!busy} onClick={() => { haptic.tap(); invite(g); }}>
-            <GameArt game={g} size={58} />
-            <h2>{t(`game_${g}`)}</h2>
-            <span class="chip">{seatsText(g, t)}</span>
-          </button>
-        ))}
-      </div>
+      <section class="featured-stage">
+        <button class="featured-card featured-codeword" onClick={() => { haptic.tap(); go({ name: 'codeword' }); }}>
+          <div class="featured-orbit orbit-one" /><div class="featured-orbit orbit-two" />
+          <div class="featured-copy">
+            <span class="featured-kicker"><span class="live-dot" /> {t('daily_badge')}</span>
+            <h2>{t('game_codeword')}</h2>
+            <p>{t('desc_codeword')}</p>
+            <span class="featured-action">{t('play')} <Icon name="arrow-right" size={17} /></span>
+          </div>
+          <div class="featured-art"><GameArt game="codeword" size={180} /></div>
+          <span class="featured-index">01 / DAILY</span>
+        </button>
+        <button class="featured-card featured-fusion" onClick={() => { haptic.tap(); go({ name: 'fusion' }); }}>
+          <div class="fusion-art"><GameArt game="fusion" size={112} /></div>
+          <div class="fusion-copy"><span class="featured-kicker">{t('section_solo')}</span><h3>{t('game_fusion')}</h3><p>{t('desc_fusion')}</p><span class="text-action">{t('play')} <Icon name="arrow-right" size={15} /></span></div>
+        </button>
+      </section>
 
-      <div class="section-title">{t('section_solo')}</div>
-      <div class="solo-grid">
-        {SOLO_GAMES.map((g) => (
-          <button key={g} class="card solo-card" onClick={() => go({ name: g } as { name: 'codeword' | 'fusion' })}>
-            <GameArt game={g} size={84} />
-            <h2>{t(`game_${g}`)}</h2>
-            <p class="hint">{t(`desc_${g}`)}</p>
-            {games[g] && games[g].score > 0 && (
-              <span class="chip brand">{g === 'fusion' ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })}</span>
-            )}
-          </button>
-        ))}
-      </div>
-    </div>
+      <section class="library-section">
+        <div class="library-heading">
+          <div><span class="eyebrow">{t('section_friends')}</span><h2>{t('section_friends')}</h2><p>{t('lobby_invite')}</p></div>
+          <label class="game-search"><Icon name="search" size={17} /><input value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} placeholder={t('game_search_placeholder')} aria-label={t('game_search_placeholder')} /><kbd>⌕</kbd></label>
+        </div>
+        <div class="premium-game-grid">
+          {ROOM_GAMES.filter(matches).map((game, index) => (
+            <button key={game} class={`premium-game-card game-${game}${busy === game ? ' is-busy' : ''}`} disabled={!!busy} onClick={() => openRoom(game)}>
+              <span class="game-card-number">{String(index + 1).padStart(2, '0')}</span>
+              <span class="game-card-art"><GameArt game={game} size={112} /></span>
+              <span class="game-card-info"><strong>{t(`game_${game}`)}</strong><small>{seatsText(game, t)}</small></span>
+              <span class="game-card-play"><Icon name="arrow-up-right" size={18} /></span>
+            </button>
+          ))}
+        </div>
+        {!ROOM_GAMES.some(matches) && <div class="empty-search"><Icon name="search" size={22} /><span>{t('lb_empty')}</span></div>}
+      </section>
+
+      <section class="solo-section">
+        <div class="library-heading">
+          <div><span class="eyebrow">{t('section_solo')}</span><h2>{t('section_solo')}</h2><p>{t('desc_codeword')}</p></div>
+        </div>
+        <div class="solo-premium-grid">
+          {SOLO_GAMES.map((game) => (
+            <button key={game} class={`solo-premium-card solo-${game}`} onClick={() => { haptic.tap(); go({ name: game } as { name: 'codeword' | 'fusion' }); }}>
+              <span class="solo-art"><GameArt game={game} size={88} /></span>
+              <span class="solo-copy"><strong>{t(`game_${game}`)}</strong><small>{t(`desc_${game}`)}</small></span>
+              {games[game] && <span class="solo-score">{game === 'fusion' ? t('fu_best') : t('points_short', { n: games[game].score })} {game === 'fusion' ? n(games[game].score) : ''}</span>}
+              <span class="solo-arrow"><Icon name="arrow-up-right" size={17} /></span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <footer class="home-footer"><span>WANGER GAME</span><i /> <span>{t('app_name')}</span><span class="footer-version">PLAY · CONNECT · COMPETE</span></footer>
+    </main>
   );
 }
