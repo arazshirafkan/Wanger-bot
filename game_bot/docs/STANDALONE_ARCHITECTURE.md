@@ -96,6 +96,26 @@ Telegram remains useful for discovery and notifications, but it is not required 
 - If Telegram is unavailable, the standalone site still supports sign-up, login, solo games, room creation, joining, gameplay, profile, and global rankings.
 - Telegram notifications are best-effort; in-app notifications and copyable/shareable links are the baseline.
 
+## Implemented foundation (this branch)
+
+The following is now present in code, rather than only a proposal:
+
+- The browser shell does not unconditionally load Telegram's SDK. The Telegram bridge is loaded only for a Telegram launch.
+- The client API wrapper supports same-origin standalone HTTP requests while retaining the Telegram Serverless transport for the existing Mini App.
+- A localized standalone account screen supports registration, sign-in, email verification, password reset and sign-out.
+- The standalone Node.js 22.13+ service uses built-in HTTP, scrypt password hashes, SHA-256 token hashes, HttpOnly/SameSite cookies, session revocation, rate limits and security headers.
+- A SQLite adapter provides persistent users, sessions, verification/reset tokens, rooms, Codeword/Fusion runs, statistics and rate-limit storage.
+- The existing server-authoritative room engine is ported to the standalone repository adapter. All eight room games reuse their existing rule modules and room version compare-and-set behavior.
+- Codeword and Fusion services are ported; Codeword answers remain server-side and Fusion scores are verified by deterministic replay.
+- Standalone profile, global leaderboard, room creation/join/move/actions, versioned state polling and canonical web invite URLs are exposed.
+- A container build and local development instructions are included. A persistent volume is required.
+
+### Deliberate implementation limits
+
+This first backend adapter is SQLite and single-instance. It is not the final horizontally scalable PostgreSQL deployment. Do not run multiple API instances against separate SQLite files and assume they share rooms. A PostgreSQL repository adapter and shared rate-limit/session strategy are required before horizontal scaling.
+
+The current implementation does not yet include a verified Telegram account-linking handshake, automated import of existing Telegram users/statistics, WebSocket/SSE, production hosting credentials, a persistent staging deployment, automated backup jobs or a completed backup/restore drill. Existing Telegram identities must not be silently mapped to web accounts. These remain release blockers and must be completed before the independence acceptance checklist can be marked green.
+
 ## Incremental migration plan and gates
 
 ### Phase A — Platform boundary (safe first step)
