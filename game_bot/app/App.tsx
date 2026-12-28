@@ -6,6 +6,7 @@ import { parsePayload } from '../tgcloud/lib/payload.js';
 import { AppCtx, type Ctx, type Me, type Route, type Tab } from './ctx';
 import { setLang, t } from './i18n';
 import { Broadcast } from './screens/Broadcast';
+import { Auth } from './screens/Auth';
 import { Home } from './screens/Home';
 import { JoinGate } from './screens/JoinGate';
 import { Profile } from './screens/Profile';
@@ -47,10 +48,6 @@ export function App() {
     setLang(launchLang());
     setLangKey(launchLang());
     onNotJoined((channels) => setMissing(channels));
-    if (!inTelegram && !(window as unknown as { __TEST__?: boolean }).__TEST__) {
-      setFailed('outside');
-      return;
-    }
     call<Boot>('boot')
       .then((b) => {
         setLang(b.me.lang);
@@ -61,7 +58,7 @@ export function App() {
         const d = webApp?.initDataUnsafe || {};
         logEvent('boot', { start: startParam(), via: d.chat_type ? `link:${d.chat_type}` : d.query_id ? 'button' : 'other', joined: b.join.ok });
       })
-      .catch(() => setFailed('error'));
+      .catch((error) => setFailed(error?.code === 'AUTH_REQUIRED' ? 'auth' : 'error'));
   }, []);
 
   const top = stack[stack.length - 1];
@@ -88,6 +85,7 @@ export function App() {
     setSwipes(top.name === 'tabs' || !!missing);
   }, [stack, ctx, missing]);
 
+  if (failed === 'auth') return <Auth />;
   if (failed) {
     return (
       <div class="app no-tabs">
