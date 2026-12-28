@@ -1,0 +1,59 @@
+name: Telegram Serverless (check or deploy)
+# Manual, from main only. For as long as the bot runs on Telegram Serverless; the own server is updated on the
+# server itself (README.md). Needs the repository secret GAME_BOT_TGCLOUD_TOKEN: BotFather → the bot →
+# Serverless → CLI Access (it looks like app<id>:<secret>; it is not the bot token).
+#   CHECK_ONLY  shows how the live bot differs from main. Changes nothing.
+#   DEPLOY      tests, builds the Mini App, adds new tables, then pushes the modules and the Mini App.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options: [CHECK_ONLY, DEPLOY]
+        default: CHECK_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-serverless
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORCE_COLOR: '0'
+      TGCLOUD_TOKEN: ${{ secrets.GAME_BOT_TGCLOUD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check that the token is set
+        run: |
+          case "${TGCLOUD_TOKEN:-}" in
+            app*:*) ;;
+            *) echo "::error::The repository secret GAME_BOT_TGCLOUD_TOKEN is missing or is not a CLI access token."; exit 1 ;;
+          esac
+      - run: npm ci
+      - run: npm run build
+      - name: Compare the live bot with main (read-only)
+        run: |
+          npx tgcloud fetch
+          npx tgcloud status
+          npx tgcloud diff || true
+          npx tgcloud migrate --dry-run --local
+      - if: inputs.action == 'DEPLOY'
+        run: npm test
+      - if: inputs.action == 'DEPLOY'
+        name: Add new tables, then push the modules and the Mini App
+        run: |
+          npx tgcloud migrate --safe --local
+          npx tgcloud push
+          npx tgcloud webhook

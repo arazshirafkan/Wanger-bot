@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Telegram game bot with a Mini App (Hokm, backgammon, ludo, chess, tic-tac-toe, reversi, dots and boxes, rock-paper-scissors, Codeword, Fusion) on Telegram Serverless (tgcloud)",
+  "description": "Game night: 18 games against friends or bots, as a Telegram bot with a Mini App and as a website, on Telegram Serverless or on your own server",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
+    "start": "node --no-warnings --env-file-if-exists=.env --import ./server/sdk/register.mjs server/main.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "predeploy": "node ../scripts/deploy-guard.mjs .",
+    "predeploy": "node scripts/predeploy.mjs",
     "deploy": "npm run build && tgcloud push && tgcloud migrate --safe",
     "status": "tgcloud status",
     "test": "node --no-warnings test/static.mjs && npm run test:unit --silent && npm run test:e2e --silent",
@@ -15,7 +19,10 @@
     "test:e2e": "node --no-warnings --import ./server/sdk/register.mjs test/e2e.mjs",
     "test:ui": "npm run build && node --no-warnings --import ./server/sdk/register.mjs test/ui.mjs",
     "words": "node scripts/build-words.mjs",
-    "thumbs": "node scripts/thumbs.mjs"
+    "thumbs": "node scripts/thumbs.mjs",
+    "test:server": "node --no-warnings test/server.mjs",
+    "test:site": "npm run build && node --no-warnings test/site.mjs",
+    "import:cloud": "node --no-warnings --import ./server/sdk/register.mjs server/import-cloud.mjs"
   },
   "dependencies": {
     "preact": "^10.29.8"

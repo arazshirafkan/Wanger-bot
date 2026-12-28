@@ -129,7 +129,7 @@ export function createServer({ settings, endpoints, site, botUrl = () => '', log
     res.end(body);
   }
   const json = (res, status, data, headers = {}) => send(res, status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }, JSON.stringify(data));
-  const html = (res, status, body, headers = {}) => send(res, status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP, ...headers }, body);
+  const html = (res, status, body, headers = {}) => send(res, status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': PAGE_CSP, 'referrer-policy': 'same-origin', ...headers }, body);
   const redirect = (res, to, cookies = []) => send(res, 303, { location: to, 'cache-control': 'no-store', ...(cookies.length ? { 'set-cookie': cookies } : {}) }, '');
 
   /* ---------- endpoints ---------- */
@@ -236,6 +236,8 @@ export function createServer({ settings, endpoints, site, botUrl = () => '', log
       if (row) html(res, 200, linkPage(row.lang, { name: row.name, ticket }));
       else html(res, 410, resultPage(lang, 'expired', { botUrl: botUrl() }));
     } else if (route === 'POST /auth/telegram') {
+      /* only from the page that says whose account it is: another site could post its own ticket here */
+      if (req.headers.origin !== origin) throw new HttpError(403, 'FORBIDDEN', 'Wrong origin');
       const row = accounts.readTicket(new URLSearchParams(await readBody(req)).get('t') || '');
       if (row) toGoogle(req, res, { telegramId: row.user_id, lang: row.lang });
       else html(res, 410, resultPage(lang, 'expired', { botUrl: botUrl() }));

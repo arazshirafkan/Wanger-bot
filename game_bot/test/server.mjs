@@ -3,6 +3,7 @@
 // that goes on by itself, restarts and the database copies. Run: npm run test:server (needs the build).
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -213,6 +214,10 @@ await scenario('Mini App: a one-time link connects Google to the Telegram accoun
   const page = await browser().get(u.pathname + u.search);
   assert.ok(page.text.includes('علی (@ali_tg)') && page.text.includes('dir="rtl"'), 'the page says whose Telegram account it is');
   assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/);
+  const t = u.searchParams.get('t');
+  for (const origin of ['https://evil.test', 'null']) {
+    assert.equal((await browser().request('POST', '/auth/telegram', { headers: { 'content-type': 'application/x-www-form-urlencoded', origin }, body: `t=${t}` })).status, 403, 'only from our own page');
+  }
   await refused(ali.call('boot'), 'LOGIN');
   const done = await link(l.url, 'nina');
   assert.equal(done.status, 200, done.text);
@@ -384,6 +389,31 @@ await scenario('a bot that runs elsewhere is not taken without BOT_TAKEOVER=yes'
   await S.stop();
   await S.start({ BOT_TAKEOVER: 'yes' });
   assert.equal(mock.state.webhook, '');
+});
+
+await scenario('import:cloud copies the players of a Telegram Serverless database, once', async () => {
+  const cloud = path.join(S.dir, 'cloud.db');
+  fs.copyFileSync(path.join(S.dir, 'data', 'backup', fs.readdirSync(path.join(S.dir, 'data', 'backup'))[0]), cloud);
+  const c = new DatabaseSync(cloud);
+  c.exec("DELETE FROM users; DELETE FROM stats; INSERT INTO settings (key, value) VALUES ('main_app', '1') ON CONFLICT DO NOTHING");
+  const user = c.prepare('INSERT INTO users (user_id, first_name, lang, started) VALUES (?, ?, ?, 1)');
+  for (let i = 1; i <= 250; i += 1) user.run(800000000 + i, i === 7 ? 'نام \'با\' "نشانه" % & 🎲' : `Player ${i}`, 'fa');
+  c.prepare("INSERT INTO stats (user_id, game, played, wins, losses, draws, score) VALUES (800000007, 'hokm', 9, 5, 4, 0, 15)").run();
+  c.close();
+  const env = { PATH: process.env.PATH, DATA_DIR: path.join(S.dir, 'imported'), TGCLOUD_CLI: path.resolve('test/fake-tgcloud.mjs'), FAKE_CLOUD_DB: cloud };
+  const run = () => spawnSync(process.execPath, ['--no-warnings', '--import', './server/sdk/register.mjs', 'server/import-cloud.mjs'], { env, encoding: 'utf8' });
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /users: 250\nstats: 1\n/);
+  assert.equal(fs.existsSync('tgcloud/endpoints/zz_export.js'), false, 'the reader is gone');
+  const d = new DatabaseSync(path.join(env.DATA_DIR, 'game.db'));
+  assert.equal(d.prepare('SELECT count(*) AS n FROM users').get().n, 250);
+  assert.equal(d.prepare('SELECT u.first_name AS name FROM stats s JOIN users u USING (user_id) WHERE s.score = 15').get().name, 'نام \'با\' "نشانه" % & 🎲');
+  assert.equal(d.prepare("SELECT count(*) AS n FROM settings WHERE key IN ('setup', 'main_app')").get().n, 0);
+  d.close();
+  const again = run();
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /already has players/);
 });
 
 await scenario('refuses to start with missing or unsafe settings', async () => {

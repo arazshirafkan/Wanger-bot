@@ -12,9 +12,12 @@ JavaScript modules (database schema, shared library code, update handlers); the
 platform runs them in a V8 isolate. The `tgcloud` CLI syncs this local project
 with the bot's cloud environment — think `wrangler`/`vercel` + `drizzle-kit`.
 
-There is no server to run locally and no `node_modules` to import from at runtime:
-the only things available inside a module are the platform SDK and other modules
-in this project.
+There are no `node_modules` to import from at runtime: the only things available
+inside a module are the platform SDK and other modules in this project.
+
+The same modules also run on the owner's **own server** (`server/`, plain Node, see "Own
+server" below), which adds a website and mandatory Google sign-in. So everything in
+`tgcloud/` must keep following the platform's rules, and must work in both places.
 
 ## Layout
 
@@ -148,10 +151,10 @@ npx tgcloud webhook    # show the bot's webhook and whether it matches your hand
 After you change `tgcloud/schema.js`, `push` reports what the DB *would* change but applies
 nothing — run `npx tgcloud migrate` to actually apply it.
 
-From GitHub: `.github/workflows/game-bot.yml` (manual, main only, secret `GAME_BOT_TGCLOUD_TOKEN`):
-`CHECK_ONLY` compares the live bot with main; `DEPLOY_GAME` runs the tests, `migrate --safe --local` and
-`push tgcloud` (a targeted push: it never deletes a cloud-only module and leaves the Mini App's static
-site as it is — a Mini App change still needs `npm run deploy` from a machine that builds it).
+From GitHub: `.github/workflows/telegram-serverless.yml` of this folder (manual, main only, secret
+`GAME_BOT_TGCLOUD_TOKEN`; it runs once this folder is a repository of its own): `CHECK_ONLY` compares the
+live bot with main; `DEPLOY` runs the tests, builds, `migrate --safe --local` and `push`. `npm run deploy`
+first runs `scripts/predeploy.mjs`: committed, pushed, and containing `origin/main`, or nothing is deployed.
 
 The platform manages the bot's webhook for you, derived from your deployed
 `handlers/*`, and refreshes it on `push`. If it ever drifts — e.g. someone called
@@ -161,11 +164,11 @@ The platform manages the bot's webhook for you, derived from your deployed
 ## This bot
 
 A game bot whose main surface is a **Mini App** (Preact + TypeScript + Vite in `app/`, built to
-`dist/`), in en / fr / ru / fa. Ten games: Hokm, backgammon, Ludo, chess, tic-tac-toe, Reversi, dots
-and boxes, rock-paper-scissors (rooms, 2–4 players, each playable against bots) and the solo games
-Codeword and Fusion. Codeword and Fusion are this project's own designs (a word version of Bulls and
-Cows, and a placement merge puzzle); the rest are traditional games. Don't add recreations of
-existing commercial games.
+`dist/`), in en / fr / ru / fa. Eighteen games: sixteen for rooms of 2–4 players, each playable against
+bots (`ROOM_GAMES` in `lib/config.js`), and the solo games Codeword and Fusion. Codeword and Fusion are this
+project's own designs (a word version of Bulls and Cows, and a placement merge puzzle); the rest are
+traditional games. Don't add recreations of existing commercial games, and don't copy another app's names,
+characters or artwork: the covers in `app/art.js` are drawn for this project.
 
 - **Shared pure modules** — `tgcloud/lib/games/*` (rules), `tgcloud/lib/i18n/*` (every string),
   `tgcloud/lib/config.js`, `tgcloud/lib/payload.js` — are imported by the endpoints *and* by `app/`.
@@ -226,11 +229,42 @@ existing commercial games.
 - Word lists: `npm run words -- <sources>` (`scripts/build-words.mjs`) regenerates `lib/words/*`.
   Thumbnails: `npm run thumbs`. Only **block comments** in `tgcloud/` (`npm test` checks).
 - Tests: `npm test` (static checks; rule unit tests incl. chess perft and backgammon / Hokm / Ludo
-  simulations; server e2e on the sdk emulation in `test/sdk/` + strict Bot API mock), `npm run
+  simulations; server e2e on the sdk in `server/sdk/` + strict Bot API mock), `npm run
   test:ui` (the built Mini App in Chromium with several simulated accounts playing through the UI;
-  screenshots in `test/output/`).
+  screenshots in `test/output/`; `ONLY=<regex>` runs a part), `npm run test:server` and `npm run test:site`
+  (the own server; see above).
 - **CLI**: behind an HTTPS proxy run it with `NODE_USE_ENV_PROXY=1`. It uses the nearest folder with
   `.tgcloud/`: make sure `game_bot/.tgcloud/` exists, or commands act on the repository root's bot.
   This bot's token is in `GAME_BOT_TGCLOUD_TOKEN` (pass it as `TGCLOUD_TOKEN` for the command).
 - Measured platform limits (sibling projects' notes): ≈ 3 s CPU and ≈ 30 s wall clock per
   invocation, no transactions (one statement = one atomic change), no scheduler or timers.
+
+## Own server (`server/`)
+
+`npm start` / `compose.yaml` run the bot, the Mini App and a website in one Node process (no npm packages at
+run time). Settings: `.env.example`, read and checked by `server/env.mjs`.
+
+- `server/sdk/` implements `sdk`, `sdk/db`, `sdk/api`, `sdk/fetch` on Node; `register.mjs` maps the
+  imports. The tests use the same files, so keep it as strict as the platform (no `undefined` parameters,
+  reads and writes through the right method). `setupDatabase` creates and extends tables from
+  `tgcloud/schema.js` and `server/schema.mjs` (never drops anything).
+- `tgcloud/lib/config.js` → `configure({ ownerId, appUrl })` is called before the first update. `OWNER_ID`
+  and `APP_URL` are live bindings: never read them while a module loads.
+- **Who calls an endpoint** (`server/http.mjs`): the Mini App by its init data (HMAC with the bot token), the
+  website by its session cookie (and only from its own origin). Both must have signed in with Google, else
+  the answer is the refusal code `LOGIN`; the check is in the server, not in the endpoints, so Telegram
+  Serverless is not affected. The client shows `app/screens/Login.tsx` whenever a call says `LOGIN`.
+- **Google** (`server/google.mjs`): authorization code + PKCE + state + nonce; the ID token's claims are checked.
+  Google refuses sign-in inside webviews, so the Mini App opens `/auth/telegram?t=<ticket>` in the browser
+  (ticket: one use, 15 minutes) and polls `boot` until the account is linked. Tickets, sessions and states
+  are stored as SHA-256 only. Never log a token, code or secret.
+- **Players**: `accounts.user_id` is a Telegram id, or `WEB_ID_MIN` + account id for someone without Telegram
+  (`isWebId`: no forced join, no messages, not counted for the mother bot). Linking merges the website player into
+  the Telegram one (`mergePlayer`): a new per-user table must be added there.
+- **Updates**: long polling (`server/telegram.mjs`), one person's updates in order. The bot is only taken over
+  from another host with `BOT_TAKEOVER=yes`. A running broadcast is continued by a timer in `main.mjs`.
+- The website is the same build: `onSite` in `app/tg.ts` is true outside Telegram; there `setBack` uses the
+  browser's history, `call` uses `fetch`, and links are `PUBLIC_URL/?sp=<payload>`. If `/auth/me` doesn't
+  answer (Telegram Serverless), the page only says to open the app from Telegram.
+- `npm run import:cloud` (`server/import-cloud.mjs`) is for the owner to run with their CLI token: it reads
+  real players' data.

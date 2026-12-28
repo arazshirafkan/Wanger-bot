@@ -1,0 +1,45 @@
+# docker compose up -d --build
+# Settings come from .env (copy .env.example). Caddy gets and renews the HTTPS certificate by itself; the
+# domain in PUBLIC_URL must already point to this server, with ports 80 and 443 open.
+services:
+  game:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      DATA_DIR: /data
+      TRUST_PROXY: "1"
+    volumes:
+      - game_data:/data
+  # Once, before the first start: docker compose run --rm -e TGCLOUD_TOKEN=app…:… import
+  import:
+    profiles: [import]
+    build:
+      context: .
+      target: build
+    command: sh -c "npm run --silent import:cloud && chown -R node:node /data"
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - game_data:/data
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - game
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  game_data:
+  caddy_data:
+  caddy_config:
