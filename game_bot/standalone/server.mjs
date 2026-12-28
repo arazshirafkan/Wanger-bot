@@ -1,0 +1,129 @@
+import http from 'node:http';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { database } from './lib/db.js';
+import { GAMES, ROOM_GAMES } from './lib/config.js';
+import { ensureRoom, mutate, newRoomId, joinChange, moveChange, tickChange, actionChange, view, RoomError, validRoomId } from './lib/rooms.js';
+import { userStats, leaderboard } from './lib/store.js';
+
+const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const DIST = resolve(ROOT, '../dist');
+const PORT = Number(process.env.PORT || 8787);
+const APP_ORIGIN = process.env.APP_ORIGIN || '';
+const SESSION_TTL = 60 * 60 * 24 * 30;
+const VERIFY_TTL = 60 * 60;
+const now = () => Math.floor(Date.now() / 1000);
+const sha = (v) => createHash('sha256').update(v).digest('hex');
+const cookieName = 'wanger_session';
+const mime = { '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2' };
+
+class HttpError extends Error { constructor(status, code, message=code) { super(message); this.status=status; this.code=code; } }
+const json = (res, status, body, headers={}) => { res.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store',...headers}); res.end(JSON.stringify(body)); };
+function cookies(req) { return Object.fromEntries(String(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf('=');return [x.slice(0,i),decodeURIComponent(x.slice(i+1))]})); }
+function sessionCookie(token, secure) { return `${cookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}${secure?'; Secure':''}`; }
+function clearCookie(secure) { return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`; }
+function body(req) { return new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>65536){reject(new HttpError(413,'BODY_TOO_LARGE'));req.destroy()}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{})}catch{reject(new HttpError(400,'BAD_JSON'))}});req.on('error',reject)}); }
+function passwordHash(password) { const salt=randomBytes(16); const hash=scryptSync(password,salt,64,{N:16384,r:8,p:1}); return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`; }
+function verifyPassword(password, encoded) { const [scheme,salt,hash]=String(encoded).split('$'); if(scheme!=='scrypt'||!salt||!hash)return false; const actual=scryptSync(password,Buffer.from(salt,'hex'),64,{N:16384,r:8,p:1}); const expected=Buffer.from(hash,'hex'); return actual.length===expected.length&&timingSafeEqual(actual,expected); }
+function newSession(userId) { const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),userId,now()+SESSION_TTL); return token; }
+function currentUser(req) { const token=cookies(req)[cookieName]; if(!token) throw new HttpError(401,'AUTH_REQUIRED'); const row=database.prepare('SELECT u.id,u.email,u.name,u.lang,u.email_verified_at,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL').get(sha(token)); if(!row||row.expires_at<now()) throw new HttpError(401,'AUTH_REQUIRED'); if(!row.email_verified_at) throw new HttpError(403,'EMAIL_NOT_VERIFIED'); return row; }
+function publicUser(u) { return {id:u.id,name:u.name,lang:u.lang,owner:false,email:u.email}; }
+async function sendVerification(email, name, token) {
+  if(!process.env.RESEND_API_KEY||!process.env.MAIL_FROM) throw new HttpError(503,'EMAIL_DELIVERY_NOT_CONFIGURED','Email verification is not configured on this server.');
+  const url=new URL('/verify',APP_ORIGIN||'http://localhost:'+PORT); url.searchParams.set('token',token);
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Verify your Wanger Game account',html:`<p>Hello ${name.replace(/[<>]/g,'')}</p><p><a href="${url}">Verify your email address</a>. This link expires in one hour.</p>`})});
+  if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send verification email.');
+}
+function checkOrigin(req) {
+  const origin=req.headers.origin;
+  if(origin && APP_ORIGIN && origin!==APP_ORIGIN) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
+  if(origin && !APP_ORIGIN && !['http://localhost:'+PORT,'http://127.0.0.1:'+PORT].includes(origin)) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
+}
+async function route(req,res) {
+  const url=new URL(req.url,'http://localhost'); const path=url.pathname;
+  const secure=!!req.socket.encrypted||String(req.headers['x-forwarded-proto']||'').split(',')[0]==='https';
+  if(path.startsWith('/api/')) {
+    checkOrigin(req);
+    if(req.method==='GET'&&path==='/api/health') return json(res,200,{ok:true,service:'wanger-game-api',time:now()});
+    const input=['POST','PUT','PATCH'].includes(req.method)?await body(req):{};
+    if(path==='/api/auth/register'&&req.method==='POST') {
+      const email=String(input.email||'').trim().toLowerCase(), name=String(input.name||'').trim().slice(0,32), password=String(input.password||'');
+      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!name||password.length<12||password.length>200) throw new HttpError(400,'INVALID_REGISTRATION','Use a valid email, a display name and a password of at least 12 characters.');
+      if(database.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw new HttpError(409,'EMAIL_IN_USE');
+      const id=randomUUID(); database.prepare('INSERT INTO users(id,email,name,password_hash,created_at) VALUES(?,?,?,?,?)').run(id,email,name,passwordHash(password),now());
+      const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO email_verifications(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),id,now()+VERIFY_TTL);
+      try { await sendVerification(email,name,token); } catch(e) { database.prepare('DELETE FROM users WHERE id=?').run(id); throw e; }
+      return json(res,202,{ok:true,message:'Check your email to verify your account.'});
+    }
+    if(path==='/api/auth/verify'&&req.method==='POST') {
+      const token=String(input.token||''); const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
+      if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+      database.prepare('UPDATE users SET email_verified_at=? WHERE id=?').run(now(),row.user_id); database.prepare('UPDATE email_verifications SET used_at=? WHERE token_hash=?').run(now(),sha(token));
+      const session=newSession(row.user_id); return json(res,200,{ok:true},{'set-cookie':sessionCookie(session,secure)});
+    }
+    if(path==='/api/auth/login'&&req.method==='POST') {
+      const email=String(input.email||'').trim().toLowerCase(), password=String(input.password||'');
+      const user=database.prepare('SELECT * FROM users WHERE email=?').get(email);
+      if(!user||!verifyPassword(password,user.password_hash)) throw new HttpError(401,'INVALID_CREDENTIALS');
+      if(!user.email_verified_at) throw new HttpError(403,'EMAIL_NOT_VERIFIED');
+      const session=newSession(user.id); return json(res,200,{ok:true,user:publicUser(user)},{'set-cookie':sessionCookie(session,secure)});
+    }
+    if(path==='/api/auth/logout'&&req.method==='POST') {
+      const token=cookies(req)[cookieName]; if(token) database.prepare('UPDATE sessions SET revoked_at=? WHERE token_hash=?').run(now(),sha(token));
+      return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
+    }
+    if(path==='/api/auth/me'&&req.method==='GET') return json(res,200,{user:publicUser(currentUser(req))});
+    const user=currentUser(req);
+    if(req.method!=='POST') throw new HttpError(405,'METHOD_NOT_ALLOWED');
+    if(path==='/api/boot') return json(res,200,{me:publicUser(user),join:{ok:true}});
+    if(path==='/api/profile') {
+      const rows=await userStats(user.id), games={}; for(const r of rows) games[r.game]={played:Number(r.played),wins:Number(r.wins),losses:Number(r.losses),draws:Number(r.draws),score:Number(r.score)};
+      return json(res,200,{games});
+    }
+    if(path==='/api/leaderboard') {
+      if(!GAMES.includes(input.game)) throw new HttpError(400,'BAD_GAME');
+      const b=await leaderboard(input.game,user.id);
+      return json(res,200,{game:input.game,scope:'global',hasChat:false,me:b.me,rank:b.rank,top:b.top.map(r=>({name:r.name||'Player',score:Number(r.score),me:r.user_id===user.id}))});
+    }
+    if(path==='/api/setLanguage') {
+      const lang=String(input.lang||''); if(!['en','fa','fr','ru'].includes(lang)) throw new HttpError(400,'BAD_LANGUAGE');
+      database.prepare('UPDATE users SET lang=? WHERE id=?').run(lang,user.id); return json(res,200,{ok:true});
+    }
+    const actor={id:user.id,first_name:user.name,lang:user.lang};
+    if(path==='/api/createRoom') {
+      if(!ROOM_GAMES.includes(input.game)) throw new HttpError(400,'BAD_GAME');
+      const id=newRoomId(); await ensureRoom({id,game:input.game,creator:user.id,lang:user.lang});
+      const result=await mutate(id,joinChange(actor,null,Math.random,now())); return json(res,200,view(result.room,user.id,now()));
+    }
+    if(path==='/api/joinRoom') {
+      if(!ROOM_GAMES.includes(input.game)||!validRoomId(input.room)) throw new HttpError(400,'BAD_ROOM');
+      await ensureRoom({id:input.room,game:input.game,lang:user.lang});
+      const result=await mutate(input.room,joinChange(actor,null,Math.random,now())); return json(res,200,view(result.room,user.id,now()));
+    }
+    if(path==='/api/getState') {
+      const result=await mutate(input.room,tickChange(Math.random,now())); return json(res,200,result.room.ver===input.since?{same:true,ver:result.room.ver}:view(result.room,user.id,now()));
+    }
+    if(path==='/api/move') {
+      const out={}; const result=await mutate(input.room,moveChange(user.id,input.action,input.ver,Math.random,now(),out));
+      if(out.stale) throw new HttpError(409,'STALE'); return json(res,200,view(result.room,user.id,now()));
+    }
+    if(path==='/api/roomAction') {
+      const result=await mutate(input.room,actionChange(user.id,input,Math.random,now())); return json(res,200,view(result.room,user.id,now()));
+    }
+    if(path==='/api/prepareInvite') {
+      const row=database.prepare('SELECT game FROM rooms WHERE id=?').get(input.room); if(!row) throw new HttpError(404,'NO_ROOM');
+      const link=new URL('/room/'+encodeURIComponent(input.room),APP_ORIGIN||'http://localhost:'+PORT).toString();
+      return json(res,200,{id:null,link,text:'Join my '+row.game+' game on Wanger Game'});
+    }
+    throw new HttpError(404,'NOT_FOUND');
+  }
+  if(req.method!=='GET'&&req.method!=='HEAD') throw new HttpError(405,'METHOD_NOT_ALLOWED');
+  let file=path==='/'?resolve(DIST,'index.html'):resolve(DIST,'.'+normalize(path));
+  if(!file.startsWith(DIST+sep)&&file!==resolve(DIST,'index.html')) throw new HttpError(403,'FORBIDDEN');
+  try { const data=await readFile(file); res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream','x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'}); return res.end(req.method==='HEAD'?undefined:data); }
+  catch { if(path.startsWith('/api/')) throw new HttpError(404,'NOT_FOUND'); const data=await readFile(resolve(DIST,'index.html')); res.writeHead(200,{'content-type':mime['.html'],'x-content-type-options':'nosniff'}); return res.end(data); }
+}
+const server=http.createServer((req,res)=>{route(req,res).catch(e=>{const status=e.status|| (e instanceof RoomError?400:500);const code=e.code||'INTERNAL_ERROR';if(status>=500)console.error('request failed',code,e);json(res,status,{error:{code,message:status>=500?'The server could not complete the request.':e.message||code}})});});
+server.listen(PORT,'0.0.0.0',()=>console.log(`Wanger Game API listening on :${PORT}`));
