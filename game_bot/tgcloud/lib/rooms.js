@@ -14,6 +14,16 @@
  * the inviter gets a private message ("… is waiting for you"). The game starts once every seat is
  * taken by someone who has opened the room; a reservation nobody opens is released after RESERVE_TTL.
  * Lobby actions (options, bots) belong to the creator if present, else to the first present player.
+ *
+ * What a rule module may add for games that aren't strictly one turn after another:
+ *   waiting(state)            the seats that may act now (several at once)
+ *   LOOSE                     moves don't need the latest version (many players act at the same moment)
+ *   clock(state)              the deadline only moves when this key changes (a round, a phase of the night)
+ *   turnSec(state)            how long the current clock runs, if not TURN_SEC
+ *   expire(state, rng)        what happens when the clock runs out, as a whole (null: seat by seat)
+ *   tick(state, sec, rng)     called on every request, `sec` seconds into the clock (bots that take their time)
+ *   BOT_FILL                  how many players "fill with bots" makes, if fewer than SEATS
+ *   chatOk(state, seat, text) false while this player may not write that in the room's chat
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
@@ -59,7 +69,7 @@ function parse(row) {
     id: row.id, game: row.game, status: row.status, creator: Number(row.creator), seats: JSON.parse(row.seats),
     state: row.state ? JSON.parse(row.state) : null, opts: JSON.parse(row.opts), meta: JSON.parse(row.meta), ver: Number(row.ver),
     chat: row.chat || null, inlineId: row.inline_id || null, lang: row.lang, deadline: Number(row.deadline),
-    createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
+    msgs: Number(row.msgs || 0), createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
   };
 }
 
@@ -72,6 +82,7 @@ export async function loadRoom(id) {
 async function sweep(t) {
   await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status = 'waiting' AND updated_at < ${t - ROOM_WAIT_TTL} LIMIT 20)`);
   await db.run(sql`DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE status IN ('finished', 'expired') AND updated_at < ${t - ROOM_KEEP_TTL} LIMIT 20)`);
+  await db.run(sql`DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE at < ${t - ROOM_KEEP_TTL} LIMIT 200)`);
   await db.run(sql`UPDATE rooms SET status = 'expired', ver = ver + 1 WHERE id IN (SELECT id FROM rooms WHERE status = 'playing' AND updated_at < ${t - ROOM_IDLE_TTL} LIMIT 20)`);
 }
 
@@ -159,10 +170,27 @@ function dropStale(room, t) {
 function start(room, rng, t) {
   const mod = MODS[room.game];
   const seats = room.seats.map((s, i) => (s ? i : -1)).filter((i) => i >= 0);
-  room.state = mod.create({ ...room.opts, seats }, rng);
+  room.state = mod.create({ ...room.opts, seats, lang: room.lang }, rng);
+  begin(room, mod, t);
+}
+
+function begin(room, mod, t) {
   room.status = 'playing';
   room.meta = { timeouts: new Array(mod.SEATS).fill(0), rematch: [], result: null, started: t };
-  room.deadline = t + mod.TURN_SEC;
+  setClock(room, mod, t);
+}
+
+const secsOf = (mod, state) => (mod.turnSec ? mod.turnSec(state) : mod.TURN_SEC);
+
+/* After every change of the state: a new turn gets its full time; a game with a clock keeps it until the clock changes. */
+function setClock(room, mod, t) {
+  if (mod.clock) {
+    const key = mod.clock(room.state);
+    if (key === room.meta.clock) return;
+    room.meta.clock = key;
+  }
+  room.meta.clockAt = t;
+  room.deadline = t + secsOf(mod, room.state);
 }
 
 function finish(room, result) {
@@ -204,17 +232,33 @@ export function advance(room, t, rng = Math.random) {
   if (room.status !== 'playing') return false;
   const mod = MODS[room.game];
   let changed = false;
+  if (mod.tick) {
+    const s = mod.tick(room.state, t - (room.meta.clockAt || t), rng);
+    if (s) {
+      room.state = s;
+      setClock(room, mod, t);
+      changed = true;
+    }
+  }
   for (let i = 0; i < 400; i += 1) {
     const out = mod.outcome(room.state);
     if (out) {
       finish(room, out);
       return true;
     }
+    const late = room.deadline && t > room.deadline + GRACE_SEC;
+    const next = late && mod.expire ? mod.expire(room.state, rng) : null;
+    if (next) {
+      room.state = next;
+      setClock(room, mod, t);
+      changed = true;
+      continue;
+    }
     const seats = mod.waiting ? mod.waiting(room.state) : [mod.turn(room.state)].filter((x) => x >= 0);
     if (!seats.length) break;
     let seat = seats.find((x) => room.seats[x] && room.seats[x].bot);
     if (seat === undefined) {
-      if (!(room.deadline && t > room.deadline + GRACE_SEC)) break;
+      if (!late) break;
       seat = seats[0];
       room.meta.timeouts[seat] = (room.meta.timeouts[seat] || 0) + 1;
       if (room.meta.timeouts[seat] >= MAX_TIMEOUTS) {
@@ -230,7 +274,7 @@ export function advance(room, t, rng = Math.random) {
       break;
     }
     room.state = r.state;
-    room.deadline = t + mod.TURN_SEC;
+    setClock(room, mod, t);
     changed = true;
   }
   return changed;
@@ -286,7 +330,8 @@ export function view(room, userId, t) {
   const out = {
     id: room.id, game: room.game, status: room.status, ver: room.ver, you: seat, creator: leader(room) === userId,
     seats: room.seats.map((s) => (s ? { name: s.name, bot: !!s.bot, me: !s.bot && s.id === userId, here: present(s) } : null)),
-    opts: room.opts, left: room.deadline ? Math.max(0, room.deadline - t) : 0, turnSec: mod.TURN_SEC,
+    opts: room.opts, left: room.deadline ? Math.max(0, room.deadline - t) : 0,
+    turnSec: room.state ? secsOf(mod, room.state) : mod.TURN_SEC, open: room.status === 'playing' && mod.waiting ? mod.waiting(room.state) : null,
     result: meta.result || null, inChat: !!room.chat,
     rematch: { votes: (meta.rematch || []).length, needed: humans(room).length, mine: (meta.rematch || []).includes(userId) },
     state: room.state ? mod.view(room.state, seat) : null,
@@ -351,14 +396,14 @@ export function moveChange(userId, action, clientVer, rng, t, out) {
   return (room) => {
     const seat = seatOf(room, userId);
     if (seat < 0) throw new RoomError('NOT_SEATED');
-    if (clientVer !== undefined && clientVer !== room.ver) throw new RoomError('STALE');
-    if (advance(room, t, rng)) {
+    const mod = MODS[room.game];
+    if (clientVer !== undefined && clientVer !== room.ver && !mod.LOOSE) throw new RoomError('STALE');
+    if (advance(room, t, rng) && !(mod.LOOSE && room.status === 'playing')) {
       /* a timeout or a bot moved first: save that, and let the player see it before moving */
       out.stale = true;
       return true;
     }
     if (room.status !== 'playing') throw new RoomError('NOT_PLAYING');
-    const mod = MODS[room.game];
     const r = mod.act(room.state, seat, action, rng);
     if (r.error) {
       out.error = r.error;
@@ -366,7 +411,7 @@ export function moveChange(userId, action, clientVer, rng, t, out) {
     }
     room.state = r.state;
     room.meta.timeouts[seat] = 0;
-    room.deadline = t + mod.TURN_SEC;
+    setClock(room, mod, t);
     advance(room, t, rng);
     return true;
   };
@@ -435,8 +480,10 @@ export function actionChange(userId, input, rng, t) {
         if (leader(room) !== userId || seat < 0) throw new RoomError('NOT_CREATOR');
         if (room.game === 'hokm' && t < room.createdAt + HOKM_BOTS_AFTER_SEC) throw new RoomError('TOO_EARLY');
         let k = 0;
+        const wanted = Math.max(0, (mod.BOT_FILL || mod.SEATS) - room.seats.filter(present).length);
         room.seats = room.seats.map((s) => {
           if (present(s)) return s; /* empty seats and reservations nobody opened get bots */
+          if (k >= wanted) return null;
           k += 1;
           return { id: -k, name: String(k), bot: true };
         });
@@ -451,9 +498,7 @@ export function actionChange(userId, input, rng, t) {
         room.meta.rematch = votes.concat([userId]);
         if (room.meta.rematch.length >= humans(room).length) {
           room.state = mod.rematch(room.state, rng);
-          room.status = 'playing';
-          room.meta = { timeouts: new Array(mod.SEATS).fill(0), rematch: [], result: null, started: t };
-          room.deadline = t + mod.TURN_SEC;
+          begin(room, mod, t);
           advance(room, t, rng);
         }
         return true;

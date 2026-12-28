@@ -129,6 +129,7 @@ function mergePlayer(from, to) {
   run('UPDATE OR IGNORE codeword SET user_id = ? WHERE user_id = ?', to, from);
   run('DELETE FROM codeword WHERE user_id = ?', from);
   run('UPDATE fusion_runs SET user_id = ? WHERE user_id = ?', to, from);
+  run('UPDATE messages SET user_id = ? WHERE user_id = ?', to, from);
   const swap = (id) => (id === from ? to : id);
   for (const r of rawDatabase().prepare("SELECT id, creator, seats, meta FROM rooms WHERE status <> 'expired' AND instr(seats, ?) > 0").all(String(from))) {
     const seats = JSON.parse(r.seats);

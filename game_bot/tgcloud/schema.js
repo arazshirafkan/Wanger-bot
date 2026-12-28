@@ -69,6 +69,7 @@ export const rooms = table('rooms', {
   meta: text('meta').notNull().default('{}'), /* timeouts per seat, rematch votes, result, forfeit */
   ver: integer('ver').notNull().default(0),
   chat: text('chat'), /* chat_instance the room was opened from */
+  msgs: integer('msgs').notNull().default(0), /* id of the newest message in the room's chat (lib/chat.js) */
   inlineId: text('inline_id'), /* the inline message inviting to it, edited with the result */
   lang: text('lang').notNull().default('en'), /* the inviter's language, for that message */
   deadline: integer('deadline').notNull().default(0), /* when the current turn times out */
@@ -76,6 +77,21 @@ export const rooms = table('rooms', {
   updatedAt: integer('updated_at').notNull().default(0),
 }, (t) => ({
   byStatus: index('idx_rooms_status').on(t.status, t.updatedAt),
+}));
+
+/* The players' chat in a room: before, during and after the game. Deleted with old rooms. */
+export const messages = table('messages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  room: text('room').notNull(),
+  userId: integer('user_id').notNull(),
+  name: text('name').notNull(),
+  seat: integer('seat').notNull().default(0),
+  text: text('text').notNull(), /* what was written, or '' for a ready-made phrase */
+  phrase: integer('phrase').notNull().default(-1), /* index of the ready-made phrase: each reader sees it in their language */
+  at: integer('at').notNull().default(0),
+}, (t) => ({
+  byRoom: index('idx_messages_room').on(t.room, t.id),
+  byAt: index('idx_messages_at').on(t.at),
 }));
 
 /* Codeword games: one row per user, language and mode (free play reuses its row; daily: per day). */
@@ -98,6 +114,7 @@ export const codeword = table('codeword', {
 export const fusionRuns = table('fusion_runs', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   userId: integer('user_id').notNull(),
+  game: text('game').notNull().default('fusion'), /* any solo game that is replayed from a seed */
   seed: integer('seed').notNull(),
   status: text('status').notNull().default('play'), /* play, done */
   score: integer('score').notNull().default(0),

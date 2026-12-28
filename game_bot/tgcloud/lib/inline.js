@@ -6,13 +6,15 @@
  * seated (rooms.reserveRooms), so a friend who opens the link finds them there and the inviter is
  * messaged to come and play. chosen_inline_result (inline feedback on) adds the inline_message_id,
  * so the message can be edited with the game's progress and result.
+ * With dozens of games the list comes in pages (next_offset), and text after the bot's name filters it by the
+ * game's name in any of the languages; only the games of the page get rooms.
  * "room <id>" (from the Mini App's invite sheet) lists just that room.
  * Users who haven't joined the forced-join channels get no games, only a button to the bot's chat; so do
  * users the mother bot's gate stops (lib/mothergate.js), with its notice on the button. A sent invitation
  * is counted for the mother bot; errors are reported to it.
  */
-import { APP_URL, GAMES, GAME_SEATS, ROOM_GAMES } from './config.js';
-import { GAME_ICONS, t } from './i18n/index.js';
+import { APP_URL, GAMES, GAME_SEATS, INLINE_PAGE, ROOM_GAMES } from './config.js';
+import { GAME_ICONS, LANGS, t } from './i18n/index.js';
 import { joinStatus } from './join.js';
 import { botInfo, gameLink, payloadFor } from './links.js';
 import * as mother from './mother.js';
@@ -48,6 +50,14 @@ export function article(lang, info, game, roomId, from) {
   return r;
 }
 
+/* The games whose name (in any language) contains the text; all of them for no text or no match. */
+export function gamesFor(query) {
+  const q = String(query || '').trim().toLowerCase().replace(/\u200c/g, ' ');
+  if (!q) return GAMES;
+  const found = GAMES.filter((g) => LANGS.some((l) => t(l, `game_${g}`).toLowerCase().replace(/\u200c/g, ' ').includes(q)));
+  return found.length ? found : GAMES;
+}
+
 export async function onInlineQuery(iq) {
   const ctx = createCtx();
   try {
@@ -72,17 +82,22 @@ export async function onInlineQuery(iq) {
     const info = await botInfo(ctx);
     const m = /^room\s+([A-Za-z0-9]{12})$/.exec(String(iq.query || '').trim());
     let results;
+    let next = '';
     if (m) {
       const room = await loadRoom(m[1]);
       results = room && room.status !== 'expired' ? [article(lang, info, room.game, room.id, iq.from)] : [];
       if (results.length) results[0].title = `${GAME_ICONS[room.game]} ${t(lang, 'inline_room_title', { game: t(lang, `game_${room.game}`) })}`;
     } else {
+      const list = gamesFor(iq.query);
+      const from = Math.max(0, parseInt(iq.offset, 10) || 0);
+      const games = list.slice(from, from + INLINE_PAGE);
+      if (from + INLINE_PAGE < list.length) next = String(from + INLINE_PAGE);
       const ids = {};
-      for (const g of ROOM_GAMES) ids[g] = newRoomId();
-      await reserveRooms(ROOM_GAMES.map((g) => ({ id: ids[g], game: g })), { id: iq.from.id, name: playerName(iq.from) }, lang);
-      results = GAMES.map((g) => article(lang, info, g, ids[g] || null, iq.from));
+      for (const g of games) if (ROOM_GAMES.includes(g)) ids[g] = newRoomId();
+      await reserveRooms(Object.keys(ids).map((g) => ({ id: ids[g], game: g })), { id: iq.from.id, name: playerName(iq.from) }, lang);
+      results = games.map((g) => article(lang, info, g, ids[g] || null, iq.from));
     }
-    await call(ctx, 'answerInlineQuery', { inline_query_id: iq.id, results, cache_time: 0, is_personal: true }, 'inline');
+    await call(ctx, 'answerInlineQuery', { inline_query_id: iq.id, results, next_offset: next, cache_time: 0, is_personal: true }, 'inline');
   } catch (err) {
     ctx.error = String((err && err.stack) || err);
     console.error(err);

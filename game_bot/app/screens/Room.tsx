@@ -7,7 +7,8 @@ import { n, rtl, t } from '../i18n';
 import { payloadFor } from '../../tgcloud/lib/payload.js';
 import { call, canShare, copyText, haptic, logEvent, onSite, openLink, shareLink, shareMessage, siteLink, switchInline } from '../tg';
 import { Avatar, Button, GameArt, Icon, Overlay, Segmented, Spinner, TimerRing, toast } from '../ui';
-import { myTurn, type RoomView, useRoom } from '../useRoom';
+import { type ChatState, myTurn, type RoomView, useRoom } from '../useRoom';
+import { ChatBar, ChatBubble, ChatPanel } from './Chat';
 
 export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<string, unknown>) => Promise<boolean> };
 
@@ -262,7 +263,7 @@ function Players({ room }: { room: RoomView }) {
   );
 }
 
-function Result({ room, act, busy }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean }) {
+function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Record<string, unknown>) => Promise<boolean>; busy: boolean; chat: ChatState; onChat: () => void }) {
   const { back } = useApp();
   const res = room.result;
   const mine = room.you >= 0;
@@ -300,14 +301,17 @@ function Result({ room, act, busy }: { room: RoomView; act: (i: Record<string, u
             {room.rematch.votes ? t('rematch_votes', { n: room.rematch.votes, m: room.rematch.needed }) : t('rematch')}
           </Button>
         )}
-        <Button kind="secondary" block onClick={back}>{t('back_home')}</Button>
+        <Button kind="secondary" block onClick={onChat}><Icon name="chat" size={18} />{t('chat')}{chat.unread > 0 && <i class="badge">{n(chat.unread)}</i>}</Button>
+        <Button kind="ghost" block onClick={back}>{t('back_home')}</Button>
       </div>
     </Overlay>
   );
 }
 
 export function Room({ game, roomId }: { game: string; roomId: string }) {
-  const { room, fatal, busy, move, action } = useRoom(game, roomId);
+  const { room, fatal, busy, move, action, chat } = useRoom(game, roomId);
+  const [chatting, setChatting] = useState(false);
+  const openChat = (on: boolean) => { setChatting(on); chat.setOpen(on); };
   const Board = useBoard(game);
   const turnRef = useRef(false);
   const mine = myTurn(room);
@@ -318,7 +322,14 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
 
   if (fatal) return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{fatal}</p></div></div>;
   if (!room || !Board) return <div class="center-screen"><Spinner /></div>;
-  if (room.status === 'waiting') return <Lobby room={room} act={action} busy={busy} />;
+  const talk = (
+    <>
+      <ChatBubble chat={chat} open={chatting} />
+      {chatting && <ChatPanel chat={chat} canWrite={room.you >= 0} onClose={() => openChat(false)} />}
+    </>
+  );
+  const bar = (room.you >= 0 || chat.list.length > 0) && <ChatBar chat={chat} onOpen={() => openChat(true)} />;
+  if (room.status === 'waiting') return <><Lobby room={room} act={action} busy={busy} />{bar}{talk}</>;
   if (room.status === 'expired') return <div class="center-screen"><div class="stack"><div style={{ fontSize: '40px' }}>⌛</div><p>{t('error_room')}</p></div></div>;
   return (
     <div class={`room room-${room.game} screen-in`}>
@@ -329,7 +340,9 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
         </div>
       )}
       <Board room={room} busy={busy} move={move} />
-      {room.status === 'finished' && room.result && <Result room={room} act={action} busy={busy} />}
+      {bar}
+      {room.status === 'finished' && room.result && <Result room={room} act={action} busy={busy} chat={chat} onChat={() => openChat(true)} />}
+      {talk}
     </div>
   );
 }

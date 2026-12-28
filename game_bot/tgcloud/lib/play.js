@@ -1,8 +1,10 @@
 /*
  * The room endpoints' logic (createRoom, joinRoom, getState, move, roomAction): thin layers over
  * rooms.js that also edit the inline invitation when a game starts, ends or closes.
- * getState is the polling endpoint: { same: true } when nothing changed since `since`.
+ * getState is the polling endpoint: { same: true } when nothing changed since `since`, plus the room's new
+ * chat messages after the one the player has (`chat`: its id).
  */
+import { messagesAfter } from './chat.js';
 import { ROOM_GAMES } from './config.js';
 import { fail } from './endpoint.js';
 import { t } from './i18n/index.js';
@@ -68,8 +70,10 @@ export async function getState(input, env) {
   if (!room) throw fail('NO_ROOM');
   const res = await mutate(room.id, tickChange(Math.random, env.now));
   await after(env, res);
-  if (Number.isInteger(input.since) && input.since === res.room.ver) return { same: true, ver: res.room.ver };
-  return view(res.room, env.user.user_id, env.now);
+  const same = Number.isInteger(input.since) && input.since === res.room.ver;
+  const out = same ? { same: true, ver: res.room.ver } : view(res.room, env.user.user_id, env.now);
+  if (Number.isInteger(input.chat) && res.room.msgs > input.chat) out.chat = await messagesAfter(room.id, input.chat, env.user.user_id);
+  return out;
 }
 
 export async function move(input, env) {

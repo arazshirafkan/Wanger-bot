@@ -192,10 +192,18 @@ await scenario('inline: not joined → no games, a button to the bot; joined →
   assert.equal(a.params.button.start_parameter, 'join');
   join(U.dan, -1001, -1002);
   join(U.ali, -1001, -1002);
-  const yes = (await run(H.inline_query, { id: 'q2', from: U.ali, query: '', offset: '' })).find((c) => c.method === 'answerInlineQuery');
-  assert.ok(yes.result.ok, JSON.stringify(yes.result));
-  const offered = yes.params.results.map((r) => r.id.split('.')[0]);
-  assert.deepEqual(offered.slice().sort(), GAMES.slice().sort(), 'every game is offered');
+  const ask = async (id, query, offset) => (await run(H.inline_query, { id, from: U.ali, query, offset })).find((c) => c.method === 'answerInlineQuery');
+  const offered = [];
+  for (let offset = '', i = 0; i < 9; i += 1) {
+    const page = await ask(`q2p${i}`, '', offset);
+    assert.ok(page.result.ok, JSON.stringify(page.result));
+    offered.push(...page.params.results.map((r) => r.id.split('.')[0]));
+    offset = page.params.next_offset;
+    if (!offset) break;
+  }
+  assert.deepEqual(offered.slice().sort(), GAMES.slice().sort(), 'every game is offered, page by page');
+  assert.deepEqual((await ask('q2s', 'Шахматы', '')).params.results.map((r) => r.id.split('.')[0]), ['chess'], 'found by its name in any language');
+  const yes = await ask('q2', '', '');
   assert.match(resultOf(yes, 'ttt').title, /دوز/);
   if (APP_URL) assert.equal(resultOf(yes, 'bg').thumbnail_url, `${APP_URL}thumbs/bg.png`);
   const url = urlOf(yes, 'ttt');
@@ -746,6 +754,31 @@ await scenario('channels: add by @username (bot must be admin), by forward; refu
   await press(U.owner, 'ad:ct', p);
   assert.ok(ok(await api('profile', U.eve)).games, 'forced join off');
   await press(U.owner, 'ad:ct', p);
+});
+
+await scenario('chat: players of a room talk before, during and after the game; strangers cannot; plain text only, not too fast', async () => {
+  const id = 'ChatRoomAAA1';
+  for (const c of mock.state.channels.values()) for (const u of [U.ali, U.bea]) c.members.add(u.id);
+  ok(await api('joinRoom', U.ali, { room: id, game: 'ttt' }));
+  const first = ok(await api('chat', U.ali, { room: id, text: '  سلام\n\u202Eدوست <b>من</b>\u0000 ', after: 0 })).chat;
+  assert.deepEqual(first.map((m) => [m.me, m.name, m.text, m.phrase]), [[true, 'علی', 'سلام دوست <b>من</b>', -1]]);
+  assert.equal((await api('chat', U.bea, { room: id, text: 'hi' })).code, 'NOT_SEATED');
+  assert.equal((await api('chat', U.ali, { room: id, text: ' \n ' })).code, 'EMPTY');
+  assert.equal((await api('chat', U.ali, { room: 'NoSuchRoom12', text: 'x' })).code, 'NO_ROOM');
+  const v = ok(await api('joinRoom', U.bea, { room: id, game: 'ttt' }));
+  assert.equal(v.status, 'playing');
+  const same = ok(await api('getState', U.bea, { room: id, since: v.ver, chat: 0 }));
+  assert.equal(same.same, true, 'writing does not change the version of the game');
+  assert.deepEqual(same.chat.map((m) => [m.me, m.name]), [[false, 'علی']]);
+  assert.equal(ok(await api('getState', U.bea, { room: id, since: v.ver, chat: same.chat[0].id })).chat, undefined);
+  ok(await api('chat', U.bea, { room: id, phrase: 1 }));
+  assert.equal(ok(await api('chat', U.bea, { room: id, text: '🙂'.repeat(300) })).chat[0].text, '🙂'.repeat(200));
+  ok(await api('roomAction', U.bea, { room: id, action: 'leave' }));
+  const end = ok(await api('getState', U.ali, { room: id, since: -1, chat: same.chat[0].id }));
+  assert.equal(end.status, 'finished');
+  assert.deepEqual(end.chat.map((m) => m.phrase), [1, -1]);
+  for (let i = 0; i < 3; i += 1) ok(await api('chat', U.bea, { room: id, text: `after ${i}` }));
+  assert.equal((await api('chat', U.bea, { room: id, text: 'too much' })).code, 'SLOW_DOWN');
 });
 
 await scenario('broadcast: preview, confirm, batches of 25 with a 429 pause and resume, blocked users marked, final report, owner-only tick', async () => {

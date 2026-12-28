@@ -376,6 +376,7 @@ a {
   inset: 0;
   z-index: 40;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: end center;
   background: rgba(8, 8, 20, 0.45);
   backdrop-filter: blur(6px);

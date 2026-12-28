@@ -36,6 +36,11 @@ export const ROOM_WAIT_TTL = 2 * 3600; /* a room nobody joined is deleted after 
 export const ROOM_IDLE_TTL = 15 * 60; /* a game where nothing happened for this long is closed */
 export const ROOM_KEEP_TTL = 2 * 24 * 3600; /* finished / closed rooms are deleted after this */
 
+export const CHAT_MAX = 200; /* characters in one chat message */
+export const CHAT_KEEP = 150; /* messages kept per room */
+export const CHAT_PHRASES = 10; /* ready-made phrases: chat_q0 … in lib/i18n */
+export const INLINE_PAGE = 20; /* inline results per page (Telegram allows 50) */
+
 export const POINTS = { win: 3, draw: 1 }; /* leaderboard points for multiplayer results */
 
 export const BROADCAST_BATCH = 25; /* messages per batch: Telegram allows about 30 per second */

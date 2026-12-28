@@ -111,6 +111,7 @@ async function open(user, { start = '', chat = 'chat-1', scheme = 'light', page:
     }
   });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => pageErrors.push(`${user.first_name}: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(`${user.first_name} console: ${m.text()}`); });
   const events = [];
@@ -245,10 +246,49 @@ await scenario('tic-tac-toe: two accounts play through the UI; the winner sees t
   await b.context().close();
 });
 
+await scenario('chat: messages and phrases between two languages, a bubble and a counter while it is closed, and after the game', async () => {
+  const id = 'ChatUiRoomA1';
+  const a = await open(users.sam, { start: `t_${id}` });
+  await a.waitForSelector('.lobby');
+  const b = await open(users.ali, { start: `t_${id}`, scheme: 'dark' });
+  await b.waitForSelector('.ttt-board');
+  await a.waitForSelector('.ttt-board', { timeout: 6000 });
+  await wait(700);
+  await a.click('.chat-bar');
+  await a.fill('.chat-form input', 'Hello <b>Ali</b>');
+  await a.click('.chat-send');
+  await b.waitForSelector('.chat-bubble', { timeout: 6000 });
+  assert.match(await b.locator('.chat-bubble').textContent(), /Hello <b>Ali<\/b>/);
+  assert.equal(await b.locator('.chat-bar .badge').textContent(), '۱');
+  await shot(b, '60-chat-bubble');
+  await a.locator('.chat-quick .chip', { hasText: 'Good luck' }).click();
+  await b.waitForFunction(() => /موفق باشی/.test(document.querySelector('.chat-bar').textContent), null, { timeout: 6000 });
+  await b.click('.chat-bar');
+  await b.fill('.chat-form input', 'سلام سم، شروع کنیم؟');
+  await b.press('.chat-form input', 'Enter');
+  await b.locator('.chat-quick .emoji').first().click();
+  await a.waitForFunction(() => document.querySelectorAll('.msg').length === 4, null, { timeout: 6000 });
+  await wait(600);
+  await shot(a, '61-chat-en');
+  await shot(b, '62-chat-fa');
+  await b.locator('.chat-panel header .icon-btn').last().click();
+  await a.locator('.chat-panel header .icon-btn').last().click();
+  assert.equal(await a.locator('.chat-bar .badge').count(), 0, 'read');
+  await E.roomAction({ room: id, action: 'leave' }, { initData: { user: users.ali } });
+  await a.waitForSelector('.sheet .result-emoji', { timeout: 6000 });
+  await a.locator('.sheet .btn', { hasText: 'Chat' }).click();
+  await a.locator('.chat-quick .chip', { hasText: 'Good game' }).click();
+  await b.waitForFunction(() => /بازی خوبی بود/.test(document.body.textContent), null, { timeout: 8000 });
+  await wait(300);
+  await shot(b, '63-chat-after-game');
+  await a.context().close();
+  await b.context().close();
+});
+
 await scenario('invitation as people send it: the inviter only sends it; the friend opens it, sees who they wait for; the inviter is messaged and the game starts when they open it', async () => {
   mock.state.started.add(users.ali.id);
   await H.message({ message_id: 1, from: users.ali, chat: { id: users.ali.id, type: 'private' }, date: 0, text: '/start' });
-  await H.inline_query({ id: 'iq-ui', from: users.ali, query: '', offset: '' });
+  await H.inline_query({ id: 'iq-ui', from: users.ali, query: 'دوز', offset: '' });
   const url = mock.state.inlineAnswers.get('iq-ui').results.find((r) => r.id.startsWith('ttt.')).reply_markup.inline_keyboard[0][0].url;
   const start = /\?start=(t_[A-Za-z0-9]{12})$/.exec(url)[1];
   // the friend's tap went through the bot chat (/start <payload>) and its "open the game" button

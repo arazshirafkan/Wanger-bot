@@ -817,3 +817,251 @@
   gap: 8px;
   margin-top: 6px;
 }
+
+/* ---------- chat ---------- */
+
+.badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--bad);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  font-style: normal;
+}
+
+.chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--hint);
+  font-size: 13px;
+  text-align: start;
+}
+
+.chat-bar > span {
+  flex: 1;
+}
+
+.chat-bar b {
+  color: var(--text);
+}
+
+.chat-bar.fresh {
+  border-color: color-mix(in srgb, var(--brand) 60%, transparent);
+  color: var(--text);
+}
+
+.chat-bubble {
+  position: fixed !important;
+  z-index: 45 !important;
+  top: calc(var(--safe-top) + 10px);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(420px, calc(100% - 32px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  border: 1px solid var(--line);
+  pointer-events: none;
+  animation: toast-in var(--mid) var(--spring);
+}
+
+:root[dir='rtl'] .chat-bubble {
+  padding: 8px 8px 8px 16px;
+}
+
+.chat-bubble > div:last-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.chat-bubble b {
+  font-size: 12px;
+  color: var(--hint);
+}
+
+.chat-bubble span {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.chat-overlay {
+  z-index: 50;
+  padding: 0;
+}
+
+.chat-panel {
+  width: min(100%, 560px);
+  height: min(78vh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 26px 26px 0 0;
+  box-shadow: var(--shadow-3);
+  padding-bottom: calc(var(--safe-bottom) + 10px);
+  animation: sheet-in var(--slow) var(--ease);
+}
+
+.chat-panel header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px 10px 20px;
+}
+
+:root[dir='rtl'] .chat-panel header {
+  padding: 14px 20px 10px 16px;
+}
+
+.chat-list {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.chat-empty {
+  margin: auto;
+}
+
+.msg {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 84%;
+}
+
+.msg.first {
+  margin-top: 8px;
+}
+
+.msg.me {
+  align-self: flex-end;
+}
+
+.msg-gap {
+  width: 32px;
+  flex: none;
+}
+
+.msg-box {
+  min-width: 0;
+  padding: 8px 13px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.msg.me .msg-box {
+  background: var(--brand-grad);
+  color: #fff;
+}
+
+.msg-box b {
+  display: block;
+  font-size: 12px;
+  color: var(--brand);
+}
+
+.msg-box p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.chat-quick {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 8px 14px;
+}
+
+.chat-quick::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-quick .chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 13px;
+  font-size: 13px;
+  background: var(--surface);
+}
+
+.chat-quick .emoji {
+  font-size: 19px;
+  padding: 0 9px;
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  padding: 2px 14px 4px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 23px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+
+.chat-form input:focus {
+  border-color: var(--brand);
+}
+
+.chat-send {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: #fff;
+  background: var(--brand-grad);
+}
+
+.chat-send[disabled] {
+  opacity: 0.4;
+}
+
+:root[dir='rtl'] .chat-send svg {
+  transform: scaleX(-1);
+}
+
+.sheet .btn .badge {
+  margin-inline-start: 4px;
+}
