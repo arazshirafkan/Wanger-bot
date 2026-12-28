@@ -967,4 +967,7 @@ export default {
   help_dots: 'Tracez une ligne entre deux points voisins. Qui trace le quatrième côté d\'une case la gagne et rejoue. Le plus de cases gagne.',
   help_ttt: 'Cochez une case à tour de rôle. Trois des vôtres en ligne gagnent.',
   help_rps: 'Choisissez en secret, en même temps. La pierre bat les ciseaux, les ciseaux la feuille, la feuille la pierre. Premier à trois manches.',
+
+  /* sending a score again */
+  retry: 'Réessayer',
 };

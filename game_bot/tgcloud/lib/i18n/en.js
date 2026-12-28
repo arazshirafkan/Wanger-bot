@@ -974,4 +974,7 @@ export default {
   help_dots: 'Draw a line between two neighbouring dots. Whoever draws the fourth side of a box owns it and draws again. The most boxes win.',
   help_ttt: 'Take turns marking a cell. Three of your own in a line win.',
   help_rps: 'Choose in secret at the same time. Rock beats scissors, scissors beat paper, paper beats rock. First to win three rounds.',
+
+  /* sending a score again */
+  retry: 'Try again',
 };

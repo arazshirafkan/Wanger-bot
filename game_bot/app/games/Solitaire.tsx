@@ -12,6 +12,7 @@ import { useFlight } from './sim';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Saved = { run: number; seed: number; moves: any[] };
 type Result = { score: number; best: number; rank: number };
+const REFUSED = ['NO_RUN', 'ILLEGAL_MOVE', 'BAD_MOVES', 'TOO_FAST'];
 type Run = { g: any; play: (m: any) => any; note: (moves: any[]) => void; finish: (ms?: number) => void; full: () => boolean; id: number };
 const RULES = SOLO as Record<string, { start: (seed: number) => any; play: (g: any, m: any) => any }>;
 
@@ -21,6 +22,7 @@ function useRun(game: string) {
   const [id, setId] = useState(0); /* a new game: everything on the screen starts afresh */
   const [over, setOver] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [failed, setFailed] = useState(false); /* the score didn't reach the server: it can be sent again */
   const keep = () => {
     try {
       if (ref.current.saved) localStorage.setItem(key, JSON.stringify(ref.current.saved));
@@ -30,11 +32,17 @@ function useRun(game: string) {
   const submit = async () => {
     const s = ref.current.saved;
     if (!s) return;
+    setFailed(false);
     try {
       setResult(await call<Result>('fusion', { action: 'submit', run: s.run, moves: s.moves }));
       haptic.success();
     } catch (e) {
-      if (!(e instanceof ApiError && e.code === 'NO_RUN')) toast(t('error_generic'), 'bad');
+      if (!(e instanceof ApiError && REFUSED.includes(e.code))) {
+        toast(t('error_network'), 'bad');
+        setFailed(true);
+        return; /* the moves stay on the device; the next visit sends them too */
+      }
+      if (e.code !== 'NO_RUN') toast(t('error_generic'), 'bad');
       setResult({ score: ref.current.g.score, best: 0, rank: 0 });
     }
     ref.current.saved = null;
@@ -80,7 +88,7 @@ function useRun(game: string) {
   /* moves that have been made already (hop runs by itself) */
   const note = (moves: any[]) => { if (moves.length) { ref.current.saved?.moves.push(...moves); keep(); } };
   const run: Run = { g: ref.current.g, play, note, finish, id, full: () => (ref.current.saved?.moves.length || 0) > 5900 };
-  return { run, over, result, fresh };
+  return { run, over, result, failed, submit, fresh };
 }
 
 const useTick = () => { const [, set] = useState(0); return () => set((x) => x + 1); };
@@ -385,7 +393,7 @@ function Dungeon({ run }: { run: Run }) {
 const GAME: Record<string, (p: { run: Run }) => any> = { tiles: Tiles, bubble: Bubbles, burst: Burst, hop: Hop, dungeon: Dungeon };
 
 export default function Solitaire({ game }: { game: string }) {
-  const { run, over, result, fresh } = useRun(game);
+  const { run, over, result, failed, submit, fresh } = useRun(game);
   const Game = GAME[game];
   if (!run.id && !over) return <div class="center-screen"><Spinner /></div>;
   return (
@@ -397,9 +405,9 @@ export default function Solitaire({ game }: { game: string }) {
           <div class="result-emoji"><GameArt game={game} size={84} /></div>
           <h1>{t(`over_${game}`)}</h1>
           <div class="fu-final"><b>{n(result ? result.score : run.g.score)}</b><span>{t(game === 'dungeon' ? 'dungeon_gold' : 'fu_score')}</span></div>
-          {!result && <p class="hint">{t('fu_saving')}</p>}
+          {!result && !failed && <p class="hint">{t('fu_saving')}</p>}
           {result && result.best > 0 && <p class="hint">{t('fu_saved')} · {t('fu_best')} {n(result.best)}{result.rank ? ` · #${n(result.rank)}` : ''}</p>}
-          <div class="stack" style={{ marginTop: '16px' }}><Button block disabled={!result} onClick={fresh}>{t('fu_new')}</Button></div>
+          <div class="stack" style={{ marginTop: '16px' }}>{failed && <Button block onClick={submit}>{t('retry')}</Button>}<Button block kind={failed ? 'ghost' : 'primary'} disabled={!result && !failed} onClick={fresh}>{t('fu_new')}</Button></div>
         </Overlay>
       )}
     </div>

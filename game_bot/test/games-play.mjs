@@ -194,7 +194,7 @@ export const PLAY = {
   skee: pulled(60),
   async penalty(c) {
     for (let k = 0; k < 2; k += 1) {
-      const r = await myMove(c, '.scene');
+      const r = await myMove(c, '.cloth-penalty.live, .dive');
       if (!r) return;
       await wait(300);
       if (r.state.shooter === c.seat) {

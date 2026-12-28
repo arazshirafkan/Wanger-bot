@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRoomFor, PLAY } from './games-play.mjs';
-import { browser, clock, E, errors, open, OUT, outcome, pageErrors, scenario, server, users, wait } from './ui-kit.mjs';
+import { browser, clock, E, errors, onTop, open, OUT, outcome, pageErrors, scenario, server, users, wait } from './ui-kit.mjs';
 import { PAYLOAD_LETTER } from '../tgcloud/lib/config.js';
 import { loadRoom, MODS, seatOf } from '../tgcloud/lib/rooms.js';
 
@@ -74,6 +74,7 @@ async function one(game, i) {
   assert.equal((await loadRoom(id)).status, 'finished');
   await p.waitForSelector('.result-emoji', { timeout: 9000 });
   await wait(700);
+  await onTop(p, '.overlay .sheet');
   await shot('4-end');
   assert.equal(await overflow(p), '');
   await p.context().close();

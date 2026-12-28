@@ -69,6 +69,9 @@ async function one(game, i) {
     assert.equal(await score(p), String(replay(game, seed, moves).score), 'the score on the screen');
   }
   await shot('2-tapped');
+  /* the first try to send the score meets no connection */
+  let cut = 0;
+  await p.route('**/api/fusion', (route) => (/submit/.test(route.request().postData() || '') && !cut++ ? route.abort() : route.fallback()));
   /* a long game that was left: it goes on after a reload */
   const run = await saved(p, game);
   const { g, moves } = playSolo(game, run.seed, Math.random, game === 'hop' ? 2400 : 90);
@@ -94,7 +97,10 @@ async function one(game, i) {
     }
   }
   await p.waitForSelector('.fu-final', { timeout: 40000 });
-  await p.waitForSelector('.overlay .btn:not([disabled]), .sheet .btn:not([disabled])', { timeout: 6000 });
+  await p.waitForFunction(() => document.querySelectorAll('.sheet .btn').length === 2, null, { timeout: 6000 });
+  assert.ok((await saved(p, game)).moves.length, 'the moves are still there');
+  await p.locator('.sheet .btn').first().click();
+  await p.waitForSelector('.sheet .btn.primary:only-child:not([disabled])', { timeout: 6000 });
   const end = digits(await p.locator('.fu-final b').textContent());
   const stat = (await E.profile({}, { initData: { user, auth_date: 1700000000 } })).games[game];
   assert.equal(stat.played, 1);
@@ -104,6 +110,11 @@ async function one(game, i) {
   await p.locator('.sheet .btn, .overlay .btn').first().click();
   await p.waitForSelector(`.solo-${game}`);
   assert.equal((await saved(p, game)).moves.length, 0, 'a new game');
+  /* the browser's own note about the connection cut above, once */
+  assert.equal(cut, 2);
+  const note = pageErrors.findIndex((e) => /net::ERR_FAILED/.test(e));
+  assert.ok(note >= 0);
+  pageErrors.splice(note, 1);
   await p.context().close();
 }
 

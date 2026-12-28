@@ -164,12 +164,16 @@ The platform manages the bot's webhook for you, derived from your deployed
 ## This bot
 
 A game bot whose main surface is a **Mini App** (Preact + TypeScript + Vite in `app/`, built to
-`dist/`), in en / fr / ru / fa. Eighteen games: sixteen for rooms of 2–4 players, each playable against
-bots (`ROOM_GAMES` in `lib/config.js`), and the solo games Codeword and Fusion. Codeword and Fusion are this
-project's own designs (a word version of Bulls and Cows, and a placement merge puzzle); the rest are
-traditional games. Don't add recreations of existing commercial games, and don't copy another app's names,
-characters or artwork: the covers in `app/art.js` are drawn for this project.
+`dist/`), in en / fr / ru / fa. 63 games: 56 for rooms of 2–8 players, each playable against bots
+(`ROOM_GAMES` in `lib/config.js`), and seven solo ones (Codeword, and `BEST_GAMES`, which are played from a
+seed and replayed by the server). Many are traditional; where a game is known under a brand, only the way it
+plays is alike: the name, characters, words and pictures are this project's own. Keep it so: never copy another
+app's name, characters, texts or artwork. The covers in `app/art.js` and `app/art-more.js` are drawn here.
 
+- **At most 92 modules in `tgcloud/`** (a push with 104 was refused, 94 went through; `npm test` checks), and it
+  is full: new rules go into a module that exists. Several games share one: `tricks.js` (spades, hearts, shelem),
+  `shed.js`, `collect.js`, `aim.js`, `lanes.js`, `war.js`, `party.js`, `secret.js`, `wordplay.js`, `boards.js`,
+  `solitaire.js` (the solo games). `rules(g)` in `cards.js` fills in the defaults of a rule object.
 - **Shared pure modules** — `tgcloud/lib/games/*` (rules), `tgcloud/lib/i18n/*` (every string),
   `tgcloud/lib/config.js`, `tgcloud/lib/payload.js` — are imported by the endpoints *and* by `app/`.
   They must never import `sdk` (Vite can't resolve it). Everything else in `tgcloud/lib/` is server-only.
@@ -177,7 +181,13 @@ characters or artwork: the covers in `app/art.js` are drawn for this project.
   a `log` of events with sequence numbers that the Mini App replays to animate. `act` returns
   `{ state }` or `{ error: CODE }`; `auto` is both the bot and the move made for a player out of time.
   Optional: `waiting(state)` (several players act at once: rps), `MIN_SEATS` (may start short of
-  full: ludo), `LEAVER_BECOMES_BOT` (a leaver is replaced by a bot instead of losing: ludo).
+  full: ludo), `LEAVER_BECOMES_BOT` (a leaver is replaced by a bot instead of losing: ludo), and for games
+  that run on a clock `LOOSE`, `clock`, `turnSec`, `expire`, `tick`, `BOT_FILL`, `chatOk` (see the head of
+  `lib/rooms.js`). `view(state, seat)` must hide what that seat may not know (`games4.test.mjs` checks).
+- **Shots** (pool, carrom, discs, golf, tanks, …) are simulated by `physics.js` in whole numbers, so the server and
+  the Mini App get the same path: the server decides, the client only shows it (`app/games/sim.tsx`).
+- **Chat** (`endpoints/chat`, table `messages`): in the lobby, during and after a game; new messages come with
+  `getState(…, chat: <last id>)`. Ready-made phrases are keys (`chat_q0` …), translated for each reader.
 - **Rooms** (`lib/rooms.js`): the server is the authority. Every write is a compare-and-set on
   `rooms.ver`. There is **no scheduler**: `advance()` runs on each request (bots, turn timeouts →
   auto move, `MAX_TIMEOUTS` → forfeit, the end of the game). `getState(room, since)` is the polling
@@ -221,8 +231,10 @@ characters or artwork: the covers in `app/art.js` are drawn for this project.
   counted, handler errors reported (`failure()`), and `store.setBlocked(…, true)` (my_chat_member, a
   broadcast's 403) reports users who blocked the bot. `HUB_CHAT = 0` disconnects it. The e2e test keeps hub
   posts out of each handler's calls (`hubDocs()` reads them).
-- **Codeword answers never reach the client** before the game ends; **Fusion scores are replayed**
-  from the submitted moves and the server's seed (`lib/solo.js`).
+- **Codeword answers never reach the client** before the game ends; **the other solo games' scores are
+  replayed** from the submitted moves and the server's seed (`lib/solo.js`; one run table, `fusion_runs.game`).
+- **Layers**: sheets (`.overlay`, z-index 40) lie above everything in `.app`. Don't give a parent of a sheet a
+  z-index of its own: the chat bar once covered the invite buttons (`onTop` in `test/ui-kit.mjs` checks).
 - `APP_URL` in `lib/config.js` must be the address `push` prints (thumbnails, Play buttons).
 - CSS: a grid item with its own `aspect-ratio` is not stretched — square boards set
   `grid-template-rows/columns: repeat(n, 1fr)` on the board instead (see `.rv-board`, `.ch-board`).
@@ -231,7 +243,8 @@ characters or artwork: the covers in `app/art.js` are drawn for this project.
 - Tests: `npm test` (static checks; rule unit tests incl. chess perft and backgammon / Hokm / Ludo
   simulations; server e2e on the sdk in `server/sdk/` + strict Bot API mock), `npm run
   test:ui` (the built Mini App in Chromium with several simulated accounts playing through the UI;
-  screenshots in `test/output/`; `ONLY=<regex>` runs a part), `npm run test:server` and `npm run test:site`
+  screenshots in `test/output/`; four parts side by side, `ONLY=<regex>` runs a part), `npm run test:games` (the
+  45 newer games on their boards, one process per game; `GAME=a,b`, `LANES=n`), `npm run test:server` and `npm run test:site`
   (the own server; see above).
 - **CLI**: behind an HTTPS proxy run it with `NODE_USE_ENV_PROXY=1`. It uses the nearest folder with
   `.tgcloud/`: make sure `game_bot/.tgcloud/` exists, or commands act on the repository root's bot.

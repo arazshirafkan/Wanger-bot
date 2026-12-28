@@ -500,7 +500,6 @@
 @keyframes fall {
   from {
     transform: translateY(-40%);
-    opacity: 0.3;
   }
 }
 

@@ -98,13 +98,15 @@ function replay(game, seed, moves) {
   return r.error ? r : { ...r, ms: r.moves * MIN_MS_PER_MOVE };
 }
 
+const RUN_TTL = 30 * 86400; /* an unfinished game waits on the player's device this long */
+
 /* input: { game (Fusion if left out), action: start } or { action: submit, run, moves } */
 export async function soloRun(input, env) {
   const userId = env.user.user_id;
   if (input.action === 'start') {
     const game = input.game === undefined ? 'fusion' : input.game;
     if (!BEST_GAMES.includes(game)) throw fail('BAD_ACTION');
-    await db.run(sql`DELETE FROM fusion_runs WHERE id IN (SELECT id FROM fusion_runs WHERE created_at < ${env.now - 86400} LIMIT 20)`);
+    await db.run(sql`DELETE FROM fusion_runs WHERE id IN (SELECT id FROM fusion_runs WHERE created_at < ${env.now - RUN_TTL} LIMIT 20)`);
     const seed = Math.floor(Math.random() * 2147483647);
     const r = await db.run(sql`INSERT INTO fusion_runs (user_id, game, seed, chat, created_at) VALUES (${userId}, ${game}, ${seed}, ${env.chat}, ${env.now}) RETURNING id`);
     return { run: Number(r.rows[0].id), seed };

@@ -6,9 +6,10 @@ import assert from 'node:assert/strict';
 import { createMockTelegram } from './mock-telegram.mjs';
 import { rawDatabase, setupDatabase } from '../server/sdk/db.mjs';
 import * as schema from '../tgcloud/schema.js';
-import { APP_URL, GAMES } from '../tgcloud/lib/config.js';
+import { APP_URL, BEST_GAMES, GAMES } from '../tgcloud/lib/config.js';
 import * as bgRules from '../tgcloud/lib/games/backgammon.js';
 import * as hokmRules from '../tgcloud/lib/games/hokm.js';
+import { playSolo } from './solo-bots.mjs';
 import * as fusionRules from '../tgcloud/lib/games/fusion.js';
 import * as chessRules from '../tgcloud/lib/games/chess.js';
 import * as dotsRules from '../tgcloud/lib/games/dots.js';
@@ -696,6 +697,22 @@ await scenario('fusion: the server replays the moves; too fast, tampered or reus
   tick(10);
   ok(await api('fusion', U.dan, { action: 'submit', run: second.run, moves: [12] }));
   assert.equal(stat(U.dan, 'fusion').score, g.score, 'a lower score keeps the best');
+});
+
+await scenario('the other solo games: a run belongs to its game; days later it still counts, once', async () => {
+  assert.equal((await api('fusion', U.dan, { action: 'start', game: 'chess' })).code, 'BAD_ACTION');
+  for (const game of BEST_GAMES.slice(1)) {
+    const { run: runId, seed } = ok(await api('fusion', U.dan, { action: 'start', game }));
+    const { g, moves } = playSolo(game, seed, Math.random, game === 'hop' ? 20000 : 1500);
+    if (!g.over) continue;
+    assert.equal((await api('fusion', U.dan, { action: 'submit', run: runId, moves })).code, 'TOO_FAST', game);
+    tick(5 * 86400);
+    ok(await api('fusion', U.ali, { action: 'start', game }));
+    assert.equal(ok(await api('fusion', U.dan, { action: 'submit', run: runId, moves })).score, g.score, game);
+    assert.equal((await api('fusion', U.dan, { action: 'submit', run: runId, moves })).code, 'NO_RUN');
+    assert.equal(stat(U.dan, game).score, g.score);
+    assert.equal(ok(await api('leaderboard', U.dan, { game, scope: 'global' })).me, g.score);
+  }
 });
 
 // ---------- leaderboards, profile ----------
