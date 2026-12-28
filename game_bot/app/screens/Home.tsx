@@ -1,7 +1,7 @@
 // Home: profile header, today's Codeword, then every game as a cover, filtered by category. A tap on
 // a multiplayer game opens a new room's lobby (invite friends there, or play against a bot).
 import { useEffect, useState } from 'preact/hooks';
-import { CATEGORIES, GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
+import { BEST_GAMES, CATEGORIES, GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
 import { errorText } from '../useRoom';
@@ -18,11 +18,11 @@ export function Home() {
     call('profile').then((p) => setGames(p.games || {})).catch(() => {});
   }, []);
 
-  const points = Object.entries(games).filter(([g]) => g !== 'fusion').reduce((s, [, v]) => s + v.score, 0);
+  const points = Object.entries(games).filter(([g]) => !BEST_GAMES.includes(g)).reduce((s, [, v]) => s + v.score, 0);
 
   async function open(game: string) {
     if (SOLO_GAMES.includes(game)) {
-      go({ name: game } as { name: 'codeword' | 'fusion' });
+      go({ name: 'solo', game });
       return;
     }
     setBusy(game);
@@ -48,7 +48,7 @@ export function Home() {
         <span class="chip gold">⭐ {t('points_short', { n: points })}</span>
       </header>
 
-      <button class="hero" onClick={() => go({ name: 'codeword' })}>
+      <button class="hero" onClick={() => go({ name: 'solo', game: 'codeword' })}>
         <div class="hero-text">
           <span class="chip hero-chip">{t('daily_badge')}</span>
           <h1>{t('game_codeword')}</h1>
@@ -74,7 +74,7 @@ export function Home() {
               {busy === g && <span class="cover-busy"><Spinner /></span>}
               <span class="cover-text">
                 <b class="ellipsis">{t(`game_${g}`)}</b>
-                <small class="ellipsis">{best ? (g === 'fusion' ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })) : solo ? t('cat_solo') : seatsText(g, t)}</small>
+                <small class="ellipsis">{best ? (BEST_GAMES.includes(g) ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })) : solo ? t('cat_solo') : seatsText(g, t)}</small>
               </span>
             </button>
           );

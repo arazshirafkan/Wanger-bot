@@ -56,7 +56,9 @@ export const ROOM_GAMES = [
   'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'go', 'legion',
   'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council',
 ];
-export const GAMES = ROOM_GAMES.concat(['codeword', 'fusion']);
+/* Solo games played from a seed and replayed by the server (lib/solo.js); their score is the best one, not a sum. */
+export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon'];
+export const GAMES = ROOM_GAMES.concat(['codeword'], BEST_GAMES);
 /* The home screen's filters (a game may be in several). */
 export const CATEGORIES = {
   new: ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines'],
@@ -64,7 +66,7 @@ export const CATEGORIES = {
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters'],
   dice: ['bg', 'ludo', 'yacht'],
   quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo'],
-  solo: ['codeword', 'fusion'],
+  solo: ['codeword', 'fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon'],
   sport: ['pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
   battle: ['tanks', 'arena', 'sea', 'chess', 'realm', 'gems', 'legion'],
   word: ['letters', 'wordhunt', 'codeword', 'trivia'],
@@ -88,4 +90,5 @@ export const PAYLOAD_LETTER = {
   pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
   letters: 'le', wordhunt: 'wh', estate: 'es', realm: 're', gems: 'ge', polys: 'pl', go: 'gg', legion: 'lg',
   draw: 'dw', trivia: 'tv', bingo: 'bn', blanks: 'bk', island: 'is', wolf: 'wf', council: 'cc',
+  tiles: 'ti', bubble: 'bu', burst: 'br', hop: 'ho', dungeon: 'du',
 };

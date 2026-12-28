@@ -11,6 +11,7 @@ import './styles/games.css';
 import './styles/kit.css';
 import './styles/boards.css';
 import './styles/party.css';
+import './styles/solo.css';
 import { render } from 'preact';
 import { App } from './App';
 import { initTelegram, logEvent } from './tg';

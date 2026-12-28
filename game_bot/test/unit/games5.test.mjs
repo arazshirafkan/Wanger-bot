@@ -8,9 +8,11 @@ import * as sheet from '../../tgcloud/lib/games/draw.js';
 import * as town from '../../tgcloud/lib/games/estate.js';
 import * as party from '../../tgcloud/lib/games/party.js';
 import * as secret from '../../tgcloud/lib/games/secret.js';
+import * as solo from '../../tgcloud/lib/games/solitaire.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
 import * as war from '../../tgcloud/lib/games/war.js';
 import * as words from '../../tgcloud/lib/games/wordplay.js';
+import { playSolo } from '../solo-bots.mjs';
 
 const two = { seats: [0, 1] };
 
@@ -290,4 +292,90 @@ test('council: votes, spoiled works, five refusals; the loyal can only help', ()
   for (let k = 0; k < 5; k += 1) r = all(g.act(r, r.leader, { type: 'team', seats: [2, 3] }).state, () => false);
   assert.deepEqual(r.w, [0, 1]);
   assert.equal(secret.spoilers({ active: Array(7), works: Array(3) }), 2);
+});
+
+/* ---------- solo games ---------- */
+
+test('solo games: the server gets the same score from the moves; changed or endless lists are refused', () => {
+  for (const id of Object.keys(solo.SOLO)) {
+    let differs = 0;
+    for (let seed = 1; seed <= 6; seed += 1) {
+      const { g, moves } = playSolo(id, seed, seeded(seed), id === 'hop' ? 7200 : 400);
+      const r = solo.replay(id, seed, moves);
+      if (id !== 'hop' || g.over) assert.equal(r.score, g.score, `${id} ${seed}`);
+      assert.ok(g.score > 0 && r.ms > 1000, id);
+      const other = solo.replay(id, seed + 1000, moves);
+      if (other.error || other.score !== g.score) differs += 1;
+      if (g.over && id !== 'hop') assert.equal(solo.replay(id, seed, moves.concat([moves[0]])).error, 'ILLEGAL_MOVE');
+    }
+    assert.equal(differs, 6, `${id}: another seed is another game`);
+    for (const bad of [null, 'x', [null], [{}], ['5'], [1.5], [99999], [[1]], Array(9000).fill(0)]) assert.ok(solo.replay(id, 5, bad).error, `${id}: ${JSON.stringify(bad)?.slice(0, 20)}`);
+  }
+});
+
+test('three alike: covered tiles stay, three go, seven end it, undo and mix run out', () => {
+  const { play, start } = solo.SOLO.tiles;
+  const g = start(3);
+  const count = {};
+  for (const x of g.tiles) count[x.f] = (count[x.f] || 0) + 1;
+  assert.ok(Object.values(count).every((c) => c % 3 === 0));
+  const under = g.tiles.findIndex((_, i) => solo.covered(g, i));
+  assert.equal(play(g, under), null);
+  const free = g.tiles.findIndex((_, i) => !solo.covered(g, i));
+  play(g, free);
+  assert.deepEqual([play(g, -1).type, g.tray.length, g.tiles[free].on, g.back], ['back', 0, 1, 2]);
+  assert.equal(play(g, -1), null, 'nothing left to take back');
+  g.tray = [1, 1, 2, 3, 4, 5];
+  g.tiles = [{ x: 0, y: 0, z: 0, f: 1, on: 1 }, { x: 4, y: 0, z: 0, f: 6, on: 1 }, { x: 8, y: 0, z: 0, f: 7, on: 1 }, { x: 8, y: 4, z: 0, f: 8, on: 1 }, { x: 0, y: 4, z: 0, f: 9, on: 1 }];
+  assert.equal(play(g, 0).gone, true);
+  assert.deepEqual(g.tray, [2, 3, 4, 5]);
+  play(g, 1); play(g, 2); play(g, 3);
+  assert.equal(g.over, true);
+});
+
+test('bubbles: three pop, what hangs falls, the walls turn a shot, misses bring rows', () => {
+  const { play, start } = solo.SOLO.bubble;
+  const g = start(1);
+  const empty = () => Array.from({ length: 13 }, () => Array(10).fill(0));
+  Object.assign(g, { shift: 0, board: empty(), now: 1, next: 2, miss: 0 });
+  [4, 5].forEach((c) => { g.board[0][c] = 1; });
+  g.board[0][0] = 3;
+  g.board[1][5] = 4; /* hangs on the pair */
+  const e = play(g, 195);
+  assert.deepEqual([e.pop.length, e.fall.length, g.score], [3, 1, 50]);
+  assert.ok(e.rows >= 4, 'the field is filled up again');
+  assert.equal(solo.flight(g, 60).path.length > 2, true, 'a flat shot meets the wall');
+  assert.equal(play(g, 5), null);
+  const rows = g.rows;
+  for (let i = 0; i < 40 && g.rows === rows; i += 1) { g.now = 100 + i; play(g, 100 + i * 3); }
+  assert.ok(g.rows > rows, 'misses bring a new row');
+});
+
+test('burst: pairs and more, bombs from six, columns close', () => {
+  const { play, start } = solo.SOLO.burst;
+  const g = start(1);
+  g.board = Array(80).fill(0);
+  const at = (x, y) => y * 8 + x;
+  [[0, 9, 1], [0, 8, 1], [0, 7, 2], [2, 9, 3], [3, 9, 4], [3, 8, 4]].forEach(([x, y, v]) => { g.board[at(x, y)] = v; });
+  assert.equal(play(g, at(2, 9)), null, 'one alone stays');
+  play(g, at(0, 8));
+  assert.equal(g.score, 10);
+  assert.deepEqual([g.board[at(0, 9)], g.board[at(1, 9)], g.board[at(2, 9)]], [2, 3, 4], 'fallen, and the empty column has closed');
+  g.board = Array(80).fill(0).map((_, i) => (i >= 72 ? 5 : i === 64 ? 1 : 0));
+  assert.equal(play(g, 75).bomb, true);
+  assert.ok(g.board.includes(9));
+});
+
+test('dungeon: the sword first, then the wizard; the card behind follows', () => {
+  const { play, start } = solo.SOLO.dungeon;
+  const g = start(1);
+  g.cards[5] = { k: 'foe', v: 5, f: 2, id: 50 };
+  g.cards[3] = { k: 'gold', v: 4, id: 51 };
+  g.sword = 3;
+  assert.equal(play(g, 0), null, 'not across a corner');
+  const e = play(g, 5);
+  assert.deepEqual([e.hurt, g.hp, g.sword, g.score, g.at, g.cards[4].id, e.slid], [2, 8, 0, 5, 5, 51, 3]);
+  g.cards[2] = { k: 'foe', v: 20, f: 4, id: 60 };
+  play(g, 2);
+  assert.deepEqual([g.hp, g.over], [0, true]);
 });

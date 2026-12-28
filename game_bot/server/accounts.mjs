@@ -3,7 +3,7 @@
 //   Mini App: a one-time ticket link opened in the browser → Google → /auth/callback → the Google account
 //             is linked to that Telegram account (Google refuses to sign anyone in inside a webview).
 // Everything here is synchronous SQLite in one process, so each function is atomic.
-import { isWebId, WEB_ID_MIN } from '../tgcloud/lib/config.js';
+import { BEST_GAMES, isWebId, WEB_ID_MIN } from '../tgcloud/lib/config.js';
 import { randomToken, sha256 } from './google.mjs';
 import { rawDatabase, transaction } from './sdk/db.mjs';
 
@@ -123,7 +123,7 @@ function mergePlayer(from, to) {
     SELECT ?, game, played, wins, losses, draws, score, updated_at FROM stats WHERE user_id = ?
     ON CONFLICT(user_id, game) DO UPDATE SET played = stats.played + excluded.played, wins = stats.wins + excluded.wins,
       losses = stats.losses + excluded.losses, draws = stats.draws + excluded.draws,
-      score = CASE WHEN stats.game = 'fusion' THEN MAX(stats.score, excluded.score) ELSE stats.score + excluded.score END,
+      score = CASE WHEN stats.game IN (${BEST_GAMES.map((g) => `'${g}'`).join(', ')}) THEN MAX(stats.score, excluded.score) ELSE stats.score + excluded.score END,
       updated_at = MAX(stats.updated_at, excluded.updated_at)`, to, from);
   run('DELETE FROM stats WHERE user_id = ?', from);
   run('UPDATE OR IGNORE codeword SET user_id = ? WHERE user_id = ?', to, from);

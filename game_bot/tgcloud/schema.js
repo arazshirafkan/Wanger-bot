@@ -110,7 +110,7 @@ export const codeword = table('codeword', {
   byUserGame: uniqueIndex('uq_codeword').on(t.userId, t.lang, t.mode, t.day),
 }));
 
-/* Fusion runs: the seed the server handed out, so a submitted score can be replayed. */
+/* Runs of Fusion and the other replayed solo games: the seed the server handed out, so a submitted score can be replayed. */
 export const fusionRuns = table('fusion_runs', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   userId: integer('user_id').notNull(),

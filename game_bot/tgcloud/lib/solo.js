@@ -2,13 +2,16 @@
  * The solo games' server side.
  * Codeword: the answer never leaves the server until the game ends; each guess is checked against
  * the word lists (lib/words/*) and scored here. Daily: one word per language per UTC day.
- * Fusion: the server hands out a seed, the Mini App plays, then submits its moves; the server
- * replays them (lib/games/fusion.js) and only the replayed score counts. Too-fast games are refused.
+ * Fusion and the games of solitaire.js: the server hands out a seed, the Mini App plays, then submits its
+ * moves; the server replays them and only the replayed score counts. Too-fast games are refused.
+ * (Their runs are kept in fusion_runs and their endpoint is called fusion: Fusion was the first of them.)
  */
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import * as cw from './games/codeword.js';
 import * as fusion from './games/fusion.js';
+import * as solitaire from './games/solitaire.js';
+import { BEST_GAMES } from './config.js';
 import { fail } from './endpoint.js';
 import { bumpCounter, leaderboard, recordResult } from './store.js';
 import * as en from './words/en.js';
@@ -85,29 +88,37 @@ export async function codeword(input, env) {
   return cwView({ ...row, guesses: JSON.stringify(guesses), status });
 }
 
-/* ---------- Fusion ---------- */
+/* ---------- the games that are replayed: Fusion and those of solitaire.js ---------- */
 
 const MIN_MS_PER_MOVE = 120; /* faster than this is not a person tapping */
 
-/* input: { action: start } or { action: submit, run, moves } */
-export async function fusionGame(input, env) {
+function replay(game, seed, moves) {
+  if (game !== 'fusion') return solitaire.replay(game, seed, moves);
+  const r = fusion.replay(seed, moves);
+  return r.error ? r : { ...r, ms: r.moves * MIN_MS_PER_MOVE };
+}
+
+/* input: { game (Fusion if left out), action: start } or { action: submit, run, moves } */
+export async function soloRun(input, env) {
   const userId = env.user.user_id;
   if (input.action === 'start') {
+    const game = input.game === undefined ? 'fusion' : input.game;
+    if (!BEST_GAMES.includes(game)) throw fail('BAD_ACTION');
     await db.run(sql`DELETE FROM fusion_runs WHERE id IN (SELECT id FROM fusion_runs WHERE created_at < ${env.now - 86400} LIMIT 20)`);
     const seed = Math.floor(Math.random() * 2147483647);
-    const r = await db.run(sql`INSERT INTO fusion_runs (user_id, seed, chat, created_at) VALUES (${userId}, ${seed}, ${env.chat}, ${env.now}) RETURNING id`);
+    const r = await db.run(sql`INSERT INTO fusion_runs (user_id, game, seed, chat, created_at) VALUES (${userId}, ${game}, ${seed}, ${env.chat}, ${env.now}) RETURNING id`);
     return { run: Number(r.rows[0].id), seed };
   }
   if (input.action !== 'submit' || !Number.isInteger(input.run)) throw fail('BAD_ACTION');
   const run = await db.get(sql`SELECT * FROM fusion_runs WHERE id = ${input.run} AND user_id = ${userId}`);
   if (!run || run.status !== 'play') throw fail('NO_RUN');
-  const result = fusion.replay(Number(run.seed), input.moves);
+  const result = replay(run.game, Number(run.seed), input.moves);
   if (result.error) throw fail(result.error);
-  if (result.moves && (env.now - Number(run.created_at)) * 1000 < result.moves * MIN_MS_PER_MOVE) throw fail('TOO_FAST');
+  if (result.moves && (env.now - Number(run.created_at)) * 1000 < result.ms) throw fail('TOO_FAST');
   const done = await db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
   if (!done.rowsAffected) throw fail('NO_RUN');
-  await recordResult(userId, 'fusion', { played: 1, score: result.score }, run.chat, true);
-  await bumpCounter('played_fusion');
-  const board = await leaderboard('fusion', userId, null);
+  await recordResult(userId, run.game, { played: 1, score: result.score }, run.chat, true);
+  await bumpCounter(`played_${run.game}`);
+  const board = await leaderboard(run.game, userId, null);
   return { score: result.score, best: board.me, rank: board.rank };
 }

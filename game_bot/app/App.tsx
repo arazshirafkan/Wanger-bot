@@ -3,7 +3,7 @@
 // the browser's history and a back button of its own), and turns swipe-to-close off while a game is open.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { parsePayload, payloadFor } from '../tgcloud/lib/payload.js';
-import { type Account, AppCtx, type Ctx, type Me, type Route, type Tab } from './ctx';
+import { type Account, AppCtx, type Ctx, type Me, type Route, SOLO_GAMES, type Tab } from './ctx';
 import { setLang, t } from './i18n';
 import { Broadcast } from './screens/Broadcast';
 import { Home } from './screens/Home';
@@ -26,14 +26,14 @@ function firstRoute(me: Me): Route[] {
   const p = parsePayload(startParam());
   if (!p) return base;
   if (p.room) return base.concat([{ name: 'room', game: p.game, room: p.room }]);
-  if (p.game === 'codeword' || p.game === 'fusion') return base.concat([{ name: p.game }]);
+  if (SOLO_GAMES.includes(p.game)) return base.concat([{ name: 'solo', game: p.game }]);
   return base;
 }
 
 /* The website address of a screen. */
 function pathOf(r: Route): string {
   if (r.name === 'room') return `/?sp=${payloadFor(r.game, r.room)}`;
-  return r.name === 'codeword' || r.name === 'fusion' ? `/?sp=${payloadFor(r.name, null)}` : '/';
+  return r.name === 'solo' ? `/?sp=${payloadFor(r.game, null)}` : '/';
 }
 
 /* The language chosen on the sign-in screen, until there is an account to keep it. */
@@ -190,7 +190,7 @@ export function App() {
   } else if (top.name === 'broadcast') {
     body = <Broadcast />;
   } else {
-    body = <Solo key={top.name} game={top.name} />;
+    body = <Solo key={top.game} game={top.game} />;
   }
   const tabs = top.name === 'tabs' && !missing;
 

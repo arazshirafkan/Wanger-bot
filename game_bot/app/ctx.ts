@@ -1,7 +1,7 @@
 // App-wide context: the signed-in user, navigation and language switching.
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import { CATEGORIES as CONFIG_CATEGORIES, GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
+import { BEST_GAMES as CONFIG_BEST_GAMES, CATEGORIES as CONFIG_CATEGORIES, GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
 
 export type Me = { id: number; name: string; lang: string; owner: boolean };
 /* The Google account the player signed in with (only on the own server). */
@@ -10,8 +10,7 @@ export type Tab = 'home' | 'ranks' | 'profile' | 'settings';
 export type Route =
   | { name: 'tabs'; tab: Tab }
   | { name: 'room'; game: string; room: string }
-  | { name: 'codeword' }
-  | { name: 'fusion' }
+  | { name: 'solo'; game: string }
   | { name: 'broadcast' };
 
 export type Ctx = {
@@ -30,6 +29,8 @@ export const useApp = () => useContext(AppCtx);
 export const GAMES: string[] = CONFIG_GAMES;
 export const ROOM_GAMES: string[] = CONFIG_ROOM_GAMES;
 export const SOLO_GAMES: string[] = CONFIG_GAMES.filter((g: string) => !CONFIG_ROOM_GAMES.includes(g));
+/* Solo games where the best score counts, not the sum. */
+export const BEST_GAMES: string[] = CONFIG_BEST_GAMES;
 /* Games that can end in a draw (their stats show a "draws" column). */
 export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'poker', 'fish', 'archery', 'bowling', 'golf', 'hoops', 'skee', 'slide', 'penalty', 'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'legion', 'bingo', 'trivia', 'island', 'draw'];
 export const CATEGORIES: Record<string, string[]> = CONFIG_CATEGORIES;
