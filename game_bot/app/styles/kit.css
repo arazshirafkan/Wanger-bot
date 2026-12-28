@@ -762,3 +762,551 @@
 .tricks .table {
   background: radial-gradient(75% 65% at 50% 42%, color-mix(in srgb, var(--felt) 82%, #fff), var(--felt) 60%, var(--felt-2));
 }
+
+/* ---------- pictures that are played on: pool, lanes, throwing, tanks ---------- */
+
+.cloth {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #171233;
+  box-shadow: var(--shadow-2);
+  direction: ltr;
+}
+
+.cloth-pool {
+  --tall: 62vh;
+}
+
+.cloth .table-banner {
+  color: #fff;
+  unicode-bidi: plaintext;
+}
+
+.scene {
+  display: block;
+  width: min(100vw - 40px, 480px, var(--tall, 54vh) * var(--ratio));
+  max-width: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cloth-pool {
+  padding: 9px;
+  background: linear-gradient(145deg, #7a4522, #4a260f);
+}
+
+.cloth-carrom {
+  padding: 10px;
+  background: linear-gradient(145deg, #5b2f14, #35180a);
+}
+
+.cloth-golf {
+  background: #2c8a43;
+}
+
+.p-cloth {
+  fill: #0f8a62;
+}
+
+.p-line {
+  stroke: #fff;
+  stroke-opacity: 0.25;
+  stroke-width: 0.5;
+}
+
+.aim-line {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.7;
+  stroke-dasharray: 2 1.4;
+  opacity: 0.85;
+}
+
+.cloth-bowling .aim-line {
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+}
+
+.aim-line.target {
+  stroke: #ffd65a;
+}
+
+.aim-ghost {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 0.4;
+  opacity: 0.8;
+}
+
+.ball-n {
+  font: 800 2.4px var(--font);
+  text-anchor: middle;
+  fill: #111;
+}
+
+.ring-n {
+  font: 800 4px var(--font);
+  text-anchor: middle;
+  fill: #fff;
+  opacity: 0.75;
+}
+
+.neon {
+  font: 800 12px var(--font);
+  text-anchor: middle;
+  fill: #ff8ad4;
+}
+
+.dart-n {
+  font: 800 12.5px var(--font);
+  text-anchor: middle;
+  fill: #fff;
+}
+
+.skee-n {
+  font: 900 16px var(--font);
+  text-anchor: middle;
+  fill: #fff;
+}
+
+.mark circle {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.mark path {
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+
+.mark .dot {
+  fill: #ff3b57;
+  stroke: none;
+}
+
+.dart.fresh {
+  animation: stick 260ms var(--ease) both;
+}
+
+@keyframes stick {
+  from {
+    transform: translate(26px, 60px) scale(2);
+    opacity: 0;
+  }
+}
+
+.pop-n {
+  font: 900 22px var(--font);
+  text-anchor: middle;
+  fill: #ffe066;
+  stroke: #1a1233;
+  stroke-width: 4;
+  paint-order: stroke;
+  animation: rise 1100ms var(--ease) both;
+}
+
+.pop-n.bad {
+  fill: #ff9aa8;
+}
+
+@keyframes rise {
+  0% {
+    transform: translateY(14px);
+    opacity: 0;
+  }
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+}
+
+.wind rect {
+  fill: rgba(16, 12, 40, 0.72);
+}
+
+.wind text {
+  font: 800 12px var(--font);
+  text-anchor: middle;
+  fill: #fff;
+}
+
+.wind.small text {
+  font-size: 5px;
+}
+
+.trace {
+  fill: #fff;
+  opacity: 0.85;
+}
+
+.sling {
+  stroke: #fff;
+  stroke-opacity: 0.4;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.drop {
+  animation: drop 520ms var(--ease) both;
+}
+
+@keyframes drop {
+  to {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+}
+
+.dive circle {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.dive text {
+  font-size: 18px;
+  text-anchor: middle;
+}
+
+.dive {
+  cursor: pointer;
+}
+
+.dive.on circle {
+  fill: rgba(255, 212, 71, 0.6);
+  stroke-dasharray: none;
+}
+
+.pens {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.pens i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-2);
+}
+
+.pens .in {
+  background: var(--ok);
+}
+
+.pens .out {
+  background: var(--bad);
+}
+
+.boom {
+  fill: #ffb23f;
+  animation: boom 620ms var(--ease) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes boom {
+  from {
+    transform: scale(0.1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+
+.hp {
+  position: relative;
+  display: inline-block;
+  width: 74px;
+  height: 12px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.hp i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+  transition: width var(--slow) var(--ease);
+}
+
+.hp b {
+  position: relative;
+  display: block;
+  text-align: center;
+  font-size: 9px;
+  line-height: 12px;
+  color: var(--text);
+}
+
+.weapons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.weapons button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 2px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  color: var(--text);
+  font-size: 18px;
+}
+
+.weapons span {
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.weapons .on {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, var(--surface));
+}
+
+.weapons button:disabled {
+  opacity: 0.35;
+}
+
+.slide-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: start;
+}
+
+.slide-row input {
+  width: 100%;
+  height: 30px;
+  accent-color: var(--brand);
+  direction: ltr;
+}
+
+.slide-row b {
+  text-align: end;
+}
+
+.turn-line {
+  min-height: 20px;
+  margin: 0;
+}
+
+.corner-tag {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: rgba(10, 10, 30, 0.55);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.dart-turn {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.dart-turn span {
+  min-width: 48px;
+  padding: 6px 0;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-align: center;
+  font-weight: 800;
+}
+
+.bowl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  direction: ltr;
+}
+
+.bowl-card > div {
+  display: grid;
+  grid-template-columns: 6px repeat(5, 1fr);
+  gap: 4px;
+  opacity: 0.75;
+}
+
+.bowl-card > .on {
+  opacity: 1;
+}
+
+.bowl-card i {
+  border-radius: 99px;
+}
+
+.bowl-card span {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 700;
+  min-height: 24px;
+}
+
+.bowl-card b {
+  color: var(--brand);
+}
+
+.arena {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  width: min(100%, 50vh, 420px);
+  margin: 0 auto;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #1a1440;
+  direction: ltr;
+}
+
+.arena > button {
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 20px;
+  padding: 0;
+}
+
+.arena > .wall {
+  background: linear-gradient(145deg, #8d86b8, #4d4680);
+  border-radius: 8px;
+}
+
+.arena > .warm {
+  background: rgba(255, 140, 60, 0.22);
+}
+
+.arena > .hot {
+  background: rgba(255, 70, 40, 0.5);
+}
+
+.arena > .step {
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+
+.arena > .to {
+  box-shadow: inset 0 0 0 3px #ffd447;
+}
+
+.arena > .lit {
+  background: rgba(255, 212, 71, 0.28);
+}
+
+.arena .corner-tag {
+  top: 4px;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+.fighter {
+  position: absolute;
+  pointer-events: none;
+  transition: left 420ms var(--ease), top 420ms var(--ease);
+}
+
+.fighter svg {
+  width: 100%;
+  height: 100%;
+}
+
+.fighter.me svg {
+  filter: drop-shadow(0 0 6px #fff);
+}
+
+.fighter b {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 15px;
+  animation: pop 300ms var(--spring);
+}
+
+.fighter.hurt svg {
+  animation: shake 360ms var(--ease) 2;
+}
+
+.beam {
+  position: absolute;
+  height: 5px;
+  margin-top: -2.5px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, var(--c) 20%, #fff);
+  transform-origin: 0 50%;
+  animation: beam 640ms var(--ease) both;
+  pointer-events: none;
+}
+
+.beam.strong {
+  height: 10px;
+  margin-top: -5px;
+}
+
+@keyframes beam {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  45% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.arena-acts {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  direction: ltr;
+}
+
+.arena-acts button {
+  height: 46px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  color: var(--text);
+  font-size: 20px;
+}
+
+.arena-acts .on {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface));
+}

@@ -52,6 +52,7 @@ export const ROOM_GAMES = [
   'hokm', 'haft', 'bg', 'ludo', 'chess', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines',
   'reversi', 'dots', 'ttt', 'rps',
   'pasur', 'shelem', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid',
+  'pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'tanks', 'arena', 'cups', 'skee', 'slide',
 ];
 export const GAMES = ROOM_GAMES.concat(['codeword', 'fusion']);
 /* The home screen's filters (a game may be in several). */
@@ -60,8 +61,10 @@ export const CATEGORIES = {
   card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid'],
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots'],
   dice: ['bg', 'ludo', 'yacht'],
-  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots'],
+  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena'],
   solo: ['codeword', 'fusion'],
+  sport: ['pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
+  battle: ['tanks', 'arena', 'sea', 'chess'],
 };
 /* Seats per room game ([min, max] where a game can start short of full). */
 export const GAME_SEATS = {
@@ -69,10 +72,12 @@ export const GAME_SEATS = {
   four: [2, 2], mancala: [2, 2], yacht: [2, 4], mines: [2, 2], reversi: [2, 2], dots: [2, 2], ttt: [2, 2], rps: [2, 2],
   pasur: [2, 4], shelem: [4, 4], poker: [2, 6], hearts: [4, 4], spades: [4, 4], gin: [2, 2], bluff: [2, 6], big2: [2, 4],
   crib: [2, 2], truco: [2, 2], fish: [2, 4], maid: [2, 6],
+  pool: [2, 2], darts: [2, 4], bowling: [2, 4], golf: [2, 4], penalty: [2, 2], hoops: [2, 4], carrom: [2, 2], archery: [2, 4], tanks: [2, 4], arena: [2, 4], cups: [2, 2], skee: [2, 4], slide: [2, 2],
 };
 /* One or two letters per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
 export const PAYLOAD_LETTER = {
   ttt: 't', bg: 'b', hokm: 'h', codeword: 'c', fusion: 'f', ludo: 'l', chess: 's', reversi: 'r', dots: 'd', rps: 'p',
   haft: 'e', checkers: 'k', domino: 'n', sea: 'w', four: 'o', mancala: 'm', yacht: 'y', mines: 'x',
   pasur: 'pa', shelem: 'sh', poker: 'po', hearts: 'he', spades: 'sp', gin: 'gi', bluff: 'bl', big2: 'bt', crib: 'cr', truco: 'tr', fish: 'fi', maid: 'ma',
+  pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
 };

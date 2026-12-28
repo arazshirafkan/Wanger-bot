@@ -5,7 +5,7 @@ export const createRoomFor = (game) => `${game.replace(/[^a-z0-9]/gi, '')}UiGame
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /* Waits until it is this player's move and the board has finished showing the others' moves. */
-async function myMove(c, ready, ms = 15000) {
+async function myMove(c, ready, ms = 30000) {
   await wait(450); /* the page has shown the answer to the last move */
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -45,6 +45,51 @@ const trick = async (c, n = 2) => {
 const choose = async (c, cards, name) => {
   for (const x of cards) await tap(c, x);
   await made(c, name, () => c.p.click(primary));
+};
+
+/* The middle of a spot on the picture, in parts of its width and height. */
+const spot = async (c, x, y) => { const b = await c.p.locator('.scene').boundingBox(); return [b.x + b.width * x, b.y + b.height * y]; };
+/* Aims by touching the picture, then shoots with the button. */
+const aimed = (x, y) => async (c) => {
+  for (let k = 0; k < 2; k += 1) {
+    if (!(await myMove(c, '.scene.live'))) return;
+    const place = c.p.locator('.acts.row > .btn'); /* pool: the white ball in hand */
+    if (!(await c.p.locator('.trigger').count())) await place.click();
+    await c.p.mouse.click(...(await spot(c, x, y)));
+    await wait(150);
+    if (!k) await c.shot('1b-aim');
+    await made(c, 'shoot', () => c.p.locator('.trigger .btn.primary').click());
+    await wait(500);
+    if (!k) await c.shot('1c-rolling');
+  }
+};
+/* Holds the finger, waits for the hand to steady, lets go. */
+const held = (x, y) => async (c) => {
+  for (let k = 0; k < 2; k += 1) {
+    if (!(await myMove(c, '.scene.live'))) return;
+    await c.p.mouse.move(...(await spot(c, x, y)));
+    await c.p.mouse.down();
+    await wait(700);
+    if (!k) await c.shot('1b-hold');
+    await made(c, 'throw', () => c.p.mouse.up());
+    await wait(600);
+    if (!k) await c.shot('1c-thrown');
+  }
+};
+/* Pulls the ball back like a sling and lets go. */
+const pulled = (dy) => async (c) => {
+  for (let k = 0; k < 2; k += 1) {
+    if (!(await myMove(c, '.scene.live'))) return;
+    const [x, y] = await spot(c, 0.5, 0.55);
+    await c.p.mouse.move(x, y);
+    await c.p.mouse.down();
+    await c.p.mouse.move(x, y + dy, { steps: 6 });
+    await wait(150);
+    if (!k) await c.shot('1b-pull');
+    await made(c, 'throw', () => c.p.mouse.up());
+    await wait(500);
+    if (!k) await c.shot('1c-flying');
+  }
 };
 
 export const PLAY = {
@@ -136,5 +181,46 @@ export const PLAY = {
     await myMove(c, primary);
     await made(c, 'raise', () => c.p.click(primary));
     if (await myMove(c, '.acts .btn')) await made(c, 'call', () => c.p.locator('.acts .btn:not(.primary)').last().click());
+  },
+  pool: aimed(0.45, 0.3),
+  carrom: aimed(0.5, 0.5),
+  slide: aimed(0.5, 0.25),
+  bowling: aimed(0.52, 0.3),
+  golf: aimed(0.5, 0.3),
+  darts: held(0.5, 0.45),
+  archery: held(0.5, 0.63),
+  hoops: pulled(70),
+  cups: pulled(75),
+  skee: pulled(60),
+  async penalty(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.scene');
+      if (!r) return;
+      await wait(300);
+      if (r.state.shooter === c.seat) {
+        await c.p.mouse.move(...(await spot(c, 0.7, 0.5)));
+        await c.p.mouse.down();
+        await wait(700);
+        await c.shot('1b-shoot');
+        await made(c, 'kick', () => c.p.mouse.up());
+      } else {
+        await c.p.locator('.dive').nth(3).click();
+        await c.shot('1c-save');
+        await made(c, 'dive', () => c.p.click(primary));
+      }
+    }
+  },
+  tanks: aimed(0.5, 0.2),
+  async arena(c) {
+    await myMove(c, '.arena-acts');
+    await c.p.locator('.arena > .step').nth(1).click();
+    await c.p.locator('.arena-acts button').nth(1).click();
+    await c.shot('1b-plan');
+    await made(c, 'plan', () => c.p.click(primary));
+    await wait(750);
+    await c.shot('1c-fight');
+    if (!(await myMove(c, '.arena-acts'))) return;
+    await c.p.locator('.arena-acts button').nth(5).click();
+    await made(c, 'charge', () => c.p.click(primary));
   },
 };

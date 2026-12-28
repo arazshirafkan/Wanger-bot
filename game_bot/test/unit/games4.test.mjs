@@ -3,9 +3,14 @@
 // then the rules that are easy to get wrong, one by one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as aim from '../../tgcloud/lib/games/aim.js';
 import * as collect from '../../tgcloud/lib/games/collect.js';
+import * as lanes from '../../tgcloud/lib/games/lanes.js';
+import { run } from '../../tgcloud/lib/games/physics.js';
 import { poker, rate } from '../../tgcloud/lib/games/poker.js';
+import * as table from '../../tgcloud/lib/games/pool.js';
 import * as shed from '../../tgcloud/lib/games/shed.js';
+import * as battle from '../../tgcloud/lib/games/tanks.js';
 import * as tricks from '../../tgcloud/lib/games/tricks.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
 import { GAME_SEATS, ROOM_GAMES } from '../../tgcloud/lib/config.js';
@@ -204,4 +209,102 @@ test('poker: hand values, side pots, chips are never made or lost', () => {
   const r = poker.act(s, 2, { type: 'call' }).state;
   assert.deepEqual(r.chips.slice(0, 3), [300, 800, 400]);
   assert.deepEqual(poker.outcome(r).winners, [1]);
+});
+
+/* ---------- on the table, on the lane, with the hand ---------- */
+
+test('physics: the same shot always ends the same, and the screen can show it again from the log', () => {
+  const s = table.pool.create({}, seeded(3));
+  const r = table.pool.act(s, s.turn, { type: 'shot', a: 0.01, p: 0.9 }, seeded(5)).state;
+  const e = r.log.find((l) => l.type === 'shot');
+  const again = () => run(table.POOL, e.from.map(([id, x, y]) => ({ id, x, y, r: table.POOL.r, m: 1, ...(id === e.ball ? { vx: e.v[0], vy: e.v[1] } : {}) })));
+  const [a, b] = [again(), again()];
+  assert.deepEqual(a.balls.map((q) => [q.id, q.x, q.y]), b.balls.map((q) => [q.id, q.x, q.y]));
+  for (const [id, x, y] of r.balls) {
+    if (id === 0 && r.hand) continue;
+    const q = a.balls.find((z) => z.id === id);
+    assert.ok(q && Math.abs(q.x - x) < 0.3 && Math.abs(q.y - y) < 0.3, `ball ${id} is where the screen shows it`);
+  }
+});
+
+test('pool: the eight decides, a scratch gives the ball in hand', () => {
+  const base = table.pool.create({}, seeded(1));
+  /* only the eight and one stripe are left; seat 0 has solids and none left; the eight hangs over a corner */
+  const s = { ...base, breaking: false, hand: false, turn: 0, group: ['low', 'high'], left: [0, 1], balls: [[0, 30, 30], [8, 5, 5], [9, 90, 25]] };
+  const r = table.pool.act(s, 0, { type: 'shot', a: Math.PI * 1.25, p: 0.35 }, () => 0.5);
+  assert.ok(!r.error);
+  const end = r.state.log.filter((l) => l.type === 'end').pop();
+  assert.ok(end.down.includes(8));
+  assert.deepEqual(r.state.w, [end.foul ? 1 : 0]);
+  /* too early: the same shot with a solid still on the table loses */
+  const early = table.pool.act({ ...s, left: [1, 1], balls: s.balls.concat([[3, 150, 80]]) }, 0, { type: 'shot', a: Math.PI * 1.25, p: 0.35 }, () => 0.5).state;
+  assert.deepEqual(early.w, [1]);
+});
+
+test('discs: rings from five to one, nothing outside', () => {
+  const { cx, cy } = table.SLIDE;
+  assert.deepEqual([0, 8, 15, 22].map((d) => table.discPoints(cx + d, cy)), [5, 3, 2, 1]);
+  assert.equal(table.discPoints(cx, cy + 60), 0);
+});
+
+test('bowling: strikes and spares count the next balls', () => {
+  const total = (r) => lanes.bowlingScore(r)[1];
+  assert.equal(total([10, 3, 4]), 24);
+  assert.equal(total([5, 5, 3, 4]), 20);
+  assert.equal(total([10, 10, 10, 10, 10, 10, 10]), 150);
+  assert.equal(total([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), 0);
+});
+
+test('golf: every hole can be finished, seven strokes at most', () => {
+  for (let seed = 1; seed < 6; seed += 1) {
+    const { s } = playOut('golf', 4, seed);
+    for (const e of s.log.filter((l) => l.type === 'holed')) assert.ok(s.active.every((x) => e.card[x] >= 1 && e.card[x] <= 7));
+  }
+});
+
+test('darts: where a dart lands, and going below zero', () => {
+  const { dartAt, darts } = aim;
+  assert.deepEqual([dartAt(0, 0).p, dartAt(0, -0.595).p, dartAt(0, -0.965).p, dartAt(0, -0.8).p, dartAt(0, 0.8).p, dartAt(0.8, 0).p, dartAt(0, 1.1).p], [50, 60, 40, 20, 3, 6, 0]);
+  const s = { ...darts.create({ seats: [0, 1] }, seeded(1)), turn: 0, pts: [30, 301, null, null], start: 30 };
+  const over = darts.act(s, 0, { type: 'throw', x: 0, y: 0 }, () => 0.5).state;
+  assert.deepEqual([over.pts[0], over.turn], [30, 1]);
+  const out = darts.act({ ...s, pts: [40, 301, null, null] }, 0, { type: 'throw', x: 0, y: -0.965 }, () => 0.5).state;
+  assert.deepEqual([out.pts[0], out.w], [0, [0]]);
+});
+
+test('penalties: the choice of one is hidden from the other', () => {
+  const g = aim.penalty;
+  const s = g.create({}, seeded(2));
+  const a = g.act(s, s.shooter, { type: 'throw', x: 0.6, y: 0.7 }, seeded(1)).state;
+  const v = JSON.stringify(g.view(a, 1 - s.shooter));
+  assert.ok(!v.includes('0.6') && !v.includes('0.7'));
+  assert.equal(g.act(a, s.shooter, { type: 'throw', x: 0, y: 0 }).error, 'ALREADY_CHOSEN');
+});
+
+test('tanks: a hole is dug, the nearest are hurt the most', () => {
+  const flat = Array(81).fill(30);
+  const dug = battle.dig(flat, 80, 30, 10);
+  assert.equal(dug[40], 20);
+  assert.equal(dug[30], 30);
+  const s = { ...battle.tanks.create({ seats: [0, 1] }, seeded(1)), land: flat, turn: 0, wind: 0, x: [30, 90, null, null] };
+  /* 45 degrees: the range of a shot is v² / g */
+  const p = Math.sqrt(52 * battle.FIELD.g) / battle.FIELD.max;
+  const r = battle.tanks.act(s, 0, { type: 'fire', a: Math.PI / 4, p, w: 0 }).state;
+  const e = r.log.find((l) => l.type === 'shot');
+  assert.ok(Math.abs(e.hits[0].x - 90) < 8, `lands near the target (${e.hits[0].x})`);
+  assert.ok(r.hp[1] < 100 && r.hp[0] === 100);
+  assert.equal(battle.tanks.act({ ...s, ammo: [[99, 0, 0, 0], [99, 2, 2, 1], null, null] }, 0, { type: 'fire', a: 1, p: 0.5, w: 1 }).error, 'NO_AMMO');
+});
+
+test('arena: a shield stops the shot, a charged one hurts twice, nobody passes through', () => {
+  const g = battle.arena;
+  const base = { ...g.create({ seats: [0, 1] }, seeded(1)), pos: [0, 3, null, null], heart: null };
+  const both = (s, a, b) => g.act(g.act(s, 0, { type: 'plan', ...a }).state, 1, { type: 'plan', ...b }).state;
+  assert.deepEqual(both(base, { to: 0, do: 'shoot', dir: 1 }, { to: 3, do: 'charge' }).hp.slice(0, 2), [3, 2]);
+  assert.deepEqual(both(base, { to: 0, do: 'shoot', dir: 1 }, { to: 3, do: 'shield' }).hp.slice(0, 2), [3, 3]);
+  assert.deepEqual(both({ ...base, power: [1, 0, null, null] }, { to: 0, do: 'shoot', dir: 1 }, { to: 3, do: 'charge' }).hp.slice(0, 2), [3, 1]);
+  assert.deepEqual(both({ ...base, pos: [0, 1, null, null] }, { to: 1, do: 'charge' }, { to: 0, do: 'charge' }).pos.slice(0, 2), [0, 1]);
+  const one = g.act(base, 0, { type: 'plan', to: 0, do: 'shoot', dir: 1 }).state;
+  assert.deepEqual(g.view(one, 1).pick.slice(0, 2), [true, null]);
+  assert.deepEqual(g.view(one, -1).pick.slice(0, 2), [true, false]);
 });

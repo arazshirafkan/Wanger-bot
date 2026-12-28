@@ -47,12 +47,17 @@ import { crib, gin, pasur, truco } from './games/collect.js';
 import { poker } from './games/poker.js';
 import { big2, bluff, fish, maid } from './games/shed.js';
 import { hearts, shelem, spades } from './games/tricks.js';
+import { archery, cups, darts, hoops, penalty, skee } from './games/aim.js';
+import { bowling, golf } from './games/lanes.js';
+import { carrom, pool, slide } from './games/pool.js';
+import { arena, tanks } from './games/tanks.js';
 import { GRACE_SEC, HOKM_BOTS_AFTER_SEC, MAX_TIMEOUTS, POINTS, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL } from './config.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
 
 export const MODS = {
   ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines,
   hearts, spades, shelem, big2, bluff, maid, fish, gin, pasur, crib, truco, poker,
+  pool, darts, bowling, golf, penalty, hoops, carrom, archery, tanks, arena, cups, skee, slide,
 };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';

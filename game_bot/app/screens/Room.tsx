@@ -14,6 +14,8 @@ export type BoardProps = { room: RoomView; busy: boolean; move: (a: Record<strin
 
 type Load = () => Promise<{ default: ComponentType<BoardProps> }>;
 const from = (games: string[], load: Load): Record<string, Load> => Object.fromEntries(games.map((g) => [g, load]));
+/* games where the fewest points win */
+const FEWEST = ['hearts', 'golf', 'darts'];
 const BOARDS: Record<string, Load> = {
   ttt: () => import('../games/TicTacToe'),
   bg: () => import('../games/Backgammon'),
@@ -35,6 +37,10 @@ const BOARDS: Record<string, Load> = {
   ...from(['big2', 'bluff', 'maid', 'fish'], () => import('../games/Shed')),
   ...from(['gin', 'pasur', 'crib', 'truco'], () => import('../games/Collect')),
   poker: () => import('../games/Poker'),
+  ...from(['pool', 'carrom', 'slide'], () => import('../games/Pool')),
+  ...from(['bowling', 'golf'], () => import('../games/Lanes')),
+  ...from(['darts', 'archery', 'hoops', 'cups', 'skee', 'penalty'], () => import('../games/Aim')),
+  ...from(['tanks', 'arena'], () => import('../games/Battle')),
 };
 
 /* The duels whose players stand in the shared header; every other board shows its players itself. */
@@ -274,7 +280,7 @@ function Players({ room }: { room: RoomView }) {
 /* Everyone's points at the end, best first (fewest first where points are bad). */
 function Standings({ room, winners }: { room: RoomView; winners: number[] }) {
   const pts = room.state.pts as number[];
-  const order = (room.state.active as number[]).slice().sort((a, b) => Number(winners.includes(b)) - Number(winners.includes(a)) || (room.game === 'hearts' ? pts[a] - pts[b] : pts[b] - pts[a]));
+  const order = (room.state.active as number[]).slice().sort((a, b) => Number(winners.includes(b)) - Number(winners.includes(a)) || (FEWEST.includes(room.game) ? pts[a] - pts[b] : pts[b] - pts[a]));
   return (
     <div class="standings">
       {order.map((seat) => (
