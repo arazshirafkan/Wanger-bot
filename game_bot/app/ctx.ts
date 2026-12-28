@@ -3,7 +3,7 @@ import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import { GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
 
-export type Me = { id: number; name: string; lang: string; owner: boolean };
+export type Me = { id: string | number; name: string; lang: string; owner: boolean };
 export type Tab = 'home' | 'ranks' | 'profile' | 'settings';
 export type Route =
   | { name: 'tabs'; tab: Tab }
