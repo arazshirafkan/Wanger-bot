@@ -45,6 +45,9 @@ const BOARDS: Record<string, Load> = {
   ...from(['go', 'polys'], () => import('../games/Boards')),
   ...from(['realm', 'legion', 'gems'], () => import('../games/War')),
   ...from(['estate'], () => import('../games/Estate')),
+  ...from(['draw'], () => import('../games/Draw')),
+  ...from(['bingo', 'trivia', 'blanks', 'island'], () => import('../games/Party')),
+  ...from(['wolf', 'council'], () => import('../games/Secret')),
 };
 
 /* The duels whose players stand in the shared header; every other board shows its players itself. */
@@ -342,6 +345,7 @@ function Result({ room, act, busy, chat, onChat }: { room: RoomView; act: (i: Re
       {['checkers', 'four', 'sea'].includes(room.game) && room.state.round > 1 && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'rps' && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
+      {['wolf', 'council'].includes(room.game) && <p class="hint">{room.game === 'wolf' ? '🐺' : '🗡️'} {room.seats.map((s: any, i: number) => (room.state.roles?.[i] === 'wolf' || room.state.spies?.[i] === 1 ? seatName(s, t, n) : '')).filter(Boolean).join(t('comma'))}</p>}
       {room.state.pts && <Standings room={room} winners={res.winners} />}
       {['spades', 'shelem'].includes(room.game) && <p class="hint">{t('score_line', { a: room.state.score[Math.max(room.you, 0) % 2], b: room.state.score[1 - (Math.max(room.you, 0) % 2)] })}</p>}
       <div class="stack" style={{ marginTop: '18px' }}>

@@ -40,8 +40,9 @@ export function useSays(): [Record<number, string>, (seat: number, text: string)
   return [says, say];
 }
 
-/* `pick`: the players are buttons (choose one of them); `mark`: extra class per seat (out, chosen …). */
-export function TablePlayers({ room, note, says = {}, pick, mark }: { room: RoomView; note: (seat: number) => ComponentChildren; says?: Record<number, string>; pick?: (seat: number) => void; mark?: (seat: number) => string }) {
+/* `calm`: no timers on the players (one clock for all is shown elsewhere).
+   `pick`: the players are buttons (choose one of them); `mark`: extra class per seat (out, chosen …). */
+export function TablePlayers({ room, note, says = {}, pick, mark, calm }: { room: RoomView; calm?: boolean; note: (seat: number) => ComponentChildren; says?: Record<number, string>; pick?: (seat: number) => void; mark?: (seat: number) => string }) {
   const st = room.state;
   const me = Math.max(room.you, 0);
   const max = room.seats.length;
@@ -52,13 +53,13 @@ export function TablePlayers({ room, note, says = {}, pick, mark }: { room: Room
         const s = room.seats[seat];
         const on = room.status === 'playing' && (st.turn === seat || !!room.open?.includes(seat));
         return (
-          <div key={seat} class={`ludo-player${on ? ' on' : ''} ${mark?.(seat) || ''}${pick ? ' can' : ''}`} data-seat={seat} onClick={pick && (() => pick(seat))} style={{ '--c': COLORS[seat] } as Record<string, string>}>
+          <div key={seat} class={`ludo-player${on && !calm ? ' on' : ''} ${mark?.(seat) || ''}${pick ? ' can' : ''}`} data-seat={seat} onClick={pick && (() => pick(seat))} style={{ '--c': COLORS[seat] } as Record<string, string>}>
             <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + seat} />
             <div class="player-name">
               <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
               {says[seat] ? <span class="says">{says[seat]}</span> : <span class="note">{note(seat)}</span>}
             </div>
-            {on && <TimerRing key={room.ver} left={room.left} total={room.turnSec} size={order.length > 4 ? 22 : 28} />}
+            {on && !calm && <TimerRing key={room.ver} left={room.left} total={room.turnSec} size={order.length > 4 ? 22 : 28} />}
           </div>
         );
       })}

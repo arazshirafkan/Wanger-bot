@@ -54,6 +54,7 @@ export const ROOM_GAMES = [
   'pasur', 'shelem', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid',
   'pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'tanks', 'arena', 'cups', 'skee', 'slide',
   'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'go', 'legion',
+  'draw', 'trivia', 'bingo', 'blanks', 'island', 'wolf', 'council',
 ];
 export const GAMES = ROOM_GAMES.concat(['codeword', 'fusion']);
 /* The home screen's filters (a game may be in several). */
@@ -62,11 +63,12 @@ export const CATEGORIES = {
   card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid'],
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters'],
   dice: ['bg', 'ludo', 'yacht'],
-  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems'],
+  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots', 'penalty', 'cups', 'arena', 'wordhunt', 'gems', 'trivia', 'bingo'],
   solo: ['codeword', 'fusion'],
   sport: ['pool', 'darts', 'bowling', 'golf', 'penalty', 'hoops', 'carrom', 'archery', 'cups', 'skee', 'slide'],
   battle: ['tanks', 'arena', 'sea', 'chess', 'realm', 'gems', 'legion'],
-  word: ['letters', 'wordhunt', 'codeword'],
+  word: ['letters', 'wordhunt', 'codeword', 'trivia'],
+  party: ['draw', 'trivia', 'blanks', 'bingo', 'island', 'wolf', 'council', 'rps'],
 };
 /* Seats per room game ([min, max] where a game can start short of full). */
 export const GAME_SEATS = {
@@ -76,6 +78,7 @@ export const GAME_SEATS = {
   crib: [2, 2], truco: [2, 2], fish: [2, 4], maid: [2, 6],
   pool: [2, 2], darts: [2, 4], bowling: [2, 4], golf: [2, 4], penalty: [2, 2], hoops: [2, 4], carrom: [2, 2], archery: [2, 4], tanks: [2, 4], arena: [2, 4], cups: [2, 2], skee: [2, 4], slide: [2, 2],
   letters: [2, 4], wordhunt: [2, 6], estate: [2, 4], realm: [2, 4], gems: [2, 2], polys: [2, 4], go: [2, 2], legion: [2, 2],
+  draw: [2, 8], trivia: [2, 8], bingo: [2, 8], blanks: [3, 8], island: [2, 6], wolf: [5, 8], council: [5, 8],
 };
 /* One or two letters per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
 export const PAYLOAD_LETTER = {
@@ -84,4 +87,5 @@ export const PAYLOAD_LETTER = {
   pasur: 'pa', shelem: 'sh', poker: 'po', hearts: 'he', spades: 'sp', gin: 'gi', bluff: 'bl', big2: 'bt', crib: 'cr', truco: 'tr', fish: 'fi', maid: 'ma',
   pool: 'ep', darts: 'da', bowling: 'bo', golf: 'go', penalty: 'pe', hoops: 'hp', carrom: 'ca', archery: 'ar', tanks: 'ta', arena: 'an', cups: 'cu', skee: 'sk', slide: 'sl',
   letters: 'le', wordhunt: 'wh', estate: 'es', realm: 're', gems: 'ge', polys: 'pl', go: 'gg', legion: 'lg',
+  draw: 'dw', trivia: 'tv', bingo: 'bn', blanks: 'bk', island: 'is', wolf: 'wf', council: 'cc',
 };

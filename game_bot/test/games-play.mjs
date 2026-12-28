@@ -328,4 +328,122 @@ export const PLAY = {
       if (!k) await c.shot('1c-falling');
     }
   },
+  async bingo(c) {
+    for (let k = 0, end = performance.now() + 45000; k < 3 && performance.now() < end;) {
+      const { state: s, status } = await c.room();
+      if (status !== 'playing') return;
+      const x = s.order.slice(0, s.called).find((q) => { const at = s.cards[c.seat].indexOf(q); return at >= 0 && at !== 12 && !s.marks[c.seat].includes(at); });
+      if (x === undefined || !(await c.p.locator(`.bingo [data-n="${x}"]:not(.on)`).count())) { c.later(2); await wait(300); continue; }
+      const before = s.marks[c.seat].length;
+      await c.p.click(`.bingo [data-n="${x}"]`);
+      for (let j = 0; j < 30 && (await c.room()).state.marks[c.seat].length === before; j += 1) await wait(100);
+      if ((await c.room()).state.marks[c.seat].length > before) { c.tapped.push(`mark ${x}`); k += 1; }
+    }
+    await c.shot('1b-marked');
+  },
+  async trivia(c) {
+    for (let k = 0; k < 3; k += 1) {
+      const r = await myMove(c, '.quiz-opts button:not([disabled])');
+      if (!r) return;
+      await made(c, 'answer', () => c.p.locator('.quiz-opts button').nth(k === 1 ? 1 : r.state.q.right).click());
+      if (!k) await c.shot('1b-answered');
+      for (let j = 0; j < 60 && (await c.room()).state.phase === 'ask'; j += 1) { c.later(1); await wait(200); }
+      await wait(1300);
+      await c.shot(`1c-shown${k}`);
+      c.later(5);
+    }
+  },
+  async blanks(c) {
+    for (let k = 0; k < 4; k += 1) {
+      const r = await myMove(c, '.gap-hand button:not([disabled])');
+      if (!r) return;
+      await c.p.locator('.gap-hand button').nth(1).click();
+      await wait(150);
+      await c.shot(`1b-${r.state.phase}`);
+      await made(c, r.state.phase, () => c.p.click(primary));
+      await wait(1300);
+      await c.shot(`1c-after-${r.state.phase}`);
+      if ((await c.room()).state.phase === 'show') c.later(9);
+    }
+  },
+  async island(c) {
+    for (let k = 0; k < 4; k += 1) {
+      const r = await myMove(c, primary);
+      if (!r) return;
+      await c.shot(`1b-walk${k}`);
+      await made(c, k < 3 ? 'go on' : 'turn back', () => c.p.locator('.acts .btn').nth(k < 3 ? 1 : 0).click());
+    }
+  },
+  async draw(c) {
+    const { DRAWN } = await import('../tgcloud/lib/games/content.js');
+    let [drew, guessed] = [false, false];
+    /* (Date.now() is the test's own clock, which later() moves on) */
+    for (const end = performance.now() + 60000; performance.now() < end && !(drew && guessed);) {
+      const { state: s, status } = await c.room();
+      if (status !== 'playing') return;
+      const mine = s.drawer === c.seat;
+      if (s.phase === 'pick' && mine && (await c.p.locator('.pad-over .btn').count())) {
+        await c.shot('1b-words');
+        await made(c, 'choose', () => c.p.locator('.pad-over .btn').first().click());
+      } else if (s.phase === 'draw' && mine && !drew && (await c.p.locator('.pad.live').count())) {
+        const b = await c.p.locator('.pad').boundingBox();
+        const at = (x, y) => [b.x + b.width * x, b.y + b.height * y];
+        for (const [j, line] of [[[0.2, 0.7], [0.5, 0.2], [0.8, 0.7], [0.2, 0.7]], [[0.3, 0.8], [0.7, 0.9]]].entries()) {
+          if (j) await c.p.click('.pens [data-c="4"]');
+          await made(c, 'line', async () => {
+            await c.p.mouse.move(...at(...line[0]));
+            await c.p.mouse.down();
+            for (const q of line.slice(1)) await c.p.mouse.move(...at(...q), { steps: 12 });
+            await c.p.mouse.up();
+          });
+        }
+        await wait(400);
+        const { state: now } = await c.room();
+        if (now.drawer === c.seat && now.lines.length !== 2) throw new Error(`${now.lines.length} lines arrived, not 2`);
+        await c.shot('1c-drawing');
+        drew = true;
+      } else if (s.phase === 'draw' && !mine && !guessed && !s.got.includes(c.seat) && s.lines.length > 2 && (await c.p.locator('.guess input').count())) {
+        await c.p.fill('.guess input', 'zzz');
+        await made(c, 'wrong guess', () => c.p.press('.guess input', 'Enter'));
+        await c.shot('1d-guessing');
+        await c.p.fill('.guess input', DRAWN[s.word][0].split('/')[0].toUpperCase());
+        await made(c, 'guess', () => c.p.press('.guess input', 'Enter'));
+        await wait(500);
+        const after = (await c.room()).state;
+        if (after.i === s.i && !after.got.includes(c.seat)) throw new Error('the right word was not taken');
+        await c.shot('1e-guessed');
+        guessed = true;
+      } else { if (!mine || drew) c.later(3); await wait(350); }
+    }
+    if (!drew || !guessed) throw new Error(`drew: ${drew}, guessed: ${guessed}`);
+  },
+  async wolf(c) {
+    for (let k = 0; k < 4; k += 1) {
+      const r = await myMove(c, '.secret .acts .btn');
+      if (!r || !r.state.alive[c.seat]) return;
+      const { phase } = r.state;
+      const a = c.mod.auto(r.state, c.seat, Math.random);
+      const target = a.seat >= 0 && a.seat !== undefined ? a.seat : r.state.active.find((i) => i !== c.seat && r.state.alive[i]);
+      await c.p.click(`.ludo-player[data-seat="${target}"]`);
+      await wait(200);
+      await c.shot(`1b-${phase}`);
+      if (phase === 'day') {
+        await made(c, 'say', () => c.p.locator('.tells button').first().click());
+        await wait(400);
+        await c.shot('1c-said');
+      }
+      await made(c, phase, () => c.p.click(primary));
+    }
+  },
+  async council(c) {
+    for (let k = 0; k < 6; k += 1) {
+      const r = await myMove(c, primary.replace(':not([disabled])', ''));
+      if (!r) return;
+      const { phase } = r.state;
+      if (phase === 'team') for (const x of c.mod.auto(r.state, c.seat, Math.random).seats) await c.p.click(`.ludo-player[data-seat="${x}"]`);
+      await wait(200);
+      await c.shot(`1b-${phase}`);
+      await made(c, phase, () => c.p.click(primary));
+    }
+  },
 };

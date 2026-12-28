@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as boards from '../../tgcloud/lib/games/boards.js';
+import { COUNTRIES, DRAWN } from '../../tgcloud/lib/games/content.js';
+import * as sheet from '../../tgcloud/lib/games/draw.js';
 import * as town from '../../tgcloud/lib/games/estate.js';
+import * as party from '../../tgcloud/lib/games/party.js';
+import * as secret from '../../tgcloud/lib/games/secret.js';
 import { seeded } from '../../tgcloud/lib/games/util.js';
 import * as war from '../../tgcloud/lib/games/war.js';
 import * as words from '../../tgcloud/lib/games/wordplay.js';
@@ -150,4 +154,140 @@ test('gem duel: only lines, four in a row plays again, spirits need their charge
   const full = { ...s, teams: [[{ id: 'ember', charge: 9 }, { id: 'tide', charge: 0 }, { id: 'moss', charge: 0 }], s.teams[1]] };
   const e = g.act(full, 0, { type: 'spirit', i: 0 }, seeded(1)).state;
   assert.deepEqual([e.pts[1], e.turn, e.teams[0][0].charge], [50, 0, 0]);
+});
+
+/* ---------- party games ---------- */
+
+test('bingo: only called numbers, lines count, three win', () => {
+  const g = party.bingo;
+  let s = g.create(two, seeded(1));
+  const card = s.cards[0];
+  assert.equal(g.act(s, 0, { type: 'mark', n: s.order.find((x) => card.includes(x) && x !== s.order[0]) }).error, 'NOT_CALLED');
+  assert.equal(party.linesOf([0, 1, 2, 3, 4]), 1);
+  assert.equal(party.linesOf([10, 11, 13, 14]), 1, 'the star in the middle is free');
+  s = { ...s, called: 60, marks: s.marks.map((m, i) => (i === 0 ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13] : m)) };
+  s = g.act(s, 0, { type: 'mark', n: card[14] }).state;
+  assert.deepEqual(s.w, [0]);
+  /* six seconds on, the second number is out and nobody else marks for a person */
+  const later = g.tick(g.create(two, seeded(2)), 3.5, seeded(1));
+  assert.deepEqual([later.called, later.marks[0].length], [2, 0]);
+});
+
+test('quiz: every kind has one right answer; the quick get more', () => {
+  for (const kind of ['flag', 'capital', 'area', 'sum', 'next', 'fact']) {
+    for (let seed = 1; seed < 60; seed += 1) {
+      const q = party.question(kind, [], seeded(seed));
+      assert.equal(new Set(q.options).size, q.options.length, `${kind}: different answers`);
+      assert.equal(q.options.length, kind === 'fact' ? 2 : 4, kind);
+      assert.ok(q.right >= 0 && q.right < q.options.length);
+      if (kind === 'sum') assert.equal(q.options[q.right], new Function(`return ${q.text.replace('×', '*').replace('−', '-')}`)());
+      if (kind === 'area') assert.equal(Math.max(...q.options.map((c) => COUNTRIES[c].area)), COUNTRIES[q.options[q.right]].area);
+    }
+  }
+  const g = party.trivia;
+  let s = g.create({ seats: [0, 1, 2] }, seeded(3));
+  s = g.act(s, 2, { type: 'answer', i: s.q.right }).state;
+  assert.equal(g.view(s, 0).picks[2], -1, 'only that somebody answered is seen');
+  s = g.act(s, 0, { type: 'answer', i: s.q.right }).state;
+  s = g.act(s, 1, { type: 'answer', i: (s.q.right + 1) % s.q.options.length }).state;
+  assert.deepEqual([s.phase, s.pts.slice(0, 3)], ['show', [13, 0, 15]]);
+});
+
+test('quiz: a bot answers when its moment has come', () => {
+  const g = party.trivia;
+  let s = g.act(g.create(two, seeded(1)), 1, { type: 'auto' }, seeded(5)).state;
+  assert.equal(g.tick(s, 1), null);
+  s = g.tick(s, 14);
+  assert.notEqual(s.picks[1], null);
+  assert.deepEqual(g.waiting(s), [0]);
+});
+
+test('fill the gap: the judge chooses blind; the late ones get a card played', () => {
+  const g = party.blanks;
+  let s = g.create({ seats: [0, 1, 2, 3] }, seeded(1));
+  const others = s.active.filter((i) => i !== s.judge);
+  assert.equal(g.act(s, s.judge, { type: 'fill', card: s.hands[s.judge][0] }).error, 'NOT_NOW');
+  s = g.act(s, others[0], { type: 'fill', card: s.hands[others[0]][2] }).state;
+  s = g.expire(s, seeded(1));
+  assert.deepEqual([s.phase, s.table.length], ['judge', 3]);
+  assert.deepEqual(g.view(s, s.judge).picks.filter((p) => p >= 0 && p !== null), [], 'nobody knows whose card it is');
+  const best = s.picks[others[1]];
+  s = g.act(s, s.judge, { type: 'best', card: best }).state;
+  assert.equal(s.pts[others[1]], 1);
+  const old = s.judge;
+  s = g.expire(s, seeded(1));
+  assert.ok(s.phase === 'fill' && s.judge !== old && s.hands.every((h) => !h || h.length === 6));
+});
+
+test('lost island: shares, what was left behind, and the second danger', () => {
+  const g = party.island;
+  const s = { ...g.create({ seats: [0, 1, 2] }, seeded(1)), in: [0, 1, 2], bag: 4, left: 5, path: [17, 'snake'], picks: [null, null, null, null, null, null], deck: ['snake', 9, 3] };
+  let r = g.act(g.act(s, 0, { type: 'home' }).state, 1, { type: 'go' }).state;
+  assert.equal(g.view(r, 1).picks[0], -1, 'the choice is secret');
+  r = g.act(r, 2, { type: 'go' }, seeded(1)).state;
+  assert.equal(r.pts[0], 9);
+  assert.deepEqual([r.walk, r.gone, r.pts[1], r.in], [2, ['snake'], 0, [0, 1, 2]], 'the others lost it, the next walk begins');
+  const two2 = g.act(g.act(g.act(s, 0, { type: 'home' }).state, 1, { type: 'home' }).state, 2, { type: 'home' }, seeded(1)).state;
+  assert.deepEqual(two2.pts.slice(0, 3), [5, 5, 5]);
+});
+
+test('draw and guess: spelling, points, no word in the chat, ink runs out', () => {
+  const g = sheet.draw;
+  let s = { ...g.create({ seats: [0, 1, 2] }, seeded(1)), order: [0, 1, 2], drawer: 0 };
+  assert.equal(g.act(s, 1, { type: 'choose', id: s.words[0] }).error, 'BAD_ACTION');
+  s = g.act(s, 0, { type: 'choose', id: s.words[0] }).state;
+  s = { ...s, word: DRAWN.findIndex((w) => w[0].startsWith('cup')) };
+  assert.ok(sheet.right(s.word, 'The CUP') && sheet.right(s.word, 'mug') && sheet.right(s.word, 'Кружка') && sheet.right(s.word, 'فنجان'));
+  assert.ok(sheet.right(DRAWN.findIndex((w) => w[1] === 'cœur'), 'Coeur') && sheet.right(DRAWN.findIndex((w) => w[1] === 'étoile'), 'une etoile'));
+  s = g.act(s, 0, { type: 'stroke', c: 1, w: 1, p: 'AAz_' }).state;
+  assert.equal(g.act(s, 1, { type: 'stroke', c: 1, w: 1, p: 'AAz_' }).error, 'NOT_NOW');
+  assert.equal(g.act(s, 0, { type: 'stroke', c: 1, w: 1, p: 'A<' }).error, 'BAD_ACTION');
+  assert.equal(g.act({ ...s, lines: Array.from({ length: 45 }, () => ({ c: 0, w: 0, p: 'A'.repeat(240) })) }, 0, { type: 'stroke', c: 1, w: 1, p: 'AAz_' }).error, 'NO_MORE_INK');
+  assert.ok(!g.chatOk(s, 0, 'hi') && !g.chatOk(s, 1, 'it is a cup!') && g.chatOk(s, 1, 'nice'));
+  s = g.act(s, 2, { type: 'guess', text: 'plate' }).state;
+  assert.equal(s.log.at(-1).text, 'plate');
+  s = g.act(s, 2, { type: 'guess', text: ' cup ' }).state;
+  s = g.act(s, 1, { type: 'guess', text: 'tasse' }).state;
+  assert.deepEqual([s.phase, s.pts.slice(0, 3)], ['show', [6, 8, 10]]);
+  assert.ok(!JSON.stringify(s.log).includes('cup'), 'a right guess is not told');
+});
+
+test('wolf: guarding saves, a tie spares, the seer sees, the dead are silent', () => {
+  const g = secret.wolf;
+  const base = { ...g.create({ seats: [0, 1, 2, 3, 4] }, seeded(1)), roles: ['wolf', 'seer', 'healer', 'villager', 'villager', null, null, null] };
+  const go = (s, list) => list.reduce((x, [i, a]) => { const r = g.act(x, i, a, seeded(1)); assert.ok(!r.error, r.error); return r.state; }, s);
+  const night = (prey, guard) => [[0, { type: 'pick', seat: prey }], [1, { type: 'pick', seat: 0 }], [2, { type: 'pick', seat: guard }], [3, { type: 'pick', seat: 0 }], [4, { type: 'pick', seat: 0 }]];
+  let s = go(base, night(3, 3));
+  assert.deepEqual([s.alive[3], s.phase, s.seen[1]], [1, 'day', [[0, 1]]]);
+  s = go(base, night(3, 2));
+  assert.equal(s.alive[3], 0);
+  assert.ok(!g.chatOk(s, 3) && g.chatOk(s, 4) && !g.chatOk(base, 4));
+  assert.deepEqual(g.view(s, 4).roles.slice(0, 5), ['?', '?', '?', 'villager', 'villager']);
+  assert.equal(g.act(s, 3, { type: 'ready' }).error, 'YOU_ARE_OUT');
+  s = go(s, [0, 1, 2, 4].map((i) => [i, { type: 'ready' }]));
+  const tie = go(s, [[0, { type: 'vote', seat: 1 }], [1, { type: 'vote', seat: 0 }], [2, { type: 'vote', seat: -1 }], [4, { type: 'vote', seat: -1 }]]);
+  assert.deepEqual([tie.phase, tie.day, tie.alive.slice(0, 5)], ['night', 2, [1, 1, 1, 0, 1]]);
+  assert.equal(g.act(tie, 2, { type: 'pick', seat: 2 }).error, 'NOT_TWICE');
+  const out = go(s, [[0, { type: 'vote', seat: 1 }], [1, { type: 'vote', seat: 0 }], [2, { type: 'vote', seat: 0 }], [4, { type: 'vote', seat: 0 }]]);
+  assert.deepEqual(out.w, [1, 2, 3, 4], 'the whole village wins, the dead too');
+});
+
+test('council: votes, spoiled works, five refusals; the loyal can only help', () => {
+  const g = secret.council;
+  const base = { ...g.create({ seats: [0, 1, 2, 3, 4] }, seeded(1)), spies: [1, 1, 0, 0, 0, null, null, null], leader: 0 };
+  const all = (s, yes) => s.active.reduce((x, i) => g.act(x, i, { type: 'vote', yes: yes(i) }).state, s);
+  assert.equal(g.act(base, 0, { type: 'team', seats: [0, 0] }).error, 'BAD_TEAM');
+  let s = g.act(base, 0, { type: 'team', seats: [0, 2] }).state;
+  assert.deepEqual(g.view(s, 2).spies.slice(0, 5), [-1, -1, 0, -1, -1]);
+  assert.deepEqual(g.view(s, 1).spies.slice(0, 5), [1, 1, 0, 0, 0]);
+  const refused = all(s, (i) => i < 2);
+  assert.deepEqual([refused.refused, refused.phase, refused.leader], [1, 'team', 1]);
+  s = all(s, (i) => i < 3);
+  assert.equal(g.act(s, 2, { type: 'work', ok: false }).error, 'LOYAL_HELP');
+  s = g.act(g.act(s, 0, { type: 'work', ok: false }).state, 2, { type: 'work', ok: true }).state;
+  assert.deepEqual(s.works, [{ team: [0, 2], bad: 1, failed: true }]);
+  let r = base;
+  for (let k = 0; k < 5; k += 1) r = all(g.act(r, r.leader, { type: 'team', seats: [2, 3] }).state, () => false);
+  assert.deepEqual(r.w, [0, 1]);
+  assert.equal(secret.spoilers({ active: Array(7), works: Array(3) }), 2);
 });

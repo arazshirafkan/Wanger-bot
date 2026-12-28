@@ -18,7 +18,7 @@ import { MODS } from '../../tgcloud/lib/rooms.js';
 
 const OLD = 16;
 /* games where others may act too (calling a bluff, writing an answer …) */
-const ANYTIME = ['bluff'];
+const ANYTIME = ['bluff', 'bingo', 'trivia', 'draw'];
 const NEW = ROOM_GAMES.slice(OLD);
 
 /* What no other player may see: per game, the strings that must not be in seat's view. */
@@ -28,6 +28,11 @@ const cardsOf = (s, seat) => {
   return rest.filter((c) => typeof c === 'string' && !open.includes(`"${c}"`) && !(s.hands[seat] || []).includes(c) && !(s.pile || []).includes(c));
 };
 export const SECRETS = {};
+SECRETS.letters = (s, seat) => [`"racks":[${seat === 0 ? '' : JSON.stringify(s.racks[0])}`].filter((x) => x.length > 10).map((text) => ({ text }));
+SECRETS.wolf = (s, seat) => (s.roles[seat] === 'wolf' || s.active.some((i) => s.roles[i] === 'wolf' && !s.alive[i]) || s.w ? [] : [{ text: '"wolf"' }]);
+SECRETS.blanks = (s, seat) => s.active.filter((i) => i !== seat).map((i) => ({ text: `[${s.hands[i].join()}]` }));
+SECRETS.trivia = (s) => (s.phase === 'ask' ? [{ text: '"right":' }].filter(() => !s.log.some((e) => e.right !== undefined)) : []);
+SECRETS.draw = (s, seat) => (s.phase === 'draw' && seat !== s.drawer && !s.got.includes(seat) ? [{ text: `"word":${s.word},` }] : []).concat(seat === s.drawer ? [] : [{ text: '"words"' }]);
 for (const g of ['hearts', 'spades', 'shelem', 'big2', 'bluff', 'maid', 'fish', 'gin', 'pasur', 'crib', 'truco', 'poker']) SECRETS[g] = cardsOf;
 
 function playOut(id, seats, seed, check) {
@@ -35,9 +40,18 @@ function playOut(id, seats, seed, check) {
   const rng = seeded(seed);
   let s = g.create({ seats: Array.from({ length: seats }, (_, i) => i), lang: ['en', 'fr', 'ru', 'fa'][seed % 4] }, rng);
   let n = 0;
+  /* the clock, as the engine keeps it: seconds since it was last set */
+  let [sec, key] = [0, g.clock?.(s)];
   for (; !g.outcome(s); n += 1) {
+    if (g.clock && g.clock(s) !== key) [sec, key] = [0, g.clock(s)];
     assert.ok(n < 20000, `${id}: the game ends`);
     const open = g.waiting ? g.waiting(s) : [g.turn(s)];
+    if (g.tick && !open.length && sec <= (g.turnSec?.(s) || g.TURN_SEC)) {
+      sec += 1.5;
+      const later = g.tick(s, sec, rng);
+      if (later) s = later;
+      continue;
+    }
     if (g.expire && (!open.length || rng() < 0.01)) {
       const e = g.expire(s, rng);
       if (e) { s = e; continue; }

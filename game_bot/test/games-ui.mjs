@@ -50,7 +50,7 @@ async function one(game, i) {
   let shots = 0;
   /* by hand: the test's own taps, until every step of PLAY[game] has been made */
   if (PLAY[game]) {
-    await PLAY[game]({ p, room: () => loadRoom(id), seat, due, mod, shot, tapped, api, id });
+    await PLAY[game]({ p, room: () => loadRoom(id), seat, due, mod, shot, tapped, api, id, later: (sec) => { clock.offset += sec; } });
     assert.ok(tapped.length, 'moves were made by tapping');
     await shot('2-tapped');
   }

@@ -40,4 +40,5 @@ export function t(lang, key, vars) {
 export const GAME_ICONS = { ttt: '❌⭕', bg: '🎲', hokm: '🃏', codeword: '🔤', fusion: '🧩', ludo: '🚩', chess: '♟', reversi: '⚫⚪', dots: '✏️', rps: '✊', haft: '🎴', checkers: '👑', domino: '🔢', sea: '🚢', four: '🟡', mancala: '🌱', yacht: '🎲', mines: '💣',
   pasur: '♣️', shelem: '👑', poker: '🪙', hearts: '♥️', spades: '♠️', gin: '🍸', bluff: '🤥', big2: '2️⃣', crib: '🧮', truco: '🗡', fish: '🐟', maid: '👸',
   pool: '🎱', darts: '🎯', bowling: '🎳', golf: '⛳', penalty: '⚽', hoops: '🏀', carrom: '🔴', archery: '🏹', tanks: '💥', arena: '⚔️', cups: '🥤', skee: '🌀', slide: '🥏',
-  letters: '🔠', wordhunt: '🔎', estate: '🏙️', realm: '🚩', gems: '💎', polys: '🧩', go: '⚪', legion: '🏰' };
+  letters: '🔠', wordhunt: '🔎', estate: '🏙️', realm: '🚩', gems: '💎', polys: '🧩', go: '⚪', legion: '🏰',
+  draw: '✏️', trivia: '🧠', bingo: '🔢', blanks: '💬', island: '🏝️', wolf: '🐺', council: '🗡️' };

@@ -31,7 +31,7 @@ export const GAMES: string[] = CONFIG_GAMES;
 export const ROOM_GAMES: string[] = CONFIG_ROOM_GAMES;
 export const SOLO_GAMES: string[] = CONFIG_GAMES.filter((g: string) => !CONFIG_ROOM_GAMES.includes(g));
 /* Games that can end in a draw (their stats show a "draws" column). */
-export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'poker', 'fish', 'archery', 'bowling', 'golf', 'hoops', 'skee', 'slide', 'penalty', 'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'legion'];
+export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht', 'poker', 'fish', 'archery', 'bowling', 'golf', 'hoops', 'skee', 'slide', 'penalty', 'letters', 'wordhunt', 'estate', 'realm', 'gems', 'polys', 'legion', 'bingo', 'trivia', 'island', 'draw'];
 export const CATEGORIES: Record<string, string[]> = CONFIG_CATEGORIES;
 
 /* "2 players" / "2–4 players" for a room game. */
