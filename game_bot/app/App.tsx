@@ -23,6 +23,9 @@ function firstRoute(me: Me): Route[] {
   const base: Route[] = [{ name: 'tabs', tab: 'home' }];
   /* ?page=broadcast (the query string: Telegram puts its launch parameters in the hash) */
   if (me.owner && new URLSearchParams(location.search).get('page') === 'broadcast') return base.concat([{ name: 'broadcast' }]);
+  const directRoom = location.pathname.match(/^\\/room\\/([A-Za-z0-9]{12})$/);
+  const directGame = new URLSearchParams(location.search).get('game') || '';
+  if (directRoom && directGame) return base.concat([{ name: 'room', game: directGame, room: directRoom[1] }]);
   const p = parsePayload(startParam());
   if (!p) return base;
   if (p.room) return base.concat([{ name: 'room', game: p.game, room: p.room }]);
