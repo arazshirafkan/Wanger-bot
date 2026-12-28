@@ -13,7 +13,7 @@ The same account must be able to use the web application directly at its own HTT
 - The web client is Preact + TypeScript + Vite in `app/`.
 - `app/tg.ts` combines Telegram WebApp UI features, Telegram Serverless RPC, telemetry, sharing, and platform lifecycle in one module.
 - `app/App.tsx` rejects non-Telegram launches and obtains identity from the `boot` endpoint.
-- `index.html` unconditionally loads `telegram-web-app.js`.
+- `index.html` no longer loads `telegram-web-app.js` unconditionally. `app/main.tsx` now loads it only when Telegram launch parameters are present; the ordinary web shell does not download the Telegram SDK.
 - Server endpoints, SQL persistence, webhook handlers, and deployment are coupled to `tgcloud/` and its `sdk` imports.
 - Pure game rules in `tgcloud/lib/games/` are already a valuable reusable domain layer. Keep these rules platform-neutral and authoritative on the server.
 - Room writes use optimistic version checks (`ver`) to prevent conflicting moves. Preserve this concurrency guarantee in the standalone backend.
@@ -99,13 +99,14 @@ Telegram remains useful for discovery and notifications, but it is not required 
 ## Incremental migration plan and gates
 
 ### Phase A — Platform boundary (safe first step)
-1. Add platform capability types and adapters.
-2. Remove the unconditional Telegram script from the HTML shell; load/integrate Telegram only through the adapter when relevant.
-3. Move app startup, navigation, haptics, share, links, and telemetry behind the platform boundary.
-4. Add a standalone launch mode with an explicit API base URL and a visible, intentional unsupported-backend state until the standalone API exists.
-5. Add browser-only tests proving the app shell and navigation work with no Telegram global.
+Status: in progress. The HTML shell no longer includes Telegram's script. The entry point loads the bridge only for Telegram launch data, and the standalone fallback is localized in all four supported languages. A static contract test protects this boundary.
 
-Gate: no screen imports Telegram globals; all existing Telegram UI tests and game-rule tests remain green.
+1. Add a complete platform capability interface and web/Telegram adapters.
+2. Move app navigation, haptics, share, links, and telemetry behind the platform boundary.
+3. Add a standalone launch mode backed by the independent API (not yet implemented).
+4. Add browser-only tests proving the app shell and navigation work with no Telegram global.
+
+Gate: no screen imports Telegram globals; all existing Telegram UI tests and game-rule tests remain green; the web client can complete authenticated navigation with Telegram scripts blocked.
 
 ### Phase B — Standalone backend foundation
 1. Add backend workspace, configuration validation, typed API contracts, health endpoints, and local development setup.
