@@ -87,7 +87,7 @@ export function Home() {
         </div>
         <div class="premium-game-grid">
           {ROOM_GAMES.filter(matches).map((game, index) => (
-            <button key={game} class={`premium-game-card game-${game}${busy === game ? ' is-busy' : ''}`} disabled={!!busy} onClick={() => openRoom(game)}>
+            <button key={game} class={`premium-game-card game-card game-${game}${busy === game ? ' is-busy' : ''}`} disabled={!!busy} onClick={() => openRoom(game)}>
               <span class="game-card-number">{String(index + 1).padStart(2, '0')}</span>
               <span class="game-card-art"><GameArt game={game} size={112} /></span>
               <span class="game-card-info"><strong>{t(`game_${game}`)}</strong><small>{seatsText(game, t)}</small></span>
@@ -104,7 +104,7 @@ export function Home() {
         </div>
         <div class="solo-premium-grid">
           {SOLO_GAMES.map((game) => (
-            <button key={game} class={`solo-premium-card solo-${game}`} onClick={() => { haptic.tap(); go({ name: game } as { name: 'codeword' | 'fusion' }); }}>
+            <button key={game} class={`solo-premium-card solo-card solo-${game}`} onClick={() => { haptic.tap(); go({ name: game } as { name: 'codeword' | 'fusion' }); }}>
               <span class="solo-art"><GameArt game={game} size={88} /></span>
               <span class="solo-copy"><strong>{t(`game_${game}`)}</strong><small>{t(`desc_${game}`)}</small></span>
               {games[game] && <span class="solo-score">{game === 'fusion' ? t('fu_best') : t('points_short', { n: games[game].score })} {game === 'fusion' ? n(games[game].score) : ''}</span>}
