@@ -114,8 +114,8 @@ async function route(req,res) {
     }
     if(path==='/api/prepareInvite') {
       const row=database.prepare('SELECT game FROM rooms WHERE id=?').get(input.room); if(!row) throw new HttpError(404,'NO_ROOM');
-      const link=new URL('/room/'+encodeURIComponent(input.room),APP_ORIGIN||'http://localhost:'+PORT).toString();
-      return json(res,200,{id:null,link,text:'Join my '+row.game+' game on Wanger Game'});
+      const link=new URL('/room/'+encodeURIComponent(input.room),APP_ORIGIN||'http://localhost:'+PORT); link.searchParams.set('game',row.game);
+      return json(res,200,{id:null,link:link.toString(),text:'Join my '+row.game+' game on Wanger Game'});
     }
     throw new HttpError(404,'NOT_FOUND');
   }
