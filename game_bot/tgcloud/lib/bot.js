@@ -13,7 +13,7 @@
  * the user is loaded, for messages and buttons; served ones are counted, errors reported (lib/mother.js).
  * The bot sets its own menu button and command list (ensureSetup), so BotFather isn't needed for them.
  */
-import { APP_URL, OWNER_ID } from './config.js';
+import { APP_URL, GAMES, OWNER_ID } from './config.js';
 import { isAdminData, ownerCallback, ownerMessage, panel } from './admin.js';
 import { LANGS, t } from './i18n/index.js';
 import { joinKeyboard, joinStatus } from './join.js';
@@ -103,7 +103,7 @@ function languageKeyboard() {
 
 async function welcome(ctx, user, place = null) {
   const lang = user.lang;
-  const text = t(lang, 'start_welcome', { name: esc(short(user.first_name || 'friend')) });
+  const text = t(lang, 'start_welcome', { n: GAMES.length, name: esc(short(user.first_name || 'friend')) });
   const rows = await mainKeyboard(ctx, lang);
   if (place) await edit(ctx, place, text, rows, 'welcome');
   else await send(ctx, user.user_id, text, rows, 'welcome');

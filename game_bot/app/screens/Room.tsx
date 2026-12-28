@@ -19,11 +19,34 @@ const BOARDS: Record<string, () => Promise<{ default: ComponentType<BoardProps> 
   reversi: () => import('../games/Reversi'),
   dots: () => import('../games/Dots'),
   rps: () => import('../games/Rps'),
+  haft: () => import('../games/Haft'),
+  checkers: () => import('../games/Checkers'),
+  domino: () => import('../games/Domino'),
+  sea: () => import('../games/Sea'),
+  four: () => import('../games/Four'),
+  mancala: () => import('../games/Mancala'),
+  yacht: () => import('../games/Yacht'),
+  mines: () => import('../games/Mines'),
 };
 
 /* Games whose board shows the players itself (more than two seats). */
-const OWN_HEADER = ['hokm', 'ludo'];
-const MARKS: Record<string, string[]> = { ttt: ['❌', '⭕'], bg: ['⚪', '⚫'], chess: ['⚪', '⚫'], reversi: ['⚫', '⚪'], dots: ['🔵', '🔴'] };
+const OWN_HEADER = ['hokm', 'ludo', 'haft', 'domino', 'yacht'];
+const MARKS: Record<string, string[]> = {
+  ttt: ['❌', '⭕'], bg: ['⚪', '⚫'], chess: ['⚪', '⚫'], reversi: ['⚫', '⚪'], dots: ['🔵', '🔴'], checkers: ['⚪', '⚫'], four: ['🔴', '🟡'], mines: ['🔵', '🔴'],
+};
+/* What stands under a player's name: their colour, or the points that matter in that game. */
+function markOf(room: RoomView, i: number): string {
+  if (MARKS[room.game]) return MARKS[room.game][i];
+  if (room.game === 'mancala') return `🌱 ${n(room.state.pits[i * 7 + 6])}`;
+  if (room.state.score) return `⭐ ${n(room.state.score[i])}`;
+  return '';
+}
+function turnText(room: RoomView, mine: boolean): string {
+  const name = seatName(room.seats[room.state.turn], t, n);
+  if (room.game === 'rps') return mine ? t('rps_choose') : t('rps_waiting', { name });
+  if (room.game === 'sea' && room.state.phase === 'place') return mine ? t('sea_place') : t('sea_wait', { name });
+  return mine ? t('turn_you') : t('turn_other', { name });
+}
 
 function useBoard(game: string) {
   const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null);
@@ -213,7 +236,6 @@ function Lobby({ room, act, busy }: { room: RoomView; act: (i: Record<string, un
 function Players({ room }: { room: RoomView }) {
   if (OWN_HEADER.includes(room.game)) return null;
   const turn = room.status === 'playing' ? room.state.turn : -1;
-  const marks = MARKS[room.game] || (room.game === 'rps' ? room.state.score.map((x: number) => `⭐ ${n(x)}`) : ['', '']);
   return (
     <div class="players">
       {room.seats.map((s: RoomView, i: number) => (
@@ -221,7 +243,7 @@ function Players({ room }: { room: RoomView }) {
           <Avatar name={s?.name || '?'} size="sm" bot={s?.bot} seed={(s?.name || '') + i} />
           <div class="player-name">
             <b class="ellipsis">{s?.me ? t('lobby_you') : seatName(s, t, n)}</b>
-            <span>{marks[i]}</span>
+            <span>{markOf(room, i)}</span>
           </div>
           {turn === i && <TimerRing key={`${room.ver}`} left={room.left} total={room.turnSec} size={30} />}
         </div>
@@ -255,6 +277,10 @@ function Result({ room, act, busy }: { room: RoomView; act: (i: Record<string, u
       {room.game === 'hokm' && <p class="hint">{t('hokm_hands', { a: room.state.score[0], b: room.state.score[1], target: room.state.target })}</p>}
       {room.game === 'reversi' && <p class="hint">⚫ {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} ⚪</p>}
       {room.game === 'dots' && <p class="hint">🔵 {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} 🔴</p>}
+      {room.game === 'mancala' && <p class="hint">🌱 {t('score_line', { a: room.state.pits[6], b: room.state.pits[13] })}</p>}
+      {room.game === 'mines' && <p class="hint">🔵 {t('score_line', { a: room.state.count[0], b: room.state.count[1] })} 🔴</p>}
+      {room.game === 'checkers' && res.draw && <p class="hint">{t('checkers_quiet')}</p>}
+      {['checkers', 'four', 'sea'].includes(room.game) && room.state.round > 1 && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'rps' && <p class="hint">{t('score_line', { a: room.state.score[0], b: room.state.score[1] })}</p>}
       {room.game === 'chess' && room.state.result && <p class="hint">{t(`chess_${room.state.result}`)}</p>}
       <div class="stack" style={{ marginTop: '18px' }}>
@@ -289,9 +315,7 @@ export function Room({ game, roomId }: { game: string; roomId: string }) {
       <Players room={room} />
       {room.status === 'playing' && !OWN_HEADER.includes(room.game) && room.state.turn >= 0 && (
         <div class={`turn-banner${mine ? ' mine' : ''}`}>
-          {room.game === 'rps'
-            ? (mine ? t('rps_choose') : t('rps_waiting', { name: seatName(room.seats[room.state.turn], t, n) }))
-            : (mine ? t('turn_you') : t('turn_other', { name: seatName(room.seats[room.state.turn], t, n) }))}
+          {turnText(room, mine)}
         </div>
       )}
       <Board room={room} busy={busy} move={move} />

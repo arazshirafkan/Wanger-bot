@@ -37,4 +37,4 @@ export function t(lang, key, vars) {
   });
 }
 
-export const GAME_ICONS = { ttt: '❌⭕', bg: '🎲', hokm: '🃏', codeword: '🔤', fusion: '🧩', ludo: '🚩', chess: '♟', reversi: '⚫⚪', dots: '✏️', rps: '✊' };
+export const GAME_ICONS = { ttt: '❌⭕', bg: '🎲', hokm: '🃏', codeword: '🔤', fusion: '🧩', ludo: '🚩', chess: '♟', reversi: '⚫⚪', dots: '✏️', rps: '✊', haft: '🎴', checkers: '👑', domino: '🔢', sea: '🚢', four: '🟡', mancala: '🌱', yacht: '🎯', mines: '💣' };

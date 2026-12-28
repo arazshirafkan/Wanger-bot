@@ -1,4 +1,4 @@
-// Renders the game artwork (app/art.js) to 256×256 PNGs in public/thumbs/: the inline-mode result
+// Renders the game artwork (app/art.js) to 192×192 PNGs in public/thumbs/: the inline-mode result
 // thumbnails, served with the Mini App at <APP_URL>thumbs/<game>.png. Uses the preinstalled Chromium
 // through Playwright. Run: npm run thumbs
 import fs from 'node:fs';
@@ -13,9 +13,9 @@ const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'pu
 fs.mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 256, height: 256 } });
+const page = await browser.newPage({ viewport: { width: 192, height: 192 } });
 for (const [game, svg] of Object.entries(ART)) {
-  await page.setContent(`<html><body style="margin:0;background:transparent">${svg.replace('<svg ', '<svg width="256" height="256" ')}</body></html>`);
+  await page.setContent(`<html><body style="margin:0;background:transparent">${svg.replace('<svg ', '<svg width="192" height="192" ')}</body></html>`);
   await page.screenshot({ path: path.join(OUT, `${game}.png`), omitBackground: true });
   console.log(`thumbs/${game}.png`);
 }

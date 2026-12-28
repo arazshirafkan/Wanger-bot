@@ -1,7 +1,7 @@
 // App-wide context: the signed-in user, navigation and language switching.
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import { GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
+import { CATEGORIES as CONFIG_CATEGORIES, GAMES as CONFIG_GAMES, GAME_SEATS, ROOM_GAMES as CONFIG_ROOM_GAMES } from '../tgcloud/lib/config.js';
 
 export type Me = { id: number; name: string; lang: string; owner: boolean };
 export type Tab = 'home' | 'ranks' | 'profile' | 'settings';
@@ -27,7 +27,8 @@ export const GAMES: string[] = CONFIG_GAMES;
 export const ROOM_GAMES: string[] = CONFIG_ROOM_GAMES;
 export const SOLO_GAMES: string[] = CONFIG_GAMES.filter((g: string) => !CONFIG_ROOM_GAMES.includes(g));
 /* Games that can end in a draw (their stats show a "draws" column). */
-export const DRAW_GAMES = ['ttt', 'reversi', 'chess'];
+export const DRAW_GAMES = ['ttt', 'reversi', 'chess', 'checkers', 'four', 'mancala', 'yacht'];
+export const CATEGORIES: Record<string, string[]> = CONFIG_CATEGORIES;
 
 /* "2 players" / "2–4 players" for a room game. */
 export function seatsText(game: string, t: (k: string, v?: Record<string, string | number>) => string) {

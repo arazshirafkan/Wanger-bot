@@ -1,16 +1,18 @@
-// Home: profile header, today's Codeword, the multiplayer games (a tap opens a new room's lobby:
-// invite friends there, or play against a bot), the solo games.
+// Home: profile header, today's Codeword, then every game as a cover, filtered by category. A tap on
+// a multiplayer game opens a new room's lobby (invite friends there, or play against a bot).
 import { useEffect, useState } from 'preact/hooks';
-import { ROOM_GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
+import { CATEGORIES, GAMES, seatsText, SOLO_GAMES, useApp } from '../ctx';
 import { n, t } from '../i18n';
 import { call, haptic } from '../tg';
 import { errorText } from '../useRoom';
-import { Avatar, GameArt, Icon, toast } from '../ui';
+import { Avatar, GameArt, GameCover, Icon, Spinner, toast } from '../ui';
 
 export function Home() {
   const { me, go } = useApp();
   const [games, setGames] = useState<Record<string, { score: number; played: number }>>({});
   const [busy, setBusy] = useState('');
+  const [cat, setCat] = useState('all');
+  const shown = cat === 'all' ? GAMES : GAMES.filter((g) => CATEGORIES[cat].includes(g));
 
   useEffect(() => {
     call('profile').then((p) => setGames(p.games || {})).catch(() => {});
@@ -18,7 +20,11 @@ export function Home() {
 
   const points = Object.entries(games).filter(([g]) => g !== 'fusion').reduce((s, [, v]) => s + v.score, 0);
 
-  async function invite(game: string) {
+  async function open(game: string) {
+    if (SOLO_GAMES.includes(game)) {
+      go({ name: game } as { name: 'codeword' | 'fusion' });
+      return;
+    }
     setBusy(game);
     try {
       const r = await call('createRoom', { game });
@@ -52,29 +58,27 @@ export function Home() {
         <GameArt game="codeword" size={104} />
       </button>
 
-      <div class="section-title">{t('section_friends')}</div>
-      <div class="game-grid">
-        {ROOM_GAMES.map((g) => (
-          <button key={g} class={`card game-card${busy === g ? ' busy' : ''}`} disabled={!!busy} onClick={() => { haptic.tap(); invite(g); }}>
-            <GameArt game={g} size={58} />
-            <h2>{t(`game_${g}`)}</h2>
-            <span class="chip">{seatsText(g, t)}</span>
-          </button>
+      <div class="cats" role="tablist">
+        {['all', ...Object.keys(CATEGORIES)].map((c) => (
+          <button key={c} class={`cat${cat === c ? ' on' : ''}`} role="tab" aria-selected={cat === c} onClick={() => { haptic.select(); setCat(c); }}>{t(`cat_${c}`)}</button>
         ))}
       </div>
-
-      <div class="section-title">{t('section_solo')}</div>
-      <div class="solo-grid">
-        {SOLO_GAMES.map((g) => (
-          <button key={g} class="card solo-card" onClick={() => go({ name: g } as { name: 'codeword' | 'fusion' })}>
-            <GameArt game={g} size={84} />
-            <h2>{t(`game_${g}`)}</h2>
-            <p class="hint">{t(`desc_${g}`)}</p>
-            {games[g] && games[g].score > 0 && (
-              <span class="chip brand">{g === 'fusion' ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })}</span>
-            )}
-          </button>
-        ))}
+      <div class="covers" key={cat}>
+        {shown.map((g, i) => {
+          const solo = SOLO_GAMES.includes(g);
+          const best = solo && games[g] && games[g].score > 0;
+          return (
+            <button key={g} class={`cover${busy === g ? ' busy' : ''}`} style={{ '--i': i } as Record<string, number>} disabled={!!busy} onClick={() => { haptic.tap(); open(g); }}>
+              <GameCover game={g} />
+              {CATEGORIES.new.includes(g) && <span class="cover-new">{t('new_badge')}</span>}
+              {busy === g && <span class="cover-busy"><Spinner /></span>}
+              <span class="cover-text">
+                <b class="ellipsis">{t(`game_${g}`)}</b>
+                <small class="ellipsis">{best ? (g === 'fusion' ? `${t('fu_best')} ${n(games[g].score)}` : t('points_short', { n: games[g].score })) : solo ? t('cat_solo') : seatsText(g, t)}</small>
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

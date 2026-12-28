@@ -2,7 +2,7 @@
 // countdown ring, game art.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ART } from './art.js';
+import { ART, COVER } from './art.js';
 import { n } from './i18n';
 import { haptic } from './tg';
 
@@ -21,6 +21,8 @@ const ICONS: Record<string, string> = {
   backspace: 'M22 5H9l-6 7 6 7h13zM12 9l6 6M18 9l-6 6',
   undo: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3',
   leave: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11',
+  cards: 'M4 7.5 12.5 4a1.5 1.5 0 0 1 2 .8l4.7 11.4a1.5 1.5 0 0 1-.8 2L10 21.5a1.5 1.5 0 0 1-2-.8L3.2 9.5a1.5 1.5 0 0 1 .8-2zM17 4h2.5A1.5 1.5 0 0 1 21 5.5V13',
+  tiles: 'M8 2.5h8A1.5 1.5 0 0 1 17.5 4v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM9 12h6M12 7h.01M10 16.5h.01M14 16.5h.01',
   link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2',
 };
 
@@ -93,6 +95,11 @@ export function Segmented<T extends string | number>({ value, options, onChange 
 
 export function GameArt({ game, size = 64 }: { game: string; size?: number }) {
   return <div class="art" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: (ART as Record<string, string>)[game] }} />;
+}
+
+/* The game's cover picture; it fills its box. */
+export function GameCover({ game }: { game: string }) {
+  return <div class="cover-art" dangerouslySetInnerHTML={{ __html: (COVER as Record<string, string>)[game] }} />;
 }
 
 export function Spinner() {

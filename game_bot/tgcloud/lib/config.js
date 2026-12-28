@@ -30,9 +30,27 @@ export const BROADCAST_GAP_MS = 1000; /* at least this long between batches */
 export const BROADCAST_BUDGET_MS = 6000; /* stop a batch early after this long */
 
 /* Every game, in the order they are offered (inline results, home screen, leaderboards). */
-export const GAMES = ['hokm', 'bg', 'ludo', 'chess', 'ttt', 'reversi', 'dots', 'rps', 'codeword', 'fusion'];
-export const ROOM_GAMES = ['hokm', 'bg', 'ludo', 'chess', 'ttt', 'reversi', 'dots', 'rps'];
+export const ROOM_GAMES = [
+  'hokm', 'haft', 'bg', 'ludo', 'chess', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines',
+  'reversi', 'dots', 'ttt', 'rps',
+];
+export const GAMES = ROOM_GAMES.concat(['codeword', 'fusion']);
+/* The home screen's filters (a game may be in several). */
+export const CATEGORIES = {
+  new: ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines'],
+  card: ['hokm', 'haft'],
+  board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots'],
+  dice: ['bg', 'ludo', 'yacht'],
+  quick: ['four', 'mines', 'sea', 'ttt', 'rps', 'dots'],
+  solo: ['codeword', 'fusion'],
+};
 /* Seats per room game ([min, max] where a game can start short of full). */
-export const GAME_SEATS = { hokm: [4, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], ttt: [2, 2], reversi: [2, 2], dots: [2, 2], rps: [2, 2] };
+export const GAME_SEATS = {
+  hokm: [4, 4], haft: [2, 4], bg: [2, 2], ludo: [2, 4], chess: [2, 2], checkers: [2, 2], domino: [2, 4], sea: [2, 2],
+  four: [2, 2], mancala: [2, 2], yacht: [2, 4], mines: [2, 2], reversi: [2, 2], dots: [2, 2], ttt: [2, 2], rps: [2, 2],
+};
 /* One letter per game in start payloads: <letter>_<room id>, or the letter alone for solo games. */
-export const PAYLOAD_LETTER = { ttt: 't', bg: 'b', hokm: 'h', codeword: 'c', fusion: 'f', ludo: 'l', chess: 's', reversi: 'r', dots: 'd', rps: 'p' };
+export const PAYLOAD_LETTER = {
+  ttt: 't', bg: 'b', hokm: 'h', codeword: 'c', fusion: 'f', ludo: 'l', chess: 's', reversi: 'r', dots: 'd', rps: 'p',
+  haft: 'e', checkers: 'k', domino: 'n', sea: 'w', four: 'o', mancala: 'm', yacht: 'y', mines: 'x',
+};

@@ -1,5 +1,5 @@
 /*
- * Multiplayer rooms (tic-tac-toe, backgammon, Hokm). The server is the authority: the Mini App
+ * Multiplayer rooms (every game in ROOM_GAMES). The server is the authority: the Mini App
  * sends intended moves, the rules in lib/games/* validate them, and every write checks `ver`
  * (compare-and-set), so two players acting at once can't both change the same version.
  *
@@ -18,17 +18,25 @@
 import { db } from 'sdk';
 import { sql } from 'sdk/db';
 import * as bg from './games/backgammon.js';
+import * as checkers from './games/checkers.js';
 import * as chess from './games/chess.js';
+import * as domino from './games/domino.js';
 import * as dots from './games/dots.js';
+import * as four from './games/four.js';
+import * as haft from './games/haft.js';
 import * as hokm from './games/hokm.js';
 import * as ludo from './games/ludo.js';
+import * as mancala from './games/mancala.js';
+import * as mines from './games/mines.js';
 import * as reversi from './games/reversi.js';
 import * as rps from './games/rps.js';
+import * as sea from './games/sea.js';
 import * as ttt from './games/tictactoe.js';
+import * as yacht from './games/yacht.js';
 import { GRACE_SEC, HOKM_BOTS_AFTER_SEC, MAX_TIMEOUTS, POINTS, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL } from './config.js';
 import { bumpCounter, nowSec, recordResult } from './store.js';
 
-export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps };
+export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps, haft, checkers, domino, sea, four, mancala, yacht, mines };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export function newRoomId(rng = Math.random) {

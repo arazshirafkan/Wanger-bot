@@ -563,6 +563,77 @@ await scenario('reversi and dots & boxes: a full game against the bot through th
   assert.ok(chessRules.legalMoves(chessRules.create()).length === 20);
 });
 
+/** What a player's view of a room must never contain (given the full state in the database). */
+function assertSecret(game, full, view, seat) {
+  if (game === 'domino' || game === 'haft') {
+    view.state.hands.forEach((h, i) => { if (i !== seat) assert.equal(h, null, `${game}: another hand is visible`); });
+    assert.equal(typeof view.state.stock, 'number', `${game}: the stock is visible`);
+  }
+  if (game === 'mines') {
+    assert.equal(view.state.mines, undefined);
+    if (full.w === null) assert.ok(!view.state.open.includes('*'));
+  }
+  if (game === 'sea' && full.phase !== 'over') {
+    const shown = (view.state.fleet[1 - seat] || []).length;
+    assert.equal(shown, (full.fleet[1 - seat] || []).filter((x) => x.sunk).length, 'an enemy ship afloat is visible');
+  }
+}
+
+await scenario('the eight games of the second wave: two people play each to its end through the endpoints; nothing hidden is ever sent; the result counts', async () => {
+  const users = { 0: U.ali, 1: U.bea };
+  for (const game of ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines']) {
+    const rules = await import(`../tgcloud/lib/games/${game}.js`);
+    const before = [stat(U.ali, game), stat(U.bea, game)].map((x) => (x ? x.played : 0));
+    const r = ok(await api('createRoom', U.ali, { game }));
+    let s = ok(await api('joinRoom', U.bea, { room: r.id, game }));
+    if (s.status === 'waiting') s = ok(await api('roomAction', U.ali, { room: r.id, action: 'start' }));
+    assert.equal(s.status, 'playing', game);
+    let moves = 0;
+    for (; moves < 3000 && s.status === 'playing'; moves += 1) {
+      const full = JSON.parse(row('SELECT state FROM rooms WHERE id = ?', r.id).state);
+      const seat = rules.turn(full);
+      const action = rules.auto(full, seat, Math.random);
+      if (moves < 3 && !rules.waiting) assert.equal((await api('move', users[1 - seat], { room: r.id, action })).code, 'NOT_YOUR_TURN', game);
+      s = ok(await api('move', users[seat], { room: r.id, action }));
+      const now = JSON.parse(row('SELECT state FROM rooms WHERE id = ?', r.id).state);
+      if (moves % 5 === 0 || s.status !== 'playing') {
+        assertSecret(game, now, s, seat);
+        assertSecret(game, now, ok(await api('getState', users[1 - seat], { room: r.id })), 1 - seat);
+      }
+      assert.ok(JSON.stringify(now).length < 9000, `${game}: the state stays small`);
+    }
+    assert.equal(s.status, 'finished', `${game} after ${moves} moves`);
+    assert.deepEqual([stat(U.ali, game), stat(U.bea, game)].map((x) => x.played), before.map((x) => x + 1), game);
+    if (!s.result.draw) assert.equal(stat(users[s.result.winners[0]], game).wins, 1);
+    const again = ok(await api('roomAction', U.ali, { room: r.id, action: 'rematch' }));
+    assert.equal(again.status, 'finished', 'the rematch waits for the other player');
+    assert.equal(ok(await api('roomAction', U.bea, { room: r.id, action: 'rematch' })).status, 'playing', `${game}: rematch`);
+  }
+  assert.ok(Object.keys(ok(await api('profile', U.ali)).games).length >= 10, 'the profile lists every game played');
+});
+
+await scenario('the new games against bots, and a silent player: the timer moves for them', async () => {
+  for (const game of ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines']) {
+    const rules = await import(`../tgcloud/lib/games/${game}.js`);
+    const r = ok(await api('createRoom', U.eve, { game }));
+    let s = ok(await api('roomAction', U.eve, { room: r.id, action: 'bots' }));
+    for (let i = 0; i < 400 && s.status === 'playing'; i += 1) {
+      const full = JSON.parse(row('SELECT state FROM rooms WHERE id = ?', r.id).state);
+      assert.equal(rules.turn(full), 0, `${game}: it is the human's turn again`);
+      if (i === 1) {
+        tick(rules.TURN_SEC + 5);
+        const t = ok(await api('getState', U.eve, { room: r.id }));
+        assert.ok(t.ver > s.ver, `${game}: the timer moved`);
+        s = t;
+        continue;
+      }
+      s = ok(await api('move', U.eve, { room: r.id, action: rules.auto(full, 0, Math.random) }));
+    }
+    assert.equal(s.status, 'finished', game);
+    assert.equal(stat(U.eve, game), undefined, `${game}: practice is not recorded`);
+  }
+});
+
 // ---------- codeword ----------
 
 await scenario('codeword: daily word per language; non-words and short words refused; solving scores; free play gives new words', async () => {

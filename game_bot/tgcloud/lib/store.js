@@ -143,7 +143,7 @@ export async function recordResult(userId, game, add, chat = null, best = false)
 }
 
 export async function userStats(userId) {
-  return db.all(sql`SELECT game, played, wins, losses, draws, score FROM stats WHERE user_id = ${userId} LIMIT 10`);
+  return db.all(sql`SELECT game, played, wins, losses, draws, score FROM stats WHERE user_id = ${userId} LIMIT 60`);
 }
 
 /* The top 20 for a game, globally or in one chat, with the viewer's own rank. */

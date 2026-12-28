@@ -8,27 +8,10 @@ import { n, t } from '../i18n';
 import type { BoardProps } from '../screens/Room';
 import { haptic } from '../tg';
 import { Avatar, Icon, TimerRing, toast } from '../ui';
+import { Card, RED, sortHand, SUIT } from './common';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const SUIT: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
-const ORDER = ['S', 'H', 'C', 'D'];
-const RED = (s: string) => s === 'H' || s === 'D';
-const RANK = (r: number) => (r === 14 ? 'A' : r === 13 ? 'K' : r === 12 ? 'Q' : r === 11 ? 'J' : String(r));
 const SPOT = ['bottom', 'right', 'top', 'left'];
-
-export function Card({ card, cls = '', style, onClick }: { card: string; cls?: string; style?: Record<string, string | number>; onClick?: () => void }) {
-  const s = card[0];
-  const r = RANK(Number(card.slice(1)));
-  return (
-    <div class={`pcard${RED(s) ? ' red' : ''} ${cls}`} style={style} onClick={onClick}>
-      <span class="pc-corner">{r}<br />{SUIT[s]}</span>
-      <span class="pc-mid">{SUIT[s]}</span>
-      <span class="pc-corner flip">{r}<br />{SUIT[s]}</span>
-    </div>
-  );
-}
-
-const sortHand = (hand: string[]) => hand.slice().sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]) || Number(b.slice(1)) - Number(a.slice(1)));
 
 type Shown = { trick: { seat: number; card: string }[]; collectTo: number };
 

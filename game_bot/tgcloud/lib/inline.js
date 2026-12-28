@@ -42,8 +42,8 @@ export function article(lang, info, game, roomId, from) {
   };
   if (APP_URL) {
     r.thumbnail_url = `${APP_URL}thumbs/${game}.png`;
-    r.thumbnail_width = 256;
-    r.thumbnail_height = 256;
+    r.thumbnail_width = 192;
+    r.thumbnail_height = 192;
   }
   return r;
 }

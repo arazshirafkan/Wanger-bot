@@ -148,7 +148,10 @@ async function until(fn) {
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const outcome = [];
+/* ONLY=<regex>: run just the matching scenarios while working on one screen. */
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
 async function scenario(name, fn) {
+  if (ONLY && !ONLY.test(name)) return;
   try {
     await fn();
     outcome.push(true);
@@ -163,16 +166,21 @@ async function scenario(name, fn) {
 
 await scenario('home (light, English) and home (dark, Persian, RTL)', async () => {
   const sam = await open(users.sam);
-  await sam.waitForSelector('.game-card');
-  assert.equal(await sam.locator('.game-card').count(), 8);
-  assert.equal(await sam.locator('.solo-card').count(), 2);
-  await wait(400);
+  await sam.waitForSelector('.cover');
+  assert.equal(await sam.locator('.cover').count(), 18);
+  await wait(900);
   await shot(sam, '01-home-en-light');
+  await sam.click('.cat:has-text("Cards")');
+  assert.deepEqual(await sam.locator('.cover b').allTextContents(), ['Hokm', 'Haft Khabis']);
+  await sam.click('.cat:has-text("All")');
+  await sam.waitForFunction(() => document.querySelectorAll('.cover').length === 18);
+  await wait(900);
+  await sam.screenshot({ path: path.join(OUT, '01b-home-all.png'), fullPage: true });
   const ali = await open(users.ali, { scheme: 'dark' });
-  await ali.waitForSelector('.game-card');
+  await ali.waitForSelector('.cover');
   assert.equal(await ali.evaluate(() => document.documentElement.dir), 'rtl');
   assert.match(await ali.locator('h1').first().textContent(), /رمزواژه/);
-  await wait(400);
+  await wait(900);
   await shot(ali, '02-home-fa-dark');
   await sam.context().close();
   await ali.context().close();
@@ -185,7 +193,7 @@ await scenario('forced join: the gate lists the channels; joining lets the user 
   await shot(p, '03-join-gate-ru');
   for (const ch of mock.state.channels.values()) ch.members.add(users.newbie.id);
   await p.click('.join-gate .btn.primary');
-  await p.waitForSelector('.game-card');
+  await p.waitForSelector('.cover');
   await p.context().close();
 });
 
@@ -489,6 +497,156 @@ await scenario('ludo against bots: roll, move, and the bots\' turns are replayed
   await wait(1500);
   await shot(p, '22-ludo-board');
   await p.context().close();
+});
+
+/** Opens a room of `letter` as `user` and starts it against bots from the lobby. */
+async function versusBot(user, letter, room, board, opts = {}) {
+  const p = await open(user, { start: `${letter}_${room}`, via: 'button', ...opts });
+  await p.waitForSelector('.lobby');
+  await p.click('.lobby .btn.secondary:has-text("' + (opts.label || (user.language_code === 'fa' ? 'ربات' : user.language_code === 'fr' ? 'ot' : 'bot')) + '")');
+  await p.waitForSelector(board);
+  return p;
+}
+const stateOf = (id) => JSON.parse(rawDatabase().prepare('SELECT state FROM rooms WHERE id = ?').get(id).state);
+/** Repeats `step(state)` whenever it is seat 0's turn, `n` times; the page must answer each time. */
+async function play(p, id, n, step) {
+  let done = 0;
+  for (let i = 0; i < 90 && done < n; i += 1) {
+    const s = stateOf(id);
+    if (s.turn === -1) break;
+    if (s.turn === 0) {
+      const seq = s.seq;
+      await step(s, done);
+      done += 1;
+      for (let k = 0; k < 20 && stateOf(id).seq === seq; k += 1) await wait(100);
+      assert.ok(stateOf(id).seq > seq, `move ${done} reached the server`);
+    }
+    await wait(350);
+  }
+  assert.ok(done >= Math.min(n, 2), `played ${done} moves`);
+}
+
+await scenario('checkers and four in a row against a bot through the UI', async () => {
+  const id = 'CheckersRm01';
+  const p = await versusBot(users.sam, 'k', id, '.ck-board');
+  await play(p, id, 5, async () => {
+    await p.waitForSelector('.man.can');
+    if (!(await p.locator('.ck-sq.to').count())) await p.locator('.ck-sq:has(.man.can)').first().click();
+    await p.locator('.ck-sq.to').first().click();
+  });
+  await wait(700);
+  await shot(p, '30-checkers');
+  await p.context().close();
+
+  const f = 'FourInRow001';
+  const q = await versusBot(users.ali, 'o', f, '.fr-board', { scheme: 'dark' });
+  await play(q, f, 5, async (s, k) => {
+    await q.waitForSelector('.fr-board.live');
+    await q.locator('.fr-col').nth([3, 2, 4, 1, 5][k]).click();
+  });
+  await wait(900);
+  await shot(q, '31-four');
+  await q.context().close();
+});
+
+await scenario('mancala and mine duel against a bot through the UI', async () => {
+  const id = 'MancalaRoom1';
+  const p = await versusBot(users.sam, 'm', id, '.mc-board');
+  await play(p, id, 3, async () => {
+    await p.waitForSelector('.mc-pit.can', { timeout: 15000 });
+    await p.locator('.mc-pit.can').last().click();
+  });
+  await wait(5000);
+  await shot(p, '32-mancala');
+  const shown = await p.locator('.mc-pit b, .mc-store b').allTextContents();
+  assert.deepEqual(shown.map(Number).reduce((a, b) => a + b, 0), 48, 'the replay ends on the real board');
+  await p.context().close();
+
+  const m = 'MineDuel0001';
+  const q = await versusBot(users.nina, 'x', m, '.mn-board');
+  await play(q, m, 6, async (s) => {
+    await q.waitForSelector('.mn-board.live');
+    await q.locator('.mn-cell').nth(s.open.indexOf('.', 37)).click();
+  });
+  await wait(500);
+  await shot(q, '33-mines');
+  assert.ok(!/"mines":/.test(await q.evaluate(() => JSON.stringify(Object.keys(window)))));
+  await q.context().close();
+});
+
+await scenario('sea battle: the fleet is placed by dragging and turning, then shots are fired', async () => {
+  const id = 'SeaBattle001';
+  const p = await versusBot(users.ali, 'w', id, '.sb-grid.placing', { scheme: 'dark' });
+  await wait(300);
+  await shot(p, '34-sea-place');
+  /* drag the first ship over the whole board: the pieces move, clashes turn red and block "Ready" */
+  const box = await p.locator('.sb-grid.placing').boundingBox();
+  const ship = await p.locator('.sb-ship').first().boundingBox();
+  await p.mouse.move(ship.x + 14, ship.y + 14);
+  await p.mouse.down();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+  await p.mouse.up();
+  await p.locator('.sb-actions .btn.secondary').click();
+  await p.waitForFunction(() => !document.querySelector('.sb-ship.bad'));
+  await p.locator('.sb-actions .btn.primary').click();
+  await p.waitForSelector('.sb-grid.target', { timeout: 9000 });
+  await play(p, id, 6, async (s) => {
+    await p.waitForSelector('.sb-grid.target');
+    const ships = s.fleet[1].flatMap((x) => x.cells);
+    const cell = ships.concat([...Array(100).keys()]).find((x) => s.shots[1][x] === '.');
+    await p.locator('.sb-grid').first().locator('.sb-cell').nth(cell).click();
+  });
+  await wait(700);
+  await shot(p, '35-sea-battle');
+  assert.ok(await p.locator('.sb-hit').count() >= 1);
+  await p.context().close();
+});
+
+await scenario('dominoes, Haft Khabis and yacht with three bots through the UI', async () => {
+  const id = 'DominoRoom01';
+  const p = await versusBot(users.sam, 'n', id, '.dm-table');
+  await play(p, id, 4, async () => {
+    await p.waitForSelector('.dm-tile.can, .dm > .btn.primary', { timeout: 9000 });
+    if (await p.locator('.dm-tile.can').count()) {
+      await p.locator('.dm-tile.can').first().click();
+      await wait(200);
+      if (await p.locator('.dm-sides').count()) await p.locator('.dm-sides .btn').first().click();
+    } else await p.locator('.dm > .btn.primary').click();
+  });
+  await wait(700);
+  await shot(p, '36-domino');
+  await p.context().close();
+
+  const h = 'HaftKhabis01';
+  const q = await versusBot(users.ali, 'e', h, '.hf-table');
+  await play(q, h, 4, async (s) => {
+    await q.waitForSelector('.your-turn', { timeout: 9000 });
+    const live = q.locator('.hand .pcard:not(.dim)');
+    if (await live.count() && !s.penalty) {
+      await live.first().click({ position: { x: 8, y: 40 } });
+      await wait(300);
+      await q.locator('.hand .pcard.sel').click({ position: { x: 8, y: 30 } });
+      await wait(200);
+      if (await q.locator('.suit-btn').count()) await q.locator('.suit-btn').first().click();
+    } else await q.locator('.hf-actions .btn').first().click();
+  });
+  await wait(700);
+  await shot(q, '37-haft');
+  await q.context().close();
+
+  const y = 'YachtRoom001';
+  const r = await versusBot(users.sam, 'y', y, '.yt-dice');
+  await play(r, y, 5, async (s) => {
+    await r.waitForSelector('.yt-controls .btn.primary, .yt-open', { timeout: 9000 });
+    if (s.rolls === 1) await r.locator('.yt-die').first().click();
+    if (s.rolls < 3) await r.locator('.yt-controls .btn.primary').click();
+    else await r.locator('.yt-open').last().click();
+    await wait(300);
+    if (s.rolls === 1) assert.equal(stateOf(y).dice[0], s.dice[0], 'the kept die stays');
+  });
+  await wait(700);
+  await shot(r, '38-yacht');
+  await r.context().close();
 });
 
 await scenario('reversi, dots and boxes, rock-paper-scissors against a bot through the UI', async () => {
