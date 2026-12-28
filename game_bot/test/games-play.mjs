@@ -223,4 +223,109 @@ export const PLAY = {
     await c.p.locator('.arena-acts button').nth(5).click();
     await made(c, 'charge', () => c.p.click(primary));
   },
+  async letters(c) {
+    const r = await myMove(c, '.rack');
+    const a = c.mod.auto(r.state, c.seat, Math.random);
+    if (a.type === 'play') {
+      for (const [cell, l] of a.tiles) {
+        await c.p.locator('.rack .tile').filter({ hasText: new RegExp(`^${l}`, 'i') }).first().click();
+        await c.p.locator(`.letters [data-c="${cell}"]`).click();
+      }
+      await c.shot('1b-laid');
+      await made(c, 'play', () => c.p.click(primary));
+    }
+    if (!(await myMove(c, '.rack'))) return;
+    await c.p.locator('.acts .btn').first().click();
+    await c.p.locator('.rack .tile').nth(0).click();
+    await c.p.locator('.rack .tile').nth(2).click();
+    await made(c, 'swap', () => c.p.click(primary));
+  },
+  async wordhunt(c) {
+    const r = await myMove(c, '.hunt');
+    const words = c.mod.auto(r.state, c.seat, () => 0.01).words;
+    const { trace } = await import('../tgcloud/lib/games/wordplay.js');
+    const mid = async (i) => { const b = await c.p.locator('.hunt > span').nth(i).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    /* by sliding */
+    let path = trace(r.state.grid, words[0]);
+    await made(c, `slide ${words[0]}`, async () => {
+      await c.p.mouse.move(...(await mid(path[0])));
+      await c.p.mouse.down();
+      for (const i of path.slice(1)) await c.p.mouse.move(...(await mid(i)), { steps: 4 });
+      await c.shot('1b-slide');
+      await c.p.mouse.up();
+    });
+    /* by tapping */
+    path = trace(r.state.grid, words[1]);
+    await made(c, `tap ${words[1]}`, async () => { for (const i of path.concat(path.slice(-1))) { await c.p.mouse.click(...(await mid(i))); await wait(60); } });
+    await c.shot('1c-found');
+    await made(c, 'done', () => c.p.locator('.acts .btn').click());
+    await wait(500);
+    await c.shot('1d-round');
+  },
+  async go(c) {
+    for (const [x, y] of [[0.5, 0.5], [0.3, 0.3]]) {
+      if (!(await myMove(c, '.scene.live'))) return;
+      const free = (await c.room()).state.board;
+      let cell = Math.round(y * 10 - 1) * 9 + Math.round(x * 10 - 1);
+      while (free[cell] !== '.') cell += 1;
+      await c.p.mouse.click(...(await spot(c, ((cell % 9) + 1) / 10, (Math.floor(cell / 9) + 1) / 10)));
+      await made(c, 'put', () => c.p.click(primary));
+    }
+  },
+  async polys(c) {
+    await myMove(c, '.pieces');
+    await c.p.locator('.pieces button:not(:disabled)').nth(3).click();
+    await c.p.locator('.step').nth(0).click();
+    await c.p.locator('.step').nth(1).click();
+    await c.p.mouse.click(...(await spot(c, 0.5, 0.5)));
+    await c.p.locator('.step').nth(2).click();
+    await c.shot('1b-piece');
+    await made(c, 'lay', () => c.p.click(primary));
+  },
+  async estate(c) {
+    for (let k = 0; k < 2; k += 1) {
+      if (!(await myMove(c, '.town-mid .btn'))) return;
+      if (await c.p.locator('.deed').count()) { await c.shot('1c-offer'); await made(c, 'yes', () => c.p.locator('.deed .btn').last().click()); } else await made(c, 'roll', () => c.p.locator('.town-mid .btn').click());
+    }
+    await c.p.locator('.plot').nth(1).click();
+    await c.shot('1b-card');
+    await c.p.locator('.plot').nth(1).click();
+  },
+  async realm(c) {
+    let r = await myMove(c, '.region.can');
+    const { at } = c.mod.auto(r.state, c.seat, Math.random);
+    await c.p.locator('.acts .btn').last().click();
+    await made(c, 'place', () => c.p.locator(`.region[data-r="${at}"]`).click({ force: true }));
+    r = await myMove(c, '.acts .btn');
+    let a = c.mod.auto(r.state, c.seat, () => 0.1);
+    if (a.type === 'attack') {
+      await c.p.locator(`.troops`).first().waitFor();
+      await c.p.locator(`.region[data-r="${a.from}"]`).click({ force: true });
+      await c.shot('1b-attack');
+      await made(c, 'attack', () => c.p.locator(`.region[data-r="${a.to}"]`).click({ force: true }));
+    }
+    if (await myMove(c, '.acts .btn')) await made(c, 'end', () => c.p.click(primary));
+  },
+  async legion(c) {
+    const r = await myMove(c, '.legion');
+    const mine = r.state.units.findIndex((u) => u.seat === c.seat && u.k === 'guard');
+    await c.p.locator(`.unit[data-u="${mine}"]`).click();
+    await wait(150);
+    await c.shot('1b-steps');
+    await c.p.locator('.legion > .can:not(.unit)').first().click({ force: true });
+    await made(c, 'step', () => c.p.click(primary));
+  },
+  async gems(c) {
+    for (let k = 0; k < 2; k += 1) {
+      const r = await myMove(c, '.gems.live');
+      if (!r) return;
+      const { swaps } = await import('../tgcloud/lib/games/war.js');
+      const [a, b] = swaps(Array.from(r.state.board))[0];
+      await c.p.locator(`.gems [data-c="${a}"]`).click({ force: true });
+      if (!k) await c.shot('1b-chosen');
+      await made(c, 'swap', () => c.p.locator(`.gems [data-c="${b}"]`).click({ force: true }));
+      await wait(500);
+      if (!k) await c.shot('1c-falling');
+    }
+  },
 };

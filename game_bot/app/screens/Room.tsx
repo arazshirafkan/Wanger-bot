@@ -41,6 +41,10 @@ const BOARDS: Record<string, Load> = {
   ...from(['bowling', 'golf'], () => import('../games/Lanes')),
   ...from(['darts', 'archery', 'hoops', 'cups', 'skee', 'penalty'], () => import('../games/Aim')),
   ...from(['tanks', 'arena'], () => import('../games/Battle')),
+  ...from(['letters', 'wordhunt'], () => import('../games/Words')),
+  ...from(['go', 'polys'], () => import('../games/Boards')),
+  ...from(['realm', 'legion', 'gems'], () => import('../games/War')),
+  ...from(['estate'], () => import('../games/Estate')),
 };
 
 /* The duels whose players stand in the shared header; every other board shows its players itself. */
