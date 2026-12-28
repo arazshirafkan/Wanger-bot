@@ -238,21 +238,33 @@ export const onNotJoined = (cb: (channels: any[]) => void) => {
 };
 
 export function call<T = any>(name: string, input: Record<string, unknown> = {}): Promise<T> {
-  return new Promise((resolve, reject) => {
-    if (!W?.Serverless?.call) {
-      reject(new ApiError({ type: 'NO_TELEGRAM', message: 'Open this app from Telegram' }));
-      return;
-    }
-    W.Serverless.call(name, input, (err: any, result: T) => {
-      if (!err) {
-        resolve(result);
-        return;
+  if (!W?.Serverless?.call) {
+    return fetch(`/api/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(async (response) => {
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const err = new ApiError({ type: 'ENDPOINT_ERROR', status: response.status, message: payload?.error?.message || payload?.error?.code || 'NETWORK', parameters: { code: payload?.error?.code || 'NETWORK' } });
+        rejectNotJoined(err);
+        throw err;
       }
+      return payload as T;
+    });
+  }
+  return new Promise((resolve, reject) => {
+    W.Serverless.call(name, input, (err: any, result: T) => {
+      if (!err) { resolve(result); return; }
       const e = new ApiError(err);
       if (e.code === 'NOT_JOINED') notJoined(e.params.channels || []);
-      /* the platform's own failures (not a game's refusals): unreachable, unauthorized, crashed */
       if (err.type !== 'ENDPOINT_ERROR') logEvent('api-error', { name, type: String(err.type || ''), status: e.status, msg: String(err.message || '').slice(0, 120) });
       reject(e);
     });
   });
+}
+
+function rejectNotJoined(error: ApiError) {
+  if (error.code === 'NOT_JOINED') notJoined(error.params.channels || []);
 }
