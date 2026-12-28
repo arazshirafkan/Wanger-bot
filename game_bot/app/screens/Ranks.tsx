@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { GAMES } from '../ctx';
 import { n, t } from '../i18n';
 import { call } from '../tg';
-import { Avatar, Segmented, Spinner } from '../ui';
+import { Avatar, GameArt, Icon, Segmented, Spinner } from '../ui';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -22,11 +22,13 @@ export function Ranks() {
   return (
     <div class="screen-in">
       <h1 class="page-title">{t('lb_title')}</h1>
-      <div class="scroller">
-        {GAMES.map((g) => (
-          <button key={g} class={`chip${g === game ? ' on' : ''}`} onClick={() => setGame(g)}>{t(`game_${g}`)}</button>
-        ))}
-      </div>
+      <label class="card game-select">
+        <GameArt game={game} size={44} />
+        <select value={game} aria-label={t('lb_title')} onChange={(e) => setGame((e.target as HTMLSelectElement).value)}>
+          {GAMES.map((g) => <option key={g} value={g}>{t(`game_${g}`)}</option>)}
+        </select>
+        <Icon name="down" size={18} />
+      </label>
       {data?.hasChat && (
         <div style={{ margin: '8px 0 4px' }}>
           <Segmented value={scope} options={[{ value: 'global', label: t('lb_global') }, { value: 'chat', label: t('lb_chat') }]} onChange={setScope} />

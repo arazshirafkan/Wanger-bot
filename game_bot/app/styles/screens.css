@@ -109,6 +109,111 @@
   }
 }
 
+/* finding a game by name */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 16px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--hint);
+}
+
+.search:focus-within {
+  border-color: var(--brand);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 600 16px var(--font);
+  appearance: none;
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-x {
+  padding: 8px;
+  margin: -8px;
+  background: none;
+  color: var(--hint);
+  font-size: 15px;
+}
+
+.covers.found {
+  margin-top: 14px;
+}
+
+/* the games played last */
+.recent {
+  display: flex;
+  gap: 12px;
+  margin: 14px -16px 0;
+  padding: 2px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.recent::-webkit-scrollbar {
+  display: none;
+}
+
+.recent button {
+  flex: none;
+  width: 60px;
+  padding: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  background: none;
+  color: var(--text);
+}
+
+.recent span {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* leaderboards: which game */
+.game-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  color: var(--hint);
+}
+
+.game-select select {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: 800 17px var(--font);
+  appearance: none;
+}
+
+.game-select option {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 500;
+}
+
 /* categories: a row that scrolls sideways */
 .cats {
   display: flex;
@@ -167,6 +272,9 @@
   color: var(--text);
   transition: transform var(--fast) var(--ease), box-shadow var(--mid), opacity var(--mid);
   animation: cover-in 420ms calc(min(var(--i), 8) * 32ms) var(--ease) both;
+  /* dozens of drawn covers: only those near the screen are laid out and painted */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 172px;
 }
 
 @keyframes cover-in {
@@ -864,8 +972,8 @@
 }
 
 .chat-bubble {
-  position: fixed !important;
-  z-index: 45 !important;
+  position: fixed;
+  z-index: 45;
   top: calc(var(--safe-top) + 10px);
   left: 50%;
   translate: -50% 0;

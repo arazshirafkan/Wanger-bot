@@ -47,7 +47,7 @@ export const BROADCAST_BATCH = 25; /* messages per batch: Telegram allows about 
 export const BROADCAST_GAP_MS = 1000; /* at least this long between batches */
 export const BROADCAST_BUDGET_MS = 6000; /* stop a batch early after this long */
 
-/* Every game, in the order they are offered (inline results, home screen, leaderboards). */
+/* The games played in a room, two or more together. */
 export const ROOM_GAMES = [
   'hokm', 'haft', 'bg', 'ludo', 'chess', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines',
   'reversi', 'dots', 'ttt', 'rps',
@@ -58,10 +58,13 @@ export const ROOM_GAMES = [
 ];
 /* Solo games played from a seed and replayed by the server (lib/solo.js); their score is the best one, not a sum. */
 export const BEST_GAMES = ['fusion', 'tiles', 'bubble', 'burst', 'hop', 'dungeon'];
-export const GAMES = ROOM_GAMES.concat(['codeword'], BEST_GAMES);
+/* The best known games come first wherever games are listed: this is the first page of inline results. */
+const FIRST = ['hokm', 'ttt', 'chess', 'bg', 'codeword', 'ludo', 'haft', 'pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'four', 'wolf', 'domino', 'penalty', 'checkers', 'sea', 'bubble'];
+/* Every game, in the order they are offered (inline results, home screen, leaderboards). */
+export const GAMES = FIRST.concat(ROOM_GAMES.concat(BEST_GAMES).filter((g) => !FIRST.includes(g)));
 /* The home screen's filters (a game may be in several). */
 export const CATEGORIES = {
-  new: ['haft', 'checkers', 'domino', 'sea', 'four', 'mancala', 'yacht', 'mines'],
+  new: ['pool', 'draw', 'shelem', 'poker', 'pasur', 'letters', 'wolf', 'penalty', 'bubble', 'tanks', 'bowling', 'golf', 'gems', 'realm', 'tiles', 'dungeon'],
   card: ['hokm', 'pasur', 'shelem', 'haft', 'poker', 'hearts', 'spades', 'gin', 'bluff', 'big2', 'crib', 'truco', 'fish', 'maid'],
   board: ['chess', 'checkers', 'bg', 'domino', 'reversi', 'mancala', 'ludo', 'dots', 'estate', 'polys', 'go', 'letters'],
   dice: ['bg', 'ludo', 'yacht'],

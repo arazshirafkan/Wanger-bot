@@ -4,22 +4,35 @@
 // Screenshots go to test/output/. Run: npm run test:ui (builds first).
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { mock, E, H, errors, users, browser, server, pageErrors, OUT, open, clientSays, until, shot, wait, outcome, scenario, rawDatabase, clock } from './ui-kit.mjs';
+import { CATEGORIES, GAMES } from '../tgcloud/lib/config.js';
+import { mock, E, H, errors, users, browser, server, pageErrors, OUT, open, clientSays, until, onTop, shot, wait, outcome, scenario, rawDatabase, clock } from './ui-kit.mjs';
 
 // ---------- scenarios ----------
 
-await scenario('home (light, English) and home (dark, Persian, RTL)', async () => {
+await scenario('home (light, English) with its filters, search and last games; home (dark, Persian, RTL)', async () => {
   const sam = await open(users.sam);
   await sam.waitForSelector('.cover');
-  assert.equal(await sam.locator('.cover').count(), 18);
+  assert.equal(await sam.locator('.cover').count(), GAMES.length);
   await wait(900);
   await shot(sam, '01-home-en-light');
   await sam.click('.cat:has-text("Cards")');
-  assert.deepEqual(await sam.locator('.cover b').allTextContents(), ['Hokm', 'Haft Khabis']);
+  await sam.waitForFunction((k) => document.querySelectorAll('.cover').length === k, CATEGORIES.card.length);
+  assert.ok((await sam.locator('.cover b').allTextContents()).includes('Hokm'));
   await sam.click('.cat:has-text("All")');
-  await sam.waitForFunction(() => document.querySelectorAll('.cover').length === 18);
+  await sam.waitForFunction((k) => document.querySelectorAll('.cover').length === k, GAMES.length);
+  await sam.fill('.search input', 'DOTS');
+  await sam.waitForFunction(() => document.querySelectorAll('.cover').length === 1);
+  await sam.fill('.search input', 'qqqq');
+  await sam.waitForFunction(() => !document.querySelector('.cover'));
+  await sam.click('.search-x');
+  await sam.waitForFunction((k) => document.querySelectorAll('.cover').length === k, GAMES.length);
+  assert.equal(await sam.locator('.recent').count(), 0, 'nothing played yet');
   await wait(900);
   await sam.screenshot({ path: path.join(OUT, '01b-home-all.png'), fullPage: true });
+  await sam.click('.cover:has-text("Fusion")');
+  await sam.waitForSelector('.fu-board');
+  await sam.reload();
+  await sam.waitForSelector('.recent button:has-text("Fusion")');
   const ali = await open(users.ali, { scheme: 'dark' });
   await ali.waitForSelector('.cover');
   assert.equal(await ali.evaluate(() => document.documentElement.dir), 'rtl');
@@ -52,6 +65,7 @@ await scenario('tic-tac-toe: two accounts play through the UI; the winner sees t
   const link = `https://t.me/game_test_bot?start=t_${id}`;
   assert.equal(await a.locator('.invite-link').textContent(), link);
   await wait(500);
+  await onTop(a, '.invite-sheet');
   await shot(a, '04a-invite-sheet');
   await a.click('.invite-sheet .btn.secondary');
   await a.waitForSelector('.toast.good');
@@ -243,7 +257,9 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
   const b = await open(users.nina, { start: `h_${id}` });
   await b.waitForSelector('.lobby');
   await shot(a, '10-hokm-lobby');
+  /* a minute later (the page counts the seconds down itself: opened again, it asks the server) */
   clock.offset += 61;
+  await a.reload();
   await a.waitForSelector('.lobby .btn.secondary:not([disabled])', { timeout: 8000 });
   await a.click('.lobby .btn.secondary');
   await a.waitForSelector('.table', { timeout: 6000 });
@@ -255,6 +271,7 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
     if (hakemPage) {
       await hakemPage.waitForSelector('.trump-pick', { timeout: 8000 });
       await wait(700);
+      await onTop(hakemPage, '.overlay .sheet');
       await shot(hakemPage, '11-hokm-trump');
       await hakemPage.locator('.suit-btn').nth(1).click();
     }

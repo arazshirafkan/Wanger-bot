@@ -57,7 +57,7 @@ export default {
   solo: 'Solo',
 
   /* bot */
-  start_welcome: '🎮 <b>Welcome, {name}!</b>\n\n{n} games in one app: Hokm, Haft Khabis, chess, backgammon, Ludo, dominoes, sea battle and more. Play solo, or invite friends in any chat by typing the bot\'s username.',
+  start_welcome: '🎮 <b>Welcome, {name}!</b>\n\n{n} games in one app: cards, chess, backgammon, pool, word games, drawing, bluffing and more. Play solo, or invite friends in any chat by typing the bot\'s username.',
   btn_play: '🎮 Play',
   btn_language: '🌐 Language',
   btn_friends: '👥 Play with friends',
@@ -954,4 +954,24 @@ export default {
   card_potion: 'Potion',
   card_gold: 'Gold',
   card_chest: 'Chest',
+
+  /* finding a game; how the first games are played */
+  search_ph: 'Search {n} games',
+  search_none: 'No game by that name',
+  help_hokm: 'Two teams, partners face to face. The Hakem sees five cards and names trump. Follow the suit that was led if you can; the highest trump, or else the highest card of that suit, takes the trick. Seven tricks win the hand: one point, two for 7–0, three if that was against the Hakem. Seven points win.',
+  help_haft: 'Match the top card by suit or rank and get rid of all your cards. Seven: the next player draws two, or answers with a seven and passes it on. Eight: play again. Ten: the direction turns. Jack: fits on anything and names the suit. Ace: the next player is skipped. If you can\'t play, draw.',
+  help_ludo: 'A six brings a piece out. Run round the board and into your own column; landing on others sends them home, except on the safe squares. A six, a capture or a piece reaching home gives another roll. All four pieces home first wins.',
+  help_chess: 'Tap a piece to see where it may go. Checkmate the king to win. Stalemate, the same position three times, or fifty moves without a capture or pawn move are a draw.',
+  help_checkers: 'Men move one square diagonally forward, kings also backward. You must capture when you can, and go on while the same piece can. Reach the far row to become a king. Whoever can\'t move loses.',
+  help_bg: 'Move your pieces home by the dice and bear them off. A point with two or more enemy pieces is closed; a single piece can be hit and must start again from the bar. Doubles are played four times. First to bear off everything wins.',
+  help_domino: 'Lay a tile that matches an open end. If none fits, you draw until one does. Play your last tile to win the hand and score the pips left with the others; if everyone is stuck, the lowest count wins.',
+  help_sea: 'Place your fleet; ships may not touch, not even at a corner. Then fire at a cell in turn: a hit gives another shot. Sink the whole fleet first.',
+  help_four: 'Drop a disc into a column. Four of your own in a line, across, down or diagonal, win.',
+  help_mancala: 'Take the stones of one of your pits and sow them one by one. The last stone in your store gives another turn; in an empty pit of yours it captures the pit opposite. When one side is empty, the fuller store wins.',
+  help_yacht: 'Up to three rolls a turn, keeping the dice you like. Then fill one box; each box is used once. Four alike count their sum, straights 30, five alike 50. The highest total after twelve turns wins.',
+  help_mines: 'Here you want the mines. A number tells how many mines touch the cell. A mine is yours and gives another turn; anything else passes the turn. More than half of the mines win.',
+  help_reversi: 'Place a disc so that a line of the other\'s discs is caught between two of yours; they turn to your colour. No such move: you pass. The most discs win.',
+  help_dots: 'Draw a line between two neighbouring dots. Whoever draws the fourth side of a box owns it and draws again. The most boxes win.',
+  help_ttt: 'Take turns marking a cell. Three of your own in a line win.',
+  help_rps: 'Choose in secret at the same time. Rock beats scissors, scissors beat paper, paper beats rock. First to win three rounds.',
 };

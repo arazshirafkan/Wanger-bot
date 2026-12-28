@@ -144,13 +144,32 @@ async function until(fn) {
   assert.ok(fn(), `timed out waiting for: ${fn}`);
 }
 
+/* A sheet lies on the screen and nothing covers its buttons (the chat bar once did). */
+async function onTop(page, selector) {
+  await page.waitForTimeout(350);
+  const bad = await page.evaluate((sel) => {
+    const sheet = document.querySelector(sel);
+    const box = sheet.getBoundingClientRect();
+    if (box.top < 0 || box.bottom > window.innerHeight + 1) return `outside the screen: ${box.top}-${box.bottom}`;
+    return [...sheet.querySelectorAll('button')].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return ![0.1, 0.5, 0.9].every((k) => b.contains(document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2)));
+    }).map((b) => `covered: ${b.textContent}`).join();
+  }, selector);
+  assert.equal(bad, '', selector);
+}
+
 const shot = (page, name) => page.screenshot({ path: path.join(OUT, `${name}.png`) });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const outcome = [];
 /* ONLY=<regex>: run just the matching scenarios while working on one screen. */
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY, 'i') : null;
+/* SHARD=2/4: only the second of four parts, for running the parts side by side (scripts/ui-test.mjs). */
+const [part, parts] = (process.env.SHARD || '1/1').split('/').map(Number);
+let at = 0;
 async function scenario(name, fn) {
   if (ONLY && !ONLY.test(name)) return;
+  if (at++ % parts !== part - 1) return;
   try {
     await fn();
     outcome.push(true);
@@ -161,4 +180,4 @@ async function scenario(name, fn) {
   }
 }
 
-export { mock, clock, E, H, errors, users, browser, server, pageErrors, OUT, ROOT, open, clientSays, until, shot, wait, outcome, scenario, BASE, rawDatabase, require };
+export { mock, clock, E, H, errors, users, browser, server, pageErrors, OUT, ROOT, open, clientSays, until, onTop, shot, wait, outcome, scenario, BASE, rawDatabase, require };

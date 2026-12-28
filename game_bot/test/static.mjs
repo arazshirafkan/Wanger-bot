@@ -88,7 +88,10 @@ for (const file of files) {
   if (/handlers\//.test(path.relative(TG, file)) && !/export default/.test(code)) fail(file, 'handler without export default');
 }
 
+/* Telegram Serverless refused a push with 104 modules and took one with 94: stay below that. */
+const MOST = 92;
 const count = files.length;
+if (count > MOST) fail(TG, `${count} modules, at most ${MOST}: put new code into a module that exists`);
 if (failures) {
   console.log(`\nstatic checks: ${failures} problem(s) in ${count} modules`);
   process.exit(1);

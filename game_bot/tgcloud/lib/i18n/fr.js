@@ -52,7 +52,7 @@ export default {
   players_n: '{n} joueurs',
   solo: 'Solo',
 
-  start_welcome: '🎮 <b>Bienvenue, {name} !</b>\n\n{n} jeux dans une seule appli : Hokm, Haft Khabis, échecs, backgammon, petits chevaux, dominos, bataille navale et plus. Jouez seul, ou invitez vos amis dans n\'importe quelle discussion en tapant le nom du bot.',
+  start_welcome: '🎮 <b>Bienvenue, {name} !</b>\n\n{n} jeux dans une seule appli : cartes, échecs, backgammon, billard, jeux de mots, dessin, bluff et plus. Jouez seul, ou invitez vos amis dans n\'importe quelle discussion en tapant le nom du bot.',
   btn_play: '🎮 Jouer',
   btn_language: '🌐 Langue',
   btn_friends: '👥 Jouer avec des amis',
@@ -947,4 +947,24 @@ export default {
   card_potion: 'Potion',
   card_gold: 'Or',
   card_chest: 'Coffre',
+
+  /* finding a game; how the first games are played */
+  search_ph: 'Chercher parmi {n} jeux',
+  search_none: 'Aucun jeu à ce nom',
+  help_hokm: 'Deux équipes, partenaires face à face. Le Hakem voit cinq cartes et choisit l\'atout. Fournissez la couleur demandée si vous pouvez ; le plus fort atout, sinon la plus forte carte de la couleur, prend le pli. Sept plis gagnent la manche : un point, deux pour 7–0, trois si c\'était contre le Hakem. Sept points gagnent.',
+  help_haft: 'Suivez la couleur ou la valeur de la carte du dessus et débarrassez-vous de vos cartes. Sept : le suivant pioche deux, ou répond par un sept et fait passer. Huit : rejouez. Dix : le sens change. Valet : va sur tout et choisit la couleur. As : le suivant passe son tour. Si vous ne pouvez pas jouer, piochez.',
+  help_ludo: 'Un six fait sortir un pion. Faites le tour puis montez votre colonne ; tomber sur un autre pion le renvoie à la maison, sauf sur les cases sûres. Un six, une prise ou un pion arrivé donne un autre lancer. Le premier avec quatre pions arrivés gagne.',
+  help_chess: 'Touchez une pièce pour voir où elle peut aller. Mettez le roi mat pour gagner. Le pat, trois fois la même position ou cinquante coups sans prise ni coup de pion font nulle.',
+  help_checkers: 'Les pions avancent d\'une case en diagonale, les dames reculent aussi. La prise est obligatoire et continue tant que la pièce peut prendre. Au bout du damier, un pion devient dame. Qui ne peut plus jouer perd.',
+  help_bg: 'Ramenez vos pions chez vous selon les dés, puis sortez-les. Une flèche avec deux pions adverses est fermée ; un pion seul peut être frappé et repart de la barre. Les doubles se jouent quatre fois. Le premier à tout sortir gagne.',
+  help_domino: 'Posez un domino qui correspond à un bout ouvert. Si aucun ne va, vous piochez jusqu\'à en trouver un. Posez votre dernier domino pour gagner la manche et marquer les points restants des autres ; si tout est bloqué, le plus petit total gagne.',
+  help_sea: 'Placez votre flotte ; les navires ne se touchent pas, même par un coin. Puis tirez chacun votre tour : une touche donne un autre tir. Coulez toute la flotte en premier.',
+  help_four: 'Lâchez un jeton dans une colonne. Quatre des vôtres en ligne, à l\'horizontale, à la verticale ou en diagonale, gagnent.',
+  help_mancala: 'Prenez les graines d\'un de vos trous et semez-les une à une. La dernière dans votre grenier donne un autre tour ; dans un de vos trous vides, elle capture le trou d\'en face. Quand un côté est vide, le grenier le plus plein gagne.',
+  help_yacht: 'Jusqu\'à trois lancers par tour en gardant les dés voulus. Remplissez ensuite une case ; chacune sert une fois. Le carré vaut sa somme, les suites 30, cinq pareils 50. Le plus grand total après douze tours gagne.',
+  help_mines: 'Ici, on cherche les mines. Un chiffre indique combien de mines touchent la case. Une mine est à vous et donne un autre tour ; sinon la main passe. Plus de la moitié des mines gagne.',
+  help_reversi: 'Posez un pion pour enfermer une ligne de pions adverses entre deux des vôtres ; ils prennent votre couleur. Sans coup possible, vous passez. Le plus de pions gagne.',
+  help_dots: 'Tracez une ligne entre deux points voisins. Qui trace le quatrième côté d\'une case la gagne et rejoue. Le plus de cases gagne.',
+  help_ttt: 'Cochez une case à tour de rôle. Trois des vôtres en ligne gagnent.',
+  help_rps: 'Choisissez en secret, en même temps. La pierre bat les ciseaux, les ciseaux la feuille, la feuille la pierre. Premier à trois manches.',
 };
