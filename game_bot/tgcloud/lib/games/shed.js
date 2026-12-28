@@ -202,7 +202,8 @@ export const bluff = rules({
     if (seat !== state.turn) return { error: 'NOT_YOUR_TURN' };
     const s = clone(state);
     if (s.last && !s.hands[s.last.seat].length) {
-      /* nobody called the last cards of that player, and now it is too late */
+      /* nobody called the last cards of that player: letting them pass ends the game */
+      if (a.type !== 'pass') return { error: 'BAD_ACTION' };
       return { state: bluffEnd(s, s.last.seat) };
     }
     const cards = a.type === 'play' && Array.isArray(a.cards) ? [...new Set(a.cards)] : [];
