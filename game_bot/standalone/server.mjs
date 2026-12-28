@@ -65,7 +65,8 @@ async function route(req,res) {
     checkOrigin(req);
     if(req.method==='GET'&&path==='/api/health') return json(res,200,{ok:true,service:'wanger-game-api',time:now()});
     const input=['POST','PUT','PATCH'].includes(req.method)?await body(req):{};
-    if(path==='/api/auth/register'&&req.method==='POST') {\n      rateLimit(req,'register',5,3600);
+    if(path==='/api/auth/register'&&req.method==='POST') {
+      rateLimit(req,'register',5,3600);
       const email=String(input.email||'').trim().toLowerCase(), name=String(input.name||'').trim().slice(0,32), password=String(input.password||'');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!name||password.length<12||password.length>200) throw new HttpError(400,'INVALID_REGISTRATION','Use a valid email, a display name and a password of at least 12 characters.');
       if(database.prepare('SELECT 1 FROM users WHERE email=?').get(email)) throw new HttpError(409,'EMAIL_IN_USE');
@@ -92,13 +93,15 @@ async function route(req,res) {
       database.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now(),row.user_id);
       return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
     }
-    if(path==='/api/auth/verify'&&req.method==='POST') {\n      rateLimit(req,'verify',12,3600);
+    if(path==='/api/auth/verify'&&req.method==='POST') {
+      rateLimit(req,'verify',12,3600);
       const token=String(input.token||''); const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
       if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
       database.prepare('UPDATE users SET email_verified_at=? WHERE id=?').run(now(),row.user_id); database.prepare('UPDATE email_verifications SET used_at=? WHERE token_hash=?').run(now(),sha(token));
       const session=newSession(row.user_id); return json(res,200,{ok:true},{'set-cookie':sessionCookie(session,secure)});
     }
-    if(path==='/api/auth/login'&&req.method==='POST') {\n      rateLimit(req,'login',10,900);
+    if(path==='/api/auth/login'&&req.method==='POST') {
+      rateLimit(req,'login',10,900);
       const email=String(input.email||'').trim().toLowerCase(), password=String(input.password||'');
       const user=database.prepare('SELECT * FROM users WHERE email=?').get(email);
       if(!user||!verifyPassword(password,user.password_hash)) throw new HttpError(401,'INVALID_CREDENTIALS');
@@ -110,7 +113,8 @@ async function route(req,res) {
       return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
     }
     if(path==='/api/auth/me'&&req.method==='GET') return json(res,200,{user:publicUser(currentUser(req))});
-    const user=currentUser(req);\n    rateLimit(req,'user:'+user.id,300,60);
+    const user=currentUser(req);
+    rateLimit(req,'user:'+user.id,300,60);
     if(req.method!=='POST') throw new HttpError(405,'METHOD_NOT_ALLOWED');
     if(path==='/api/boot') return json(res,200,{me:publicUser(user),join:{ok:true}});
     if(path==='/api/profile') {
