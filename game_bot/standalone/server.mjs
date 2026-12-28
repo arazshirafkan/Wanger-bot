@@ -35,7 +35,8 @@ function publicUser(u) { return {id:u.id,name:u.name,lang:u.lang,owner:false,ema
 async function sendVerification(email, name, token) {
   if(!process.env.RESEND_API_KEY||!process.env.MAIL_FROM) throw new HttpError(503,'EMAIL_DELIVERY_NOT_CONFIGURED','Email verification is not configured on this server.');
   const url=new URL('/verify',APP_ORIGIN||'http://localhost:'+PORT); url.searchParams.set('token',token);
-  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Verify your Wanger Game account',html:`<p>Hello ${name.replace(/[<>]/g,'')}</p><p><a href="${url}">Verify your email address</a>. This link expires in one hour.</p>`})});
+  const safeName=String(name).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');
+  const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},body:JSON.stringify({from:process.env.MAIL_FROM,to:[email],subject:'Verify your Wanger Game account',html:`<p>Hello ${safeName}</p><p><a href="${url}">Verify your email address</a>. This link expires in one hour.</p>`})});
   if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send verification email.');
 }
 async function sendPasswordReset(email,name,token) {
@@ -170,7 +171,7 @@ async function route(req,res) {
   let file=path==='/'?resolve(DIST,'index.html'):resolve(DIST,'.'+normalize(path));
   if(!file.startsWith(DIST+sep)&&file!==resolve(DIST,'index.html')) throw new HttpError(403,'FORBIDDEN');
   try { const data=await readFile(file); res.writeHead(200,{'content-type':mime[extname(file)]||'application/octet-stream',...securityHeaders}); return res.end(req.method==='HEAD'?undefined:data); }
-  catch { if(path.startsWith('/api/')) throw new HttpError(404,'NOT_FOUND'); const data=await readFile(resolve(DIST,'index.html')); res.writeHead(200,{'content-type':mime['.html'],'x-content-type-options':'nosniff'}); return res.end(data); }
+  catch { if(path.startsWith('/api/')) throw new HttpError(404,'NOT_FOUND'); const data=await readFile(resolve(DIST,'index.html')); res.writeHead(200,{'content-type':mime['.html'],...securityHeaders}); return res.end(data); }
 }
 const server=http.createServer((req,res)=>{route(req,res).catch(e=>{const status=e.status|| (e instanceof RoomError?400:500);const code=e.code||'INTERNAL_ERROR';if(status>=500)console.error('request failed',code,e);json(res,status,{error:{code,message:status>=500?'The server could not complete the request.':e.message||code}})});});
 server.listen(PORT,'0.0.0.0',()=>console.log(`Wanger Game API listening on :${PORT}`));
