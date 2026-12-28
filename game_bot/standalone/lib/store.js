@@ -11,3 +11,13 @@ export async function recordResult(userId, game, add, _chat = null, best = false
     draws=draws+excluded.draws,score=${best ? 'MAX(stats.score,excluded.score)' : 'stats.score+excluded.score'},
     updated_at=excluded.updated_at`).run(userId,game,a.played,a.wins,a.losses,a.draws,a.score,nowSec());
 }
+export async function userStats(userId) {
+  return database.prepare('SELECT game,played,wins,losses,draws,score FROM stats WHERE user_id=? LIMIT 10').all(userId);
+}
+export async function leaderboard(game,userId) {
+  const top=database.prepare(`SELECT s.user_id,s.score,u.name FROM stats s JOIN users u ON u.id=s.user_id
+    WHERE s.game=? AND s.score>0 ORDER BY s.score DESC,s.user_id LIMIT 20`).all(game);
+  const me=database.prepare('SELECT score FROM stats WHERE user_id=? AND game=?').get(userId,game);
+  const rank=me&&me.score>0?Number(database.prepare('SELECT count(*) AS n FROM stats WHERE game=? AND score>?').get(game,me.score).n)+1:0;
+  return {top,me:me?Number(me.score):0,rank};
+}
