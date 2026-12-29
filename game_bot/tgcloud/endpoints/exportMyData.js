@@ -1,5 +1,6 @@
 import { endpoint } from '../lib/endpoint.js';
-import { db, sql } from 'sdk';
+import { db } from 'sdk';
+import { sql } from 'sdk/db';
 import { getSettings, nowSec } from '../lib/store.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
