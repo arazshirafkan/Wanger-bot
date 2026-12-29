@@ -4,6 +4,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 # Keep only the newest CI run for a branch/PR; stale queued runs otherwise starve the latest fixes.
 concurrency:
@@ -135,9 +136,12 @@ jobs:
       - run: npm test
 
   # The game bot (game_bot/): static checks, the rule unit tests (chess perft, simulations) and the server
-  # end-to-end scenarios. The Mini App's browser test (npm run test:ui) needs a build and Chromium: run it locally.
+  # end-to-end scenarios, then a real Chromium UI run and Docker image build.
   game_bot:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
     defaults:
       run:
         working-directory: game_bot
@@ -177,6 +181,24 @@ jobs:
       - name: Exercise the Mini App in real Chromium
         run: npm run test:ui
       - run: docker build -t wanger-game-standalone .
+      - name: Require a clean dependency audit
+        run: npm audit --audit-level=low
+      - name: Commit validated dependency fixes and queue CI for the new commit
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No dependency manifest changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "fix(deps): remediate game bot npm advisories"
+          git push origin "HEAD:${TARGET_BRANCH}"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/dispatches" -f ref="${TARGET_BRANCH}"
 
   # Wanger Stickers (wanger-stickers/, @Wanger_Motionbot): the server's unit and end-to-end tests. The Mini App's
   # build (which downloads its models) and the Android app (android/) are built locally.
