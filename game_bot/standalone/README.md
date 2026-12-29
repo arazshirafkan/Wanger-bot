@@ -7,7 +7,7 @@ This service is the first independently hosted runtime for Wanger Game. It is no
 - Native Node.js HTTP service; no runtime npm dependency for the API.
 - Node.js 22.13+ built-in SQLite storage, using WAL and foreign keys.
 - Email/password accounts, email verification, password reset, HttpOnly sessions, session revocation and password hashing with scrypt.
-- Optional Telegram identity linking: validates raw Telegram Web App init data with the bot token, requires a verified standalone session, and enforces one-to-one identity mapping.
+- Optional Telegram identity linking and signed history import: validates raw Telegram Web App init data with the bot token, requires a verified standalone session, enforces one-to-one identity mapping, verifies an HMAC-signed export, and imports global game stats plus Codeword progress once.
 - Rate limits for authentication and authenticated API requests.
 - Server-authoritative room engine for all eight room games, reusing the existing pure game rules.
 - Codeword server-side word checking and Fusion seed/replay scoring.
@@ -61,6 +61,7 @@ Required environment:
 - `APP_ORIGIN`: exact public origin, no trailing slash, e.g. `https://games.example.com`.
 - `RESEND_API_KEY`: secret used only by the server to send verification and reset emails.
 - `TELEGRAM_BOT_TOKEN`: the same bot token used by the Telegram deployment; required only for cryptographic Telegram account linking. Store it only in the staging/production secret manager, never in Git or frontend code.
+- `MIGRATION_SECRET`: 64-character secret provisioned by the owner-only Telegram `migrationKey` endpoint and copied from Settings; required for signed history import. Keep it private and use the exact same value in the standalone secret store.
 - `MAIL_FROM`: verified Resend sender.
 - `GAME_DB_PATH`: persistent database file path; default `/data/wanger-game.sqlite`.
 - `PORT`: listening port; default `8787`.
@@ -71,7 +72,7 @@ Never commit secrets or a production database. Use HTTPS at the reverse proxy. R
 ## API surface
 
 - `POST /api/auth/register`, `/api/auth/verify`, `/api/auth/login`, `/api/auth/logout`
-- `POST /api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/link-telegram`
+- `POST /api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/link-telegram`, `/api/auth/import-telegram`
 - `POST /api/boot`, `/api/profile`, `/api/leaderboard`, `/api/setLanguage`
 - `POST /api/createRoom`, `/api/joinRoom`, `/api/getState`, `/api/move`, `/api/roomAction`, `/api/prepareInvite`
 - `POST /api/codeword`, `/api/fusion`
@@ -82,7 +83,7 @@ All gameplay state and outcomes are server-authoritative. Room updates preserve 
 ## Current limitations and release gates
 
 - The SQLite backend is a single-instance foundation, not yet a horizontally scalable production datastore.
-- Telegram identity linking is implemented but requires the standalone HTTPS URL to be configured in `tgcloud/lib/config.js` as `STANDALONE_APP_URL`, and `TELEGRAM_BOT_TOKEN` to be set in the standalone secret store. The `/connect` bot command opens the standalone app inside Telegram with `standalone=1`; users sign in and link from Settings. Automated import of existing Telegram users/stats is still not implemented. Existing Telegram identities are not silently merged.
+- Telegram identity linking and one-time signed history import are implemented. They require the standalone HTTPS URL in `tgcloud/lib/config.js` as `STANDALONE_APP_URL`, `TELEGRAM_BOT_TOKEN` in the standalone secret store, and the owner-provisioned `MIGRATION_SECRET` copied into that store. The `/connect` bot command opens the standalone app inside Telegram with `standalone=1`; users sign in, link their Telegram identity, then import their own global stats and Codeword progress from Settings. The import is one-time per Telegram identity and does not import ephemeral rooms or overwrite an existing Codeword row. The bot-side endpoints and config change must be deployed to Telegram before this workflow is live.
 - Telegram-specific inline mode, forced channel membership, broadcast, Telegram chat leaderboards and Bot API notifications remain Telegram-only features.
 - WebSocket/SSE is not implemented; room synchronization currently uses the existing versioned polling model.
 - Production deployment, live user migration, data cutover and removal of the Telegram service have not been performed.
