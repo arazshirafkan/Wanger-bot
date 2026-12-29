@@ -13,6 +13,11 @@ const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const DIST = resolve(ROOT, '../dist');
 const PORT = Number(process.env.PORT || 8787);
 const APP_ORIGIN = process.env.APP_ORIGIN || '';
+if (process.env.NODE_ENV === 'production') {
+  let origin;
+  try { origin = new URL(APP_ORIGIN); } catch { throw new Error('APP_ORIGIN must be set to the public HTTPS origin (without a trailing slash).'); }
+  if (origin.protocol !== 'https:' || origin.origin !== APP_ORIGIN) throw new Error('APP_ORIGIN must be a canonical HTTPS origin without a trailing slash.');
+}
 const SESSION_TTL = 60 * 60 * 24 * 30;
 const VERIFY_TTL = 60 * 60;
 const now = () => Math.floor(Date.now() / 1000);
