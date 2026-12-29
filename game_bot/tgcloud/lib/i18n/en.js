@@ -86,6 +86,10 @@ export default {
   cmd_start: 'Open the games',
   cmd_language: 'Change the language',
   cmd_help: 'How to play',
+  cmd_connect: 'Link your Wanger account',
+  connect_open: 'Open Wanger Game inside Telegram, sign in, then link your Telegram identity in Settings.',
+  connect_button: 'Open standalone Wanger Game',
+  connect_unavailable: 'Standalone access is not configured yet. Please try again later.',
   inline_room_title: 'Join this {game} room',
 
   /* owner panel */
