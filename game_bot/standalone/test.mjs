@@ -40,9 +40,17 @@ try {
   const cw=await codeword({action:'state',mode:'daily',lang:'en'},{user:{user_id:a.id,lang:'en'},now:now(),chat:null});
   assert.equal(cw.guesses.length,0);
   assert.equal(cw.answer,null,'daily answer is not leaked before game end');
+  const answer=database.prepare("SELECT answer FROM codeword WHERE user_id=? AND lang='en' AND mode='daily'").get(a.id).answer;
+  const solved=await codeword({action:'guess',mode:'daily',lang:'en',word:answer},{user:{user_id:a.id,lang:'en'},now:now(),chat:null});
+  assert.equal(solved.status,'won','Codeword accepts the valid solution');
+  assert.equal((await userStats(a.id)).find(x=>x.game==='codeword')?.wins,1,'Codeword result and stats are committed together');
   const run=await fusionGame({action:'start'},{user:{user_id:a.id,lang:'en'},now:now(),chat:null});
   assert.ok(Number.isInteger(run.run)&&Number.isInteger(run.seed));
-  assert.ok((await userStats(a.id)).length>0,'completed multiplayer games persist player statistics');
+  const fusionResult=await fusionGame({action:'submit',run:run.run,moves:Array.from({length:25},(_,i)=>i)},{user:{user_id:a.id,lang:'en'},now:now()+5,chat:null});
+  assert.ok(Number.isInteger(fusionResult.score),'Fusion accepts a complete legal replay');
+  await assert.rejects(()=>fusionGame({action:'submit',run:run.run,moves:Array.from({length:25},(_,i)=>i)},{user:{user_id:a.id,lang:'en'},now:now()+5,chat:null}),e=>e.code==='NO_RUN');
+  assert.equal((await userStats(a.id)).find(x=>x.game==='fusion')?.played,1,'Fusion result cannot be counted twice');
+  assert.ok((await userStats(a.id)).length>0,'completed multiplayer and solo games persist player statistics');
   console.log('Standalone API domain checks passed: identity, multiplayer room, move validation, stale-write rejection, Codeword secrecy, Fusion seed issuance.');
 } finally {
   database.close();
