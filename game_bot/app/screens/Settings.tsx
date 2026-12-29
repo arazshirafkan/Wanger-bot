@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { LANGS, t as tr } from '../../tgcloud/lib/i18n/index.js';
 import { useApp } from '../ctx';
 import { lang, t } from '../i18n';
-import { call, haptic, hapticsEnabled, inTelegram, setHaptics } from '../tg';
+import { call, haptic, hapticsEnabled, inTelegram, setHaptics, webApp } from '../tg';
 import { Icon, toast } from '../ui';
 import { errorText } from '../useRoom';
 
@@ -13,6 +13,18 @@ export function Settings() {
   const { setLanguage } = useApp();
   const [vib, setVib] = useState(hapticsEnabled());
   const [busy, setBusy] = useState(false);
+
+  async function linkTelegram() {
+    if (linkBusy || !webApp?.initData) return;
+    setLinkBusy(true);
+    try {
+      const response=await fetch('/api/auth/link-telegram',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({initData:webApp.initData})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok) throw new Error(data?.error?.message||data?.error?.code||t('error_generic'));
+      toast(t('st_link_telegram_done'),'good');
+    } catch(e) { toast((e as Error).message||t('error_generic'),'bad'); }
+    finally { setLinkBusy(false); }
+  }
 
   async function pick(l: string) {
     if (l === lang() || busy) return;
@@ -55,6 +67,19 @@ export function Settings() {
           <span class={`switch${vib ? ' on' : ''}`}><i /></span>
         </button>
       </div>
+      {!inTelegram && webApp?.initData && (
+        <>
+          <div class="section-title">{t('st_link_account')}</div>
+          <div class="card list">
+            <button class="list-item option" disabled={linkBusy} onClick={linkTelegram}>
+              <span class="flag">🔗</span>
+              <span class="spacer">{linkBusy?t('loading'):t('st_link_telegram')}</span>
+              <Icon name="arrow-up-right" size={18} />
+            </button>
+          </div>
+          <p class="hint">{t('st_link_telegram_hint')}</p>
+        </>
+      )}
       {!inTelegram && <div class="section-title">{t('tab_settings')}</div>}
       {!inTelegram && <button class="btn danger block" onClick={async () => { try { await call('auth/logout'); location.reload(); } catch { toast(t('error_generic'), 'bad'); } }}>↪ Sign out</button>}
       <p class="hint center" style={{ marginTop: '22px' }}>{t('app_name')} · {t('st_about')}</p>
