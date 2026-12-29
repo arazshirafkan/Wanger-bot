@@ -5,7 +5,7 @@ import { extname, resolve, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { database } from './lib/db.js';
 import { GAMES, ROOM_GAMES } from './lib/config.js';
-import { ensureRoom, mutate, newRoomId, joinChange, moveChange, tickChange, actionChange, view, RoomError, validRoomId } from './lib/rooms.js';
+import { ensureRoom, mutate, newRoomId, joinChange, moveChange, tickChange, actionChange, view, RoomError, validRoomId, loadRoom, seatOf } from './lib/rooms.js';
 import { userStats, leaderboard } from './lib/store.js';
 import { codeword, fusionGame } from './lib/solo.js';
 
@@ -28,7 +28,17 @@ const mime = { '.html':'text/html; charset=utf-8','.js':'text/javascript; charse
 class HttpError extends Error { constructor(status, code, message=code) { super(message); this.status=status; this.code=code; } }
 const securityHeaders = {'x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"};
 const json = (res, status, body, headers={}) => { res.writeHead(status, {'content-type':'application/json; charset=utf-8','cache-control':'no-store',...securityHeaders,...headers}); res.end(JSON.stringify(body)); };
-function cookies(req) { return Object.fromEntries(String(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf('=');return [x.slice(0,i),decodeURIComponent(x.slice(i+1))]})); }
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const item = part.trim();
+    if (!item) continue;
+    const i = item.indexOf('=');
+    if (i < 1) continue;
+    try { out[item.slice(0, i)] = decodeURIComponent(item.slice(i + 1)); } catch { /* ignore malformed cookie values */ }
+  }
+  return out;
+}
 function sessionCookie(token, secure) { return `${cookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}${secure?'; Secure':''}`; }
 function clearCookie(secure) { return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`; }
 function body(req) { return new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>65536){reject(new HttpError(413,'BODY_TOO_LARGE'));req.destroy()}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{})}catch{reject(new HttpError(400,'BAD_JSON'))}});req.on('error',reject)}); }
@@ -52,7 +62,9 @@ async function sendPasswordReset(email,name,token) {
   if(!response.ok) throw new HttpError(502,'EMAIL_DELIVERY_FAILED','Could not send password reset email.');
 }
 function rateLimit(req, bucket, limit, windowSec=60) {
-  const ip=String(req.socket.remoteAddress||'unknown').slice(0,80);
+  // Trust forwarded IPs only when the configured reverse proxy overwrites this header.
+  const forwarded = process.env.TRUST_PROXY === 'true' ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+  const ip=String(forwarded || req.socket.remoteAddress || 'unknown').slice(0,80);
   const key=sha(ip+':'+bucket); const t=now();
   const row=database.prepare('SELECT window_start,hits FROM rate_limits WHERE key=?').get(key);
   if(!row||row.window_start+windowSec<=t) database.prepare('INSERT INTO rate_limits(key,window_start,hits) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET window_start=excluded.window_start,hits=1').run(key,t);
@@ -69,7 +81,10 @@ async function route(req,res) {
   const secure=!!req.socket.encrypted||String(req.headers['x-forwarded-proto']||'').split(',')[0]==='https';
   if(path.startsWith('/api/')) {
     checkOrigin(req);
-    if(req.method==='GET'&&path==='/api/health') return json(res,200,{ok:true,service:'wanger-game-api',time:now()});
+    if(req.method==='GET'&&path==='/api/health') {
+      database.prepare('SELECT 1 AS ok').get();
+      return json(res,200,{ok:true,ready:true,service:'wanger-game-api',time:now()});
+    }
     const input=['POST','PUT','PATCH'].includes(req.method)?await body(req):{};
     if(path==='/api/auth/register'&&req.method==='POST') {
       rateLimit(req,'register',5,3600);
@@ -148,7 +163,11 @@ async function route(req,res) {
       const result=await mutate(input.room,joinChange(actor,null,Math.random,now())); return json(res,200,view(result.room,user.id,now()));
     }
     if(path==='/api/getState') {
-      const result=await mutate(input.room,tickChange(Math.random,now())); return json(res,200,result.room.ver===input.since?{same:true,ver:result.room.ver}:view(result.room,user.id,now()));
+      if (!validRoomId(input.room)) throw new HttpError(400,'BAD_ROOM');
+      const room = await loadRoom(input.room);
+      if (!room || seatOf(room,user.id) < 0) throw new HttpError(404,'NO_ROOM');
+      const result=await mutate(input.room,tickChange(Math.random,now()));
+      return json(res,200,result.room.ver===input.since?{same:true,ver:result.room.ver}:view(result.room,user.id,now()));
     }
     if(path==='/api/move') {
       const out={}; const result=await mutate(input.room,moveChange(user.id,input.action,input.ver,Math.random,now(),out));
@@ -180,3 +199,18 @@ async function route(req,res) {
 }
 const server=http.createServer((req,res)=>{route(req,res).catch(e=>{const status=e.status|| (e instanceof RoomError?400:500);const code=e.code||'INTERNAL_ERROR';if(status>=500)console.error('request failed',code,e);json(res,status,{error:{code,message:status>=500?'The server could not complete the request.':e.message||code}})});});
 server.listen(PORT,'0.0.0.0',()=>console.log(`Wanger Game API listening on :${PORT}`));
+const cleanup = setInterval(() => {
+  const t = now();
+  database.prepare('DELETE FROM sessions WHERE expires_at < ? OR revoked_at IS NOT NULL').run(t - 7 * 86400);
+  database.prepare('DELETE FROM email_verifications WHERE expires_at < ? OR used_at IS NOT NULL').run(t - 7 * 86400);
+  database.prepare('DELETE FROM password_resets WHERE expires_at < ? OR used_at IS NOT NULL').run(t - 7 * 86400);
+  database.prepare('DELETE FROM rate_limits WHERE window_start < ?').run(t - 86400);
+}, 60 * 60 * 1000);
+cleanup.unref();
+function shutdown(signal) {
+  console.log(`Received ${signal}; closing Wanger Game API.`);
+  server.close(() => { cleanup.unref(); database.close(); process.exit(0); });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
