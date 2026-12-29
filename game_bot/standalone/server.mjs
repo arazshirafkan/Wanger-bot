@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { extname, resolve, normalize, sep } from 'node:path';
+import { extname, resolve, normalize, sep, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { database } from './lib/db.js';
 import { GAMES, ROOM_GAMES } from './lib/config.js';
@@ -17,6 +17,9 @@ if (process.env.NODE_ENV === 'production') {
   let origin;
   try { origin = new URL(APP_ORIGIN); } catch { throw new Error('APP_ORIGIN must be set to the public HTTPS origin (without a trailing slash).'); }
   if (origin.protocol !== 'https:' || origin.origin !== APP_ORIGIN) throw new Error('APP_ORIGIN must be a canonical HTTPS origin without a trailing slash.');
+  if (!process.env.GAME_DB_PATH || !isAbsolute(process.env.GAME_DB_PATH)) throw new Error('GAME_DB_PATH must be an absolute path on a persistent single-instance volume.');
+  if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM || !/^[^\\s<>]+@[^\\s<>]+\\.[^\\s<>]+$/.test(process.env.MAIL_FROM.replace(/^.*<([^>]+)>.*$/, '$1'))) throw new Error('RESEND_API_KEY and a valid MAIL_FROM address are required for verified account email.');
+  if (!!process.env.TELEGRAM_BOT_TOKEN !== !!process.env.MIGRATION_SECRET) throw new Error('TELEGRAM_BOT_TOKEN and MIGRATION_SECRET must be configured together for Telegram linking and history import.');
 }
 const SESSION_TTL = 60 * 60 * 24 * 30;
 const VERIFY_TTL = 60 * 60;
