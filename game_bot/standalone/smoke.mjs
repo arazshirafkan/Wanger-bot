@@ -72,25 +72,6 @@ try {
   assert.equal(linkReplay.status,200,'repeating the same identity link is idempotent');
   const collision=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({initData:validInitData})});
   assert.equal(collision.status,409,'one Telegram identity cannot be claimed by two standalone accounts');
-  const botToken='test-token-for-unit-tests-only';
-  function signedInitData(telegramUser) {
-    const params=new URLSearchParams({auth_date:String(timestamp),query_id:'test-query',user:JSON.stringify(telegramUser)});
-    const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>key+'='+value).join('\\n');
-    const secret=createHmac('sha256','WebAppData').update(botToken).digest();
-    params.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
-    return params.toString();
-  }
-  const telegramUser={id:987654321,first_name:'Telegram Player',username:'telegram_player'};
-  const validInitData=signedInitData(telegramUser);
-  const tampered=new URLSearchParams(validInitData);tampered.set('user',JSON.stringify({...telegramUser,id:987654322}));
-  const badLink=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:tampered.toString()})});
-  assert.equal(badLink.status,401,'tampered Telegram init data is rejected');
-  const linked=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:validInitData})});
-  assert.equal(linked.status,200,'a valid Telegram proof links to the signed-in standalone account');
-  const linkReplay=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:validInitData})});
-  assert.equal(linkReplay.status,200,'repeating the same identity link is idempotent');
-  const collision=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({initData:validInitData})});
-  assert.equal(collision.status,409,'one Telegram identity cannot be claimed by two standalone accounts');
   const secondTelegram=signedInitData({id:987654322,first_name:'Another Telegram'});
   const accountCollision=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:secondTelegram})});
   assert.equal(accountCollision.status,409,'one standalone account cannot link multiple Telegram identities');
