@@ -13,7 +13,7 @@ Last updated: 2026-12-29
 - Role: `wanger_game_app`
 - Initial schema: provisioned on the default branch using additive `CREATE TABLE IF NOT EXISTS` statements.
 
-The database is an isolated staging resource. It now includes the `migration_imports` idempotency ledger (12 tables total). The current standalone API still uses its SQLite adapter. **Do not point the running service at this PostgreSQL database until the PostgreSQL repository adapter, migrations, integration tests, and deployment configuration have landed.** No production data was copied and no Telegram database was modified.
+The database is an isolated staging resource. It now includes the `migration_imports` idempotency ledger, indexes, and a `schema_migrations` record for `001_initial` (13 tables including the migration ledger and version table). The versioned PostgreSQL baseline is stored at `standalone/migrations/001_initial.sql`. The current standalone API still uses its SQLite adapter; no runtime connection has been made. **Do not point the running service at this PostgreSQL database until the PostgreSQL repository adapter, migrations, integration tests, and deployment configuration have landed.** No production data was copied and no Telegram database was modified.
 
 The Neon account is on the Free plan. Spending-limit controls are not available on that plan; monitor usage and avoid provisioning unnecessary compute.
 
@@ -33,7 +33,7 @@ These are targeted safeguards, not a substitute for an independent security revi
 
 ## Remaining release gates
 
-1. **PostgreSQL adapter:** replace direct SQLite statements with a repository interface and a PostgreSQL implementation; keep the SQLite adapter for isolated tests if useful.
+1. **PostgreSQL adapter:** the PostgreSQL 17 baseline schema is created and versioned in staging. Replace direct SQLite statements with a repository interface and a PostgreSQL implementation; keep the SQLite adapter for isolated tests if useful. Convert JSONB fields to/from the existing domain representation and add integration/concurrency tests before switching the runtime.
 2. **Transactional correctness:** make room compare-and-set, game result recording, counters, and solo-game writes atomic. Add concurrency tests against PostgreSQL.
 3. **Migrations:** add versioned, repeatable schema migrations and a tested rollback/forward-recovery procedure. Compare the provisioned Neon schema against the migration output before use.
 4. **Account linking and migration:** signed Telegram identity linking and one-time HMAC-protected import of global stats and Codeword progress are implemented in the feature branch. Remaining: set `STANDALONE_APP_URL`, provision the owner-only migration key, add `TELEGRAM_BOT_TOKEN` and `MIGRATION_SECRET` to the standalone secret store, deploy the Telegram-side endpoints, then run a dry-run reconciliation and test with real linked accounts. Never merge by display name or username.
