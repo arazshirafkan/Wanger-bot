@@ -159,10 +159,9 @@ async function handleMessage(ctx, message) {
       await send(ctx, from.id, t(lang, 'connect_unavailable'), await mainKeyboard(ctx, lang), 'connect-unavailable');
       return;
     }
-    const standaloneUrl = new URL(STANDALONE_APP_URL);
-    if (standaloneUrl.protocol !== 'https:') throw new Error('STANDALONE_APP_URL must use HTTPS');
-    standaloneUrl.searchParams.set('standalone', '1');
-    await send(ctx, from.id, t(lang, 'connect_open'), [[appBtn(t(lang, 'connect_button'), standaloneUrl.toString())]], 'connect');
+    if (!/^https:\\/\\/[A-Za-z0-9.-]+(?::[0-9]+)?$/.test(STANDALONE_APP_URL)) throw new Error('STANDALONE_APP_URL must be an HTTPS origin without a path.');
+    const standaloneUrl = STANDALONE_APP_URL + '/?standalone=1';
+    await send(ctx, from.id, t(lang, 'connect_open'), [[appBtn(t(lang, 'connect_button'), standaloneUrl)]], 'connect');
     return;
   }
   const payload = command && command.cmd === 'start' && parsePayload(command.args) ? command.args : '';
