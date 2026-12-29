@@ -67,6 +67,18 @@ Required environment:
 - `PORT`: listening port; default `8787`.
 - `TRUST_PROXY=true`: optional; enable only when the trusted reverse proxy overwrites `X-Forwarded-For`. Otherwise the service deliberately uses the direct socket address for rate limits.
 
+### Production environment
+
+Start from [`.env.example`](./.env.example). Production startup deliberately refuses incomplete configuration:
+
+- `APP_ORIGIN`: canonical public HTTPS origin, with no trailing slash.
+- `GAME_DB_PATH`: absolute path on a persistent volume. The current SQLite runtime is single-instance only; do not attach multiple replicas to the same file.
+- `RESEND_API_KEY` and `MAIL_FROM`: required for account verification and password-reset email.
+- `TELEGRAM_BOT_TOKEN` and `MIGRATION_SECRET`: set both, or neither. Both are required for Telegram identity linking and signed history import.
+- `TRUST_PROXY=true`: only behind a trusted reverse proxy that overwrites `X-Forwarded-For`.
+
+The production guard checks configuration, not the actual persistence guarantees of the hosting provider. Verify the mounted volume and restore process before accepting users.
+
 ### Encrypted local backups
 
 Set `BACKUP_ENCRYPTION_KEY` to a separate 32-byte key encoded as 64 hexadecimal characters. Keep it outside the database volume and never commit it. The backup utility creates AES-256-GCM encrypted snapshots, writes them atomically, and prunes old local backups:
