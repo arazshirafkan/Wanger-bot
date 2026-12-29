@@ -37,7 +37,7 @@ try {
   const hash = (value) => createHash('sha256').update(value).digest('hex');
   const timestamp = Math.floor(Date.now()/1000);
   for (const [id,email,token] of [[userA,'a@example.test',tokenA],[userB,'b@example.test',tokenB]]) {
-    db.prepare('INSERT INTO users(id,email,name,password_hash,email_verified_at,created_at) VALUES(?,?,?,?,?,?)').run(id,email,'Player','test-hash',id===userA?timestamp:null,timestamp);
+    db.prepare('INSERT INTO users(id,email,name,password_hash,email_verified_at,created_at) VALUES(?,?,?,?,?,?)').run(id,email,'Player','test-hash',timestamp,timestamp);
     db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),id,timestamp+3600);
   }
   db.prepare('INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(resetToken),userA,timestamp+3600);
