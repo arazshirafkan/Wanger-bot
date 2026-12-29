@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS fusion_runs (
 CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS external_identities (provider TEXT NOT NULL, provider_subject TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, linked_at INTEGER NOT NULL, PRIMARY KEY(provider,provider_subject), UNIQUE(provider,user_id));
 CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS migration_imports (telegram_user_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload_hash TEXT NOT NULL, imported_at INTEGER NOT NULL);
 `);
 
 export const sql = (strings, ...values) => {
