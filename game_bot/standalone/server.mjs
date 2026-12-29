@@ -186,6 +186,51 @@ async function route(req,res) {
     if(path==='/api/auth/me'&&req.method==='GET') return json(res,200,{user:publicUser(currentUser(req))});
     const user=currentUser(req);
     rateLimit(req,'user:'+user.id,300,60);
+    if(path==='/api/auth/import-telegram'&&req.method==='POST') {
+      const secret=process.env.MIGRATION_SECRET;
+      if(!secret || secret.length<32) throw new HttpError(503,'MIGRATION_NOT_CONFIGURED');
+      const payload=input.payload, signature=String(input.signature||'');
+      if(!payload || typeof payload!=='object' || Array.isArray(payload) || signature.length!==64 || !/^[a-f0-9]{64}$/i.test(signature)) throw new HttpError(400,'INVALID_MIGRATION_PAYLOAD');
+      const canonical=JSON.stringify(payload);
+      const expected=createHmac('sha256',secret).update(canonical).digest();
+      const supplied=Buffer.from(signature,'hex');
+      if(expected.length!==supplied.length || !timingSafeEqual(expected,supplied)) throw new HttpError(401,'INVALID_MIGRATION_SIGNATURE');
+      if(payload.version!==1 || !/^\\d{1,20}$/.test(String(payload.telegramUserId||'')) || !Number.isSafeInteger(payload.exportedAt) || payload.exportedAt>now()+60 || now()-payload.exportedAt>30*86400) throw new HttpError(400,'INVALID_MIGRATION_PAYLOAD');
+      const identity=database.prepare("SELECT user_id FROM external_identities WHERE provider='telegram' AND provider_subject=?").get(String(payload.telegramUserId));
+      if(!identity || identity.user_id!==user.id) throw new HttpError(403,'TELEGRAM_IDENTITY_NOT_LINKED');
+      const stats=payload.stats, codewordRows=payload.codeword;
+      if(!Array.isArray(stats)||stats.length>20||!Array.isArray(codewordRows)||codewordRows.length>50) throw new HttpError(400,'INVALID_MIGRATION_PAYLOAD');
+      const allowedGames=new Set(GAMES);
+      for(const row of stats) {
+        if(!row||!allowedGames.has(row.game)||!['played','wins','losses','draws','score'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0&&row[k]<=1000000000)) throw new HttpError(400,'INVALID_MIGRATION_STATS');
+      }
+      for(const row of codewordRows) {
+        if(!row||!['en','fa','fr','ru'].includes(row.lang)||!['daily','free'].includes(row.mode)||!Number.isSafeInteger(row.day)||typeof row.answer!=='string'||row.answer.length>32||typeof row.guesses!=='string'||row.guesses.length>12000||!['play','won','lost'].includes(row.status)||!Number.isSafeInteger(row.updatedAt)) throw new HttpError(400,'INVALID_MIGRATION_CODEWORD');
+        try { const guesses=JSON.parse(row.guesses); if(!Array.isArray(guesses)||guesses.length>20) throw new Error('bad guesses'); } catch { throw new HttpError(400,'INVALID_MIGRATION_CODEWORD'); }
+      }
+      const payloadHash=sha(canonical);
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const previous=database.prepare('SELECT payload_hash FROM migration_imports WHERE telegram_user_id=?').get(String(payload.telegramUserId));
+        if(previous) {
+          database.exec('COMMIT');
+          if(previous.payload_hash!==payloadHash) throw new HttpError(409,'TELEGRAM_DATA_ALREADY_IMPORTED');
+          return json(res,200,{ok:true,alreadyImported:true});
+        }
+        for(const row of stats) {
+          const best=row.game==='fusion';
+          database.prepare(`INSERT INTO stats(user_id,game,played,wins,losses,draws,score,updated_at) VALUES(?,?,?,?,?,?,?,?)
+            ON CONFLICT(user_id,game) DO UPDATE SET played=stats.played+excluded.played,wins=stats.wins+excluded.wins,losses=stats.losses+excluded.losses,draws=stats.draws+excluded.draws,score=${best?'MAX(stats.score,excluded.score)':'stats.score+excluded.score'},updated_at=excluded.updated_at`).run(user.id,row.game,row.played,row.wins,row.losses,row.draws,row.score,now());
+        }
+        for(const row of codewordRows) {
+          database.prepare("INSERT OR IGNORE INTO codeword(user_id,lang,mode,day,answer,guesses,status,updated_at) VALUES(?,?,?,?,?,?,?,?)").run(user.id,row.lang,row.mode,row.day,row.answer,row.guesses,row.status,row.updatedAt);
+        }
+        database.prepare('INSERT INTO migration_imports(telegram_user_id,user_id,payload_hash,imported_at) VALUES(?,?,?,?)').run(String(payload.telegramUserId),user.id,payloadHash,now());
+        if(payload.profile && ['en','fa','fr','ru'].includes(payload.profile.lang)) database.prepare('UPDATE users SET lang=? WHERE id=?').run(payload.profile.lang,user.id);
+        database.exec('COMMIT');
+      } catch(e) { database.exec('ROLLBACK'); throw e; }
+      return json(res,200,{ok:true,imported:{stats:stats.length,codeword:codewordRows.length}});
+    }
     if(req.method!=='POST') throw new HttpError(405,'METHOD_NOT_ALLOWED');
     if(path==='/api/auth/link-telegram') {
       rateLimit(req,'telegram-link:'+user.id,5,3600);
