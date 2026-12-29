@@ -54,15 +54,15 @@ try {
   assert.equal(authorized.status,200,'a seated player can read the room');
   const origin='http://127.0.0.1:'+port;
   const resetBody={token:resetToken,password:'a-new-test-password-long-enough'};
-  const resetResponse=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify(resetBody)});
+  const resetResponse=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify(resetBody)});
   assert.equal(resetResponse.status,200,'a valid password reset token is accepted once');
-  const replayReset=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify(resetBody)});
+  const replayReset=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify(resetBody)});
   assert.equal(replayReset.status,400,'a password reset token cannot be replayed');
   const revokedSession=await fetch(origin+'/api/auth/me',{headers:{'cookie':'wanger_session='+encodeURIComponent(tokenA)}});
   assert.equal(revokedSession.status,401,'password reset revokes existing sessions');
-  const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify({token:verifyToken})});
+  const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify({token:verifyToken})});
   assert.equal(verifyResponse.status,200,'a valid verification token is accepted once');
-  const replayVerify=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify({token:verifyToken})});
+  const replayVerify=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify({token:verifyToken})});
   assert.equal(replayVerify.status,400,'an email verification token cannot be replayed');
   console.log('Auth token replay and session revocation checks passed.');
 } finally {
