@@ -51,7 +51,7 @@ async function mainKeyboard(ctx, lang) {
  * Once per SETUP version: the default menu button (opens the Mini App) and the command list in
  * every language — set through the Bot API, so nothing has to be done in BotFather for them.
  */
-const SETUP = '1';
+const SETUP = '2';
 let setupDone = false;
 export async function ensureSetup(ctx) {
   if (setupDone || !APP_URL) return;
