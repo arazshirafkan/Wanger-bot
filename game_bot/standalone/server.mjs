@@ -104,7 +104,15 @@ async function route(req,res) {
       rateLimit(req,'forgot-password',4,3600);
       const email=String(input.email||'').trim().toLowerCase();
       const user=database.prepare('SELECT id,email,name FROM users WHERE email=?').get(email);
-      if(user) { const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),user.id,now()+VERIFY_TTL); await sendPasswordReset(user.email,user.name,token); }
+      if(user) {
+        const token=randomBytes(32).toString('base64url');
+        database.prepare('INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),user.id,now()+VERIFY_TTL);
+        try { await sendPasswordReset(user.email,user.name,token); }
+        catch(e) {
+          database.prepare('DELETE FROM password_resets WHERE token_hash=?').run(sha(token));
+          console.error('password reset delivery failed',e.code||e.name||'EMAIL_ERROR');
+        }
+      }
       return json(res,202,{ok:true,message:'If the account exists, a reset link has been sent.'});
     }
     if(path==='/api/auth/reset-password'&&req.method==='POST') {
