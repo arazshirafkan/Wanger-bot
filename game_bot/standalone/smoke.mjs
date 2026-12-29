@@ -62,7 +62,7 @@ try {
   assert.equal(revokedSession.status,401,'password reset revokes existing sessions');
   const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin,'x-forwarded-proto':'https'},body:JSON.stringify({token:verifyToken})});
   assert.equal(verifyResponse.status,200,'a valid verification token is accepted once');
-  assert.doesNotMatch(verifyResponse.headers.get('set-cookie')||/; Secure/i,'an untrusted forwarded-proto header must not mark cookies Secure');
+  assert.ok(!(verifyResponse.headers.get('set-cookie')||'').includes('; Secure'),'an untrusted forwarded-proto header must not mark cookies Secure');
   const replayVerify=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify({token:verifyToken})});
   assert.equal(replayVerify.status,400,'an email verification token cannot be replayed');
   console.log('Auth token replay and session revocation checks passed.');
