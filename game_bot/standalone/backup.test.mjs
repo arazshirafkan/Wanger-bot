@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -24,11 +24,16 @@ try {
   const plain=Buffer.concat([decipher.update(bytes.subarray(33)),decipher.final()]);
   const restoredPath=join(dir,'restored.sqlite');
   const restoreInput=join(dir,'restore.sqlite.enc');
-  await import('node:fs').then(fs=>fs.writeFileSync(restoreInput,bytes));
+  writeFileSync(restoreInput,bytes);
   execFileSync(process.execPath,['standalone/restore.mjs',restoreInput,restoredPath],{env,stdio:'pipe'});
   const restored=new DatabaseSync(restoredPath,{readOnly:true});
   assert.equal(restored.prepare('SELECT value FROM sample').get().value,'persistent game data');
   assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
   restored.close();
-  console.log('Encrypted standalone backup, retention and restore checks passed.');
+  const tampered=Buffer.from(bytes);tampered[tampered.length-1]^=1;
+  const tamperedPath=join(dir,'tampered.sqlite.enc');writeFileSync(tamperedPath,tampered);
+  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',tamperedPath,join(dir,'tampered.sqlite')],{env,stdio:'pipe'}),'tampered backup authentication must fail');
+  const wrongKeyEnv={...env,BACKUP_ENCRYPTION_KEY:'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'};
+  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',restoreInput,join(dir,'wrong-key.sqlite')],{env:wrongKeyEnv,stdio:'pipe'}),'wrong backup key must fail');
+  console.log('Encrypted standalone backup, retention, tamper rejection and restore checks passed.');
 } finally { rmSync(dir,{recursive:true,force:true}); }
