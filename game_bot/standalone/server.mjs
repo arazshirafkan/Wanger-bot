@@ -72,9 +72,13 @@ function rateLimit(req, bucket, limit, windowSec=60) {
   else database.prepare('UPDATE rate_limits SET hits=hits+1 WHERE key=?').run(key);
 }
 function checkOrigin(req) {
-  const origin=req.headers.origin;
-  if(origin && APP_ORIGIN && origin!==APP_ORIGIN) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
-  if(origin && !APP_ORIGIN && !['http://localhost:'+PORT,'http://127.0.0.1:'+PORT].includes(origin)) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
+  const origin = req.headers.origin;
+  const isMutation = !['GET','HEAD','OPTIONS'].includes(req.method || 'GET');
+  if (isMutation && !origin) throw new HttpError(403,'ORIGIN_REQUIRED');
+  if (origin && APP_ORIGIN && origin !== APP_ORIGIN) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
+  if (origin && !APP_ORIGIN && !['http://localhost:'+PORT,'http://127.0.0.1:'+PORT,'http://localhost:5173'].includes(origin)) throw new HttpError(403,'ORIGIN_NOT_ALLOWED');
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (isMutation && fetchSite && !['same-origin','none'].includes(fetchSite)) throw new HttpError(403,'CROSS_SITE_REQUEST');
 }
 async function route(req,res) {
   const url=new URL(req.url,'http://localhost'); const path=url.pathname;
@@ -185,9 +189,11 @@ async function route(req,res) {
       return json(res,200,result);
     }
     if(path==='/api/prepareInvite') {
-      const row=database.prepare('SELECT game FROM rooms WHERE id=?').get(input.room); if(!row) throw new HttpError(404,'NO_ROOM');
-      const link=new URL('/room/'+encodeURIComponent(input.room),APP_ORIGIN||'http://localhost:'+PORT); link.searchParams.set('game',row.game);
-      return json(res,200,{id:null,link:link.toString(),text:'Join my '+row.game+' game on Wanger Game'});
+      if (!validRoomId(input.room)) throw new HttpError(400,'BAD_ROOM');
+      const room = await loadRoom(input.room);
+      if (!room || seatOf(room,user.id) < 0) throw new HttpError(404,'NO_ROOM');
+      const link=new URL('/room/'+encodeURIComponent(input.room),APP_ORIGIN||'http://localhost:'+PORT); link.searchParams.set('game',room.game);
+      return json(res,200,{id:null,link:link.toString(),text:'Join my '+room.game+' game on Wanger Game'});
     }
     throw new HttpError(404,'NOT_FOUND');
   }
