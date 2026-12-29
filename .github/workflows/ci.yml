@@ -170,7 +170,7 @@ jobs:
             game_bot/package.json
             game_bot/package-lock.json
           if-no-files-found: error
-      - run: node --check standalone/server.mjs && node --check standalone/lib/db.js && node --check standalone/lib/rooms.js && node --check standalone/lib/solo.js
+      - run: node --check standalone/server.mjs && node --check standalone/lib/db.js && node --check standalone/lib/rooms.js && node --check standalone/lib/solo.js && node --check standalone/load-test.mjs
       - run: npm test
       - run: npm run build
       - name: Install Chromium test runner
