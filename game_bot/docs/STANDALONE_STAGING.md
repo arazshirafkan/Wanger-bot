@@ -19,6 +19,8 @@ The Neon account is on the Free plan. Spending-limit controls are not available 
 
 ## Implemented safeguards on the standalone branch
 
+- Production startup now rejects non-canonical origins, relative/non-persistent database paths, missing email-provider settings, and partially configured Telegram migration secrets. A checked-in `.env.example` documents the required settings.
+
 - Production startup rejects missing, non-HTTPS, non-canonical `APP_ORIGIN`.
 - Cookie parsing ignores malformed cookie values instead of failing the request.
 - Cookie-authenticated mutation requests require an `Origin` header and reject cross-site Fetch Metadata.
@@ -40,9 +42,9 @@ These are targeted safeguards, not a substitute for an independent security revi
 5. **Mail operations:** configure a verified sender and secret store; test delivery, expiry, replay prevention, and provider outages.
 6. **Staging runtime:** configure a persistent staging web service, HTTPS origin, secrets (`APP_ORIGIN`, `RESEND_API_KEY`, `MAIL_FROM`, `TELEGRAM_BOT_TOKEN`, `MIGRATION_SECRET`), health checks, logs, and deploy previews. Do not use SQLite across multiple replicas.
 7. **Backups:** an AES-256-GCM encrypted SQLite snapshot/restore utility with retention and integrity checks is implemented and covered by tests. Remaining: schedule it on the host, copy backups off-site, protect and escrow the encryption key, and pass a real restore drill before real users are accepted.
-8. **Security and abuse testing:** add auth/session/CSRF tests, malformed-input tests, rate-limit tests, dependency audit, and independent review.
+8. **Security and abuse testing:** auth/session, CSRF, room membership, invite authorization, Telegram proof tampering/replay, migration signature tampering/replay, reset/verification token replay, session revocation, and 25-way concurrent room-polling tests now run in CI. Dependency audit is clean. Remaining: broader malformed-input and rate-limit fuzzing, independent review, and external penetration testing.
 9. **Product QA:** run the browser suite with Chromium, test mobile Safari/Chrome, keyboard accessibility, reduced motion, RTL, and all four locales.
-10. **Load and operations:** measure room polling and concurrent moves, set resource limits/alerts, and document incident response and rollback.
+10. **Load and operations:** a 25-request concurrent polling regression check is implemented. Remaining: sustained load/concurrent-move benchmarks, set resource limits/alerts, and document incident response and rollback.
 11. **Cutover:** retain Telegram as a rollback path until staging parity and user-data reconciliation are signed off. Production deployment, live migration, merge, and Telegram shutdown require a separate explicit release decision.
 
 ## Current release status
