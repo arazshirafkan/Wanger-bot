@@ -1,0 +1,50 @@
+# Standalone staging and release gates
+
+Last updated: 2026-12-29
+
+## Staging resources
+
+- PostgreSQL provider: Neon
+- Project: `wanger-game-staging`
+- Project ID: `long-hill-56164603`
+- Region: Frankfurt (`aws-eu-central-1`)
+- PostgreSQL: 17
+- Database: `wanger_game`
+- Role: `wanger_game_app`
+- Initial schema: provisioned on the default branch using additive `CREATE TABLE IF NOT EXISTS` statements.
+
+The database is an isolated staging resource. The current standalone API still uses its SQLite adapter. **Do not point the running service at this PostgreSQL database until the PostgreSQL repository adapter, migrations, integration tests, and deployment configuration have landed.** No production data was copied and no Telegram database was modified.
+
+The Neon account is on the Free plan. Spending-limit controls are not available on that plan; monitor usage and avoid provisioning unnecessary compute.
+
+## Implemented safeguards on the standalone branch
+
+- Production startup rejects missing, non-HTTPS, non-canonical `APP_ORIGIN`.
+- Cookie parsing ignores malformed cookie values instead of failing the request.
+- Cookie-authenticated mutation requests require an `Origin` header and reject cross-site Fetch Metadata.
+- Forwarded client IPs are trusted only when `TRUST_PROXY=true`; configure this only behind a proxy that overwrites the header.
+- Room state and invite preparation require the authenticated user to occupy a seat.
+- Room identifiers use cryptographically secure random generation.
+- Expired and revoked sessions, verification/reset tokens, and old rate-limit buckets are periodically cleaned.
+- SIGTERM/SIGINT close the HTTP server and database cleanly.
+- Password-reset delivery failures no longer disclose whether an email address exists.
+
+These are targeted safeguards, not a substitute for an independent security review.
+
+## Remaining release gates
+
+1. **PostgreSQL adapter:** replace direct SQLite statements with a repository interface and a PostgreSQL implementation; keep the SQLite adapter for isolated tests if useful.
+2. **Transactional correctness:** make room compare-and-set, game result recording, counters, and solo-game writes atomic. Add concurrency tests against PostgreSQL.
+3. **Migrations:** add versioned, repeatable schema migrations and a tested rollback/forward-recovery procedure. Compare the provisioned Neon schema against the migration output before use.
+4. **Account linking and migration:** implement signed Telegram identity proof, immutable platform UUID mapping, dry-run reconciliation, collision reporting, and reversible import. Never merge by display name or username.
+5. **Mail operations:** configure a verified sender and secret store; test delivery, expiry, replay prevention, and provider outages.
+6. **Staging runtime:** configure a persistent staging web service, HTTPS origin, secrets, health checks, logs, and deploy previews. Do not use SQLite across multiple replicas.
+7. **Backups:** schedule encrypted database backups, define retention and access controls, and pass a restore drill before real users are accepted.
+8. **Security and abuse testing:** add auth/session/CSRF tests, malformed-input tests, rate-limit tests, dependency audit, and independent review.
+9. **Product QA:** run the browser suite with Chromium, test mobile Safari/Chrome, keyboard accessibility, reduced motion, RTL, and all four locales.
+10. **Load and operations:** measure room polling and concurrent moves, set resource limits/alerts, and document incident response and rollback.
+11. **Cutover:** retain Telegram as a rollback path until staging parity and user-data reconciliation are signed off. Production deployment, live migration, merge, and Telegram shutdown require a separate explicit release decision.
+
+## Current release status
+
+The product is not yet production-ready. The staging database exists, but the standalone service is not connected to it. The PR remains a draft. No production deploy, merge, live database migration, or user-data import has been performed.
