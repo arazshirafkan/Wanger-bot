@@ -18,7 +18,8 @@
     "thumbs": "node scripts/thumbs.mjs",
     "dev:api": "node --watch standalone/server.mjs",
     "start:standalone": "node standalone/server.mjs",
-    "test:standalone": "node --no-warnings standalone/test.mjs && node --no-warnings standalone/smoke.mjs"
+    "test:standalone": "node --no-warnings standalone/test.mjs && node --no-warnings standalone/smoke.mjs && node --no-warnings standalone/backup.test.mjs",
+    "backup:standalone": "node standalone/backup.mjs"
   },
   "dependencies": {
     "preact": "^10.29.8"
