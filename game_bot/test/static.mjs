@@ -88,6 +88,18 @@ for (const file of files) {
   if (/handlers\//.test(path.relative(TG, file)) && !/export default/.test(code)) fail(file, 'handler without export default');
 }
 
+/* The standalone auth screen must use the shared four-language dictionaries. */
+const authFile = path.join(ROOT, 'app', 'screens', 'Auth.tsx');
+const authSource = fs.readFileSync(authFile, 'utf8');
+if (!authSource.includes("from '../../tgcloud/lib/i18n/index.js'") || /const COPY\\s*=/.test(authSource)) {
+  fail(authFile, 'standalone auth must use the shared i18n module, not a local dictionary');
+}
+const authKeys = [...authSource.matchAll(/t\\('([^']+)'\\)/g)].map((m) => 'auth_' + m[1]);
+for (const lang of ['en', 'fa', 'fr', 'ru']) {
+  const dictionary = fs.readFileSync(path.join(TG, 'lib', 'i18n', lang + '.js'), 'utf8');
+  for (const key of authKeys) if (!new RegExp('\\\\b' + key + ':').test(dictionary)) fail(path.join(TG, 'lib', 'i18n', lang + '.js'), 'missing standalone auth translation: ' + key);
+}
+
 const count = files.length;
 if (failures) {
   console.log(`\nstatic checks: ${failures} problem(s) in ${count} modules`);
