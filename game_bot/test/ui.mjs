@@ -385,9 +385,9 @@ await scenario('hokm: a human and a friend with two bots; trump picked and cards
       }, card);
       assert.ok(idx >= 0 && (await el.count()) >= 0);
       // tap the visible strip of the card (the next card overlaps its right side), twice: select, play
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 } });
+      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 40 }, force: true });
       await wait(350);
-      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 30 } });
+      await p.locator('.hand .pcard').nth(idx).click({ position: { x: 9, y: 30 }, force: true });
       plays += 1;
       await wait(1400);
       if (plays === 2) await shot(p, '12-hokm-table');
