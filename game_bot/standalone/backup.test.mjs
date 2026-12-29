@@ -32,8 +32,8 @@ try {
   restored.close();
   const tampered=Buffer.from(bytes);tampered[tampered.length-1]^=1;
   const tamperedPath=join(dir,'tampered.sqlite.enc');writeFileSync(tamperedPath,tampered);
-  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',tamperedPath,join(dir,'tampered.sqlite')],{env,stdio:'pipe'}),'tampered backup authentication must fail');
+  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',tamperedPath,join(dir,'tampered.sqlite')],{env,stdio:'pipe'}),undefined,'tampered backup authentication must fail');
   const wrongKeyEnv={...env,BACKUP_ENCRYPTION_KEY:'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'};
-  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',restoreInput,join(dir,'wrong-key.sqlite')],{env:wrongKeyEnv,stdio:'pipe'}),'wrong backup key must fail');
+  assert.throws(()=>execFileSync(process.execPath,['standalone/restore.mjs',restoreInput,join(dir,'wrong-key.sqlite')],{env:wrongKeyEnv,stdio:'pipe'}),undefined,'wrong backup key must fail');
   console.log('Encrypted standalone backup, retention, tamper rejection and restore checks passed.');
 } finally { rmSync(dir,{recursive:true,force:true}); }
