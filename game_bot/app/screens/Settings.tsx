@@ -4,7 +4,7 @@ import { LANGS, t as tr } from '../../tgcloud/lib/i18n/index.js';
 import { OWNER_ID } from '../../tgcloud/lib/config.js';
 import { useApp } from '../ctx';
 import { lang, t } from '../i18n';
-import { call, haptic, hapticsEnabled, inTelegram, setHaptics, webApp } from '../tg';
+import { call, haptic, hapticsEnabled, inTelegram, setHaptics, webApp, copyText } from '../tg';
 import { Icon, toast } from '../ui';
 import { errorText } from '../useRoom';
 
@@ -52,7 +52,7 @@ export function Settings() {
       const result=await new Promise<{secret:string}>((resolve,reject) => {
         webApp.Serverless.call('migrationKey', {}, (error:unknown, value:{secret:string}) => error ? reject(error) : resolve(value));
       });
-      await navigator.clipboard.writeText(result.secret);
+      if (!await copyText(result.secret)) throw new Error(t('error_generic'));
       toast(t('st_migration_key_copied'),'good');
     } catch(e) { toast((e as Error).message||t('error_generic'),'bad'); }
     finally { setKeyBusy(false); }
