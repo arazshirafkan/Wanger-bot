@@ -17,6 +17,16 @@ The database is an isolated staging resource. It now includes the `migration_imp
 
 The Neon account is on the Free plan. Spending-limit controls are not available on that plan; monitor usage and avoid provisioning unnecessary compute.
 
+## Backup storage provisioned
+
+- Neon Object Storage bucket: `wanger-game-backups`
+- Access: private
+- Region: Frankfurt (`eu-central-1`)
+- Project: `wanger-game-staging`
+- Free-plan allowance: 5 GB per project.
+
+The bucket is currently empty and is **not yet connected** to the backup job. Neon Object Storage is in the same provider/project region and is not cross-region replication. It must not be treated as a completed backup system until the application has upload credentials or a secure presigned-upload flow, retention cleanup, and a successful restore drill.
+
 ## Implemented safeguards on the standalone branch
 
 - Production startup now rejects non-canonical origins, relative/non-persistent database paths, missing email-provider settings, and partially configured Telegram migration secrets. A checked-in `.env.example` documents the required settings.
