@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { once } from 'node:events';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -30,7 +30,7 @@ try {
   assert.notEqual(guardExit[0],0,'production server must refuse to start without APP_ORIGIN');
   console.log('Production origin configuration guard passed.');
   const productionBase={...process.env,NODE_ENV:'production',APP_ORIGIN:'https://game.example.com',RESEND_API_KEY:'re_test_placeholder',MAIL_FROM:'noreply@example.com'};
-  const storageGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...productionBase,PORT:String(port+2),GAME_DB_PATH:'relative.sqlite'},stdio:['ignore','pipe','pipe']});
+  const storageGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...productionBase,PORT:String(port+2),GAME_DB_PATH:relative(process.cwd(),join(dir,'relative.sqlite'))},stdio:['ignore','pipe','pipe']});
   const storageExit=await once(storageGuard,'exit');
   assert.notEqual(storageExit[0],0,'production server must require an absolute persistent database path');
   const mailGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'production',PORT:String(port+3),APP_ORIGIN:'https://game.example.com',GAME_DB_PATH:join(dir,'mail-guard.sqlite')},stdio:['ignore','pipe','pipe']});
