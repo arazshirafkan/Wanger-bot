@@ -94,7 +94,7 @@ const authSource = fs.readFileSync(authFile, 'utf8');
 if (!authSource.includes("from '../../tgcloud/lib/i18n/index.js'") || /const COPY\\s*=/.test(authSource)) {
   fail(authFile, 'standalone auth must use the shared i18n module, not a local dictionary');
 }
-const authKeys = [...authSource.matchAll(/t\\('([^']+)'\\)/g)].map((m) => 'auth_' + m[1]);
+const authKeys = [...authSource.matchAll(/\\bt\\('([^']+)'\\)/g)].map((m) => 'auth_' + m[1]);
 for (const lang of ['en', 'fa', 'fr', 'ru']) {
   const dictionary = fs.readFileSync(path.join(TG, 'lib', 'i18n', lang + '.js'), 'utf8');
   for (const key of authKeys) if (!new RegExp('\\\\b' + key + ':').test(dictionary)) fail(path.join(TG, 'lib', 'i18n', lang + '.js'), 'missing standalone auth translation: ' + key);
