@@ -4,12 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const dir=mkdtempSync(join(tmpdir(),'wanger-api-smoke-'));
 const port=18000+Math.floor(Math.random()*10000);
-const child=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'test',PORT:String(port),GAME_DB_PATH:join(dir,'smoke.sqlite'),APP_ORIGIN:'',TRUST_PROXY:'false'},stdio:['ignore','pipe','pipe']});
+const child=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'test',PORT:String(port),GAME_DB_PATH:join(dir,'smoke.sqlite'),APP_ORIGIN:'',TRUST_PROXY:'false',TELEGRAM_BOT_TOKEN:'test-token-for-unit-tests-only'},stdio:['ignore','pipe','pipe']});
 let logs='';
 child.stdout.on('data',d=>{logs+=d.toString()});
 child.stderr.on('data',d=>{logs+=d.toString()});
@@ -53,6 +53,25 @@ try {
   const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
   assert.equal(authorized.status,200,'a seated player can read the room');
   const origin='http://127.0.0.1:'+port;
+  const botToken='test-token-for-unit-tests-only';
+  function signedInitData(telegramUser) {
+    const params=new URLSearchParams({auth_date:String(timestamp),query_id:'test-query',user:JSON.stringify(telegramUser)});
+    const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>key+'='+value).join('\\n');
+    const secret=createHmac('sha256','WebAppData').update(botToken).digest();
+    params.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
+    return params.toString();
+  }
+  const telegramUser={id:987654321,first_name:'Telegram Player',username:'telegram_player'};
+  const validInitData=signedInitData(telegramUser);
+  const tampered=new URLSearchParams(validInitData);tampered.set('user',JSON.stringify({...telegramUser,id:987654322}));
+  const badLink=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:tampered.toString()})});
+  assert.equal(badLink.status,401,'tampered Telegram init data is rejected');
+  const linked=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:validInitData})});
+  assert.equal(linked.status,200,'a valid Telegram proof links to the signed-in standalone account');
+  const linkReplay=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({initData:validInitData})});
+  assert.equal(linkReplay.status,200,'repeating the same identity link is idempotent');
+  const collision=await fetch(origin+'/api/auth/link-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({initData:validInitData})});
+  assert.equal(collision.status,409,'one Telegram identity cannot be claimed by two standalone accounts');
   const resetBody={token:resetToken,password:'a-new-test-password-long-enough'};
   const resetResponse=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify(resetBody)});
   assert.equal(resetResponse.status,200,'a valid password reset token is accepted once');
