@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 
 const dir=mkdtempSync(join(tmpdir(),'wanger-api-smoke-'));
 const port=18000+Math.floor(Math.random()*10000);
@@ -27,6 +29,25 @@ try {
   const guardExit = await once(guard,'exit');
   assert.notEqual(guardExit[0],0,'production server must refuse to start without APP_ORIGIN');
   console.log('Production origin configuration guard passed.');
+
+  const db = new DatabaseSync(join(dir,'smoke.sqlite'));
+  const userA = randomUUID(), userB = randomUUID();
+  const tokenA = randomBytes(32).toString('base64url'), tokenB = randomBytes(32).toString('base64url');
+  const hash = (value) => createHash('sha256').update(value).digest('hex');
+  const timestamp = Math.floor(Date.now()/1000);
+  for (const [id,email,token] of [[userA,'a@example.test',tokenA],[userB,'b@example.test',tokenB]]) {
+    db.prepare('INSERT INTO users(id,email,name,password_hash,email_verified_at,created_at) VALUES(?,?,?,?,?,?)').run(id,email,'Player','test-hash',timestamp,timestamp);
+    db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),id,timestamp+3600);
+  }
+  const roomId = 'SmokeRoom001';
+  const seats = JSON.stringify([{id:userA,name:'Player A',here:true,at:timestamp},null]);
+  db.prepare("INSERT INTO rooms(id,game,status,creator,seats,opts,meta,ver,lang,created_at,updated_at) VALUES(?,?, 'waiting', ?, ?, '{}','{}',0,'en',?,?)").run(roomId,'ttt',userA,seats,timestamp,timestamp);
+  db.close();
+  const unauthorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({room:roomId,since:0})});
+  assert.equal(unauthorized.status,404,'a signed-in non-player must not read a private room');
+  const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
+  assert.equal(authorized.status,200,'a seated player can read the room');
+  console.log('Room membership authorization checks passed.');
 } finally {
   child.kill('SIGTERM');
   await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,1500))]);
