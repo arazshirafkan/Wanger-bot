@@ -5,7 +5,7 @@
 const W: any = (window as any).Telegram?.WebApp;
 
 export const webApp = W;
-export const inTelegram = !!(W && W.initData);
+export const inTelegram = !!(W && W.initData) && new URLSearchParams(location.search).get('standalone') !== '1';
 
 const supports = (v: string) => !!(W && typeof W.isVersionAtLeast === 'function' && W.isVersionAtLeast(v));
 
