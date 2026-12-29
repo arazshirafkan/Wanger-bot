@@ -67,6 +67,20 @@ Required environment:
 - `PORT`: listening port; default `8787`.
 - `TRUST_PROXY=true`: optional; enable only when the trusted reverse proxy overwrites `X-Forwarded-For`. Otherwise the service deliberately uses the direct socket address for rate limits.
 
+### Read-only load benchmark
+
+After staging is deployed, create a test account and a room, then run a read-only polling benchmark. It never submits moves or changes game state:
+
+```sh
+LOAD_API_ORIGIN=https://staging.example.com \
+LOAD_SESSION_COOKIE='wanger_session=[test-session-cookie]' \
+LOAD_ROOM_ID=[test-room-id] \
+LOAD_REQUESTS=1000 LOAD_CONCURRENCY=25 \
+npm run load:standalone
+```
+
+The report includes throughput and p50/p95/p99 latency. Use only a staging room and a dedicated test session. Do not expose the session cookie in shell history or CI logs.
+
 ### Production environment
 
 Start from [`.env.example`](./.env.example). Production startup deliberately refuses incomplete configuration:
