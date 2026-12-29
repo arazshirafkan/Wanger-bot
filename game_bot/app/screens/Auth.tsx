@@ -16,7 +16,8 @@ export function Auth() {
 
   useEffect(()=>{
     const token=new URLSearchParams(location.search).get('token');
-    if(!token || location.pathname==='/reset') return;
+    if(!token) return;
+    if(location.pathname==='/reset'){setMode('reset');return;}
     setBusy(true);setMessage(t('verifying'));
     fetch('/api/auth/verify',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token})})
       .then(async r=>{const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data?.error?.message||data?.error?.code||'verify');setMessage(t('verified'));window.setTimeout(()=>location.replace('/'),600);})
