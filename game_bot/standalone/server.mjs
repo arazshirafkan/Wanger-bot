@@ -82,7 +82,7 @@ function checkOrigin(req) {
 }
 async function route(req,res) {
   const url=new URL(req.url,'http://localhost'); const path=url.pathname;
-  const secure=!!req.socket.encrypted||String(req.headers['x-forwarded-proto']||'').split(',')[0]==='https';
+  const secure=!!req.socket.encrypted||(process.env.TRUST_PROXY==='true'&&String(req.headers['x-forwarded-proto']||'').split(',')[0].trim()==='https');
   if(path.startsWith('/api/')) {
     checkOrigin(req);
     if(req.method==='GET'&&path==='/api/health') {
