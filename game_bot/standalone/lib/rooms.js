@@ -271,7 +271,7 @@ export async function mutate(id, change) {
       }
       if (save(room)) {
         const finished = before !== 'finished' && room.status === 'finished';
-        if (finished) await record(room);
+        if (finished) record(room);
         database.exec('COMMIT');
         return { room, changed: true, finished, started: before === 'waiting' && room.status === 'playing', expired: before !== 'expired' && room.status === 'expired' };
       }
