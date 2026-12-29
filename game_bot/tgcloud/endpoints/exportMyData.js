@@ -4,6 +4,15 @@ import { sql } from 'sdk/db';
 import { getSettings, nowSec } from '../lib/store.js';
 
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+const utf8 = (value) => {
+  const encoded = encodeURIComponent(value);
+  const bytes = [];
+  for (let i = 0; i < encoded.length; i += 1) {
+    if (encoded[i] === '%') { bytes.push(parseInt(encoded.slice(i + 1, i + 3), 16)); i += 2; }
+    else bytes.push(encoded.charCodeAt(i));
+  }
+  return new Uint8Array(bytes);
+};
 
 export default endpoint(async (_input, env) => {
   const settings = await getSettings();
@@ -20,7 +29,7 @@ export default endpoint(async (_input, env) => {
     stats: stats.map((row) => ({ game: row.game, played: Number(row.played), wins: Number(row.wins), losses: Number(row.losses), draws: Number(row.draws), score: Number(row.score) })),
     codeword: codeword.map((row) => ({ lang: row.lang, mode: row.mode, day: Number(row.day), answer: row.answer, guesses: row.guesses, status: row.status, updatedAt: Number(row.updated_at) })),
   };
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const signature = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(JSON.stringify(payload))));
+  const key = await crypto.subtle.importKey('raw', utf8(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signature = hex(await crypto.subtle.sign('HMAC', key, utf8(JSON.stringify(payload))));
   return { payload, signature };
 }, { join: false });
