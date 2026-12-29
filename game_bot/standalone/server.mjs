@@ -57,7 +57,7 @@ function verifyTelegramInitData(raw) {
   const hash = params.get('hash') || '';
   if (!/^[a-f0-9]{64}$/i.test(hash)) throw new HttpError(401,'INVALID_TELEGRAM_PROOF');
   const authDate = Number(params.get('auth_date'));
-  if (!Number.isSafeInteger(authDate) || authDate > now() + 30 || now() - authDate > 86400) throw new HttpError(401,'EXPIRED_TELEGRAM_PROOF');
+  if (!Number.isSafeInteger(authDate) || authDate > now() + 30 || now() - authDate > 900) throw new HttpError(401,'EXPIRED_TELEGRAM_PROOF');
   const check = values.filter(([key]) => key !== 'hash').sort(([a],[b]) => a.localeCompare(b)).map(([key,value]) => key+'='+value).join('\n');
   const secret = createHmac('sha256','WebAppData').update(botToken).digest();
   const expected = createHmac('sha256',secret).update(check).digest();
