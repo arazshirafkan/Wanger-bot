@@ -159,7 +159,7 @@ jobs:
           node -e "const a=require('/tmp/game-bot-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url})})); console.log('audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{}));"
       - name: Apply dependency security fixes for validation
         run: |
-          npm audit fix --force || true
+          for attempt in 1 2; do npm audit fix --force || true; done
           npm audit --json > /tmp/game-bot-audit-after.json || true
           node -e "const a=require('/tmp/game-bot-audit-after.json'); console.log('post-fix audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));"
       - name: Upload dependency manifests for review
