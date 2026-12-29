@@ -62,6 +62,7 @@ Required environment:
 - `MAIL_FROM`: verified Resend sender.
 - `GAME_DB_PATH`: persistent database file path; default `/data/wanger-game.sqlite`.
 - `PORT`: listening port; default `8787`.
+- `TRUST_PROXY=true`: optional; enable only when the trusted reverse proxy overwrites `X-Forwarded-For`. Otherwise the service deliberately uses the direct socket address for rate limits.
 
 Never commit secrets or a production database. Use HTTPS at the reverse proxy. Restrict access to the database volume and backups. Monitor disk space and test backup restoration. The current service does not yet include a production email domain setup, managed PostgreSQL, distributed realtime, automated backups, or deployment automation.
 
