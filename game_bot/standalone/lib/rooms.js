@@ -26,7 +26,7 @@ import * as reversi from '../../tgcloud/lib/games/reversi.js';
 import * as rps from '../../tgcloud/lib/games/rps.js';
 import * as ttt from '../../tgcloud/lib/games/tictactoe.js';
 import { GRACE_SEC, HOKM_BOTS_AFTER_SEC, MAX_TIMEOUTS, POINTS, RESERVE_TTL, ROOM_IDLE_TTL, ROOM_KEEP_TTL, ROOM_WAIT_TTL } from './config.js';
-import { bumpCounter, nowSec, recordResult } from './store.js';
+import { bumpCounterSync, nowSec, recordResultSync } from './store.js';
 
 export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps };
 
@@ -58,9 +58,9 @@ function parse(row) {
   };
 }
 
-export async function loadRoom(id) {
+export function loadRoom(id) {
   if (!validRoomId(id)) return null;
-  return parse(await db.get(sql`SELECT * FROM rooms WHERE id = ${id}`));
+  return parse(db.get(sql`SELECT * FROM rooms WHERE id = ${id}`));
 }
 
 /* Deletes or closes a few old rooms (called when a room is created). */
@@ -84,7 +84,7 @@ export async function ensureRoom({ id, game, creator = 0, chat = null, inlineId 
     VALUES (${id}, ${game}, 'waiting', ${creator}, ${seats}, '{}', '{}', ${chat}, ${inlineId}, ${lang}, ${t}, ${t})
     ON CONFLICT(id) DO NOTHING`);
   if (inlineId) await db.run(sql`UPDATE rooms SET inline_id = ${inlineId} WHERE id = ${id} AND inline_id IS NULL`);
-  const room = await loadRoom(id);
+  const room = loadRoom(id);
   if (room.game !== game) throw new RoomError('BAD_ROOM');
   return room;
 }
@@ -111,9 +111,9 @@ export async function reserveRooms(list, inviter, lang) {
 }
 
 /* Writes the room if nobody changed it since it was read; false = someone was faster. */
-async function save(room) {
+function save(room) {
   const t = nowSec();
-  const r = await db.run(sql`UPDATE rooms SET status = ${room.status}, creator = ${room.creator}, seats = ${JSON.stringify(room.seats)},
+  const r = db.run(sql`UPDATE rooms SET status = ${room.status}, creator = ${room.creator}, seats = ${JSON.stringify(room.seats)},
     state = ${room.state ? JSON.stringify(room.state) : null}, opts = ${JSON.stringify(room.opts)}, meta = ${JSON.stringify(room.meta)},
     chat = ${room.chat}, deadline = ${room.deadline}, ver = ver + 1, updated_at = ${t}
     WHERE id = ${room.id} AND ver = ${room.ver}`);
@@ -236,7 +236,7 @@ export function advance(room, t, rng = Math.random) {
  * calls this). A game counts for the players only if people played against people: a win needs a
  * human on the losing side too (so beating bots is practice, and gives no points).
  */
-async function record(room) {
+function record(room) {
   const res = room.meta.result;
   if (!res) return;
   const hs = humans(room);
@@ -247,10 +247,10 @@ async function record(room) {
     for (const i of hs) {
       const won = res.winners.includes(i);
       const add = { played: 1, wins: won ? 1 : 0, losses: !won && !res.draw ? 1 : 0, draws: res.draw ? 1 : 0, score: won ? POINTS.win : (res.draw ? POINTS.draw : 0) };
-      await recordResult(room.seats[i].id, room.game, add, room.chat);
+      recordResultSync(room.seats[i].id, room.game, add, room.chat);
     }
   }
-  await bumpCounter(`played_${room.game}`);
+  bumpCounterSync(`played_${room.game}`);
 }
 
 /*
@@ -262,14 +262,14 @@ export async function mutate(id, change) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     database.exec('BEGIN IMMEDIATE');
     try {
-      const room = await loadRoom(id);
+      const room = loadRoom(id);
       if (!room) throw new RoomError('NO_ROOM');
       const before = room.status;
       if (!change(room)) {
         database.exec('COMMIT');
         return { room, changed: false, finished: false };
       }
-      if (await save(room)) {
+      if (save(room)) {
         const finished = before !== 'finished' && room.status === 'finished';
         if (finished) await record(room);
         database.exec('COMMIT');
