@@ -119,19 +119,35 @@ async function route(req,res) {
       rateLimit(req,'reset-password',8,3600);
       const token=String(input.token||''), password=String(input.password||'');
       if(password.length<12||password.length>200) throw new HttpError(400,'INVALID_PASSWORD','Use a password of at least 12 characters.');
-      const row=database.prepare('SELECT user_id,expires_at,used_at FROM password_resets WHERE token_hash=?').get(sha(token));
-      if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
-      database.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash(password),row.user_id);
-      database.prepare('UPDATE password_resets SET used_at=? WHERE token_hash=?').run(now(),sha(token));
-      database.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now(),row.user_id);
+      let resetUserId;
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const row=database.prepare('SELECT user_id,expires_at,used_at FROM password_resets WHERE token_hash=?').get(sha(token));
+        if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+        database.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash(password),row.user_id);
+        const consumed=database.prepare('UPDATE password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>=?').run(now(),sha(token),now());
+        if(Number(consumed.changes)!==1) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+        database.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now(),row.user_id);
+        resetUserId=row.user_id;
+        database.exec('COMMIT');
+      } catch(e) { database.exec('ROLLBACK'); throw e; }
       return json(res,200,{ok:true},{'set-cookie':clearCookie(secure)});
     }
     if(path==='/api/auth/verify'&&req.method==='POST') {
       rateLimit(req,'verify',12,3600);
-      const token=String(input.token||''); const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
-      if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
-      database.prepare('UPDATE users SET email_verified_at=? WHERE id=?').run(now(),row.user_id); database.prepare('UPDATE email_verifications SET used_at=? WHERE token_hash=?').run(now(),sha(token));
-      const session=newSession(row.user_id); return json(res,200,{ok:true},{'set-cookie':sessionCookie(session,secure)});
+      const token=String(input.token||'');
+      let session;
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const row=database.prepare('SELECT user_id,expires_at,used_at FROM email_verifications WHERE token_hash=?').get(sha(token));
+        if(!row||row.used_at||row.expires_at<now()) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+        const consumed=database.prepare('UPDATE email_verifications SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>=?').run(now(),sha(token),now());
+        if(Number(consumed.changes)!==1) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
+        database.prepare('UPDATE users SET email_verified_at=? WHERE id=?').run(now(),row.user_id);
+        session=newSession(row.user_id);
+        database.exec('COMMIT');
+      } catch(e) { database.exec('ROLLBACK'); throw e; }
+      return json(res,200,{ok:true},{'set-cookie':sessionCookie(session,secure)});
     }
     if(path==='/api/auth/login'&&req.method==='POST') {
       rateLimit(req,'login',10,900);
