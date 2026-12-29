@@ -9,7 +9,7 @@ import { db, sql, database } from './db.js';
 import * as cw from '../../tgcloud/lib/games/codeword.js';
 import * as fusion from '../../tgcloud/lib/games/fusion.js';
 import { fail } from './errors.js';
-import { bumpCounter, bumpCounterSync, leaderboard, recordResultSync } from './store.js';
+import { bumpCounterSync, leaderboard, recordResultSync } from './store.js';
 import * as en from '../../tgcloud/lib/words/en.js';
 import * as fa from '../../tgcloud/lib/words/fa.js';
 import * as fr from '../../tgcloud/lib/words/fr.js';
