@@ -13,7 +13,7 @@
  * the user is loaded, for messages and buttons; served ones are counted, errors reported (lib/mother.js).
  * The bot sets its own menu button and command list (ensureSetup), so BotFather isn't needed for them.
  */
-import { APP_URL, OWNER_ID } from './config.js';
+import { APP_URL, OWNER_ID, STANDALONE_APP_URL } from './config.js';
 import { isAdminData, ownerCallback, ownerMessage, panel } from './admin.js';
 import { LANGS, t } from './i18n/index.js';
 import { joinKeyboard, joinStatus } from './join.js';
@@ -22,7 +22,7 @@ import * as mother from './mother.js';
 import { motherNotice, motherTrack } from './mothergate.js';
 import { loadRoom } from './rooms.js';
 import * as store from './store.js';
-import { answer, btn, createCtx, edit, esc, send, short, tryCall } from './tg.js';
+import { answer, appBtn, btn, createCtx, edit, esc, send, short, tryCall } from './tg.js';
 
 function result(ctx) {
   const out = { trace: ctx.trace };
@@ -60,7 +60,7 @@ export async function ensureSetup(ctx) {
     setupDone = true;
     return;
   }
-  const commands = (lang) => ['start', 'language', 'help'].map((c) => ({ command: c, description: t(lang, `cmd_${c}`) }));
+  const commands = (lang) => ['start', 'language', 'help', 'connect'].map((c) => ({ command: c, description: t(lang, `cmd_${c}`) }));
   const menu = await tryCall(ctx, 'setChatMenuButton', { menu_button: { type: 'web_app', text: t('en', 'menu_play'), web_app: { url: APP_URL } } }, 'setup-menu');
   let ok = !!menu;
   if (!(await tryCall(ctx, 'setMyCommands', { commands: commands('en') }, 'setup-commands'))) ok = false;
@@ -154,6 +154,17 @@ async function handleMessage(ctx, message) {
     return;
   }
   /* /start <payload>: an invitation link (or a solo game's link) brought the user here */
+  if (command && command.cmd === 'connect') {
+    if (!STANDALONE_APP_URL) {
+      await send(ctx, from.id, t(lang, 'connect_unavailable'), await mainKeyboard(ctx, lang), 'connect-unavailable');
+      return;
+    }
+    const standaloneUrl = new URL(STANDALONE_APP_URL);
+    if (standaloneUrl.protocol !== 'https:') throw new Error('STANDALONE_APP_URL must use HTTPS');
+    standaloneUrl.searchParams.set('standalone', '1');
+    await send(ctx, from.id, t(lang, 'connect_open'), [[appBtn(t(lang, 'connect_button'), standaloneUrl.toString())]], 'connect');
+    return;
+  }
   const payload = command && command.cmd === 'start' && parsePayload(command.args) ? command.args : '';
   const join = await joinStatus(ctx, from.id);
   if (!join.ok) {
