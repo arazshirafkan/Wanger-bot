@@ -16,7 +16,7 @@
  * Lobby actions (options, bots) belong to the creator if present, else to the first present player.
  */
 import { randomInt } from 'node:crypto';
-import { db, sql } from './db.js';
+import { db, sql, database } from './db.js';
 import * as bg from '../../tgcloud/lib/games/backgammon.js';
 import * as chess from '../../tgcloud/lib/games/chess.js';
 import * as dots from '../../tgcloud/lib/games/dots.js';
@@ -257,14 +257,25 @@ async function record(room) {
  */
 export async function mutate(id, change) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const room = await loadRoom(id);
-    if (!room) throw new RoomError('NO_ROOM');
-    const before = room.status;
-    if (!change(room)) return { room, changed: false, finished: false };
-    if (await save(room)) {
-      const finished = before !== 'finished' && room.status === 'finished';
-      if (finished) await record(room);
-      return { room, changed: true, finished, started: before === 'waiting' && room.status === 'playing', expired: before !== 'expired' && room.status === 'expired' };
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      const room = await loadRoom(id);
+      if (!room) throw new RoomError('NO_ROOM');
+      const before = room.status;
+      if (!change(room)) {
+        database.exec('COMMIT');
+        return { room, changed: false, finished: false };
+      }
+      if (await save(room)) {
+        const finished = before !== 'finished' && room.status === 'finished';
+        if (finished) await record(room);
+        database.exec('COMMIT');
+        return { room, changed: true, finished, started: before === 'waiting' && room.status === 'playing', expired: before !== 'expired' && room.status === 'expired' };
+      }
+      database.exec('ROLLBACK');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
     }
   }
   throw new RoomError('BUSY');
