@@ -27,10 +27,6 @@ try {
   const guardExit = await once(guard,'exit');
   assert.notEqual(guardExit[0],0,'production server must refuse to start without APP_ORIGIN');
   console.log('Production origin configuration guard passed.');
-  const guard = spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'production',PORT:String(port+1),GAME_DB_PATH:join(dir,'production-guard.sqlite'),APP_ORIGIN:''},stdio:['ignore','pipe','pipe']});
-  const guardExit = await once(guard,'exit');
-  assert.notEqual(guardExit[0],0,'production server must refuse to start without APP_ORIGIN');
-  console.log('Production origin configuration guard passed.');
 } finally {
   child.kill('SIGTERM');
   await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,1500))]);
