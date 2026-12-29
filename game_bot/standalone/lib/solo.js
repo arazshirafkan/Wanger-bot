@@ -9,7 +9,7 @@ import { db, sql, database } from './db.js';
 import * as cw from '../../tgcloud/lib/games/codeword.js';
 import * as fusion from '../../tgcloud/lib/games/fusion.js';
 import { fail } from './errors.js';
-import { bumpCounter, leaderboard, recordResult } from './store.js';
+import { bumpCounter, bumpCounterSync, leaderboard, recordResultSync } from './store.js';
 import * as en from '../../tgcloud/lib/words/en.js';
 import * as fa from '../../tgcloud/lib/words/fa.js';
 import * as fr from '../../tgcloud/lib/words/fr.js';
@@ -75,13 +75,13 @@ export async function codeword(input, env) {
   const status = s.exact === cw.LENGTH ? 'won' : (guesses.length >= cw.MAX_GUESSES ? 'lost' : 'play');
   database.exec('BEGIN IMMEDIATE');
   try {
-    const r = await db.run(sql`UPDATE codeword SET guesses = ${JSON.stringify(guesses)}, status = ${status}, updated_at = ${env.now}
+    const r = db.run(sql`UPDATE codeword SET guesses = ${JSON.stringify(guesses)}, status = ${status}, updated_at = ${env.now}
       WHERE id = ${row.id} AND guesses = ${row.guesses}`);
     if (!r.rowsAffected) throw fail('STALE');
     if (status !== 'play') {
       const won = status === 'won';
-      await recordResult(userId, 'codeword', { played: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, score: won ? cw.pointsFor(guesses.length) : 0 }, row.chat);
-      await bumpCounter('played_codeword');
+      recordResultSync(userId, 'codeword', { played: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, score: won ? cw.pointsFor(guesses.length) : 0 }, row.chat);
+      bumpCounterSync('played_codeword');
     }
     database.exec('COMMIT');
   } catch (error) { database.exec('ROLLBACK'); throw error; }
@@ -105,15 +105,15 @@ export async function fusionGame(input, env) {
   let score;
   database.exec('BEGIN IMMEDIATE');
   try {
-    const run = await db.get(sql`SELECT * FROM fusion_runs WHERE id = ${input.run} AND user_id = ${userId}`);
+    const run = db.get(sql`SELECT * FROM fusion_runs WHERE id = ${input.run} AND user_id = ${userId}`);
     if (!run || run.status !== 'play') throw fail('NO_RUN');
     const result = fusion.replay(Number(run.seed), input.moves);
     if (result.error) throw fail(result.error);
     if (result.moves && (env.now - Number(run.created_at)) * 1000 < result.moves * MIN_MS_PER_MOVE) throw fail('TOO_FAST');
-    const done = await db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
+    const done = db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
     if (!done.rowsAffected) throw fail('NO_RUN');
-    await recordResult(userId, 'fusion', { played: 1, score: result.score }, run.chat, true);
-    await bumpCounter('played_fusion');
+    recordResultSync(userId, 'fusion', { played: 1, score: result.score }, run.chat, true);
+    bumpCounterSync('played_fusion');
     score = result.score;
     database.exec('COMMIT');
   } catch (error) { database.exec('ROLLBACK'); throw error; }
