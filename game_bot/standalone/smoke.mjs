@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const dir=mkdtempSync(join(tmpdir(),'wanger-api-smoke-'));
 const port=18000+Math.floor(Math.random()*10000);
-const child=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'test',PORT:String(port),GAME_DB_PATH:join(dir,'smoke.sqlite'),APP_ORIGIN:''},stdio:['ignore','pipe','pipe']});
+const child=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'test',PORT:String(port),GAME_DB_PATH:join(dir,'smoke.sqlite'),APP_ORIGIN:'',TRUST_PROXY:'false'},stdio:['ignore','pipe','pipe']});
 let logs='';
 child.stdout.on('data',d=>{logs+=d.toString()});
 child.stderr.on('data',d=>{logs+=d.toString()});
@@ -60,8 +60,9 @@ try {
   assert.equal(replayReset.status,400,'a password reset token cannot be replayed');
   const revokedSession=await fetch(origin+'/api/auth/me',{headers:{'cookie':'wanger_session='+encodeURIComponent(tokenA)}});
   assert.equal(revokedSession.status,401,'password reset revokes existing sessions');
-  const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify({token:verifyToken})});
+  const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin,'x-forwarded-proto':'https'},body:JSON.stringify({token:verifyToken})});
   assert.equal(verifyResponse.status,200,'a valid verification token is accepted once');
+  assert.doesNotMatch(verifyResponse.headers.get('set-cookie')||/; Secure/i,'an untrusted forwarded-proto header must not mark cookies Secure');
   const replayVerify=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin':origin},body:JSON.stringify({token:verifyToken})});
   assert.equal(replayVerify.status,400,'an email verification token cannot be replayed');
   console.log('Auth token replay and session revocation checks passed.');
