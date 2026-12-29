@@ -153,6 +153,20 @@ jobs:
         run: |
           npm audit --json > /tmp/game-bot-audit.json || true
           node -e "const a=require('/tmp/game-bot-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url})})); console.log('audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{}));"
+      - name: Apply dependency security fixes for validation
+        run: |
+          npm audit fix --force || true
+          npm audit --json > /tmp/game-bot-audit-after.json || true
+          node -e "const a=require('/tmp/game-bot-audit-after.json'); console.log('post-fix audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));"
+      - name: Upload dependency manifests for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-bot-dependency-manifests-${{ github.run_id }}
+          path: |
+            game_bot/package.json
+            game_bot/package-lock.json
+          if-no-files-found: error
       - run: node --check standalone/server.mjs && node --check standalone/lib/db.js && node --check standalone/lib/rooms.js && node --check standalone/lib/solo.js
       - run: npm test
       - run: npm run build
