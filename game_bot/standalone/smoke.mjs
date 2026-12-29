@@ -33,12 +33,15 @@ try {
   const db = new DatabaseSync(join(dir,'smoke.sqlite'));
   const userA = randomUUID(), userB = randomUUID();
   const tokenA = randomBytes(32).toString('base64url'), tokenB = randomBytes(32).toString('base64url');
+  const resetToken = randomBytes(32).toString('base64url'), verifyToken = randomBytes(32).toString('base64url');
   const hash = (value) => createHash('sha256').update(value).digest('hex');
   const timestamp = Math.floor(Date.now()/1000);
   for (const [id,email,token] of [[userA,'a@example.test',tokenA],[userB,'b@example.test',tokenB]]) {
-    db.prepare('INSERT INTO users(id,email,name,password_hash,email_verified_at,created_at) VALUES(?,?,?,?,?,?)').run(id,email,'Player','test-hash',timestamp,timestamp);
+    db.prepare('INSERT INTO users(id,email,name,password_hash,email_verified_at,created_at) VALUES(?,?,?,?,?,?)').run(id,email,'Player','test-hash',id===userA?timestamp:null,timestamp);
     db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(token),id,timestamp+3600);
   }
+  db.prepare('INSERT INTO password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(resetToken),userA,timestamp+3600);
+  db.prepare('INSERT INTO email_verifications(token_hash,user_id,expires_at) VALUES(?,?,?)').run(hash(verifyToken),userB,timestamp+3600);
   const roomId = 'SmokeRoom001';
   const seats = JSON.stringify([{id:userA,name:'Player A',here:true,at:timestamp},null]);
   db.prepare("INSERT INTO rooms(id,game,status,creator,seats,opts,meta,ver,lang,created_at,updated_at) VALUES(?,?, 'waiting', ?, ?, '{}','{}',0,'en',?,?)").run(roomId,'ttt',userA,seats,timestamp,timestamp);
@@ -49,7 +52,19 @@ try {
   assert.equal(unauthorized.status,404,'a signed-in non-player must not read a private room');
   const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
   assert.equal(authorized.status,200,'a seated player can read the room');
-  console.log('Room membership authorization checks passed.');
+  const origin='http://127.0.0.1:'+port;
+  const resetBody={token:resetToken,password:'a-new-test-password-long-enough'};
+  const resetResponse=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify(resetBody)});
+  assert.equal(resetResponse.status,200,'a valid password reset token is accepted once');
+  const replayReset=await fetch(origin+'/api/auth/reset-password',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify(resetBody)});
+  assert.equal(replayReset.status,400,'a password reset token cannot be replayed');
+  const revokedSession=await fetch(origin+'/api/auth/me',{headers:{'cookie':'wanger_session='+encodeURIComponent(tokenA)}});
+  assert.equal(revokedSession.status,401,'password reset revokes existing sessions');
+  const verifyResponse=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify({token:verifyToken})});
+  assert.equal(verifyResponse.status,200,'a valid verification token is accepted once');
+  const replayVerify=await fetch(origin+'/api/auth/verify',{method:'POST',headers:{'content-type':'application/json','origin},body:JSON.stringify({token:verifyToken})});
+  assert.equal(replayVerify.status,400,'an email verification token cannot be replayed');
+  console.log('Auth token replay and session revocation checks passed.');
 } finally {
   child.kill('SIGTERM');
   await Promise.race([once(child,'exit'),new Promise(resolve=>setTimeout(resolve,1500))]);
