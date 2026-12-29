@@ -29,6 +29,17 @@ try {
   const guardExit = await once(guard,'exit');
   assert.notEqual(guardExit[0],0,'production server must refuse to start without APP_ORIGIN');
   console.log('Production origin configuration guard passed.');
+  const productionBase={...process.env,NODE_ENV:'production',APP_ORIGIN:'https://game.example.com',RESEND_API_KEY:'re_test_placeholder',MAIL_FROM:'noreply@example.com'};
+  const storageGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...productionBase,PORT:String(port+2),GAME_DB_PATH:'relative.sqlite'},stdio:['ignore','pipe','pipe']});
+  const storageExit=await once(storageGuard,'exit');
+  assert.notEqual(storageExit[0],0,'production server must require an absolute persistent database path');
+  const mailGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...process.env,NODE_ENV:'production',PORT:String(port+3),APP_ORIGIN:'https://game.example.com',GAME_DB_PATH:join(dir,'mail-guard.sqlite')},stdio:['ignore','pipe','pipe']});
+  const mailExit=await once(mailGuard,'exit');
+  assert.notEqual(mailExit[0],0,'production server must require a verified mail provider configuration');
+  const telegramGuard=spawn(process.execPath,['standalone/server.mjs'],{env:{...productionBase,PORT:String(port+4),GAME_DB_PATH:join(dir,'telegram-guard.sqlite'),TELEGRAM_BOT_TOKEN:'test-token'},stdio:['ignore','pipe','pipe']});
+  const telegramExit=await once(telegramGuard,'exit');
+  assert.notEqual(telegramExit[0],0,'production server must reject incomplete Telegram migration secrets');
+  console.log('Production storage, mail and Telegram secret guards passed.');
 
   const db = new DatabaseSync(join(dir,'smoke.sqlite'));
   const userA = randomUUID(), userB = randomUUID();
@@ -52,6 +63,13 @@ try {
   assert.equal(unauthorized.status,404,'a signed-in non-player must not read a private room');
   const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
   assert.equal(authorized.status,200,'a seated player can read the room');
+  const crossOrigin = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'https://evil.example','cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
+  assert.equal(crossOrigin.status,403,'cross-origin cookie-authenticated mutations must be rejected');
+  const inviteUnauthorized = await fetch('http://127.0.0.1:'+port+'/api/prepareInvite',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({room:roomId})});
+  assert.equal(inviteUnauthorized.status,404,'only room members can prepare invite links');
+  const concurrent = await Promise.all(Array.from({length:25},()=>fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})})));
+  assert.ok(concurrent.every(x=>x.status===200),'concurrent room polling must not produce server errors');
+  console.log('Room authorization, CSRF and concurrent polling checks passed.');
   const origin='http://127.0.0.1:'+port;
   const botToken='test-token-for-unit-tests-only';
   function signedInitData(telegramUser) {
