@@ -15,6 +15,7 @@
  * taken by someone who has opened the room; a reservation nobody opens is released after RESERVE_TTL.
  * Lobby actions (options, bots) belong to the creator if present, else to the first present player.
  */
+import { randomInt } from 'node:crypto';
 import { db, sql } from './db.js';
 import * as bg from '../../tgcloud/lib/games/backgammon.js';
 import * as chess from '../../tgcloud/lib/games/chess.js';
@@ -30,7 +31,7 @@ import { bumpCounter, nowSec, recordResult } from './store.js';
 export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-export function newRoomId(rng = Math.random) {
+export function newRoomId(rng = () => randomInt(0, ID_CHARS.length)) {
   let s = '';
   for (let i = 0; i < 12; i += 1) s += ID_CHARS[Math.floor(rng() * ID_CHARS.length)];
   return s;
