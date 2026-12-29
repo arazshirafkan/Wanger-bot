@@ -152,16 +152,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: game_bot/package-lock.json
+      - name: Regenerate lockfile with patched transitive dependencies
+        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - name: Report dependency audit findings
         run: |
           npm audit --json > /tmp/game-bot-audit.json || true
           node -e "const a=require('/tmp/game-bot-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x==='string'?x:{name:x.name,title:x.title,url:x.url})})); console.log('audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{}));"
-      - name: Apply dependency security fixes for validation
-        run: |
-          for attempt in 1 2; do npm audit fix --force || true; done
-          npm audit --json > /tmp/game-bot-audit-after.json || true
-          node -e "const a=require('/tmp/game-bot-audit-after.json'); console.log('post-fix audit totals:',JSON.stringify(a.metadata?.vulnerabilities||{})); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(JSON.stringify({name,severity:v.severity,range:v.range,fixAvailable:v.fixAvailable}));"
+      - name: Enforce clean dependency audit
+        run: npm audit --audit-level=low
       - name: Upload dependency manifests for review
         if: always()
         uses: actions/upload-artifact@v4
@@ -181,8 +180,6 @@ jobs:
       - name: Exercise the Mini App in real Chromium
         run: npm run test:ui
       - run: docker build -t wanger-game-standalone .
-      - name: Require a clean dependency audit
-        run: npm audit --audit-level=low
       - name: Commit validated dependency fixes and queue CI for the new commit
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
