@@ -5,7 +5,7 @@
  * Fusion: the server hands out a seed, the Mini App plays, then submits its moves; the server
  * replays them (lib/games/fusion.js) and only the replayed score counts. Too-fast games are refused.
  */
-import { db, sql } from './db.js';
+import { db, sql, database } from './db.js';
 import * as cw from '../../tgcloud/lib/games/codeword.js';
 import * as fusion from '../../tgcloud/lib/games/fusion.js';
 import { fail } from './errors.js';
@@ -73,14 +73,18 @@ export async function codeword(input, env) {
   const s = cw.score(word, row.answer);
   guesses.push({ w: word, exact: s.exact, near: s.near });
   const status = s.exact === cw.LENGTH ? 'won' : (guesses.length >= cw.MAX_GUESSES ? 'lost' : 'play');
-  const r = await db.run(sql`UPDATE codeword SET guesses = ${JSON.stringify(guesses)}, status = ${status}, updated_at = ${env.now}
-    WHERE id = ${row.id} AND guesses = ${row.guesses}`);
-  if (!r.rowsAffected) throw fail('STALE');
-  if (status !== 'play') {
-    const won = status === 'won';
-    await recordResult(userId, 'codeword', { played: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, score: won ? cw.pointsFor(guesses.length) : 0 }, row.chat);
-    await bumpCounter('played_codeword');
-  }
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const r = await db.run(sql`UPDATE codeword SET guesses = ${JSON.stringify(guesses)}, status = ${status}, updated_at = ${env.now}
+      WHERE id = ${row.id} AND guesses = ${row.guesses}`);
+    if (!r.rowsAffected) throw fail('STALE');
+    if (status !== 'play') {
+      const won = status === 'won';
+      await recordResult(userId, 'codeword', { played: 1, wins: won ? 1 : 0, losses: won ? 0 : 1, score: won ? cw.pointsFor(guesses.length) : 0 }, row.chat);
+      await bumpCounter('played_codeword');
+    }
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
   return cwView({ ...row, guesses: JSON.stringify(guesses), status });
 }
 
@@ -98,15 +102,21 @@ export async function fusionGame(input, env) {
     return { run: Number(r.rows[0].id), seed };
   }
   if (input.action !== 'submit' || !Number.isInteger(input.run)) throw fail('BAD_ACTION');
-  const run = await db.get(sql`SELECT * FROM fusion_runs WHERE id = ${input.run} AND user_id = ${userId}`);
-  if (!run || run.status !== 'play') throw fail('NO_RUN');
-  const result = fusion.replay(Number(run.seed), input.moves);
-  if (result.error) throw fail(result.error);
-  if (result.moves && (env.now - Number(run.created_at)) * 1000 < result.moves * MIN_MS_PER_MOVE) throw fail('TOO_FAST');
-  const done = await db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
-  if (!done.rowsAffected) throw fail('NO_RUN');
-  await recordResult(userId, 'fusion', { played: 1, score: result.score }, run.chat, true);
-  await bumpCounter('played_fusion');
+  let score;
+  database.exec('BEGIN IMMEDIATE');
+  try {
+    const run = await db.get(sql`SELECT * FROM fusion_runs WHERE id = ${input.run} AND user_id = ${userId}`);
+    if (!run || run.status !== 'play') throw fail('NO_RUN');
+    const result = fusion.replay(Number(run.seed), input.moves);
+    if (result.error) throw fail(result.error);
+    if (result.moves && (env.now - Number(run.created_at)) * 1000 < result.moves * MIN_MS_PER_MOVE) throw fail('TOO_FAST');
+    const done = await db.run(sql`UPDATE fusion_runs SET status = 'done', score = ${result.score} WHERE id = ${run.id} AND status = 'play'`);
+    if (!done.rowsAffected) throw fail('NO_RUN');
+    await recordResult(userId, 'fusion', { played: 1, score: result.score }, run.chat, true);
+    await bumpCounter('played_fusion');
+    score = result.score;
+    database.exec('COMMIT');
+  } catch (error) { database.exec('ROLLBACK'); throw error; }
   const board = await leaderboard('fusion', userId, null);
-  return { score: result.score, best: board.me, rank: board.rank };
+  return { score, best: board.me, rank: board.rank };
 }
