@@ -43,9 +43,9 @@ try {
   const seats = JSON.stringify([{id:userA,name:'Player A',here:true,at:timestamp},null]);
   db.prepare("INSERT INTO rooms(id,game,status,creator,seats,opts,meta,ver,lang,created_at,updated_at) VALUES(?,?, 'waiting', ?, ?, '{}','{}',0,'en',?,?)").run(roomId,'ttt',userA,seats,timestamp,timestamp);
   db.close();
-  const unauthorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({room:roomId,since:0})});
+  const unauthorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({room:roomId,since:0})});
   assert.equal(unauthorized.status,404,'a signed-in non-player must not read a private room');
-  const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
+  const authorized = await fetch('http://127.0.0.1:'+port+'/api/getState',{method:'POST',headers:{'content-type':'application/json','origin':'http://127.0.0.1:'+port,'cookie':'wanger_session='+encodeURIComponent(tokenA)},body:JSON.stringify({room:roomId,since:0})});
   assert.equal(authorized.status,200,'a seated player can read the room');
   console.log('Room membership authorization checks passed.');
 } finally {
