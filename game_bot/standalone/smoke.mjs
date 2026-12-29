@@ -56,7 +56,7 @@ try {
   const botToken='test-token-for-unit-tests-only';
   function signedInitData(telegramUser) {
     const params=new URLSearchParams({auth_date:String(timestamp),query_id:'test-query',user:JSON.stringify(telegramUser)});
-    const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>key+'='+value).join('\\n');
+    const check=[...params.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>key+'='+value).join('\n');
     const secret=createHmac('sha256','WebAppData').update(botToken).digest();
     params.set('hash',createHmac('sha256',secret).update(check).digest('hex'));
     return params.toString();
