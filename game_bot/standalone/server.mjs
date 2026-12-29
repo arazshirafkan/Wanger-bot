@@ -213,8 +213,8 @@ async function route(req,res) {
       try {
         const previous=database.prepare('SELECT payload_hash FROM migration_imports WHERE telegram_user_id=?').get(String(payload.telegramUserId));
         if(previous) {
-          database.exec('COMMIT');
           if(previous.payload_hash!==payloadHash) throw new HttpError(409,'TELEGRAM_DATA_ALREADY_IMPORTED');
+          database.exec('COMMIT');
           return json(res,200,{ok:true,alreadyImported:true});
         }
         for(const row of stats) {
