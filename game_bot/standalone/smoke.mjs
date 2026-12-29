@@ -87,7 +87,9 @@ try {
   const verifyDb = new DatabaseSync(join(dir,'smoke.sqlite'));
   const importedStats=verifyDb.prepare("SELECT played,wins,score FROM stats WHERE user_id=? AND game='ttt'").get(userB);
   verifyDb.close();
-  assert.deepEqual(importedStats,{played:4,wins:3,score:9},'imported game history is committed once');
+  assert.equal(importedStats.played,4,'imported played count is committed');
+  assert.equal(importedStats.wins,3,'imported win count is committed');
+  assert.equal(importedStats.score,9,'imported score is committed');
   const tamperedPayload={...migrationPayload,stats:[{game:'ttt',played:400,wins:400,losses:0,draws:0,score:999}]};
   const tamperedImport=await fetch(origin+'/api/auth/import-telegram',{method:'POST',headers:{'content-type':'application/json','origin':origin,'cookie':'wanger_session='+encodeURIComponent(tokenB)},body:JSON.stringify({payload:tamperedPayload,signature:migrationSignature})});
   assert.equal(tamperedImport.status,401,'tampered migration data is rejected');
