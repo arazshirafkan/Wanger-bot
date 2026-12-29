@@ -31,9 +31,12 @@ import { bumpCounter, nowSec, recordResult } from './store.js';
 export const MODS = { ttt, bg, hokm, ludo, chess, reversi, dots, rps };
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-export function newRoomId(rng = () => randomInt(0, ID_CHARS.length)) {
+export function newRoomId(rng = null) {
   let s = '';
-  for (let i = 0; i < 12; i += 1) s += ID_CHARS[Math.floor(rng() * ID_CHARS.length)];
+  for (let i = 0; i < 12; i += 1) {
+    const index = rng ? Math.floor(rng() * ID_CHARS.length) : randomInt(0, ID_CHARS.length);
+    s += ID_CHARS[index];
+  }
   return s;
 }
 export const validRoomId = (id) => typeof id === 'string' && /^[A-Za-z0-9]{12}$/.test(id);
