@@ -81,6 +81,10 @@ export default {
   cmd_start: 'باز کردن بازی‌ها',
   cmd_language: 'تغییر زبان',
   cmd_help: 'راهنمای بازی',
+  cmd_connect: 'اتصال حساب وانگر',
+  connect_open: 'وانگر گیم را داخل تلگرام باز کن، وارد حساب شو و از تنظیمات هویت تلگرامت را متصل کن.',
+  connect_button: 'باز کردن وانگر گیم مستقل',
+  connect_unavailable: 'دسترسی مستقل هنوز پیکربندی نشده است. بعداً دوباره تلاش کن.',
   inline_room_title: 'ورود به این اتاق {game}',
 
   admin_title: '🛠 <b>پنل مالک</b>',
