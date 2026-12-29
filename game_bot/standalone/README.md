@@ -67,7 +67,23 @@ Required environment:
 - `PORT`: listening port; default `8787`.
 - `TRUST_PROXY=true`: optional; enable only when the trusted reverse proxy overwrites `X-Forwarded-For`. Otherwise the service deliberately uses the direct socket address for rate limits.
 
-Never commit secrets or a production database. Use HTTPS at the reverse proxy. Restrict access to the database volume and backups. Monitor disk space and test backup restoration. The current service does not yet include a production email domain setup, managed PostgreSQL, distributed realtime, automated backups, or deployment automation.
+### Encrypted local backups
+
+Set `BACKUP_ENCRYPTION_KEY` to a separate 32-byte key encoded as 64 hexadecimal characters. Keep it outside the database volume and never commit it. The backup utility creates AES-256-GCM encrypted snapshots, writes them atomically, and prunes old local backups:
+
+```sh
+BACKUP_ENCRYPTION_KEY=[64-hex-character-secret] BACKUP_KEEP=14 npm run backup:standalone
+```
+
+Restore into a new path first (do not overwrite the live database until the restored copy has been checked):
+
+```sh
+BACKUP_ENCRYPTION_KEY=[same-secret] node standalone/restore.mjs /data/backups/backup.sqlite.enc /data/restore-check.sqlite
+```
+
+This is an encrypted local backup mechanism, not yet off-site backup automation. Schedule it with the host's supported scheduler, copy encrypted files to a separate storage provider, and perform a restore drill. Losing the encryption key makes backups unrecoverable.
+
+Never commit secrets or a production database. Use HTTPS at the reverse proxy. Restrict access to the database volume and backups. Monitor disk space and test backup restoration. The current service does not yet include a production email domain setup, managed PostgreSQL, distributed realtime, off-site backup automation, or deployment automation.
 
 ## API surface
 
