@@ -152,6 +152,12 @@ jobs:
       - run: node --check standalone/server.mjs && node --check standalone/lib/db.js && node --check standalone/lib/rooms.js && node --check standalone/lib/solo.js
       - run: npm test
       - run: npm run build
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Exercise the Mini App in real Chromium
+        run: npm run test:ui
       - run: docker build -t wanger-game-standalone .
 
   # Wanger Stickers (wanger-stickers/, @Wanger_Motionbot): the server's unit and end-to-end tests. The Mini App's
