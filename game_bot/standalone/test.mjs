@@ -27,12 +27,22 @@ try {
   result=await mutate(roomId,moveChange(b.id,{type:'mark',cell:1},state.ver,Math.random,now(),{}));
   assert.equal(result.room.state.b.slice(0,2),'XO');
   await assert.rejects(()=>mutate(roomId,moveChange(a.id,{type:'mark',cell:2},state.ver,Math.random,now(),{})),e=>e instanceof RoomError&&e.code==='STALE');
+  let turn=view(result.room,a.id,now());
+  result=await mutate(roomId,moveChange(a.id,{type:'mark',cell:3},turn.ver,Math.random,now(),{}));
+  turn=view(result.room,b.id,now());
+  result=await mutate(roomId,moveChange(b.id,{type:'mark',cell:4},turn.ver,Math.random,now(),{}));
+  turn=view(result.room,a.id,now());
+  result=await mutate(roomId,moveChange(a.id,{type:'mark',cell:6},turn.ver,Math.random,now(),{}));
+  assert.equal(result.room.status,'finished','winning move finishes the game');
+  const aStats=await userStats(a.id), bStats=await userStats(b.id);
+  assert.equal(aStats.find(x=>x.game==='ttt')?.wins,1,'winner stats are committed with the room finish');
+  assert.equal(bStats.find(x=>x.game==='ttt')?.losses,1,'loser stats are committed with the room finish');
   const cw=await codeword({action:'state',mode:'daily',lang:'en'},{user:{user_id:a.id,lang:'en'},now:now(),chat:null});
   assert.equal(cw.guesses.length,0);
   assert.equal(cw.answer,null,'daily answer is not leaked before game end');
   const run=await fusionGame({action:'start'},{user:{user_id:a.id,lang:'en'},now:now(),chat:null});
   assert.ok(Number.isInteger(run.run)&&Number.isInteger(run.seed));
-  assert.equal((await userStats(a.id)).length,0);
+  assert.ok((await userStats(a.id)).length>0,'completed multiplayer games persist player statistics');
   console.log('Standalone API domain checks passed: identity, multiplayer room, move validation, stale-write rejection, Codeword secrecy, Fusion seed issuance.');
 } finally {
   database.close();
