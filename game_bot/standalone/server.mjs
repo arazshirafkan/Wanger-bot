@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +47,27 @@ function verifyPassword(password, encoded) { const [scheme,salt,hash]=String(enc
 function newSession(userId) { const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),userId,now()+SESSION_TTL); return token; }
 function currentUser(req) { const token=cookies(req)[cookieName]; if(!token) throw new HttpError(401,'AUTH_REQUIRED'); const row=database.prepare('SELECT u.id,u.email,u.name,u.lang,u.email_verified_at,s.expires_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.revoked_at IS NULL').get(sha(token)); if(!row||row.expires_at<now()) throw new HttpError(401,'AUTH_REQUIRED'); if(!row.email_verified_at) throw new HttpError(403,'EMAIL_NOT_VERIFIED'); return row; }
 function publicUser(u) { return {id:u.id,name:u.name,lang:u.lang,owner:false,email:u.email}; }
+function verifyTelegramInitData(raw) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) throw new HttpError(503,'TELEGRAM_LINK_NOT_CONFIGURED');
+  if (typeof raw !== 'string' || raw.length < 20 || raw.length > 8192) throw new HttpError(400,'INVALID_TELEGRAM_PROOF');
+  const params = new URLSearchParams(raw);
+  const values = [...params.entries()];
+  if (values.length !== new Set(values.map(([key]) => key)).size) throw new HttpError(400,'INVALID_TELEGRAM_PROOF');
+  const hash = params.get('hash') || '';
+  if (!/^[a-f0-9]{64}$/i.test(hash)) throw new HttpError(401,'INVALID_TELEGRAM_PROOF');
+  const authDate = Number(params.get('auth_date'));
+  if (!Number.isSafeInteger(authDate) || authDate > now() + 30 || now() - authDate > 86400) throw new HttpError(401,'EXPIRED_TELEGRAM_PROOF');
+  const check = values.filter(([key]) => key !== 'hash').sort(([a],[b]) => a.localeCompare(b)).map(([key,value]) => key+'='+value).join('\\n');
+  const secret = createHmac('sha256','WebAppData').update(botToken).digest();
+  const expected = createHmac('sha256',secret).update(check).digest();
+  const supplied = Buffer.from(hash,'hex');
+  if (expected.length !== supplied.length || !timingSafeEqual(expected,supplied)) throw new HttpError(401,'INVALID_TELEGRAM_PROOF');
+  let user;
+  try { user = JSON.parse(params.get('user') || 'null'); } catch { throw new HttpError(401,'INVALID_TELEGRAM_PROOF'); }
+  if (!user || !Number.isSafeInteger(user.id) || user.id <= 0) throw new HttpError(401,'INVALID_TELEGRAM_PROOF');
+  return user;
+}
 async function sendVerification(email, name, token) {
   if(!process.env.RESEND_API_KEY||!process.env.MAIL_FROM) throw new HttpError(503,'EMAIL_DELIVERY_NOT_CONFIGURED','Email verification is not configured on this server.');
   const url=new URL('/verify',APP_ORIGIN||'http://localhost:'+PORT); url.searchParams.set('token',token);
@@ -166,6 +187,21 @@ async function route(req,res) {
     const user=currentUser(req);
     rateLimit(req,'user:'+user.id,300,60);
     if(req.method!=='POST') throw new HttpError(405,'METHOD_NOT_ALLOWED');
+    if(path==='/api/auth/link-telegram') {
+      rateLimit(req,'telegram-link:'+user.id,5,3600);
+      const telegramUser = verifyTelegramInitData(input.initData);
+      const subject = String(telegramUser.id);
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        const byTelegram = database.prepare("SELECT user_id FROM external_identities WHERE provider='telegram' AND provider_subject=?").get(subject);
+        if (byTelegram && byTelegram.user_id !== user.id) throw new HttpError(409,'TELEGRAM_ALREADY_LINKED');
+        const byAccount = database.prepare("SELECT provider_subject FROM external_identities WHERE provider='telegram' AND user_id=?").get(user.id);
+        if (byAccount && byAccount.provider_subject !== subject) throw new HttpError(409,'ACCOUNT_ALREADY_LINKED');
+        if (!byTelegram) database.prepare("INSERT INTO external_identities(provider,provider_subject,user_id,linked_at) VALUES('telegram',?,?,?)").run(subject,user.id,now());
+        database.exec('COMMIT');
+      } catch(e) { database.exec('ROLLBACK'); throw e; }
+      return json(res,200,{ok:true,telegram:{id:telegramUser.id,firstName:String(telegramUser.first_name||'').slice(0,64),username:String(telegramUser.username||'').slice(0,64)}});
+    }
     if(path==='/api/boot') return json(res,200,{me:publicUser(user),join:{ok:true}});
     if(path==='/api/profile') {
       const rows=await userStats(user.id), games={}; for(const r of rows) games[r.game]={played:Number(r.played),wins:Number(r.wins),losses:Number(r.losses),draws:Number(r.draws),score:Number(r.score)};
