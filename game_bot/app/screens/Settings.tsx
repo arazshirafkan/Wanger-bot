@@ -13,6 +13,7 @@ export function Settings() {
   const { setLanguage } = useApp();
   const [vib, setVib] = useState(hapticsEnabled());
   const [busy, setBusy] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
 
   async function linkTelegram() {
     if (linkBusy || !webApp?.initData) return;
