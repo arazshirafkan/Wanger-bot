@@ -90,8 +90,9 @@ try {
   page.on('pageerror',e=>pageErrors.push(e.message));
   await page.addInitScript(({initData,telegramUserId,envelope})=>{
     const noop=()=>{};
+    const standaloneReset=location.pathname==='/reset'||localStorage.getItem('standalone-ui-reset')==='1';
     window.Telegram={WebApp:{
-      initData,
+      initData:standaloneReset?'':initData,
       initDataUnsafe:{user:{id:Number(telegramUserId),first_name:'Standalone',username:'standalone_ui_test',language_code:'en'},query_id:'AAEAAE-standalone-ui-test'},
       platform:'ios',version:'8.0',colorScheme:'dark',themeParams:{},
       ready:noop,expand:noop,onEvent:noop,offEvent:noop,isVersionAtLeast:()=>true,
@@ -133,7 +134,7 @@ try {
 
   await page.getByText('↪ Sign out',{exact:true}).click();
   await page.waitForSelector('.auth-card');
-  await page.evaluate(()=>{window.Telegram.WebApp.initData='';});
+  await page.evaluate(()=>localStorage.setItem('standalone-ui-reset','1'));
   await page.goto(origin+`/reset?token=${encodeURIComponent(resetToken)}`);
   await page.waitForSelector('.auth-card');
   await page.locator('input[type="password"]').fill(newPassword);
