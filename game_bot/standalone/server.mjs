@@ -41,7 +41,7 @@ function cookies(req) {
 }
 function sessionCookie(token, secure) { return `${cookieName}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL}${secure?'; Secure':''}`; }
 function clearCookie(secure) { return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure?'; Secure':''}`; }
-function body(req) { return new Promise((resolve,reject)=>{let raw='';req.on('data',c=>{raw+=c;if(raw.length>65536){reject(new HttpError(413,'BODY_TOO_LARGE'));req.destroy()}});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{})}catch{reject(new HttpError(400,'BAD_JSON'))}});req.on('error',reject)}); }
+function body(req) { return new Promise((resolve,reject)=>{let raw='',size=0;req.on('data',chunk=>{size+=chunk.length;if(size>65536){reject(new HttpError(413,'BODY_TOO_LARGE'));req.destroy();return}raw+=chunk.toString('utf8')});req.on('end',()=>{try{resolve(raw?JSON.parse(raw):{})}catch{reject(new HttpError(400,'BAD_JSON'))}});req.on('error',reject)}); }
 function passwordHash(password) { const salt=randomBytes(16); const hash=scryptSync(password,salt,64,{N:16384,r:8,p:1}); return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`; }
 function verifyPassword(password, encoded) { const [scheme,salt,hash]=String(encoded).split('$'); if(scheme!=='scrypt'||!salt||!hash)return false; const actual=scryptSync(password,Buffer.from(salt,'hex'),64,{N:16384,r:8,p:1}); const expected=Buffer.from(hash,'hex'); return actual.length===expected.length&&timingSafeEqual(actual,expected); }
 function newSession(userId) { const token=randomBytes(32).toString('base64url'); database.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').run(sha(token),userId,now()+SESSION_TTL); return token; }
@@ -128,6 +128,7 @@ async function route(req,res) {
         const consumed=database.prepare('UPDATE password_resets SET used_at=? WHERE token_hash=? AND used_at IS NULL AND expires_at>=?').run(now(),sha(token),now());
         if(Number(consumed.changes)!==1) throw new HttpError(400,'INVALID_OR_EXPIRED_TOKEN');
         database.prepare('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL').run(now(),row.user_id);
+        database.prepare('UPDATE password_resets SET used_at=? WHERE user_id=? AND used_at IS NULL').run(now(),row.user_id);
         resetUserId=row.user_id;
         database.exec('COMMIT');
       } catch(e) { database.exec('ROLLBACK'); throw e; }
