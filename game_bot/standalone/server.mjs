@@ -195,7 +195,7 @@ async function route(req,res) {
       const expected=createHmac('sha256',secret).update(canonical).digest();
       const supplied=Buffer.from(signature,'hex');
       if(expected.length!==supplied.length || !timingSafeEqual(expected,supplied)) throw new HttpError(401,'INVALID_MIGRATION_SIGNATURE');
-      if(payload.version!==1 || !/^\\d{1,20}$/.test(String(payload.telegramUserId||'')) || !Number.isSafeInteger(payload.exportedAt) || payload.exportedAt>now()+60 || now()-payload.exportedAt>30*86400) throw new HttpError(400,'INVALID_MIGRATION_PAYLOAD');
+      if(payload.version!==1 || !/^\d{1,20}$/.test(String(payload.telegramUserId||'')) || !Number.isSafeInteger(payload.exportedAt) || payload.exportedAt>now()+60 || now()-payload.exportedAt>30*86400) throw new HttpError(400,'INVALID_MIGRATION_PAYLOAD');
       const identity=database.prepare("SELECT user_id FROM external_identities WHERE provider='telegram' AND provider_subject=?").get(String(payload.telegramUserId));
       if(!identity || identity.user_id!==user.id) throw new HttpError(403,'TELEGRAM_IDENTITY_NOT_LINKED');
       const stats=payload.stats, codewordRows=payload.codeword;
