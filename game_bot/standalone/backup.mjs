@@ -1,10 +1,10 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
 import { mkdirSync, existsSync, readdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
-import { resolve, join, basename } from 'node:path';
+import { resolve, join, basename, dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const databasePath = resolve(process.env.GAME_DB_PATH || './data/wanger-game.sqlite');
-const backupDir = resolve(process.env.BACKUP_DIR || './data/backups');
+const backupDir = resolve(process.env.BACKUP_DIR || join(dirname(databasePath), 'backups'));
 const keyHex = process.env.BACKUP_ENCRYPTION_KEY || '';
 const keep = Number(process.env.BACKUP_KEEP || 14);
 if (!existsSync(databasePath)) throw new Error('Database file does not exist; refusing to create an empty backup.');
@@ -15,7 +15,7 @@ mkdirSync(backupDir, { recursive: true });
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const tempSnapshot = join(backupDir, `.snapshot-${process.pid}.sqlite`);
 const tempEncrypted = join(backupDir, `.backup-${process.pid}.tmp`);
-const output = join(backupDir, `wanger-game-${stamp}.sqlite.enc`);
+const output = join(backupDir, `wanger-game-${stamp}-${randomBytes(3).toString('hex')}.sqlite.enc`);
 let database;
 try {
   database = new DatabaseSync(databasePath);
