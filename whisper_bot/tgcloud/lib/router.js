@@ -24,7 +24,7 @@
 //              n:<id> curious list · st, st:r, st:e:<sec> settings · bl, bl:add, bl:a, bk:<uid>, ub:<uid>
 //              wm media whisper · wo:<id> open a media whisper in the chat
 //   anonymous: an section · al, al:t, al:new link · ac:<cat> category · rt:<code>[:<n>] rating
-//              aw:<code> write again · ar:<id> reply · ab:<id> (un)block · ap:<id>, apy:<id> report
+//              aw:<code> write again · ah:<id> what a received message is · ar:<id> reply · ab:<id> (un)block · ap:<id>, apy:<id> report
 //              ae:<id>:<i>[:i] reaction · ib:<folder>:<cat|->:<page> inbox · iv:<id> view · ia archive
 //              ic:<id>[:<cat>] category · ix, ixy delete · ibb:<id> (un)block from the inbox · is:<folder> search
 //              uba:<ref> unblock · qd, qd:d, qd:c, qd:0, qd:p question · cd cards · fs, fs:o|l|p|t|s|i filters
@@ -384,6 +384,9 @@ export async function onCallback(cq) {
     messageId: msg ? msg.message_id : null,
     callbackId: cq && cq.id,
   });
+  // A received anonymous message keeps the layout it came with: "what it is" as its first button (ah:), or older, in its text.
+  const first = msg && msg.reply_markup && msg.reply_markup.inline_keyboard && msg.reply_markup.inline_keyboard[0];
+  ctx.headed = !!(first && first[0] && /^ah:/.test(String(first[0].callback_data || '')));
   let kv = null;
   try {
     const data = String((cq && cq.data) || '');
@@ -437,6 +440,7 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
   // Blocking is protection, so it works even before joining the channels.
   if (head === 'bk') return wpm.blockUser(ctx, user, a1);
   if (head === 'ab') return anon.toggleBlock(ctx, user, a1);
+  if (head === 'ah') return anon.showHead(ctx, user, a1); // the first button of a received message: what it is
 
   if (!isOwner && !(await menu.requireJoin(ctx, user, kv))) return answer(ctx, t(ctx.lang, 'join.first'));
 

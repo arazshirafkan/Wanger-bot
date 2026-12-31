@@ -198,7 +198,7 @@ function pressInline(uid, data, inlineId) {
   return analyse(tgcloudRun('handlers/callback_query', cq, { update: { update_id: updateId(), callback_query: cq } }));
 }
 
-function pressPm(uid, data, messageId = null) {
+function pressPm(uid, data, messageId = null, replyMarkup = null) {
   const n = seq++;
   const cq = {
     id: `${4000000000000 + n}`,
@@ -207,6 +207,7 @@ function pressPm(uid, data, messageId = null) {
     chat_instance: '-5170000000000000000',
     data,
   };
+  if (replyMarkup) cq.message.reply_markup = replyMarkup; // the pressed message's buttons, as Telegram sends them
   return analyse(tgcloudRun('handlers/callback_query', cq, { update: { update_id: updateId(), callback_query: cq } }));
 }
 
@@ -222,7 +223,7 @@ function analyse(r) {
   return { ...r, trace, screens, last, view: last ? last.view : null, text: last ? last.text || last.caption || '' : '', data, answers, answer: answers[0] || null, inline, edits, handlerError };
 }
 // Messages to someone else than the person acting (notifications, deliveries), not their screen.
-const NOT_SCREENS = ['owner_warning', 'read_receipt', 'curious_notice', 'owner_report', 'staff_report', 'anon_deliver', 'anon_header', 'card_photo',
+const NOT_SCREENS = ['owner_warning', 'read_receipt', 'curious_notice', 'owner_report', 'staff_report', 'anon_deliver', 'card_photo',
   'cf_review', 'cf_author', 'cf_new_comment', 'cf_comment_report', 'admin_welcome', 'rc_partner_left', 'daily_question', 'anon_reaction_note',
   'qbox_notice', 'qbox_asker', 'qbox_post', 'qbox_invite'];
 
@@ -684,26 +685,33 @@ async function main() {
       expect(['ac:q', 'ac:c', 'ac:o', 'ac:f', 'ac:h', 'ac:g'].every((d) => card.data.includes(d)), `categories ${JSON.stringify(card.data)}`);
       const pick = ok(pressPm(T.sender, 'ac:c'), { callback: true });
       expect(/اعتراف/.test(pick.answer.text), `category ${JSON.stringify(pick.answer)}`);
-      const sent = ok(sendText(T.sender, 'zz anonymous cloud test'), { view: 'anon_sent' });
+      const msg = 'zz anonymous cloud test';
+      const sent = ok(sendText(T.sender, msg), { view: 'anon_sent' });
       const delivered = byView(sent, 'anon_deliver').find((t) => t.chat === OWNER);
       expect(delivered && delivered.ok, `delivery to the owner: ${JSON.stringify(delivered)}`);
-      expect(/hidden/.test(delivered.text), `the content is kept out of the trace: ${delivered.text}`);
+      expect(delivered.text === `<${msg.length} chars, hidden>`, `only what the sender wrote, kept out of the trace: ${delivered.text}`);
       const seen = JSON.stringify(byView(sent, 'anon_deliver'));
       expect(!seen.includes(String(T.sender)) && !seen.includes(uname(T.sender)) && !seen.includes(person(T.sender).first_name), `sender identity in what the owner got: ${seen}`);
       const ref = ((delivered.kb || []).flat().join(' ').match(/\[ar:([0-9A-Za-z]{10})\]/) || [])[1];
       expect(ref, `reply button ${JSON.stringify(delivered.kb)}`);
+      expect(delivered.kb[0].length === 1 && delivered.kb[0][0] === `<hidden> [ah:${ref}]`, `what it is, as its first button: ${JSON.stringify(delivered.kb[0])}`);
+      const head = ok(pressPm(OWNER, `ah:${ref}`, delivered.mid), { callback: true });
+      expect(head.answer && head.answer.alert && /hidden/.test(head.answer.text), `pressed: an alert, kept out of the trace ${JSON.stringify(head.answer)}`);
       ok(pressPm(OWNER, `ar:${ref}`, delivered.mid), { view: 'anon_reply_prompt', callback: true });
       const reply = ok(sendText(OWNER, 'zz owner reply'));
       const back = byView(reply, 'anon_deliver').find((t) => t.chat === T.sender);
       expect(back, `reply relayed to the sender: ${JSON.stringify(reply.trace.map((t) => [t.m, t.view, t.chat]))}`);
-      expect(/hidden/.test(back.text), `the reply's text is kept out of the trace: ${back.text}`);
-      const blk = ok(pressPm(OWNER, `ab:${ref}`, delivered.mid), { callback: true });
+      expect(back.text === `<${'zz owner reply'.length} chars, hidden>`, `only the reply's own text, kept out of the trace: ${back.text}`);
+      expect(/^<hidden> \[ah:/.test((back.kb || [[]])[0][0] || ''), `the reply's first button, its label (a name) out of the trace: ${JSON.stringify(back.kb)}`);
+      const blk = ok(pressPm(OWNER, `ab:${ref}`, delivered.mid, { inline_keyboard: [[{ text: '…', callback_data: `ah:${ref}` }]] }), { callback: true });
       expect(/بلاک شد/.test(blk.answer.text), JSON.stringify(blk.answer));
+      const redrawn = blk.trace.find((t) => t.m === 'editMessageReplyMarkup');
+      expect(redrawn && (redrawn.kb || [[]])[0][0] === `<hidden> [ah:${ref}]`, `the first button stays when the buttons change: ${JSON.stringify(redrawn)}`);
       expect(devtools({ op: 'anon_blocks_of_owner' }) === 1, 'blocked');
       ok(sendText(T.sender, `/start a_${code}`), { view: 'anon_refused' });
       const list = ok(sendText(OWNER, '/blocks'), { view: 'blocks' });
       expect(/ناشناس/.test(list.text) && !list.text.includes(String(T.sender)) && !list.text.includes(uname(T.sender)), `block list: ${list.text}`);
-      ok(pressPm(OWNER, `ab:${ref}`, delivered.mid), { callback: true });
+      ok(pressPm(OWNER, `ab:${ref}`, delivered.mid, { inline_keyboard: [[{ text: '…', callback_data: `ah:${ref}` }]] }), { callback: true });
       expect(devtools({ op: 'anon_blocks_of_owner' }) === 0, 'unblocked');
       // blocking the same sender again is still one strike: one person can't get anyone restricted
       ok(pressPm(OWNER, `ab:${ref}`, delivered.mid), { callback: true });

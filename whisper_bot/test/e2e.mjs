@@ -170,6 +170,9 @@ async function press(u, data, { inlineId = null, chatId = null, messageId = null
       mock.seedMessage(chat, mid);
     }
     cq.message = { message_id: mid, from: { id: BOT_ID, is_bot: true, first_name: 'Whisper' }, chat: { id: chat, type: chat > 0 ? 'private' : 'supergroup' }, date: nowSec(), text: '…' };
+    const shown = mock.state.messages.get(`${chat}:${mid}`); // its buttons, as Telegram sends them with the press
+    const markup = shown && shown.markup ? JSON.parse(shown.markup) : null;
+    if (markup) cq.message.reply_markup = markup;
   }
   const r = track(await onCallback(cq, { update: { update_id: seq++, callback_query: cq } }));
   const calls = since();
@@ -205,6 +208,8 @@ async function onboard(u, lang = 'fa') {
 
 const ALL_LANGS = ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:zh', 'L:uz', 'L:es', 'L:uk', 'L:fr', 'L:id', 'L:de', 'L:pt', 'L:tr']; // the picker, in order
 const buttons = (kb) => (kb || []).flat();
+/** A delivered anonymous message's first button: what it is (its text holds only what the sender wrote). */
+const headBtn = (call) => call.params.reply_markup.inline_keyboard[0][0];
 const dataOf = (kb) => buttons(kb).map((b) => b.callback_data).filter(Boolean);
 const chatCmds = (u) => (mock.state.chatCommands.get(u.id) || []).map((c) => c.command);
 const cmdText = (u, name) => ((mock.state.chatCommands.get(u.id) || []).find((c) => c.command === name) || {}).description || '';
@@ -880,10 +885,15 @@ await scenario('opening a link: the photo + "در حال ارسال پیام ب�
   ANON_SECRETS.add(text);
   const sent = await say(U.ali, text);
   const delivered = sentTo(sent.calls, U.sara.id)[0];
-  assert.equal(delivered.params.text, `📨 <b>پیام ناشناس جدید</b> · 💌 اعتراف\n\n${text}`);
-  firstRef = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
-  assert.deepEqual(dataOf(delivered.params.reply_markup.inline_keyboard), [`ar:${firstRef}`, `ab:${firstRef}`, `ap:${firstRef}`, `iv:${firstRef}`,
-    `iq:${firstRef}`, ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
+  assert.equal(delivered.params.text, text, 'only what the visitor wrote, so it can be forwarded as it is');
+  assert.equal(headBtn(delivered).text, '📨 پیام ناشناس جدید · 💌 اعتراف', 'what it is: the first button');
+  firstRef = headBtn(delivered).callback_data.slice(3);
+  assert.deepEqual(dataOf(delivered.params.reply_markup.inline_keyboard), [`ah:${firstRef}`, `ar:${firstRef}`, `ab:${firstRef}`, `ap:${firstRef}`,
+    `iv:${firstRef}`, `iq:${firstRef}`, ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
+  const head = await press(U.sara, `ah:${firstRef}`);
+  assert.match(head.answer.text, /^📨 پیام ناشناس جدید · 💌 اعتراف\n⏱ /, 'pressed: what it is and when it came');
+  assert.equal(head.answer.show_alert, true);
+  assert.match((await press(U.ali, `ah:${firstRef}`)).answer.text, /دیگر در دسترس نیست/, 'the recipient\'s alone');
   noTrace(sent.calls, U.sara.id, U.ali);
   assert.match(sent.text, /پیامت ناشناس فرستاده شد/);
   assert.deepEqual({ ...row('SELECT from_id, to_id, cat, folder, unread FROM anon_msgs WHERE id = ?', firstRef) }, { from_id: U.ali.id, to_id: U.sara.id, cat: 'c', folder: 0, unread: 1 });
@@ -891,14 +901,16 @@ await scenario('opening a link: the photo + "در حال ارسال پیام ب�
   assert.ok(!JSON.stringify(sent.r).includes(text), 'not in the trace');
 });
 
-await scenario('media: a header, then an exact copy with the buttons; stored with its file_id for the inbox', async () => {
+await scenario('media: an exact copy with its caption only, what it is on its first button; stored with its file_id for the inbox', async () => {
   advance(5); // past the 3-second flood gap
   await press(U.ali, `aw:${code}`);
   const photo = await say(U.ali, undefined, { photo: [{ file_id: 'AgACanon', file_unique_id: 'u9', width: 90, height: 90 }], caption: 'حدس بزن کجام' });
   ANON_SECRETS.add('حدس بزن کجام');
-  assert.match(sentTo(photo.calls, U.sara.id)[0].params.text, /پیام ناشناس جدید<\/b> · 📝 عمومی 👇/);
+  assert.deepEqual(sentTo(photo.calls, U.sara.id).map((c) => c.method), ['copyMessage'], 'no line of the bot\'s before it');
   const copy = photo.calls.find((c) => c.method === 'copyMessage' && Number(c.params.chat_id) === U.sara.id);
   assert.ok(copy.result.ok);
+  assert.ok(!('caption' in copy.params), 'the visitor\'s own caption, untouched');
+  assert.equal(headBtn(copy).text, '📨 پیام ناشناس جدید · 📝 عمومی');
   noTrace(photo.calls, U.sara.id, U.ali);
   assert.equal(row("SELECT file_id FROM anon_msgs WHERE kind = 'photo' AND to_id = ?", U.sara.id).file_id, 'AgACanon');
 });
@@ -909,13 +921,17 @@ await scenario('reply both ways: the owner answers (threaded), the visitor answe
   const r = await say(U.sara, 'تو کی هستی؟');
   const toAli = sentTo(r.calls, U.ali.id)[0];
   assert.ok(toAli, r.text);
-  assert.equal(toAli.params.text, '↩️ <b>پاسخ سارا 🌸</b>\n\nتو کی هستی؟');
+  assert.equal(toAli.params.text, 'تو کی هستی؟');
+  assert.equal(headBtn(toAli).text, '↩️ پاسخ سارا 🌸');
+  assert.ok(!JSON.stringify(r.r).includes('سارا'), 'the name on its first button stays out of the trace');
   assert.ok(toAli.params.reply_parameters, 'threaded under the visitor\'s own message');
-  const ref2 = toAli.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
+  const ref2 = headBtn(toAli).callback_data.slice(3);
   advance(5);
   await press(U.ali, `ar:${ref2}`);
   const r2 = await say(U.ali, 'نمی‌گم 😉');
-  assert.match(sentTo(r2.calls, U.sara.id)[0].params.text, /^📨 <b>پیام ناشناس جدید<\/b>/);
+  const back = sentTo(r2.calls, U.sara.id)[0];
+  assert.equal(back.params.text, 'نمی‌گم 😉');
+  assert.equal(headBtn(back).text, '📨 پیام ناشناس جدید · 💌 اعتراف');
   noTrace(r2.calls, U.sara.id, U.ali);
   assert.match((await press(U.nima, `ar:${firstRef}`)).answer.text, /قابل پاسخ نیست/);
 });
@@ -948,7 +964,10 @@ await scenario('question of the day: on the link, the visitor sees it, the answe
   assert.ok(dataOf(open.calls.find((c) => c.method === 'sendPhoto').params.reply_markup.inline_keyboard).includes('ac:d'));
   const r = await say(U.reza, 'جوابم اینه');
   ANON_SECRETS.add('جوابم اینه');
-  assert.match(sentTo(r.calls, U.sara.id)[0].params.text, /🌟 جواب سؤال\n❓ در جواب: «/);
+  const toSara = sentTo(r.calls, U.sara.id)[0];
+  assert.equal(toSara.params.text, 'جوابم اینه');
+  assert.equal(headBtn(toSara).text, '📨 پیام ناشناس جدید · 🌟 جواب سؤال');
+  assert.match((await press(U.sara, headBtn(toSara).callback_data)).answer.text, /\n❓ در جواب: «/, 'the question it answers, when its first button is pressed');
   assert.equal(row("SELECT cat FROM anon_msgs WHERE body = 'جوابم اینه'").cat, 'd');
   await press(U.sara, 'qd:c');
   await say(U.sara, 'بزرگ‌ترین آرزوت چیه؟');
@@ -1036,7 +1055,15 @@ await scenario('blocking without learning who; 3 people blocking the same sender
   const deliveredId = sentTo(mock.state.calls, U.sara.id).find((c) => JSON.stringify(c.params.reply_markup || '').includes(`ab:${firstRef}`)).result.result.message_id;
   const b = await press(U.sara, `ab:${firstRef}`, { messageId: deliveredId });
   assert.match(b.answer.text, /بلاک شد/);
-  assert.deepEqual(b.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard[0].map((x) => x.text), ['↩️ پاسخ', '🔓 آنبلاک']);
+  const kb = b.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard;
+  assert.equal(kb[0][0].text, '📨 پیام ناشناس جدید · 💌 اعتراف', 'the first button stays');
+  assert.deepEqual(kb[1].map((x) => x.text), ['↩️ پاسخ', '🔓 آنبلاک']);
+  // one delivered before the first button (the header in its text): its buttons stay as they were, no header twice
+  mock.seedMessage(U.sara.id, 88001);
+  const old = await press(U.sara, `ae:${firstRef}:1`, { messageId: 88001 });
+  const oldKb = old.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard;
+  assert.deepEqual(oldKb[0].map((x) => x.callback_data), [`ar:${firstRef}`, `ab:${firstRef}`], 'an older message: no first button added');
+  await press(U.sara, `ae:${firstRef}:1`, { messageId: 88001 }); // the reaction taken back
   assert.match((await say(U.ali, `/start a_${code}`)).text, /پیام‌های تو را نمی‌پذیرد/);
   const list = await say(U.sara, '/blocks');
   assert.match(list.text, /فرستنده‌های ناشناس بلاک‌شده/);
@@ -1055,7 +1082,7 @@ await scenario('blocking without learning who; 3 people blocking the same sender
     advance(5);
     await say(U.ali, `/start a_${link}`);
     const s = await say(U.ali, `سلام ${victim.username}`);
-    const ref = sentTo(s.calls, victim.id)[0].params.reply_markup.inline_keyboard[0][1].callback_data.slice(3);
+    const ref = headBtn(sentTo(s.calls, victim.id)[0]).callback_data.slice(3);
     await press(victim, `ab:${ref}`);
   }
   assert.ok(userRow(U.ali).restricted_until > nowSec());
@@ -1186,11 +1213,12 @@ await scenario('a visitor whose first contact is the link (no language chosen) g
   const sent = await say(olya, 'Привет, это тест');
   ANON_SECRETS.add('Привет, это тест');
   const delivered = sentTo(sent.calls, U.sara.id)[0];
-  assert.match(delivered.params.text, /^📨 <b>پیام ناشناس جدید<\/b>/, 'the recipient reads it in her own language');
-  const ref = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
+  assert.equal(delivered.params.text, 'Привет, это тест');
+  assert.match(headBtn(delivered).text, /^📨 پیام ناشناس جدید · /, 'the recipient reads what it is in her own language');
+  const ref = headBtn(delivered).callback_data.slice(3);
   await press(U.sara, `ar:${ref}`);
   const r = await say(U.sara, 'سلام اولیا');
-  assert.match(sentTo(r.calls, olya.id)[0].params.text, /^↩️ <b>Ответ от سارا 🌸<\/b>/, 'a reply sent from someone else\'s update');
+  assert.match(headBtn(sentTo(r.calls, olya.id)[0]).text, /^↩️ Ответ от سارا 🌸/, 'a reply sent from someone else\'s update, in her language');
   assert.deepEqual([userRow(olya).lang, userRow(olya).tg_lang], [null, 'ru'], 'no language chosen; the Telegram one is remembered');
   assert.match((await say(olya, '/start')).text, /Choose the bot's language/, 'the picker still comes on a plain /start');
 });
@@ -1671,7 +1699,9 @@ await scenario('an anonymous message to the author from the post: into their inb
   ANON_SECRETS.add(msg);
   const sent = await say(U.ivan, msg);
   const delivered = sentTo(sent.calls, U.mina.id)[0];
-  assert.match(delivered.params.text, /پیام ناشناس جدید<\/b> · 💌 اعتراف\n❓ در جواب: «دیوار ناشناس #۱»/);
+  assert.equal(delivered.params.text, msg);
+  assert.equal(headBtn(delivered).text, '📨 پیام ناشناس جدید · 💌 اعتراف');
+  assert.match((await press(U.mina, headBtn(delivered).callback_data)).answer.text, /❓ در جواب: «دیوار ناشناس #۱»/);
   noTrace(sent.calls, U.mina.id, U.ivan);
   assert.deepEqual(dataOf(sent.kb), [`cxw:${confId}`, 'm'], 'no aw:/rt: buttons with the author\'s link code');
   assert.equal(row("SELECT cat FROM anon_msgs WHERE to_id = ? ORDER BY created_at DESC LIMIT 1", U.mina.id).cat, 'c');
@@ -1684,7 +1714,8 @@ await scenario('an anonymous message to the author from the post: into their inb
   const back = await say(U.mina, answerText);
   assert.match(back.text, /ناشناس فرستاده شد/);
   const toIvan = sentTo(back.calls, U.ivan.id)[0];
-  assert.match(toIvan.params.text, /^↩️ <b>Ответ автора записи #1 анонимной стены<\/b>/);
+  assert.equal(toIvan.params.text, answerText);
+  assert.equal(headBtn(toIvan).text, '↩️ Ответ автора записи #1 анонимной стены', 'never a name');
   noTrace(back.calls, U.ivan.id, U.mina);
   const backRef = toIvan.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
   const inInbox = await press(U.ivan, `iv:${backRef}`);
@@ -2955,8 +2986,9 @@ await scenario('Arabic and Turkish: picked or detected; Arabic digits and gramma
   advance(5);
   await say(ayse, `/start a_${code}`);
   const good = await say(ayse, 'merhaba, nasılsın?');
-  const delivered = sentTo(good.calls, omar.id).map((c) => c.params.text || '').join('\n');
-  assert.match(delivered, /رسالة مجهولة جديدة/, 'the owner reads it in Arabic');
+  const delivered = sentTo(good.calls, omar.id)[0];
+  assert.equal(delivered.params.text, 'merhaba, nasılsın?');
+  assert.match(headBtn(delivered).text, /رسالة مجهولة جديدة/, 'the owner reads what it is in Arabic');
   // never chose a language: the app's language decides, inline too
   const q = await inline(elvin, 'salam @ali_t');
   assert.match(q.results[0].title, /için fısıltı/);
@@ -3050,7 +3082,7 @@ await scenario('eight more languages (zh uz es uk fr id de pt): picked or detect
   advance(5);
   await say(P.es, `/start a_${code}`);
   const good = await say(P.es, '¡Hola! ¿Qué tal?');
-  assert.match(textsTo(good.calls, P.zh.id), /新的匿名消息/, 'the owner reads it in Chinese');
+  assert.match(headBtn(sentTo(good.calls, P.zh.id)[0]).text, /新的匿名消息/, 'the owner reads what it is in Chinese');
   advance(5);
   await say(P.id, `/start a_${code}`);
   const like = await say(P.id, 'aku suka kamu');
