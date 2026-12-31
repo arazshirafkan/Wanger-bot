@@ -74,7 +74,7 @@ code; moving one of them onto the core is a separate task, done only when the ow
    its three copies), copies the core in, writes its workflow `.github/workflows/<folder>.yml` (`CHECK_ONLY` /
    `DEPLOY_<KEY>`, `main` only), and adds the bot to the tables here and in `README.md` and to `live-drift.yml`.
 2. **Build on the core, don't rebuild it.** Users, `/admin` (statistics, forced-join channels, broadcasts),
-   forced join (the bot's own channels and the mother bot's), the mother bot's gate and reports, the backup
+   forced join (the bot's own channels, off by default and owner-controlled in /admin; mother-bot central channels remain centrally controlled), the mother bot's gate and reports, the backup
    copies, 13 languages and Bot API calls with traces come from `createBot()`. The bot's own code lives in `tgcloud/lib/bot.js` (and
    more `lib/` modules); something every bot needs goes into the core instead.
 3. **Never edit a bot's `tgcloud/lib/core/` or `test/core/`**: they are generated copies. The core changes only
