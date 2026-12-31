@@ -21,6 +21,7 @@ mock.addChat('not_admin_chan', { admin: false });
 mock.addChat('some_person', { type: 'private' });
 mock.addChat('wake_room', { title: 'Wake room' }); // the owner's private channel for the bot's wakes
 mock.addChat('confess_room', { title: 'Confessions' }); // the confession channel
+mock.addChat('muro_es', { title: 'Muro ES' }); // the wall's own channel for Spanish
 mock.addChat('qbox_chan', { title: 'Q Channel' }); // a user's channel with a question box
 process.env.TG_MOCK_URL = `http://127.0.0.1:${await mock.listen()}`;
 setupDatabase(schema); // what `npx tgcloud migrate` does on the platform
@@ -169,6 +170,9 @@ async function press(u, data, { inlineId = null, chatId = null, messageId = null
       mock.seedMessage(chat, mid);
     }
     cq.message = { message_id: mid, from: { id: BOT_ID, is_bot: true, first_name: 'Whisper' }, chat: { id: chat, type: chat > 0 ? 'private' : 'supergroup' }, date: nowSec(), text: '…' };
+    const shown = mock.state.messages.get(`${chat}:${mid}`); // its buttons, as Telegram sends them with the press
+    const markup = shown && shown.markup ? JSON.parse(shown.markup) : null;
+    if (markup) cq.message.reply_markup = markup;
   }
   const r = track(await onCallback(cq, { update: { update_id: seq++, callback_query: cq } }));
   const calls = since();
@@ -204,6 +208,8 @@ async function onboard(u, lang = 'fa') {
 
 const ALL_LANGS = ['L:fa', 'L:en', 'L:ru', 'L:ar', 'L:zh', 'L:uz', 'L:es', 'L:uk', 'L:fr', 'L:id', 'L:de', 'L:pt', 'L:tr']; // the picker, in order
 const buttons = (kb) => (kb || []).flat();
+/** A delivered anonymous message's first button: what it is (its text holds only what the sender wrote). */
+const headBtn = (call) => call.params.reply_markup.inline_keyboard[0][0];
 const dataOf = (kb) => buttons(kb).map((b) => b.callback_data).filter(Boolean);
 const chatCmds = (u) => (mock.state.chatCommands.get(u.id) || []).map((c) => c.command);
 const cmdText = (u, name) => ((mock.state.chatCommands.get(u.id) || []).find((c) => c.command === name) || {}).description || '';
@@ -879,10 +885,15 @@ await scenario('opening a link: the photo + "در حال ارسال پیام ب�
   ANON_SECRETS.add(text);
   const sent = await say(U.ali, text);
   const delivered = sentTo(sent.calls, U.sara.id)[0];
-  assert.equal(delivered.params.text, `📨 <b>پیام ناشناس جدید</b> · 💌 اعتراف\n\n${text}`);
-  firstRef = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
-  assert.deepEqual(dataOf(delivered.params.reply_markup.inline_keyboard), [`ar:${firstRef}`, `ab:${firstRef}`, `ap:${firstRef}`, `iv:${firstRef}`,
-    `iq:${firstRef}`, ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
+  assert.equal(delivered.params.text, text, 'only what the visitor wrote, so it can be forwarded as it is');
+  assert.equal(headBtn(delivered).text, '📨 پیام ناشناس جدید · 💌 اعتراف', 'what it is: the first button');
+  firstRef = headBtn(delivered).callback_data.slice(3);
+  assert.deepEqual(dataOf(delivered.params.reply_markup.inline_keyboard), [`ah:${firstRef}`, `ar:${firstRef}`, `ab:${firstRef}`, `ap:${firstRef}`,
+    `iv:${firstRef}`, `iq:${firstRef}`, ...[0, 1, 2, 3, 4].map((i) => `ae:${firstRef}:${i}`)]);
+  const head = await press(U.sara, `ah:${firstRef}`);
+  assert.match(head.answer.text, /^📨 پیام ناشناس جدید · 💌 اعتراف\n⏱ /, 'pressed: what it is and when it came');
+  assert.equal(head.answer.show_alert, true);
+  assert.match((await press(U.ali, `ah:${firstRef}`)).answer.text, /دیگر در دسترس نیست/, 'the recipient\'s alone');
   noTrace(sent.calls, U.sara.id, U.ali);
   assert.match(sent.text, /پیامت ناشناس فرستاده شد/);
   assert.deepEqual({ ...row('SELECT from_id, to_id, cat, folder, unread FROM anon_msgs WHERE id = ?', firstRef) }, { from_id: U.ali.id, to_id: U.sara.id, cat: 'c', folder: 0, unread: 1 });
@@ -890,14 +901,16 @@ await scenario('opening a link: the photo + "در حال ارسال پیام ب�
   assert.ok(!JSON.stringify(sent.r).includes(text), 'not in the trace');
 });
 
-await scenario('media: a header, then an exact copy with the buttons; stored with its file_id for the inbox', async () => {
+await scenario('media: an exact copy with its caption only, what it is on its first button; stored with its file_id for the inbox', async () => {
   advance(5); // past the 3-second flood gap
   await press(U.ali, `aw:${code}`);
   const photo = await say(U.ali, undefined, { photo: [{ file_id: 'AgACanon', file_unique_id: 'u9', width: 90, height: 90 }], caption: 'حدس بزن کجام' });
   ANON_SECRETS.add('حدس بزن کجام');
-  assert.match(sentTo(photo.calls, U.sara.id)[0].params.text, /پیام ناشناس جدید<\/b> · 📝 عمومی 👇/);
+  assert.deepEqual(sentTo(photo.calls, U.sara.id).map((c) => c.method), ['copyMessage'], 'no line of the bot\'s before it');
   const copy = photo.calls.find((c) => c.method === 'copyMessage' && Number(c.params.chat_id) === U.sara.id);
   assert.ok(copy.result.ok);
+  assert.ok(!('caption' in copy.params), 'the visitor\'s own caption, untouched');
+  assert.equal(headBtn(copy).text, '📨 پیام ناشناس جدید · 📝 عمومی');
   noTrace(photo.calls, U.sara.id, U.ali);
   assert.equal(row("SELECT file_id FROM anon_msgs WHERE kind = 'photo' AND to_id = ?", U.sara.id).file_id, 'AgACanon');
 });
@@ -908,13 +921,17 @@ await scenario('reply both ways: the owner answers (threaded), the visitor answe
   const r = await say(U.sara, 'تو کی هستی؟');
   const toAli = sentTo(r.calls, U.ali.id)[0];
   assert.ok(toAli, r.text);
-  assert.equal(toAli.params.text, '↩️ <b>پاسخ سارا 🌸</b>\n\nتو کی هستی؟');
+  assert.equal(toAli.params.text, 'تو کی هستی؟');
+  assert.equal(headBtn(toAli).text, '↩️ پاسخ سارا 🌸');
+  assert.ok(!JSON.stringify(r.r).includes('سارا'), 'the name on its first button stays out of the trace');
   assert.ok(toAli.params.reply_parameters, 'threaded under the visitor\'s own message');
-  const ref2 = toAli.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
+  const ref2 = headBtn(toAli).callback_data.slice(3);
   advance(5);
   await press(U.ali, `ar:${ref2}`);
   const r2 = await say(U.ali, 'نمی‌گم 😉');
-  assert.match(sentTo(r2.calls, U.sara.id)[0].params.text, /^📨 <b>پیام ناشناس جدید<\/b>/);
+  const back = sentTo(r2.calls, U.sara.id)[0];
+  assert.equal(back.params.text, 'نمی‌گم 😉');
+  assert.equal(headBtn(back).text, '📨 پیام ناشناس جدید · 💌 اعتراف');
   noTrace(r2.calls, U.sara.id, U.ali);
   assert.match((await press(U.nima, `ar:${firstRef}`)).answer.text, /قابل پاسخ نیست/);
 });
@@ -947,7 +964,10 @@ await scenario('question of the day: on the link, the visitor sees it, the answe
   assert.ok(dataOf(open.calls.find((c) => c.method === 'sendPhoto').params.reply_markup.inline_keyboard).includes('ac:d'));
   const r = await say(U.reza, 'جوابم اینه');
   ANON_SECRETS.add('جوابم اینه');
-  assert.match(sentTo(r.calls, U.sara.id)[0].params.text, /🌟 جواب سؤال\n❓ در جواب: «/);
+  const toSara = sentTo(r.calls, U.sara.id)[0];
+  assert.equal(toSara.params.text, 'جوابم اینه');
+  assert.equal(headBtn(toSara).text, '📨 پیام ناشناس جدید · 🌟 جواب سؤال');
+  assert.match((await press(U.sara, headBtn(toSara).callback_data)).answer.text, /\n❓ در جواب: «/, 'the question it answers, when its first button is pressed');
   assert.equal(row("SELECT cat FROM anon_msgs WHERE body = 'جوابم اینه'").cat, 'd');
   await press(U.sara, 'qd:c');
   await say(U.sara, 'بزرگ‌ترین آرزوت چیه؟');
@@ -1035,7 +1055,15 @@ await scenario('blocking without learning who; 3 people blocking the same sender
   const deliveredId = sentTo(mock.state.calls, U.sara.id).find((c) => JSON.stringify(c.params.reply_markup || '').includes(`ab:${firstRef}`)).result.result.message_id;
   const b = await press(U.sara, `ab:${firstRef}`, { messageId: deliveredId });
   assert.match(b.answer.text, /بلاک شد/);
-  assert.deepEqual(b.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard[0].map((x) => x.text), ['↩️ پاسخ', '🔓 آنبلاک']);
+  const kb = b.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard;
+  assert.equal(kb[0][0].text, '📨 پیام ناشناس جدید · 💌 اعتراف', 'the first button stays');
+  assert.deepEqual(kb[1].map((x) => x.text), ['↩️ پاسخ', '🔓 آنبلاک']);
+  // one delivered before the first button (the header in its text): its buttons stay as they were, no header twice
+  mock.seedMessage(U.sara.id, 88001);
+  const old = await press(U.sara, `ae:${firstRef}:1`, { messageId: 88001 });
+  const oldKb = old.calls.find((c) => c.method === 'editMessageReplyMarkup').params.reply_markup.inline_keyboard;
+  assert.deepEqual(oldKb[0].map((x) => x.callback_data), [`ar:${firstRef}`, `ab:${firstRef}`], 'an older message: no first button added');
+  await press(U.sara, `ae:${firstRef}:1`, { messageId: 88001 }); // the reaction taken back
   assert.match((await say(U.ali, `/start a_${code}`)).text, /پیام‌های تو را نمی‌پذیرد/);
   const list = await say(U.sara, '/blocks');
   assert.match(list.text, /فرستنده‌های ناشناس بلاک‌شده/);
@@ -1054,7 +1082,7 @@ await scenario('blocking without learning who; 3 people blocking the same sender
     advance(5);
     await say(U.ali, `/start a_${link}`);
     const s = await say(U.ali, `سلام ${victim.username}`);
-    const ref = sentTo(s.calls, victim.id)[0].params.reply_markup.inline_keyboard[0][1].callback_data.slice(3);
+    const ref = headBtn(sentTo(s.calls, victim.id)[0]).callback_data.slice(3);
     await press(victim, `ab:${ref}`);
   }
   assert.ok(userRow(U.ali).restricted_until > nowSec());
@@ -1185,11 +1213,12 @@ await scenario('a visitor whose first contact is the link (no language chosen) g
   const sent = await say(olya, 'Привет, это тест');
   ANON_SECRETS.add('Привет, это тест');
   const delivered = sentTo(sent.calls, U.sara.id)[0];
-  assert.match(delivered.params.text, /^📨 <b>پیام ناشناس جدید<\/b>/, 'the recipient reads it in her own language');
-  const ref = delivered.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
+  assert.equal(delivered.params.text, 'Привет, это тест');
+  assert.match(headBtn(delivered).text, /^📨 پیام ناشناس جدید · /, 'the recipient reads what it is in her own language');
+  const ref = headBtn(delivered).callback_data.slice(3);
   await press(U.sara, `ar:${ref}`);
   const r = await say(U.sara, 'سلام اولیا');
-  assert.match(sentTo(r.calls, olya.id)[0].params.text, /^↩️ <b>Ответ от سارا 🌸<\/b>/, 'a reply sent from someone else\'s update');
+  assert.match(headBtn(sentTo(r.calls, olya.id)[0]).text, /^↩️ Ответ от سارا 🌸/, 'a reply sent from someone else\'s update, in her language');
   assert.deepEqual([userRow(olya).lang, userRow(olya).tg_lang], [null, 'ru'], 'no language chosen; the Telegram one is remembered');
   assert.match((await say(olya, '/start')).text, /Choose the bot's language/, 'the picker still comes on a plain /start');
 });
@@ -1670,7 +1699,9 @@ await scenario('an anonymous message to the author from the post: into their inb
   ANON_SECRETS.add(msg);
   const sent = await say(U.ivan, msg);
   const delivered = sentTo(sent.calls, U.mina.id)[0];
-  assert.match(delivered.params.text, /پیام ناشناس جدید<\/b> · 💌 اعتراف\n❓ در جواب: «دیوار ناشناس #۱»/);
+  assert.equal(delivered.params.text, msg);
+  assert.equal(headBtn(delivered).text, '📨 پیام ناشناس جدید · 💌 اعتراف');
+  assert.match((await press(U.mina, headBtn(delivered).callback_data)).answer.text, /❓ در جواب: «دیوار ناشناس #۱»/);
   noTrace(sent.calls, U.mina.id, U.ivan);
   assert.deepEqual(dataOf(sent.kb), [`cxw:${confId}`, 'm'], 'no aw:/rt: buttons with the author\'s link code');
   assert.equal(row("SELECT cat FROM anon_msgs WHERE to_id = ? ORDER BY created_at DESC LIMIT 1", U.mina.id).cat, 'c');
@@ -1683,7 +1714,8 @@ await scenario('an anonymous message to the author from the post: into their inb
   const back = await say(U.mina, answerText);
   assert.match(back.text, /ناشناس فرستاده شد/);
   const toIvan = sentTo(back.calls, U.ivan.id)[0];
-  assert.match(toIvan.params.text, /^↩️ <b>Ответ автора записи #1 анонимной стены<\/b>/);
+  assert.equal(toIvan.params.text, answerText);
+  assert.equal(headBtn(toIvan).text, '↩️ Ответ автора записи #1 анонимной стены', 'never a name');
   noTrace(back.calls, U.ivan.id, U.mina);
   const backRef = toIvan.params.reply_markup.inline_keyboard[0][0].callback_data.slice(3);
   const inInbox = await press(U.ivan, `iv:${backRef}`);
@@ -2954,8 +2986,9 @@ await scenario('Arabic and Turkish: picked or detected; Arabic digits and gramma
   advance(5);
   await say(ayse, `/start a_${code}`);
   const good = await say(ayse, 'merhaba, nasılsın?');
-  const delivered = sentTo(good.calls, omar.id).map((c) => c.params.text || '').join('\n');
-  assert.match(delivered, /رسالة مجهولة جديدة/, 'the owner reads it in Arabic');
+  const delivered = sentTo(good.calls, omar.id)[0];
+  assert.equal(delivered.params.text, 'merhaba, nasılsın?');
+  assert.match(headBtn(delivered).text, /رسالة مجهولة جديدة/, 'the owner reads what it is in Arabic');
   // never chose a language: the app's language decides, inline too
   const q = await inline(elvin, 'salam @ali_t');
   assert.match(q.results[0].title, /için fısıltı/);
@@ -3049,7 +3082,7 @@ await scenario('eight more languages (zh uz es uk fr id de pt): picked or detect
   advance(5);
   await say(P.es, `/start a_${code}`);
   const good = await say(P.es, '¡Hola! ¿Qué tal?');
-  assert.match(textsTo(good.calls, P.zh.id), /新的匿名消息/, 'the owner reads it in Chinese');
+  assert.match(headBtn(sentTo(good.calls, P.zh.id)[0]).text, /新的匿名消息/, 'the owner reads what it is in Chinese');
   advance(5);
   await say(P.id, `/start a_${code}`);
   const like = await say(P.id, 'aku suka kamu');
@@ -3078,6 +3111,153 @@ await scenario('eight more languages (zh uz es uk fr id de pt): picked or detect
   const end = await say(P.de, '❌ Chat beenden');
   assert.match(textsTo(end.calls, P.de.id), /✅ Chat beendet[\s\S]*Wie war dein letzter Chat/);
   assert.ok(!partnerOf(P.de) && !partnerOf(dora), 'the German control button ended the chat');
+});
+
+await scenario('per language: a forced-join channel for some languages only; the sponsored line per language (own text, or none); the wall\'s channel per language (or closed)', async () => {
+  // ---- forced join: @HIDE_i_SEEK for Persian users only ----
+  const hide = rows('SELECT id, username FROM channels ORDER BY id').find((c) => c.username === 'HIDE_i_SEEK');
+  assert.ok(hide, 'the seeded channel');
+  const list = await press(U.owner, 'a:ch');
+  assert.ok(dataOf(list.kb).includes(`a:chl:${hide.id}`), 'each channel has a languages button');
+  assert.match(list.text, /🌍 همه‌ی زبان‌ها/);
+  const pick = await press(U.owner, `a:chl:${hide.id}`);
+  assert.equal(dataOf(pick.kb).filter((d) => d.startsWith(`a:chlt:${hide.id}:`)).length, 13, 'all 13 languages to tick');
+  const chv = Number(row("SELECT value FROM kv WHERE key = 'chv'").value);
+  const onlyFa = await press(U.owner, `a:chlt:${hide.id}:fa`);
+  assert.equal(row('SELECT langs FROM channels WHERE id = ?', hide.id).langs, 'fa', 'from "all", the first tick means only that one');
+  assert.ok(buttons(onlyFa.kb).some((b) => b.text === '✅ 🇮🇷 فارسی'));
+  assert.ok(Number(row("SELECT value FROM kv WHERE key = 'chv'").value) > chv, 'cached join checks are dropped');
+  assert.match((await press(U.owner, `a:chlt:${hide.id}:fa`)).answer.text, /دست‌کم یک زبان/, 'the last language stays');
+  assert.match((await press(U.owner, 'a:ch')).text, /🇮🇷/);
+  const sofia = person(711000001, 'sofia_t', 'es', 'Sofía');
+  const parsa = person(711000002, 'parsa_t', 'fa', 'پارسا');
+  for (const u of [sofia, parsa]) for (const ch of ['Nepenthw_ir', 'wangerBots']) mock.setMember(ch, u.id, { status: 'member' });
+  assert.match((await onboard(sofia, 'es')).text, /Chat aleatorio/, 'Spanish: not asked to join the Persian-only channel');
+  const locked = await onboard(parsa, 'fa');
+  assert.match(locked.text, /@HIDE_i_SEEK/);
+  assert.ok(!/@wangerBots|@Nepenthw_ir/.test(locked.text), 'only the channel they miss');
+  await say(parsa, '/lang');
+  assert.match((await press(parsa, 'L:es')).text, /Chat aleatorio/, 'in Spanish, the Persian-only channel is not asked for');
+  await press(U.owner, `a:chla:${hide.id}`);
+  assert.equal(row('SELECT langs FROM channels WHERE id = ?', hide.id).langs, '', 'everyone again');
+
+  // ---- the sponsored line: a main text, Spanish with its own text and link, none in Chinese ----
+  await press(U.owner, 'a:sp');
+  await press(U.owner, 'a:spt');
+  await say(U.owner, 'تبلیغ برای همه');
+  await press(U.owner, 'a:spu');
+  await say(U.owner, '-');
+  if (row("SELECT value FROM kv WHERE key = 'ad_on'")?.value !== '1') await press(U.owner, 'a:spo');
+  const langs = await press(U.owner, 'a:spl');
+  assert.equal(dataOf(langs.kb).filter((d) => d.startsWith('a:spv:')).length, 13);
+  assert.match((await press(U.owner, 'a:spv:es')).text, /تبلیغ — 🇪🇸 Español[\s\S]*الان: ↪️ متن اصلی[\s\S]*متن: تبلیغ برای همه/);
+  assert.match((await press(U.owner, 'a:splu:es')).answer.text, /اول متن/, 'a link needs the language\'s own text first');
+  await press(U.owner, 'a:splt:es');
+  assert.match((await say(U.owner, '¡Oferta <b>especial</b>!')).text, /ذخیره شد[\s\S]*الان: ✏️ متن خودش/);
+  await press(U.owner, 'a:splu:es');
+  assert.match((await say(U.owner, 'https://example.es/oferta')).text, /لینک: https:\/\/example\.es\/oferta/);
+  assert.match((await press(U.owner, 'a:splo:zh')).text, /الان: 🚫 بدون تبلیغ/);
+  assert.match((await press(U.owner, 'a:sp')).text, /برای هر زبان: 🇨🇳 🚫 · 🇪🇸 ✏️/);
+  const [vEs, vZh, vFa] = [['es', 3], ['zh', 4], ['fa', 5]].map(([l, i]) => person(711000000 + i, `adv_${l}`, l));
+  for (const u of [vEs, vZh, vFa]) join(u);
+  const mEs = await onboard(vEs, 'es');
+  assert.match(mEs.text, /¡Oferta &lt;b&gt;especial&lt;\/b&gt;!/, 'its own text, escaped');
+  assert.ok(buttons(mEs.kb).some((b) => b.url === 'https://example.es/oferta'));
+  assert.ok(!/📢/.test((await onboard(vZh, 'zh')).text), 'no sponsored line in Chinese');
+  const mFa = await onboard(vFa, 'fa');
+  assert.match(mFa.text, /📢 <i>تبلیغ:<\/i> تبلیغ برای همه/, 'the main text elsewhere');
+  assert.ok(!buttons(mFa.kb).some((b) => b.url), 'the main text has no link');
+  await press(U.owner, 'a:spld:zh');
+  assert.ok(!JSON.parse(row("SELECT value FROM kv WHERE key = 'ad_langs'").value).zh, 'back to the main text');
+  await press(U.owner, 'a:spx');
+  assert.equal(row("SELECT value FROM kv WHERE key = 'ad_langs'").value, null, 'removing it removes the per-language texts too');
+
+  // ---- the wall: Spanish posts go to their own channel, closed for Chinese, the rest to the main one ----
+  if (row("SELECT value FROM kv WHERE key = 'cf_on'").value !== '1') await press(U.owner, 'a:cfst');
+  const walls = await press(U.owner, 'a:cfl');
+  assert.equal(dataOf(walls.kb).filter((d) => d.startsWith('a:cflv:')).length, 13);
+  assert.match((await press(U.owner, 'a:cflv:es')).text, /دیوار ناشناس — 🇪🇸 Español[\s\S]*↪️ کانال اصلی \(Confessions\)/);
+  await press(U.owner, 'a:cflc:es');
+  assert.match((await say(U.owner, 'fwd', fwdChannel(mock.state.chats.get('@not_admin_chan')))).text, /ادمین نیست/);
+  const muro = mock.state.chats.get('@muro_es');
+  assert.match((await say(U.owner, 'fwd', fwdChannel(muro))).text, /نوشته‌های 🇪🇸 Español از این به بعد به «Muro ES» می‌روند[\s\S]*📍 Muro ES/);
+  assert.match((await press(U.owner, 'a:cflo:zh')).text, /⛔ برای این زبان بسته است/);
+  assert.match((await press(U.owner, 'a:cfs')).text, /برای هر زبان: 🇨🇳 ⛔ · 🇪🇸 📍/);
+  assert.match((await press(U.owner, 'a:hl')).text, /Muro ES · 🇪🇸 Español/, 'every wall channel on the status page');
+  assert.deepEqual(dataOf((await press(vZh, 'cf')).kb), ['m'], 'closed for Chinese: nothing to write');
+  assert.match((await press(vZh, 'cw')).answer.text, /⏸/);
+  // a Spanish post: the reviewer sees its language; posted in Spanish to the Spanish channel only
+  await press(vEs, 'cf');
+  await press(vEs, 'cw');
+  await say(vEs, 'Hola muro, esto es anónimo');
+  const sent = await press(vEs, 'cs');
+  const esId = row('SELECT id FROM confessions WHERE author_id = ? ORDER BY id DESC', vEs.id).id;
+  assert.match(textsTo(sent.calls, OWNER), /🌐 زبان: 🇪🇸 Español/);
+  const ap = await press(U.owner, `a:cfa:${esId}`);
+  const esPost = ap.calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === muro.id);
+  assert.ok(esPost, 'posted to the Spanish channel');
+  assert.match(esPost.params.text, /^🧱 <b>Muro anónimo n\.º \d+<\/b>/, 'in Spanish');
+  assert.ok(!ap.calls.some((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === confessRoom), 'not in the main channel');
+  assert.equal(confession(esId).channel_id, muro.id);
+  const toAuthor = ap.calls.filter((c) => Number(c.params.chat_id) === vEs.id).flatMap((c) => buttons(c.params.reply_markup && c.params.reply_markup.inline_keyboard));
+  assert.ok(toAuthor.some((b) => b.url === `https://t.me/muro_es/${esPost.result.result.message_id}`), 'the author gets a link to the post in that channel');
+  // a Persian post still goes to the main channel
+  const faPost = await wallPost(vFa, 'یک نوشته‌ی فارسی برای کانال اصلی');
+  assert.ok(faPost.post, 'Persian: the main channel');
+  // the Spanish channel's discussion group is learned from Telegram's copy; a closed post's copy is deleted there
+  const talk = mock.addChat('muro_es_talk', { title: 'Muro chat', type: 'supergroup' });
+  mock.linkChats(muro, talk);
+  const copyOf = (post) => {
+    const mid = 92000 + seq++;
+    mock.seedMessage(talk.id, mid, post.params.text);
+    const channel = { id: muro.id, type: 'channel', title: muro.title };
+    return {
+      message_id: mid, from: { id: 777000, is_bot: false, first_name: 'Telegram' }, sender_chat: channel,
+      chat: { id: talk.id, type: 'supergroup', title: talk.title }, date: nowSec(), is_automatic_forward: true,
+      forward_origin: { type: 'channel', chat: channel, message_id: post.result.result.message_id, date: nowSec() },
+      text: post.params.text.replace(/<[^>]+>/g, ''),
+    };
+  };
+  const deliver = async (message) => {
+    since();
+    track(await onMessage(message, { update: { update_id: seq++, message } }));
+    return since();
+  };
+  await deliver(copyOf(esPost));
+  assert.equal(JSON.parse(row("SELECT value FROM kv WHERE key = 'cf_langs'").value).es.group, String(talk.id), 'the group, kept with the Spanish channel');
+  advance(60);
+  await press(vEs, 'cf');
+  await press(vEs, 'cw');
+  await say(vEs, 'Este no admite comentarios');
+  await press(vEs, 'co:n');
+  await press(vEs, 'cs');
+  const closedId = row('SELECT id FROM confessions WHERE author_id = ? ORDER BY id DESC', vEs.id).id;
+  const closed = (await press(U.owner, `a:cfa:${closedId}`)).calls.find((c) => c.method === 'sendMessage' && Number(c.params.chat_id) === muro.id);
+  const copy = copyOf(closed);
+  assert.ok((await deliver(copy)).some((c) => c.method === 'deleteMessage' && Number(c.params.chat_id) === talk.id && c.params.message_id === copy.message_id),
+    'comments closed: its copy in the Spanish group is deleted');
+  // reactions count per channel, and the week's top goes up in each channel, in its language
+  track(await onReactionCount({
+    chat: { id: muro.id, type: 'channel', title: 'Muro ES' }, message_id: esPost.result.result.message_id, date: nowSec(),
+    reactions: [{ type: { type: 'emoji', emoji: '❤' }, total_count: 4 }],
+  }));
+  assert.equal(confession(esId).reactions, 4);
+  track(await onReactionCount(reactions(faPost.postId, [['🔥', 2]])));
+  rawDatabase().prepare("INSERT INTO kv (key, value) VALUES ('cf_top', '1') ON CONFLICT(key) DO UPDATE SET value = '1'").run();
+  rawDatabase().prepare("DELETE FROM kv WHERE key = 'cf_top_week'").run();
+  const { postWeeklyTop } = await import('../tgcloud/lib/confess.js');
+  const { createCtx } = await import('../tgcloud/lib/tg.js');
+  since();
+  assert.equal(await postWeeklyTop(createCtx({}), Object.fromEntries(rows('SELECT key, value FROM kv').map((r) => [r.key, r.value]))), true);
+  const tops = since().filter((c) => c.method === 'sendMessage' && /🔥/.test(c.params.text || ''));
+  const esTop = tops.find((c) => Number(c.params.chat_id) === muro.id);
+  assert.ok(esTop && esTop.params.text.includes(`https://t.me/muro_es/${esPost.result.result.message_id}`), 'the Spanish channel\'s own top');
+  assert.ok(!/confess_room/.test(esTop.params.text), 'only its own posts');
+  assert.ok(tops.some((c) => Number(c.params.chat_id) === confessRoom && c.params.text.includes(`confess_room/${faPost.postId}`)), 'and the main channel\'s');
+  // back to the main channel for both
+  await press(U.owner, 'a:cfld:es');
+  await press(U.owner, 'a:cfld:zh');
+  assert.equal(row("SELECT value FROM kv WHERE key = 'cf_langs'").value, null);
 });
 
 // =====================================================================================

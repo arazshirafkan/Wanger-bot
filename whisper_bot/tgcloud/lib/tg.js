@@ -11,16 +11,17 @@ export function createCtx({ userId = null, chatId = null, messageId = null, call
   return { userId, chatId, messageId, callbackId, lang, answered: false, trace: [] };
 }
 
-function keyboardSummary(markup) {
-  if (markup && markup.keyboard) return markup.keyboard.map((row) => row.map((b) => `${b.text} <key>`));
+function keyboardSummary(markup, hide = false) {
+  const label = (b) => (hide ? '<hidden>' : b.text); // a secret message's buttons can name someone
+  if (markup && markup.keyboard) return markup.keyboard.map((row) => row.map((b) => `${label(b)} <key>`));
   if (markup && markup.remove_keyboard) return [['<remove keyboard>']];
   const rows = markup && markup.inline_keyboard;
   if (!rows) return undefined;
   return rows.map((row) => row.map((b) => {
-    if (b.url) return `${b.text} -> ${b.url}`;
-    if (b.switch_inline_query !== undefined) return `${b.text} <inline>`;
-    if (b.web_app) return `${b.text} <web_app ${b.web_app.url}>`;
-    return `${b.text} [${b.callback_data}]`;
+    if (b.url) return `${label(b)} -> ${b.url}`;
+    if (b.switch_inline_query !== undefined) return `${label(b)} <inline>`;
+    if (b.web_app) return `${label(b)} <web_app ${b.web_app.url}>`;
+    return `${label(b)} [${b.callback_data}]`;
   }));
 }
 
@@ -36,7 +37,8 @@ export function describeError(err) {
 
 /**
  * Calls a Bot API method, records it in the trace, rethrows failures.
- * `secret: true` keeps the text out of the trace (it is a whisper's content); `meta` adds
+ * `secret: true` keeps the text and the button labels out of the trace (a whisper's content, a name),
+ * not where the buttons lead; `meta` adds
  * content-free facts to the trace entry (ids, counts) so tests can check secret screens.
  */
 export async function call(ctx, method, params, view, { secret = false, meta = null } = {}) {
@@ -50,7 +52,7 @@ export async function call(ctx, method, params, view, { secret = false, meta = n
   if (params.caption !== undefined) entry.caption = secret ? `<${String(params.caption).length} chars, hidden>` : params.caption;
   if (params.show_alert) entry.alert = true;
   if (params.url !== undefined) entry.url = params.url;
-  const kb = keyboardSummary(params.reply_markup);
+  const kb = keyboardSummary(params.reply_markup, secret);
   if (kb) entry.kb = kb;
   if (method === 'answerInlineQuery') {
     entry.results = (params.results || []).map((r) => ({
@@ -187,10 +189,10 @@ export async function editInline(ctx, view, inlineMessageId, text, kb) {
 }
 
 /** Replaces only the buttons of a message in a private chat. Never throws. */
-export async function editMarkup(ctx, view, chatId, messageId, kb) {
+export async function editMarkup(ctx, view, chatId, messageId, kb, { secret = false } = {}) {
   if (!chatId || !messageId) return false;
   try {
-    await call(ctx, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, ...markup(kb) }, view);
+    await call(ctx, 'editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, ...markup(kb) }, view, { secret });
     return true;
   } catch (err) {
     if (!/message is not modified/i.test(isApiError(err) ? err.description : '')) {

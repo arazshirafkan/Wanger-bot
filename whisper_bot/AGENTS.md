@@ -162,7 +162,8 @@ The platform manages the bot's webhook for you, derived from your deployed
 @Wanger_Shadowbot, in thirteen languages (`LANGS` in `lib/config.js`: fa en ru ar zh uz es uk fr id de pt tr;
 `lib/i18n.js`, one dictionary per language in `lib/i18n/*.js` with identical keys — `npm test` checks keys,
 placeholders and Telegram's length limits in all of them). A new string goes into every dictionary. The
-first `/start` asks for the language (`/lang` changes it); then three sections:
+first `/start` asks for the language (`/lang` changes it). Forced-join channels (`channels.langs`), the
+sponsored line (kv `ad_langs`) and the wall's channel (kv `cf_langs`) can each be set per language. Then three sections:
 **whispers** (`@bot text @username` in any chat posts "🔒 یک نجوا برای @username"; only the recipients,
 up to 3, and the sender can read it), **anonymous messages** (a personal link `start=a_<code>`) and the
 **random chat** — and the **Anonymous Wall** (always on the menu; internally still "confessions": `lib/confess.js`,
@@ -241,7 +242,8 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
 - **Mini App inbox** (`webapp/inbox.html`, endpoint `inbox`, `lib/miniinbox.js`): every message must be
   the verified caller's; replies use `relayAnon` (lib/anon.js), the same path as the chat.
 - **Whisper content lives only in the db** (`whispers.body`): never in callback_data, the posted message,
-  or the handler trace (`secret: true` in `lib/tg.js`). The owner's stats are counts only. Every open by
+  or the handler trace (`secret: true` in `lib/tg.js`: the text, caption and button labels; not where the
+  buttons lead). The owner's stats are counts only. Every open by
   a recipient is announced to the sender with its count; people who press without being a recipient
   are "کنجکاو" (never «فضول») and only the sender and the recipients may see who they were.
 - **Anonymous messages** (`lib/anon.js`, `lib/astore.js`, `lib/inbox.js`): the content is stored for the
@@ -249,6 +251,13 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   to anyone — not the recipient, not in block lists, not in the owner's report review. Buttons carry
   only an opaque 10-character ref. Filtered messages (`lib/filter.js`) go to folder 2 undelivered and the
   sender sees the usual confirmation. Limits are in `lib/config.js`, the checks in `lib/spam.js`.
+  A delivered message is only what the sender sent (their text as plain text, or an exact copy of their
+  media with its caption), so the recipient can forward it as it is; what it is (`a.new_header`,
+  `a.reply_header`, `cf.reply_header`, without the tags) is its first button `ah:<ref>`, which answers
+  with an alert (when it came, the question it answers). That label can name the person replying, so the
+  delivery and every redraw of its buttons are `secret`. A redraw (reaction, block) keeps the layout the
+  message came with: the router sets `ctx.headed` when the pressed message's first button is `ah:`;
+  messages from before it have the header in their text and get no first button.
 - **Mini App** (`webapp/`, served as static files): the card maker (endpoints `cardData` / `cardSend` via
   `lib/card.js`) draws cards in the user's client and posts the JPEG to their chat (or a question box's
   channel); `inbox.html` is the inbox. Page text from messages is always set as text, never HTML.

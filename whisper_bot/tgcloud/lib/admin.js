@@ -22,7 +22,7 @@ import { countPendingConfessions } from './cstore.js';
 import { channelRef } from './join.js';
 import {
   addChannel, backfillBlang, bumpChannelVersion, clearState, countChannels, countReachable, createBroadcast, getBroadcast,
-  getChannel, getChannels, getUser, getUserByUsername, removeChannel, runningBroadcast, setBanned,
+  getChannel, getChannels, getUser, getUserByUsername, removeChannel, runningBroadcast, setBanned, setChannelLangs,
   setBroadcastAudience as saveAudience, setBroadcastButton as saveButton, setBroadcastStatus, setKv,
   setBroadcastProgressMessage, setState, setUserField, startBroadcast, stats,
 } from './store.js';
@@ -38,6 +38,8 @@ import {
 import { setWakeChat, wakeStatus } from './wake.js';
 
 const T = (ctx, k, v) => t(ctx.lang, k, v);
+/** A language's flag (the first part of its name: "🇮🇷 فارسی" → "🇮🇷"). */
+export const flagOf = (l) => String(LANG_NAMES[l] || '').split(' ')[0];
 const N = (ctx, n) => num(ctx.lang, n);
 const toPanel = (ctx) => [btn(T(ctx, 'adm.btn_panel'), 'a')];
 
@@ -93,12 +95,58 @@ export async function showChannels(ctx, kv, note = '') {
       return `⚠️ ${esc(truncate(isApiError(err) ? err.description : describeError(err), 60))}`;
     }
   }));
-  const lines = channels.map((ch, i) => `${N(ctx, i + 1)}. @${esc(ch.username)} — ${esc(truncate(ch.title, 40))}\n     ${status[i]} · ${T(ctx, 'hl.joins', { n: N(ctx, ch.joins) })}`);
-  const kb = channels.map((ch) => [btn(`❌ @${ch.username}`.slice(0, 60), `a:rm:${ch.id}`)]);
+  const langs = (ch) => (ch.langs.length ? ch.langs.map(flagOf).join(' ') : T(ctx, 'adm.ch_langs_all'));
+  // a button holds at most 6 flags (cut by flags, never inside one)
+  const langsBtn = (ch) => (ch.langs.length > 6 ? `${ch.langs.slice(0, 6).map(flagOf).join(' ')} …` : langs(ch));
+  const lines = channels.map((ch, i) => `${N(ctx, i + 1)}. @${esc(ch.username)} — ${esc(truncate(ch.title, 40))}\n     ${status[i]} · ${T(ctx, 'hl.joins', { n: N(ctx, ch.joins) })}\n     ${langs(ch)}`);
+  // per channel: who must join it (its languages), and remove
+  const kb = channels.map((ch) => [btn(langsBtn(ch), `a:chl:${ch.id}`), btn(`❌ @${ch.username}`.slice(0, 60), `a:rm:${ch.id}`)]);
   if (channels.length < MAX_CHANNELS) kb.push([btn(T(ctx, 'adm.btn_add_channel'), 'a:add')]);
   kb.push(toPanel(ctx));
   const off = kv.join === '0' ? `\n\n${T(ctx, 'adm.ch_join_off')}` : '';
   return show(ctx, 'admin_channels', `${note ? `${note}\n\n` : ''}${T(ctx, 'adm.ch_title', { n: N(ctx, channels.length), max: N(ctx, MAX_CHANNELS) })}\n\n${lines.join('\n') || T(ctx, 'adm.ch_none')}${off}`, kb);
+}
+
+/** "a:chl:<id>": the languages whose users must join this channel (none ticked = all of them). */
+export async function showChannelLangs(ctx, id, note = '') {
+  const ch = await getChannel(Number(id));
+  if (!ch) return answer(ctx, T(ctx, 'adm.ch_gone'), { alert: true });
+  await answer(ctx);
+  const kb = [];
+  for (let i = 0; i < LANGS.length; i += 3) {
+    kb.push(LANGS.slice(i, i + 3).map((l) => btn(`${ch.langs.includes(l) ? '✅ ' : ''}${LANG_NAMES[l]}`, `a:chlt:${ch.id}:${l}`)));
+  }
+  kb.push([btn(`${ch.langs.length ? '' : '✅ '}${T(ctx, 'adm.ch_langs_btn_all')}`, `a:chla:${ch.id}`)]);
+  kb.push([btn(T(ctx, 'btn.back'), 'a:ch')]);
+  return show(ctx, 'admin_channel_langs', `${note ? `${note}\n\n` : ''}${T(ctx, 'adm.ch_langs_title', { name: esc(ch.username) })}`, kb);
+}
+
+/**
+ * "a:chlt:<id>:<lang>": ticks or unticks a language. From "all", the first tick means "only this one";
+ * the last language can't be unticked ("🌍 all languages" is the way back to everyone).
+ */
+export async function toggleChannelLang(ctx, kv, id, lang) {
+  const ch = await getChannel(Number(id));
+  if (!ch) return answer(ctx, T(ctx, 'adm.ch_gone'), { alert: true });
+  if (!LANGS.includes(lang)) return answer(ctx);
+  const picked = new Set(ch.langs);
+  if (picked.has(lang)) picked.delete(lang);
+  else picked.add(lang);
+  if (!picked.size) return answer(ctx, T(ctx, 'adm.ch_langs_need_one'), { alert: true });
+  await setChannelLangs(ch.id, picked.size === LANGS.length ? [] : LANGS.filter((l) => picked.has(l)));
+  await bumpChannelVersion(kv); // cached join checks were made for the old list
+  return showChannelLangs(ctx, ch.id);
+}
+
+/** "a:chla:<id>": everyone must join it again. */
+export async function setChannelAllLangs(ctx, kv, id) {
+  const ch = await getChannel(Number(id));
+  if (!ch) return answer(ctx, T(ctx, 'adm.ch_gone'), { alert: true });
+  if (ch.langs.length) {
+    await setChannelLangs(ch.id, []);
+    await bumpChannelVersion(kv);
+  }
+  return showChannelLangs(ctx, ch.id);
 }
 
 export async function askChannel(ctx, user) {

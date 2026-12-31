@@ -15,8 +15,8 @@ export const users = table('users', {
   active: integer('active').notNull().default(1), // 0 once a message to them failed with 403 (blocked the bot)
   started: integer('started').notNull().default(0), // 1 once they opened the bot's private chat
   banned: integer('banned').notNull().default(0),
-  lang: text('lang'), // fa / en / ru once chosen; NULL = not chosen yet (detected from language_code)
-  tgLang: text('tg_lang'), // fa / en / ru from their Telegram app's language: for messages they get from
+  lang: text('lang'), // one of LANGS (lib/config.js) once chosen; NULL = not chosen yet (detected from language_code)
+  tgLang: text('tg_lang'), // the language of their Telegram app: for messages they get from
   // someone else's update (a reply, a notification) while they haven't chosen a language
   blang: text('blang').notNull().default('fa'), // lang, else tg_lang, else fa: kept in step, for broadcasts by language
   receipts: integer('receipts').notNull().default(1), // whisper open notifications in PM, on/off
@@ -105,6 +105,7 @@ export const channels = table('channels', {
   warnedAt: integer('warned_at').notNull().default(0), // last "membership check failed" warning to the owner
   joins: integer('joins').notNull().default(0), // people who joined after the bot's join screen showed it
   createdAt: integer('created_at').notNull(),
+  langs: text('langs').notNull().default(''), // the languages whose users must join it, comma-separated; '' = all (lib/join.js)
 });
 
 // The whisper a sender is typing. Inline queries arrive on every keystroke, so each sender has ONE

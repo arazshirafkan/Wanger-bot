@@ -23,7 +23,7 @@ import { aiCheck, aiFlagged } from './ai.js';
 import { botInfo, startLink } from './bot.js';
 import { filterReason, normalize } from './filter.js';
 import {
-  avg, dur, langOf, num, t,
+  ago, avg, dur, langOf, num, t,
 } from './i18n.js';
 import { questionOf } from './qotd.js';
 import { spamCheck } from './spam.js';
@@ -297,9 +297,38 @@ export function reactionRow(id, reaction = null, inbox = false) {
   return REACTIONS.map((e, i) => btn(e === reaction ? `${e}✓` : e, `ae:${id}:${i}${inbox ? ':i' : ''}`));
 }
 
-/** The buttons under a delivered message, in the recipient's language. */
-export function deliveredButtons(lang, id, blocked = false, reaction = null, intro = true) {
+/** A header's text for a button: the same words, without the HTML tags (a button shows none). */
+const plain = (s) => String(s).replace(/<\/?(?:b|i|u)>/g, '');
+const HIDDEN = { secret: true }; // a delivered message's first button can name the person replying: not in the trace
+
+/**
+ * What a delivered message is — "📨 New anonymous message · ❓ Question", "↩️ Reply from Ali", or a wall
+ * post author's reply — for its first button: the message itself carries only what the sender wrote,
+ * so it can be forwarded (into a group, a story) as it is.
+ */
+async function headOf(lang, row, sender = null) {
+  if (row.anon) return plain(t(lang, 'a.new_header', { cat: catLabel(lang, row.cat) }));
+  if (row.cf) return plain(t(lang, 'cf.reply_header', { id: num(lang, row.cf) })); // never the author's name
+  const from = sender || (row.fromId ? await getUser(row.fromId) : null);
+  return plain(t(lang, 'a.reply_header', { name: from ? displayNameOf(from, lang) : t(lang, 'a.someone') }));
+}
+
+/** "ah:<ref>": the first button — what the message is, when it came, and the question it answers. */
+export async function showHead(ctx, user, id) {
+  const row = isRef(id) ? await getAnonMsg(id) : null;
+  if (!row || row.toId !== user.id) return answer(ctx, T(ctx, 'a.gone'), { alert: true });
+  const lines = [await headOf(ctx.lang, row), `⏱ ${ago(ctx.lang, row.createdAt)}`];
+  if (row.q) lines.push(plain(T(ctx, 'a.answering', { q: row.q })));
+  return answer(ctx, lines.join('\n'), { alert: true, secret: true });
+}
+
+/** The first button again, when the buttons are redrawn: only on a message sent with it (older ones have the header in their text). */
+const headAgain = (ctx, row) => (ctx.headed ? headOf(ctx.lang, row) : null);
+
+/** The buttons under a delivered message, in the recipient's language; `head` is its first button (headOf). */
+export function deliveredButtons(lang, id, blocked = false, reaction = null, intro = true, head = null) {
   const kb = [
+    ...(head ? [[btn(head, `ah:${id}`)]] : []),
     [btn(t(lang, 'a.btn_reply'), `ar:${id}`), btn(t(lang, blocked ? 'a.btn_unblock' : 'a.btn_block'), `ab:${id}`)],
     [btn(t(lang, 'a.btn_report'), `ap:${id}`), btn(t(lang, 'a.btn_more'), `iv:${id}`)],
   ];
@@ -331,7 +360,7 @@ export async function react(ctx, user, id, index, { inbox = false } = {}) {
   await tellReaction(ctx, row, next);
   if (!inbox && ctx.messageId) {
     const blocked = await isAnonBlocked(user.id, row.fromId);
-    await editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, blocked, next, row.anon));
+    await editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, blocked, next, row.anon, await headAgain(ctx, row)), HIDDEN);
   }
   return true;
 }
@@ -365,13 +394,13 @@ export async function toggleBlock(ctx, user, id, { fromInbox = false } = {}) {
   if (await isAnonBlocked(user.id, row.fromId)) {
     await removeAnonBlock(user.id, row.fromId);
     await answer(ctx, T(ctx, 'a.unblocked'), { alert: true });
-    return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, false, row.reaction, row.anon));
+    return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, false, row.reaction, row.anon, await headAgain(ctx, row)), HIDDEN);
   }
   const r = await addAnonBlock(user.id, row.fromId);
   if (r === 'full') return answer(ctx, T(ctx, 'a.block_full'), { alert: true });
   if (r === 'ok' && row.anon) await addStrike(row.fromId, user.id);
   await answer(ctx, T(ctx, 'a.blocked'), { alert: true });
-  return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, true, row.reaction, row.anon));
+  return fromInbox ? null : editMarkup(ctx, 'anon_buttons', ctx.chatId, ctx.messageId, deliveredButtons(ctx.lang, row.id, true, row.reaction, row.anon, await headAgain(ctx, row)), HIDDEN);
 }
 
 /** "🚩 گزارش": asks first — the report shares this message's content with the bot's owner. */
@@ -423,41 +452,26 @@ export function contentOf(m) {
   return null;
 }
 
-/** Delivers to `to`: a text message with a header, or a header and an exact copy of the media. */
-async function deliver(ctx, message, c, target, id, header, replyTo, anon = true) {
-  const lang = langOf(target);
-  const kb = { inline_keyboard: deliveredButtons(lang, id, false, null, anon) };
-  const opts = { silent: target.aSilent, replyTo };
-  if (c.kind === 'text' && c.body.length <= 3800) {
-    const r = await send(ctx, 'anon_deliver', `${header}\n\n${esc(c.body)}`, kb.inline_keyboard, target.id, { ...opts, secret: true, rethrow: true });
+/**
+ * Delivers to `target` only what the sender sent — the text (as plain text, at most ANON_MAX_LEN), or an
+ * exact copy of the media with its caption — so it can be forwarded as it is. What it is (and the question
+ * it answers) is the first button, `head`.
+ */
+async function deliver(ctx, message, c, target, id, head, replyTo, anon = true) {
+  const kb = deliveredButtons(langOf(target), id, false, null, anon, head);
+  if (c.kind === 'text') {
+    const r = await send(ctx, 'anon_deliver', esc(c.body), kb, target.id, { silent: target.aSilent, replyTo, secret: true, rethrow: true });
     return r.message_id;
   }
-  const h = await send(ctx, 'anon_header', `${header} 👇`, null, target.id, { ...opts, rethrow: true });
-  try {
-    const r = await call(ctx, 'copyMessage', {
-      chat_id: target.id,
-      from_chat_id: message.chat.id,
-      message_id: message.message_id,
-      reply_markup: kb,
-      ...(target.aSilent ? { disable_notification: true } : {}),
-    }, 'anon_deliver');
-    return r.message_id;
-  } catch (err) {
-    try {
-      await call(ctx, 'deleteMessage', { chat_id: target.id, message_id: h.message_id }, 'anon_header_undo');
-    } catch {
-      // best effort: a header without content is only cosmetic
-    }
-    throw err;
-  }
-}
-
-function deliveryHeader(lang, anon, cat, q, sender, cf = null) {
-  // A confession's author answering: never their name (lib/confess.js)
-  if (!anon && cf) return t(lang, 'cf.reply_header', { id: num(lang, cf) });
-  if (!anon) return t(lang, 'a.reply_header', { name: esc(displayNameOf(sender, lang)) });
-  const head = t(lang, 'a.new_header', { cat: catLabel(lang, cat) });
-  return q ? `${head}\n${t(lang, 'a.answering', { q: esc(q) })}` : head;
+  const r = await call(ctx, 'copyMessage', {
+    chat_id: target.id,
+    from_chat_id: message.chat.id,
+    message_id: message.message_id,
+    reply_markup: { inline_keyboard: kb },
+    ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
+    ...(target.aSilent ? { disable_notification: true } : {}),
+  }, 'anon_deliver', HIDDEN);
+  return r.message_id;
 }
 
 /**
@@ -517,7 +531,8 @@ export async function relayAnon(ctx, user, message, st) {
   if (!reason) {
     const lang = langOf(target);
     try {
-      const delivered = await deliver(ctx, message, c, target, id, deliveryHeader(lang, anon, cat, q, user, cf), replyTo, !!anon);
+      const head = await headOf(lang, { anon, cf, cat, fromId: user.id }, user);
+      const delivered = await deliver(ctx, message, c, target, id, head, replyTo, !!anon);
       if (delivered) await setDelivered(id, delivered);
     } catch (err) {
       if (isApiError(err) && err.code === 403) {
