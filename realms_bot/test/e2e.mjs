@@ -170,6 +170,10 @@ await scenario('forced join: the owner adds a channel (every check), users must 
 
   const u = h.user(1002);
   out = await u.send('/start');
+  has(lastScreen(out.calls).text, fa('menu').split('\\n')[1]);
+  out = await press(owner, '~ct');
+  assert.equal(toast(out.calls), fa('join_turned_on'));
+  out = await u.send('/start');
   const lock = lastScreen(out.calls);
   has(lock.text, fa('join_title'));
   assert.deepEqual(allData(lock), ['https://t.me/wanger_chan', '~j']);
@@ -234,7 +238,7 @@ await scenario("the bot's copies share the owner's forced-join settings through 
   await press(owner, '~ct');
   await press(owner, '~ct');
   const sets = h.hub.peers('set').slice(before);
-  assert.deepEqual(sets.map((d) => d.d.join), ['0', '1']);
+  assert.deepEqual(sets.map((d) => d.d.join), ['1', '0']);
   assert.ok(sets.every((d) => d.b === h.mother.BOT_KEY && d.from === copies[0] && d.d.v > 0));
   const mine = Number(sets[1].d.v);
 

@@ -53,7 +53,7 @@ export async function backups(ctx) {
 
 async function settingsDoc() {
   const [v, join, channels] = await Promise.all([store.kvGet('set_v'), store.kvGet('join'), store.listChannels(MAX_CHANNELS)]);
-  return { v: Number(v || 0), join: join === '0' ? '0' : '1', ch: channels.map((c) => [c.username, c.chatId, c.title]) };
+  return { v: Number(v || 0), join: join === '1' ? '1' : '0', ch: channels.map((c) => [c.username, c.chatId, c.title]) };
 }
 
 async function post(ctx, kind, d) {
@@ -146,7 +146,7 @@ async function apply(d) {
   for (const [username, chatId, title] of rows) {
     await store.addChannel({ username: String(username), chatId: Number.isSafeInteger(Number(chatId)) ? Number(chatId) : null, title: title ? String(title).slice(0, 128) : null });
   }
-  await store.kvSet('join', d.join === '0' ? '0' : '1');
+  await store.kvSet('join', d.join === '1' ? '1' : '0');
   await store.kvSet('set_v', String(v));
   await store.kvSet('wc_at', String(store.nowSec())); // the copy that sent it has just shared this version
   return true;
