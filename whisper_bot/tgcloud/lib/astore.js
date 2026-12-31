@@ -23,10 +23,25 @@ export async function getUserByAnonCode(code) {
   return toUser(await db.get(sql`SELECT ${USER_COLS} FROM users WHERE anon_code = ${code.toLowerCase()}`));
 }
 
-/** Sets the user's link code; false if the code is taken. */
-export async function setAnonCode(id, code) {
-  if (await db.get(sql`SELECT user_id FROM users WHERE anon_code = ${code}`)) return false;
-  return (await db.run(sql`UPDATE users SET anon_code = ${code} WHERE user_id = ${id}`)).rowsAffected > 0;
+/** Does someone other than `id` have `code` as their link, in any letter case (a link opens in any case)? */
+export async function codeTaken(id, code) {
+  return !!(await db.get(sql`SELECT user_id FROM users WHERE lower(anon_code) = ${String(code).toLowerCase()} AND user_id != ${id} LIMIT 1`));
+}
+
+/**
+ * Sets the user's link code; false if someone else has it. A custom name (`anyCase`) is checked in any
+ * letter case; a random code only as it is (the index). Two people asking for the same code at the same
+ * moment: the unique index lets one through, the other gets false.
+ */
+export async function setAnonCode(id, code, { anyCase = false } = {}) {
+  const taken = anyCase ? await codeTaken(id, code) : !!(await db.get(sql`SELECT user_id FROM users WHERE anon_code = ${code}`));
+  if (taken) return false;
+  try {
+    return (await db.run(sql`UPDATE users SET anon_code = ${code} WHERE user_id = ${id}`)).rowsAffected > 0;
+  } catch (err) {
+    if (/unique/i.test(String((err && err.message) || err))) return false; // uq_users_anon_code: taken a moment ago
+    throw err;
+  }
 }
 
 // ---------- messages ----------
