@@ -48,7 +48,7 @@ export async function requiredChannels() {
     if (ch.alt) seen.add(String(ch.alt).toLowerCase());
     out.push(ch);
   };
-  if (enabled !== '0') {
+  if (enabled === '1') {
     for (const c of own) {
       add({ kind: 'own', id: c.id, ref: c.chatId || `@${c.username}`, alt: `@${c.username}`, title: c.title, url: `https://t.me/${c.username}` });
     }
