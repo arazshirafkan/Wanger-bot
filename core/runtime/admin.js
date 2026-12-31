@@ -14,7 +14,7 @@ import { dir, t } from './i18n.js';
 import { asciiDigits, esc, num } from './text.js';
 import { answer, btn, call, describeError, isApiError, retryAfter, send, show } from './tg.js';
 
-export const CORE_VERSION = '1.0.0';
+export const CORE_VERSION = '1.0.1';
 
 const MAX_CHANNELS = Math.max(1, Number(config.MAX_CHANNELS) || 10);
 const BATCH = Math.min(50, Math.max(1, Number(config.BROADCAST_BATCH) || 25)); // well under Telegram's ~30 messages a second
@@ -40,7 +40,7 @@ export async function showPanel(ctx, notice) {
     active: num(L, stats.active),
     blocked: num(L, stats.blocked),
     channels: num(L, channels),
-    join: t(L, joinFlag === '0' ? 'off' : 'on'),
+    join: t(L, joinFlag === '1' ? 'on' : 'off'),
     mother: motherState,
     core: CORE_VERSION,
   })}${await copiesLines(ctx)}`;
@@ -170,7 +170,7 @@ async function removeChannel(ctx, id) {
 }
 
 async function toggleJoin(ctx) {
-  const off = (await store.kvGet('join')) === '0';
+  const off = (await store.kvGet('join')) !== '1';
   await store.kvSet('join', off ? '1' : '0');
   await peers.changed(ctx);
   await answer(ctx, t(ctx.lang, off ? 'join_turned_on' : 'join_turned_off'));
