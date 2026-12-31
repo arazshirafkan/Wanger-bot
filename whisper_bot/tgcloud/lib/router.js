@@ -23,7 +23,7 @@
 //   whispers:  s:<id> show (inline message) · ws section · h:s|r:<page> history · d:<id> details
 //              n:<id> curious list · st, st:r, st:e:<sec> settings · bl, bl:add, bl:a, bk:<uid>, ub:<uid>
 //              wm media whisper · wo:<id> open a media whisper in the chat
-//   anonymous: an section · al, al:t, al:new link · ac:<cat> category · rt:<code>[:<n>] rating
+//   anonymous: an section · al, al:t, al:new link · al:v, al:vy:<tag> custom link · ac:<cat> category · rt:<code>[:<n>] rating
 //              aw:<code> write again · ah:<id> what a received message is · ar:<id> reply · ab:<id> (un)block · ap:<id>, apy:<id> report
 //              ae:<id>:<i>[:i] reaction · ib:<folder>:<cat|->:<page> inbox · iv:<id> view · ia archive
 //              ic:<id>[:<cat>] category · ix, ixy delete · ibb:<id> (un)block from the inbox · is:<folder> search
@@ -552,6 +552,7 @@ async function routeCallback(ctx, data, user, kv, isPrivate) {
       if (a1 === 't') return anon.toggleAnon(ctx, user, kv);
       if (a1 === 'new') return anon.newAnonLink(ctx, user, kv);
       if (a1 === 'v') return vanity.ask(ctx, user, kv);
+      if (a1 === 'vy') return vanity.confirm(ctx, user, kv, a2); // ✅ under a new custom link
       await clearState(user.id); // cancel from the custom-link question
       return anon.showAnonLink(ctx, user, kv);
     // ----- introductions with consent (lib/intro.js) -----

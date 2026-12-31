@@ -185,6 +185,13 @@ The handlers delegate to `lib/router.js`, which documents the order of checks an
   must be an admin there with "Delete messages". Without a group, comments are written in the bot.
 - **Custom links** (`lib/vanity.js`): a name replaces the code in `users.anon_code` (lowercase, unique;
   lookups fall back to lowercase), so opening a link works unchanged and the old link dies at once.
+  Any name Telegram allows in a link (`a-z 0-9 _ -`, 1–`VANITY_MAX` = 59: the start link `a_<name>` and the
+  rating button `rt:<name>:<n>` must each stay within 64); `nameOf` tidies a pasted link, an @username,
+  spaces, dots, Persian digits and invisible direction marks. The new link is previewed and set only by
+  its ✅ (`al:vy:<tag>`, the tag being the name's hash, so an older preview's ✅ is refused): a message sent
+  later for something else can't change it. A name is taken if anyone else has it in any letter case
+  (`codeTaken`), checked when typed and again in `setAnonCode`, whose unique index turns two people
+  asking at the same moment into one "taken" answer, never an error.
 - **Introductions** (`lib/intro.js`, table `intros`): only with the sender's consent does either side
   learn anything; a declined or unanswered request tells the asker nothing. Requests quoting a message
   are sent with `secret: true` (kept out of the trace).

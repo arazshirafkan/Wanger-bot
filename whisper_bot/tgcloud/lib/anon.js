@@ -12,7 +12,7 @@
 // reported by several people are restricted automatically; a link can be paused or replaced at once.
 import { adFor } from './ads.js';
 import {
-  ANON_CODE_LEN, ANON_MAX_LEN, CATEGORIES, OWNER_ID, PICKABLE_CATEGORIES, REACTIONS,
+  ANON_CODE_LEN, ANON_MAX_LEN, CATEGORIES, OWNER_ID, PICKABLE_CATEGORIES, REACTIONS, VANITY_MAX,
 } from './config.js';
 import {
   addAnonBlock, addStrike, createAnonMsg, createReport, deleteMsg, getAnonMsg, getRating, getUserByAnonCode,
@@ -41,8 +41,8 @@ import {
 const T = (ctx, k, v) => t(ctx.lang, k, v);
 const N = (ctx, n) => num(ctx.lang, n);
 
-// a random code, or a custom name (lib/vanity.js) typed in any case
-export const isAnonCode = (s) => typeof s === 'string' && new RegExp(`^(?:[0-9A-Za-z]{${ANON_CODE_LEN}}|[A-Za-z][A-Za-z0-9_]{3,23})$`).test(s);
+// a random code, or a custom name (lib/vanity.js) typed in any case: what Telegram allows in a link
+export const isAnonCode = (s) => typeof s === 'string' && new RegExp(`^[0-9A-Za-z_-]{1,${VANITY_MAX}}$`).test(s);
 const isRef = (s) => /^[0-9A-Za-z]{10}$/.test(String(s));
 export const linkOf = (botUsername, code) => startLink(botUsername, `a_${code}`);
 export const catLabel = (lang, cat) => `${CATEGORIES[cat] || CATEGORIES.g} ${t(lang, `cat.${CATEGORIES[cat] ? cat : 'g'}`)}`;

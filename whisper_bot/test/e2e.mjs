@@ -1363,7 +1363,7 @@ await scenario('link views: "👀 N people opened your link today", once per per
   const host = person(794000001, 'lv_host');
   join(host);
   await onboard(host);
-  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(host, '/link')).text)[1];
   assert.match((await say(host, '/link')).text, /👀 امروز ۰ نفر لینکت را باز کردند · در کل ۰/);
   await say(host, `/start a_${code}`); // their own link: not a visit
   for (const u of [U.ali, U.reza, U.ali]) {
@@ -1385,7 +1385,7 @@ await scenario('reactions: the recipient reacts under the message or in the inbo
   const host = person(795000001, 'rx_host');
   join(host);
   await onboard(host);
-  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(host, '/link')).text)[1];
   advance(5);
   await say(U.reza, `/start a_${code}`);
   const text = 'یک پیام برای واکنش';
@@ -2357,7 +2357,7 @@ await scenario('groups ignored; a raw error never reaches a user; every press an
 // Custom links, introductions, random chat extras, the sponsored line
 // =====================================================================================
 
-await scenario('custom link: a_<name> instead of the random code; refused names; the old link stops; any letter case opens it', async () => {
+await scenario('custom link: any name Telegram allows (a pasted link, an @username, spaces, Persian digits tidied); shown first, set by its button; a name someone else has is refused; the old link stops; any letter case opens it', async () => {
   const v1 = person(820000001, 'vanity_one');
   const v2 = person(820000002, 'vanity_two');
   const vis = person(820000003, 'vanity_vis');
@@ -2365,26 +2365,87 @@ await scenario('custom link: a_<name> instead of the random code; refused names;
     join(u);
     await onboard(u);
   }
-  const oldCode = /start=a_(\w+)/.exec((await say(v1, '/link')).text)[1];
+  const yesOf = (r) => dataOf(r.kb).find((d) => d.startsWith('al:vy:'));
+  const midOf = (r) => r.last.result.result.message_id;
+  const oldCode = /start=a_([\w-]+)/.exec((await say(v1, '/link')).text)[1];
   assert.ok(dataOf((await press(v1, 'al')).kb).includes('al:v'), 'a custom link button on the link page');
-  assert.match((await press(v1, 'al:v')).text, /لینک اختصاصی/);
-  assert.match((await say(v1, 'ab')).text, /قبول نیست/);
-  assert.match((await say(v1, '9lives')).text, /قبول نیست/, 'starts with a letter');
+  const ask = await press(v1, 'al:v');
+  assert.match(ask.text, /لینک اختصاصی/);
+  assert.match(ask.text, /تا ۵۹ حرف/);
+  assert.match(ask.text, /start=a_vanity_one/, 'their own username as the example');
+  // refused, each with its reason; nothing changes
+  assert.match((await say(v1, 'کیمیا')).text, /فقط حروف انگلیسی، عدد، _ و -/);
+  assert.match((await say(v1, '___')).text, /دست‌کم یک حرف انگلیسی یا عدد/);
+  assert.match((await say(v1, 'k'.repeat(60))).text, /خیلی بلند است \(۶۰ حرف\)؛ حداکثر ۵۹ حرف/);
   assert.match((await say(v1, 'admin')).text, /رزرو/);
   assert.match((await say(v1, 'kos_khar')).text, /نامناسب/);
-  const done = await say(v1, 'Kimia_99');
-  assert.match(done.text, /لینک اختصاصی‌ات آماده شد/);
-  assert.match(done.text, /start=a_kimia_99/);
+  assert.equal(userRow(v1).anon_code, oldCode);
+  // short names, digits first, spaces, dots, hyphens, Persian digits, invisible marks, a pasted link: shown first
+  for (const [typed, name] of [['ab', 'ab'], ['9lives', '9lives'], ['Kimia Sh', 'kimia_sh'], ['kimia.sh', 'kimia_sh'], ['kimia-sh', 'kimia-sh'],
+    ['۱۲۳kimia', '123kimia'], ['\u200fkimia_rtl\u200f', 'kimia_rtl'], [`https://t.me/${BOT}?start=a_Kimia_Link`, 'kimia_link']]) {
+    const p = await say(v1, typed);
+    assert.match(p.text, /لینک تازه‌ات این می‌شود/, typed);
+    assert.ok(p.text.includes(`start=a_${name}`), `${typed} → ${p.text}`);
+  }
+  assert.equal(userRow(v1).anon_code, oldCode, 'a preview sets nothing: a message sent later for something else never changes the link');
+  // an older preview's ✅ is refused; the newest one sets it, and the preview becomes the link page
+  const first = await say(v1, 'hello');
+  const latest = await say(v1, 'Kimia 99');
+  assert.match((await press(v1, yesOf(first), { messageId: midOf(first) })).answer.text, /قدیمی/);
+  assert.equal(userRow(v1).anon_code, oldCode);
+  const set = await press(v1, yesOf(latest), { messageId: midOf(latest) });
+  assert.match(set.text, /لینک اختصاصی‌ات آماده شد/);
+  assert.match(set.text, /start=a_kimia_99/);
+  assert.ok(set.calls.some((c) => c.method === 'editMessageText' && c.params.message_id === midOf(latest)), 'in place of the preview');
   assert.equal(userRow(v1).anon_code, 'kimia_99');
+  assert.match((await press(v1, yesOf(latest), { messageId: midOf(latest) })).answer.text, /قدیمی/, 'pressed again: nothing to set');
+  await press(v1, 'al');
+  // someone else's name, in any letter case: refused when typed, and when taken between the preview and ✅
   await press(v2, 'al:v');
-  assert.match((await say(v2, 'KIMIA_99')).text, /کس دیگری گرفته/, 'taken, whatever the case');
-  await say(v2, '/cancel');
+  assert.match((await say(v2, 'KIMIA_99')).text, /قبلاً کس دیگری ثبت کرده/, 'taken, whatever the case');
+  const p2 = await say(v2, '@Vanity_Two');
+  assert.ok(p2.text.includes('start=a_vanity_two'));
+  const visCode = userRow(vis).anon_code;
+  rawDatabase().prepare("UPDATE users SET anon_code = 'vanity_two' WHERE user_id = ?").run(vis.id);
+  assert.match((await press(v2, yesOf(p2), { messageId: midOf(p2) })).answer.text, /قبلاً کس دیگری ثبت کرده/);
+  assert.notEqual(userRow(v2).anon_code, 'vanity_two');
+  rawDatabase().prepare('UPDATE users SET anon_code = ? WHERE user_id = ?').run(visCode, vis.id);
+  const p3 = await say(v2, `t.me/${BOT}?start=a_Vanity-Two`); // then another name, at once
+  await press(v2, yesOf(p3), { messageId: midOf(p3) });
+  assert.equal(userRow(v2).anon_code, 'vanity-two');
+  // opening: the old link stops; a custom one opens in any letter case, with a hyphen too
+  const opens = (r) => r.calls.some((c) => /در حال ارسال پیام/.test(c.params.text || c.params.caption || ''));
   assert.match((await say(vis, `/start a_${oldCode}`)).text, /معتبر نیست/, 'the old link stops working');
-  const open = await say(vis, '/start a_Kimia_99');
-  assert.ok(open.calls.some((c) => /در حال ارسال پیام/.test(c.params.text || c.params.caption || '')), 'typed in another case, it opens');
+  assert.ok(opens(await say(vis, '/start a_Kimia_99')), 'typed in another case, it opens');
   await say(vis, '/cancel');
+  assert.ok(opens(await say(vis, '/start a_VANITY-TWO')), 'with a hyphen, in capitals');
+  await say(vis, '/cancel');
+  // the longest name: its link, the rating buttons (64 bytes) and "write again" all fit
+  const longest = `k${'x'.repeat(58)}`;
   await press(v1, 'al:v');
-  assert.match((await say(v1, 'kimia_99')).text, /همین است/);
+  const pl = await say(v1, longest);
+  await press(v1, yesOf(pl), { messageId: midOf(pl) });
+  assert.equal(userRow(v1).anon_code, longest);
+  const open = await say(vis, `/start a_${longest}`);
+  const card = open.calls.find((c) => /در حال ارسال پیام/.test(c.params.text || c.params.caption || ''));
+  assert.ok(dataOf(card.params.reply_markup.inline_keyboard).includes(`rt:${longest}`));
+  const rate = await press(vis, `rt:${longest}`, { messageId: card.result.result.message_id });
+  const stars = rate.calls.find((c) => c.method === 'editMessageReplyMarkup');
+  assert.ok(stars && stars.result.ok, `the rating buttons fit: ${JSON.stringify(stars && stars.result)}`);
+  assert.ok(dataOf(stars.params.reply_markup.inline_keyboard).includes(`rt:${longest}:5`));
+  advance(5);
+  ANON_SECRETS.add('hi there');
+  const sent = await say(vis, 'hi there');
+  assert.ok(dataOf(sent.kb).includes(`aw:${longest}`), `write again: ${JSON.stringify(dataOf(sent.kb))}`);
+  assert.equal(sentTo(sent.calls, v1.id).length, 1, 'delivered through the longest link');
+  // the same name again, in capitals: nothing to do
+  await press(v1, 'al:v');
+  assert.match((await say(v1, longest.toUpperCase())).text, /همین است/);
+  // two people asking for the same free name at the same moment: one of them gets it
+  const { setAnonCode } = await import('../tgcloud/lib/astore.js');
+  const both = await Promise.all([setAnonCode(v1.id, 'same_moment', { anyCase: true }), setAnonCode(v2.id, 'same_moment', { anyCase: true })]);
+  assert.deepEqual([...both].sort(), [false, true]);
+  assert.equal(count("SELECT count(*) AS n FROM users WHERE anon_code = 'same_moment'"), 1);
 });
 
 await scenario('introductions with consent: asked under an anonymous message; nothing is told unless the sender accepts; then both see each other; limits and opt-out', async () => {
@@ -2394,7 +2455,7 @@ await scenario('introductions with consent: asked under an anonymous message; no
   join(snd);
   await onboard(host);
   await onboard(snd, 'en');
-  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(host, '/link')).text)[1];
   const sendAnon = async (text) => {
     advance(30);
     await say(snd, `/start a_${code}`);
@@ -2633,7 +2694,7 @@ await scenario('Friday: the weekly recap goes to those who asked for it, once, n
     join(u);
     await onboard(u);
   }
-  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(host, '/link')).text)[1];
   for (const text of ['پیام اول برای کارنامه', 'پیام دوم برای کارنامه']) {
     advance(30);
     await say(vis, `/start a_${code}`);
@@ -2823,7 +2884,7 @@ await scenario('store: off until the owner opens it; Stars invoices; Telegram\'s
   const badgeInv = (await press(buyer, 'sx:b:badge')).calls.find((c) => c.method === 'sendInvoice');
   await pay(buyer, badgeInv.params.payload, 100, 'charge_badge_1');
   assert.equal(userRow(buyer).badge, 1);
-  const code = /start=a_(\w+)/.exec((await say(buyer, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(buyer, '/link')).text)[1];
   const card = await say(vis, `/start a_${code}`);
   assert.ok(card.calls.some((c) => /💎/.test(c.params.text || c.params.caption || '')), 'the badge on the profile card');
   await say(vis, '/cancel');
@@ -2880,7 +2941,7 @@ await scenario('disguised voice: only the changed recording arrives, through the
     join(u);
     await onboard(u);
   }
-  const code = /start=a_(\w+)/.exec((await say(host, '/link')).text)[1];
+  const code = /start=a_([\w-]+)/.exec((await say(host, '/link')).text)[1];
   const ctxOf = (u) => ({ initData: { user: { id: u.id, first_name: u.first_name } } });
   const notWriting = await voiceSendEndpoint({ op: 'init', c: code }, ctxOf(vis));
   assert.equal(notWriting.ready, false, 'not before the link is opened in the bot');
@@ -2928,7 +2989,7 @@ await scenario('disguised voice: only the changed recording arrives, through the
   const w = since();
   assert.ok(w.some((c) => c.method === 'sendAudio' && c.params.__upload && c.params.__upload.filename === 'voice.wav'));
   // a text-only link: no button, and a voice is refused like any media
-  const qcode = /start=a_(\w+)/.exec((await say(quiet, '/link')).text)[1];
+  const qcode = /start=a_([\w-]+)/.exec((await say(quiet, '/link')).text)[1];
   await press(quiet, 'fs');
   rawDatabase().prepare('UPDATE users SET a_text = 1 WHERE user_id = ?').run(quiet.id);
   advance(30);

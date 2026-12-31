@@ -124,7 +124,10 @@ export const TZ_OFFSET_MIN = 210;
 
 // ---------- custom links, introductions, random chat extras, the sponsored line ----------
 
-export const VANITY_RE = /^[a-z][a-z0-9_]{3,23}$/; // a_<name>: 4–24 characters, stored lowercase
+// A custom link a_<name> (lib/vanity.js): any name Telegram allows in a link (English letters, digits, _
+// and -), stored lowercase. At most 59 characters: "a_" + the name in a start link (64), and the rating
+// button rt:<name>:<n> (64 bytes).
+export const VANITY_MAX = 59;
 export const VANITY_RESERVED = ['admin', 'admins', 'owner', 'support', 'help', 'bot', 'bots', 'official', 'telegram',
   'wanger', 'wangerbots', 'whisper', 'shadow', 'start', 'settings', 'null', 'undefined', 'test', 'root', 'staff'];
 export const INTRO_TTL_SEC = 7 * 86400; // an unanswered introduction request expires

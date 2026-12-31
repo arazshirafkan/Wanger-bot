@@ -678,7 +678,7 @@ async function main() {
       devtools({ op: 'owner_anon_on' });
       devtools({ op: 'join_cache', users: [T.sender] });
       const link = ok(pressPm(OWNER, 'al', PANEL_MID), { view: 'anon_link', callback: true });
-      const code = (link.text.match(/start=a_([0-9A-Za-z]{10})/) || [])[1];
+      const code = (link.text.match(/start=a_([\w-]+)/) || [])[1];
       expect(code, `no link in ${link.text}`);
       const card = ok(sendText(T.sender, `/start a_${code}`), { view: 'anon_profile' });
       expect(/در حال ارسال پیام ناشناس به/.test(card.text), `card: ${card.text}`);
@@ -726,7 +726,7 @@ async function main() {
       devtools({ op: 'join_cache', users: MEMBERS });
       devtools({ op: 'unflood', users: MEMBERS });
       const link = ok(sendText(T.rcpt, '/link'), { view: 'anon_link' });
-      const code = (link.text.match(/start=a_([0-9A-Za-z]{10})/) || [])[1];
+      const code = (link.text.match(/start=a_([\w-]+)/) || [])[1];
       expect(code, `no link in ${link.text}`);
       // a limited profile
       ok(pressPm(T.rcpt, 'pf:n'), { view: 'profile_name', callback: true });
@@ -799,8 +799,8 @@ async function main() {
       expect(devtools({ op: 'user', user: T.snoop }).restricted_until > nowSec() + 6 * 86400, 'restricted for 7 days');
       expect(devtools({ op: 'reports_by', user: T.rcpt })[0].status === 'restricted', 'report closed');
       // reporting also blocked them for the reporter; and the restriction stops them everywhere
-      ok(sendText(T.snoop, `/start a_${(ok(sendText(T.rcpt, '/link')).text.match(/start=a_(\w{10})/) || [])[1]}`), { view: 'anon_refused' });
-      const other = (ok(sendText(T.byId, '/link'), { view: 'anon_link' }).text.match(/start=a_(\w{10})/) || [])[1];
+      ok(sendText(T.snoop, `/start a_${(ok(sendText(T.rcpt, '/link')).text.match(/start=a_([\w-]+)/) || [])[1]}`), { view: 'anon_refused' });
+      const other = (ok(sendText(T.byId, '/link'), { view: 'anon_link' }).text.match(/start=a_([\w-]+)/) || [])[1];
       devtools({ op: 'unflood', users: [T.snoop] });
       ok(sendText(T.snoop, `/start a_${other}`), { view: 'anon_profile' });
       ok(sendText(T.snoop, 'zz after the restriction'), { view: 'anon_spam_restricted' });
@@ -907,12 +907,20 @@ async function main() {
 
     await scenario('14r. custom link, introductions and random chat extras on the real database', () => {
       devtools({ op: 'join_cache', users: [T.sender, T.rcpt, T.byId] });
-      // a custom link: a reserved name is refused, a free one taken, and it opens in another letter case
-      const name = `zzc${String(Date.now()).slice(-6)}`;
+      // a custom link: a reserved name is refused; a free one (with a hyphen) is shown, set by its ✅, and
+      // opens in another letter case; the same name for someone else is refused as taken
+      const name = `zzc-${String(Date.now()).slice(-6)}`;
       ok(pressPm(T.sender, 'al:v'), { view: 'vanity_ask', callback: true });
       expect(/رزرو/.test(ok(sendText(T.sender, 'admin'), { view: 'vanity_refused' }).text), 'a reserved name is refused');
-      const set = ok(sendText(T.sender, name.toUpperCase()), { view: 'anon_link' });
+      const preview = ok(sendText(T.sender, name.toUpperCase()), { view: 'vanity_confirm' });
+      expect(preview.text.includes(`a_${name}`), `the new link, shown first: ${preview.text.slice(0, 200)}`);
+      const yes = preview.data.find((d) => d.startsWith('al:vy:'));
+      expect(yes, `its ✅ ${JSON.stringify(preview.data)}`);
+      const set = ok(pressPm(T.sender, yes, preview.last.mid), { view: 'anon_link', callback: true });
       expect(set.text.includes(`a_${name}`), `the link: ${set.text.slice(0, 200)}`);
+      ok(pressPm(T.rcpt, 'al:v'), { view: 'vanity_ask', callback: true });
+      expect(/قبلاً کس دیگری ثبت کرده/.test(ok(sendText(T.rcpt, name), { view: 'vanity_taken' }).text), 'taken by someone else');
+      ok(sendText(T.rcpt, '/cancel'), {});
       ok(sendText(T.rcpt, `/start a_${name.toUpperCase()}`), { view: 'anon_profile' });
       // an introduction request: the anonymous message to T.rcpt stays in their inbox (Telegram can't
       // deliver to a test account); asked about, the request can't reach the sender either, so it is
@@ -1037,7 +1045,7 @@ async function main() {
     await scenario('14u. a disguised voice on the real platform: Telegram takes the Mini App\'s Ogg/Opus as a voice, and it goes on like any anonymous voice', () => {
       if (!PANEL_MID) return { status: 'WARN', detail: 'skipped: the owner has not started the bot, so there is no real chat to upload the voice to' };
       devtools({ op: 'join_cache', users: [T.sender] });
-      const code = (ok(sendText(T.sender, '/link'), { view: 'anon_link' }).text.match(/start=a_(\w+)/) || [])[1];
+      const code = (ok(sendText(T.sender, '/link'), { view: 'anon_link' }).text.match(/start=a_([\w-]+)/) || [])[1];
       expect(code, 'the test user\'s link');
       const owner = { initData: { user: { id: OWNER, first_name: 'Owner' } } };
       ok(sendText(OWNER, `/start a_${code}`), { view: 'anon_profile' });
@@ -1101,7 +1109,7 @@ async function main() {
     await scenario('14m. link views and reactions on the real database', () => {
       devtools({ op: 'join_cache', users: [T.rcpt, T.byId] });
       devtools({ op: 'unflood', users: [T.byId] });
-      const code = (ok(sendText(T.rcpt, '/link'), { view: 'anon_link' }).text.match(/start=a_(\w{10})/) || [])[1];
+      const code = (ok(sendText(T.rcpt, '/link'), { view: 'anon_link' }).text.match(/start=a_([\w-]+)/) || [])[1];
       expect(code, 'no link');
       const before = devtools({ op: 'user', user: T.rcpt });
       const seen = devtools({ op: 'visits', owner: T.rcpt }).includes(T.byId);
